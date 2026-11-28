@@ -577,7 +577,7 @@ same visit. Nothing threw and nothing was wider than the phone; the problems fou
 - `6256d6d` C26 film room: coached games replayed with your calls and the coach's (the part left out).
 - `230039b` C18 franchise story: the real years before the league in chapters of ten seasons or less; numbering.
 - `0c008c1` A new or other league in the same visit starts without the last league's story replies.
-- `458a193` `tests/stories-review.mjs`.
+- `458a193` `tests/stories-review.mjs`; `e131817` the coached-replay test picks calls that differ from the plan.
 
 **New tests** (end of `LIST`): `stories-review` (names, offseason film room, radio pick, trades across a reload and
 their numbering, one answer a question, look-back with a kept career, a league change dropping replies, v20 and v21
@@ -590,6 +590,12 @@ spirit because the code they name belongs to other areas: C5 asked to share the 
 (that card is built into `vHome`; the preview is its own one-button card for the same two weeks), and C9 asked for one
 ladder function that endSeason also uses (endSeason is builder 1's; `stLadders` copies it and `stories-awards` fails if
 they disagree).
+
+**Regression after the review**: `CHROME=/opt/pw-browsers/chromium PORT=4800 JOBS=2 RETRY=1 node tests/run-all.mjs`:
+47 of 47 passed in 3.4 min, no retries (an earlier run caught `stories-coach` assuming the coach never starts on the
+press; fixed in `e131817`). `ONLY=mig` (old/v20 and old/v21 saves) passes. `fn-claude` 124 checks. The walk-through
+leagues (1990 four seasons, 2026 two, made-up players two) ended with no errors, no wide screens and, after the name
+fix, no unknown names (before it: seven "Jr" prospects in the 2026 draft column, "J. Brown" in 1993).
 
 **Screens looked at** (390x844, `scratchpad/shots/stories/review/`): the live radio call after a late tap, the press
 conference's second question, the film room in the draft phase, the coached game's replays, the draft look-back with a

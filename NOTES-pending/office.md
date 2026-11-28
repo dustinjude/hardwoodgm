@@ -305,8 +305,8 @@ his contract.
 ## P6 Contract offers say what to expect as he ages
 
 **For the player.** Every contract box (re-signing, free agents, extensions) has a line above the length buttons:
-"What to expect. Players his age (33) usually lose about 3 points a year. His likely overall in the last season of each
-deal: 1 yr 74 · 2 yrs 71. Most players end up within 4 points of that." A young player short of his potential: "…
+"What to expect. Players his age (33) usually lose about 3 points a year over the next 2 seasons. His likely overall in
+the last season of each deal: 1 yr 74 · 2 yrs 71. Most players end up within 4 points of that." A young player short of his potential: "…
 usually gain about 4 points a year, while still short of their potential (96 for him)." In the season a one-year deal
 covers only this season, so "1 yr" shows today's rating.
 
@@ -459,3 +459,46 @@ starts.
 
 **Phone check.** Office > Leagues > Start a new league: step 5 Challenge; pick one, Start; Office shows the Challenge
 section above The owner.
+
+## Part 2: extension points, hooks and edits outside the front-office code (for the merge)
+
+- One-line slot calls added to screens I do not own: `${slot("start-setup", n + 1)}` in `vStart` after the Difficulty
+  section (F11); `${slot("fired")}` in `vSheet`'s fired sheet (F5).
+- `vMore`: the owner section moved into `ownerHtml()` (owner code); `vMore` calls it where the section was.
+- Player sheet (contracts): the Release button line now calls `releaseBtn(p)`; the contract-box line adds
+  `: mine ? extBox(p)` after the re-sign case.
+- `payroll(tid)` (top of app.js) adds `deadPay(tid)`; `committed()` counts extensions and dead money.
+- New slots in my own code: `owner-top`, `owner-bottom` (ownerHtml), `goal-progress` (g, inside the goals list),
+  `extend-box` (p, inside the extension box).
+- New event: `extend` (p, sal, years) when you extend a player (his `p.sal` is still the current deal).
+- Hooks registered in app.js (contracts / owner), in this order: `draftEnd` (applyExt), `seasonStart` (extensions left
+  over, dead money pruned), `draftStart` and `seasonStart` (chalInit), `seasonStart` (setGoals).
+- office.js registers: settings row (`SOPT` Money) and `SDEF.dead`; slots `goal-progress`, `home-top`, `owner-bottom`,
+  `fired`, `start-setup`, `owner-top`; acts `of_career`, `of_chal`; two `MIGRATIONS` steps from part 1 and part 2 (B9,
+  F10). UI state (memory only): `UI.relId`, `UI.relT`, `UI.ofCareer`, `UI.ofChal`.
+- `ACH` gains four entries (`chal_rebuild`, `chal_now`, `chal_draft`, `chal_thrift`), pushed after `CHAL`.
+- Tests changed: `tests/t31.mjs` taps Release twice. New tests at the end of LIST: `office-contracts`, `office-age`,
+  `office-owner`, `office-chal`.
+
+## For builder 6 (checking Claude's contract and trade suggestions)
+
+All callable from the page (top-level names):
+- Trades: `tradeCheck({ tid, A, B, PA, PB })` (part 1; may now also return `why: "challenge"` under Shoestring).
+- Prices: `userAsk(p)`, `askFor(p, years)`, `mood(p)`, `fair(ovr, age)`; extensions: `extOpen(p)`, `extY(p)` (length he
+  wants), `extAsk(p, years)`, `canExtendAt(p, years)`, `extend(p, years)` (→ "" or the reason; changes the league, so only
+  on the player's tap).
+- Room and rules: `canSign(tid, p)`, `canSignAt(p, years)`, `canResignAt(p, years)`, `committed(season, tid?)` (includes
+  extensions and dead money), `capYear()`, `payroll(tid)` (includes dead money), `deadCost(p)` / `deadWords(parts)`
+  (what releasing him would still cost), `chalStop(kind, add, pay, n)` (the running challenge's refusal or "").
+- What to expect: `ageProj(p, years, "now" | "next")` → `{ mid, lo, hi, n }`, `ageLine(p, yMax, start)`.
+- Owner: `G.owner.goals`, `goalLabel(g)`, `ownerTot()`, `OF_goalProg(g)` (office.js) → [words, "ok" | "no" | ""];
+  challenge `G.chal`, `CHAL[k]`.
+
+## Not verified (part 2)
+
+- Only Chromium at 390x844 (no Safari or real iPhone). Dark mode checked by screenshot for the Home goals card, Office
+  challenge and owner sections, the extension box and the armed Release button.
+- The owner-goal balance was measured on 144 auto-played seasons (96 where a firing was allowed); a larger sample would
+  pin the firing rate down better.
+- AGEDEV matches develop() on this branch; builder 1's aging changes (R4, P1) will move it: `tests/office-age.mjs` fails
+  then and prints the new table.

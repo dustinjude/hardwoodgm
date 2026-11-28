@@ -895,7 +895,7 @@ function ageProj(p, y, start) {
 // season of each deal he would likely be: 1 yr 79 · 2 yrs 78 …".
 function ageLine(p, yMax, start) {
 	const shown = age(p) + (off() ? 1 : 0), ps = [1, 2, 3, 4].slice(0, yMax).map((y) => [y, ageProj(p, y, start)]), last = ps[ps.length - 1][1], rate = last.n ? (last.mid - p.ovr) / last.n : 0, k = Math.round(Math.abs(rate));
-	const trend = last.n === 0 ? "Ratings change once a year, before each new season." : Math.abs(rate) < .5 ? `Players his age (${shown}) usually hold steady from one season to the next.` : `Players his age (${shown}) usually ${rate > 0 ? "gain" : "lose"} about ${k || 1} point${(k || 1) === 1 ? "" : "s"} a year${rate > 0 && p.ovr < p.pot ? `, while still short of their potential (${p.pot} for him)` : ""}.`;
+	const trend = last.n === 0 ? "Ratings change once a year, before each new season." : Math.abs(rate) < .5 ? `Players his age (${shown}) usually hold steady from one season to the next.` : `Players his age (${shown}) usually ${rate > 0 ? "gain" : "lose"} about ${k || 1} point${(k || 1) === 1 ? "" : "s"} a year${last.n > 1 ? ` over the next ${last.n} seasons` : ""}${rate > 0 && p.ovr < p.pot ? `, while still short of their potential (${p.pot} for him)` : ""}.`;
 	const spread = Math.max(1, Math.round((last.hi - last.lo) / 2));
 	return `<p class="note of-age"><b>What to expect.</b> ${esc(trend)} His likely overall in the last season of each deal: ${ps.map(([y, x]) => `<span class="nw">${y} yr${y > 1 ? "s" : ""} <b>${x.mid}</b></span>`).join(" · ")}${last.n ? `. Most players end up within ${spread} point${spread === 1 ? "" : "s"} of that.` : "."}</p>`;
 }

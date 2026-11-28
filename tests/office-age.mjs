@@ -77,7 +77,7 @@ const y = await page.evaluate(() => {
 	const was = p.tid; p.tid = -1; setAsk(p); H.UI.sheet = { k: "player", id: p.id }; H.render();
 	const line = (document.querySelector(".sheet .of-age") || {}).textContent || ""; p.tid = was; delete p.ask; delete p.askY; return { line, pot: p.pot, four: ageProj(p, 4, "now").mid, ovr: p.ovr };
 });
-check(!y || (/usually gain about \d+ points? a year, while still short of their potential/.test(y.line) && y.four > y.ovr && y.four <= y.pot + 3), "a young player is expected to grow toward his potential", y ? `${y.ovr} -> ${y.four} (pot ${y.pot}): ${y.line}` : "none");
+check(!y || (/usually gain about \d+ points? a year( over the next \d seasons)?, while still short of their potential/.test(y.line) && y.four > y.ovr && y.four <= y.pot + 3), "a young player is expected to grow toward his potential", y ? `${y.ovr} -> ${y.four} (pot ${y.pot}): ${y.line}` : "none");
 
 console.log(fails.length ? `${fails.length} failed: ${fails.join("; ")}` : "all checks passed");
 if (fails.length) errors.push(...fails.map((x) => "CHECK " + x));

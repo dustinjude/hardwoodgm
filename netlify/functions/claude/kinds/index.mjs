@@ -13,7 +13,25 @@
 //   schema     optional JSON schema: the reply is one JSON object of this shape ({stop, data}), checked by the game
 export { default as agent } from './agent.mjs';
 export { default as ask } from './ask.mjs';
+export { default as awardrace } from './awardrace.mjs';
+export { default as career } from './career.mjs';
+export { default as draftdesk } from './draftdesk.mjs';
+export { default as draftlookback } from './draftlookback.mjs';
+export { default as film } from './film.mjs';
+export { default as franchise } from './franchise.mjs';
+export { default as mailbag } from './mailbag.mjs';
 export { default as news } from './news.mjs';
+export { default as plaque } from './plaque.mjs';
+export { default as preseason } from './preseason.mjs';
+export { default as press } from './press.mjs';
+export { default as pressq } from './pressq.mjs';
+export { default as radio } from './radio.mjs';
+export { default as radiofast } from './radiofast.mjs';
+export { default as realseason } from './realseason.mjs';
 export { default as recap } from './recap.mjs';
 export { default as scout } from './scout.mjs';
+export { default as series } from './series.mjs';
+export { default as seriesstory } from './seriesstory.mjs';
 export { default as trade } from './trade.mjs';
+export { default as voice } from './voice.mjs';
+export { default as yearbook } from './yearbook.mjs';

@@ -1,1 +1,74 @@
 /* Claude story features (builder 5). */
+/* Keep under a finished reply */
+.st-keep { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -6px 0 12px; }
+.st-keep .note { flex: 1 1 160px; margin: 0; }
+.btn.st-small { width: auto; flex: none; min-height: 44px; padding: 0 18px; }
+/* a tappable row in a list (the scrapbook, yearbooks, series) */
+.list > .st-row, .st-row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--rule); color: var(--ink); font: inherit; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 52px; padding: 8px 0; cursor: pointer; }
+.st-row > span:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.st-row b { font-weight: 700; overflow-wrap: anywhere; }
+/* folded sections */
+.st-fold { border-top: 1px solid var(--rule); }
+.st-fold > summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; list-style: none; }
+.st-fold > summary::-webkit-details-marker { display: none; }
+.st-fold > summary::after { content: "›"; margin-left: auto; padding-left: 12px; color: var(--mute); transition: transform .15s; }
+.st-fold[open] > summary::after { transform: rotate(90deg); }
+.recap .st-fold > summary { font-size: 14px; }
+.recap b.st-h { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 4px; }
+.st-season > summary { font-size: 15px; }
+.st-season .list > :last-child { border-bottom: 0; }
+/* the game's numbers next to a Claude piece */
+.st-facts { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--rule); border-radius: 4px; }
+.st-facts b, .recap .st-facts b { display: inline; font-size: inherit; margin: 0; line-height: inherit; }
+.st-facts { font-size: 14px; line-height: 1.4; }
+.st-odds { font-size: 15px; font-weight: 700; }
+.st-bar { height: 10px; border-radius: 5px; background: var(--rule); overflow: hidden; display: flex; }
+.st-bar > span { background: var(--accent); }
+.st-grade { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 26px; padding: 0 6px; border-radius: 13px; font-weight: 800; font-size: 13px; border: 1.5px solid var(--ink); flex: none; }
+.st-grade.g-a { background: var(--good); border-color: var(--good); color: var(--paper); }
+.st-grade.g-d { background: var(--bad); border-color: var(--bad); color: var(--paper); }
+.st-pick { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.st-pick > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.st-pick p { margin: 0; font-size: 14px; line-height: 1.4; }
+.st-tier { display: flex; flex-direction: column; gap: 0; }
+.st-team { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.st-team > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.st-team p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; }
+.st-team.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
+.st-row.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
+.st-pick.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
+/* what really happened: the game's two lines and Claude's sentence */
+.st-cmp { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 1.4; }
+.st-cmp:last-child { border-bottom: 0; }
+.st-cmp b, .recap .st-cmp b { display: inline; font-size: inherit; margin: 0; line-height: inherit; }
+.st-cmp > .sub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.st-cmp p, .recap .st-cmp p { margin: 4px 0 0; font-size: 15px; }
+.st-cmps { margin-bottom: 10px; }
+/* franchise story: one folded chapter an era, the game's heading over Claude's title */
+.st-chap > summary { padding: 8px 0; }
+.st-chap > summary > span { display: flex; flex-direction: column; gap: 2px; font-weight: 700; }
+.st-chap > summary .sub { font-weight: 400; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.st-chapw { border-top: 1px solid var(--rule); padding-top: 8px; }
+.st-chapw > p.sub { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+/* radio call: the announcer's lines in the live feed */
+#lvfeed > .st-radio { display: block; padding: 8px 10px; margin: 2px 0; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--paper)); font-size: 15px; line-height: 1.4; font-style: italic; }
+#lvfeed > .st-radio b { font-style: normal; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+.st-radiobox { margin: 6px 0 8px; }
+.st-radiobox .note { margin: 4px 0; }
+/* press conference: one question at a time, three big answer buttons */
+.st-qa { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.st-qa p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; }
+.st-qa .sub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.st-qa.now { border-bottom: 0; }
+.btn.st-answer { text-align: left; white-space: normal; height: auto; min-height: 56px; padding: 10px 14px; line-height: 1.35; font-weight: 400; }
+.btn.st-answer b { font-weight: 700; }
+/* film room: numbered reasons */
+.recap b.st-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 11px; border: 1.5px solid var(--ink); font-size: 12px; margin: 0 6px 0 0; vertical-align: 1px; }
+.st-facts .btn { margin-top: 6px; }
+/* fan mailbag */
+.st-letter { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.st-letter:last-of-type { border-bottom: 0; }
+.st-letter .sub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.st-letter p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; }
+.st-letter p.st-from { font-style: italic; color: var(--mute); font-size: 14px; }
+.st-letter p.st-from::before { content: "— "; }

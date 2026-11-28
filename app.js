@@ -1315,6 +1315,61 @@ const KEEP = {
 		const pre = KEEP.lid(id) + "|"; for (const k of [...KEEP.mem.keys()]) if (k.startsWith(pre)) KEEP.mem.delete(k);
 		return KEEP.tx("readwrite", (st) => st.delete(IDBKeyRange.bound(pre, pre + "￿")), undefined).then(() => true);
 	} };
+/* ---------- season snapshot ---------- */
+// When a season ends, its facts go into KEEP (kind "season", key = the season, e.g. 2016 for 2015-16) so Season in review,
+// the yearbook, the preseason preview and the history pages can read them later. The exact shape is in
+// NOTES-pending/foundation.md; seasonSnap() is the only writer. The draft fills in snap.draft once it is known.
+const SNAP_V = 1, SNAP_NEWS = 400, snapNews = (t) => !/will miss about/.test(t); // injury lines are too many to keep
+// G.news keeps only 150 lines, so this season's notable lines are collected as they happen and kept in KEEP ("news").
+let SNEWS = { id: null, s: null, a: [], dirty: false }, LASTSNAP = null;
+on("news", (t) => {
+	if (!G || !snapNews(t)) return; if (SNEWS.id !== G.id || SNEWS.s !== G.season) SNEWS = { id: G.id, s: G.season, a: [], dirty: false };
+	SNEWS.a.push(t); if (SNEWS.a.length > SNAP_NEWS) SNEWS.a.shift(); SNEWS.dirty = true;
+});
+on("save", (g) => { if (SNEWS.dirty && SNEWS.id === g.id) { SNEWS.dirty = false; KEEP.put("news", SNEWS.s, SNEWS.a, g.id); } });
+on("load", (g) => {
+	const id = g.id, s0 = g.season; SNEWS = { id, s: s0, a: [], dirty: false }; LASTSNAP = null;
+	KEEP.get("news", s0, id).then((a) => { if (Array.isArray(a) && SNEWS.id === id && SNEWS.s === s0) SNEWS.a = [...a, ...SNEWS.a].slice(-SNAP_NEWS); });
+});
+on("seasonStart", (season, first) => { if (!first) KEEP.del("news", season - 1); });
+function seasonSnap(S, champ, gone) {
+	const po = G.po || {}, H = G.history[0] && G.history[0].s === S ? G.history[0] : null, ab = (tid) => (team(tid) ? team(tid).ab : "");
+	const who = (p) => ({ id: p.id, n: p.n, tid: p.tid, ab: ab(p.tid) }), reached = (t) => { const x = (t.hist || [])[(t.hist || []).length - 1]; return x && x[0] === S ? x[3] : 0; };
+	const seeds = new Set(po.seeds || []), rank = {}; for (const cid of [0, 1]) standings(cid).forEach((t, i) => { rank[t.tid] = i + 1; });
+	const teams = G.teams.map((t) => ({ tid: t.tid, ab: t.ab, region: t.region, name: t.name, cid: t.cid, w: t.w, l: t.l, pf: t.pf, pa: t.pa, rank: rank[t.tid], playoffs: seeds.has(t.tid), reached: reached(t), titles: t.titles || 0 }));
+	const ct = teams.find((t) => t.reached === 5) || teams[champ];
+	const series = (po.done || []).map((x) => ({ r: x.r, a: x.a, b: x.b, wa: x.wa, wb: x.wb, n: x.n || 4, w: x.wa > x.wb ? x.a : x.b, l: x.wa > x.wb ? x.b : x.a }));
+	const fs = series.filter((x) => x.r === 4 && x.w === ct.tid).pop();
+	const ORDER = { "All-League": "all", "All-League 2nd team": "all2", "All-League 3rd team": "all3", "All-Defensive": "alld", "All-Rookie": "allr" }, awards = {};
+	for (const p of G.players) for (const x of p.aws || []) if (x[0] === S) (awards[x[1]] = awards[x[1]] || []).push(who(p));
+	for (const [l, f] of Object.entries(ORDER)) if (awards[l] && H && H[f]) awards[l].sort((a, b) => H[f].indexOf(a.n) - H[f].indexOf(b.n));
+	const rows = G.players.map((p) => [p, (p.h || []).find((x) => x[0] === S)]).filter((x) => x[1] && x[1][3] >= .6 * NG()), leaders = {};
+	for (const [k, i] of [["pts", 5], ["reb", 6], ["ast", 7], ["stl", 8], ["blk", 9], ["tp", 10], ["min", 4]]) leaders[k] = rows.slice().sort((a, b) => b[1][i] / b[1][3] - a[1][i] / a[1][3]).slice(0, 5).map(([p, x]) => ({ id: p.id, n: p.n, tid: p.tid, ab: x[1], gp: x[3], v: Math.round(x[i] / x[3] * 10) / 10 }));
+	const r = G.rec || { g: [], s: [] }, records = [
+		...["pts", "reb", "ast", "stl", "blk", "tp"].map((stat, k) => [r.g[k], "game", stat]), ...["pts", "reb", "ast"].map((stat, k) => [r.s[k], "season", stat])
+	].filter(([x]) => x && x[3] === S).map(([x, kind, stat]) => ({ kind, stat, v: x[0], n: x[1], ab: x[2] }));
+	const retired = [...(gone || [])].map(byId).filter(Boolean).map((p) => ({ id: p.id, n: p.n, age: age(p), tid: p.tid, ab: ab(p.tid), gp: p.c[0], pts: p.c[1], reb: p.c[2], ast: p.c[3], mvp: p.aw || 0, hof: (G.hof || []).some((h) => h.y === S && h.n === p.n), mine: !!p.mine }));
+	const seen = new Set(SNEWS.id === G.id && SNEWS.s === S ? SNEWS.a : []), news = [...G.news.filter((x) => x.s === S && snapNews(x.t)).map((x) => x.t).reverse().filter((t) => !seen.has(t)), ...seen];
+	const fin = G.fin && G.fin.hist && G.fin.hist[0] && G.fin.hist[0].s === S ? G.fin.hist[0] : null, o = G.owner || { w: 0, p: 0, m: 0, yrs: 0 }, u = team(G.userTid);
+	const snap = {
+		v: SNAP_V, s: S, id: G.id, made: Date.now(), start: G.start, fake: !!G.fake,
+		champ: { tid: ct.tid, ab: ct.ab, region: ct.region, name: ct.name },
+		finals: fs ? { w: fs.w, l: fs.l, wins: [Math.max(fs.wa, fs.wb), Math.min(fs.wa, fs.wb)] } : null,
+		series, teams, awards, history: H ? JSON.parse(JSON.stringify(H)) : null, leaders, records, retired, news,
+		user: { tid: G.userTid, ab: u.ab, w: u.w, l: u.l, res: G.ures || "", fin: fin ? { ...fin } : null },
+		owner: { w: o.w, p: o.p, m: o.m, yrs: o.yrs, total: Math.round((o.w + o.p + o.m) * 100) / 100, fired: !!G.fired },
+		draft: null
+	};
+	LASTSNAP = { id: G.id, s: S, x: snap }; KEEP.put("season", S, snap); return snap;
+}
+// Change the stored snapshot of season S (the draft adds its lottery and picks).
+function snapPatch(S, f) {
+	if (LASTSNAP && LASTSNAP.id === G.id && LASTSNAP.s === S) { f(LASTSNAP.x); return KEEP.put("season", S, LASTSNAP.x); }
+	const id = G.id; return KEEP.get("season", S, id).then((x) => { if (!x) return false; LASTSNAP = { id, s: S, x }; f(x); return KEEP.put("season", S, x, id); });
+}
+on("seasonEnd", seasonSnap);
+on("draftStart", (d) => { if (d.fantasy) return; const S = G.season; snapPatch(S, (x) => { x.draft = { lot: (d.lot || []).map((r) => ({ tid: r[0], seed: r[1] + 1, pick: r[2] + 1, w: r[3], l: r[4] })), order: d.order.slice(), picks: null }; }); });
+on("draftEnd", (d) => { if (d.fantasy) return; const S = G.season; snapPatch(S, (x) => { x.draft = x.draft || { lot: [], order: d.order.slice(), picks: null }; x.draft.picks = d.log.slice().reverse().map((r) => ({ n: r.n, tid: r.tid, ab: team(r.tid) ? team(r.tid).ab : "", name: r.name, ovr: r.ovr, pot: r.pot })); }); });
 // True once this season's box scores are in memory; otherwise starts loading them and redraws when they arrive.
 function bxNeed() { const pre = BX.pre(G.id, G.season); if (BX.full === pre) return true; BX.loadSeason().then(() => { if (G && !(UI.sheet && UI.sheet.k === "live")) { UI.keepScroll = true; render(); } }); return false; }
 const dayName = (dk) => (dk >= 1000 ? `Playoffs, day ${dk - 1000}` : dk === 999 ? "Play-in" : `Day ${dk + 1}`);
@@ -1802,4 +1857,4 @@ function act(a, d, el) {
 	else if (a === "go") { UI.sheet = null; const [k, v] = d.k.split(":"); if (k === "days") return playDays(+v); if (k === "coach") return startCoach(false); if (k === "coachpo") return startCoach(true); if (k === "watch") return watchNext(false); if (k === "watchpo") return watchNext(true); if (k === "po") return playPlayoffs(v); if (k === "simdraft") return simDraft(!!v); if (k === "autopick") { aiPick(); save(); } else if (k === "finishresign") return finishResign(); else if (k === "startseason") return startSeason(); else if (k === "fa") return faAdvance(+v); }
 	render();
 }
-window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, on, emit, KEEP, act, vSheet, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings };
+window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, on, emit, KEEP, seasonSnap, act, vSheet, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings };

@@ -26,7 +26,7 @@ function OF_meter(c, small) {
 addSlot("trade-verdict", (tid, c) => {
 	if (!c || c.why === "deadline") return "";
 	let h = "";
-	if (c.ratio != null) h += `${OF_meter(c)}<p class="note">They value what you're offering at <b class="of-tone-${OF_tone(c)}">${OF_pct(c) > 200 ? "more than twice" : OF_pct(c) + "% of"}</b> what they need.</p>`;
+	if (c.ratio != null) h += `${OF_meter(c)}<p class="note">They value what you're offering at ${OF_pct(c) > 200 ? `<b class="of-tone-${OF_tone(c)}">more than twice</b>` : `<b class="of-tone-${OF_tone(c)}">${OF_pct(c)}%</b> of`} what they need.</p>`;
 	if (OF_any()) h += c.sides.map((x) => `<p class="note">${OF_sideLine(x)}</p>`).join("");
 	if (c.why === "cap" && c.rule) { const x = c.rule; h += `<p class="note bad">Over the cap, ${x.me ? "you" : "they"} can take back up to <b>${money(x.lim)}</b> in salary for the ${money(x.out)} ${x.me ? "you send" : "they send"}.</p>`; }
 	const n = UI.tradeNote; if (n && n.sig === tradeSig() && n.add && n.add.length) h += `<p class="note">"What would it take?" added <b>${esc(n.add.join(", "))}</b>. It tries the pieces you would miss least first and stops as soon as they would say yes.</p>`;

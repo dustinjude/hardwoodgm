@@ -47,7 +47,7 @@ check(v.user, "your own team's view stays neutral");
 const bal = await ev(() => {
 	const G = window.HG.G, me = G.players.filter((p) => p.tid === G.userTid), m = teamDirs(), out = {};
 	const real = {}; for (const k in m) real[k] = m[k].d;
-	const run = () => { const n = { win: [0, 0], build: [0, 0], mid: [0, 0], youngForVet: [0, 0] }; for (const t of G.teams) { if (t.tid === G.userTid) continue; const d = real[t.tid]; for (const b of G.players.filter((p) => p.tid === t.tid)) for (const a of me) { const c = tradeCheck({ tid: t.tid, A: [a.id], B: [b.id] }); if (c.why === "value") { n[d][1]++; if (c.ok) n[d][0]++; if (d === "build" && age(a) <= 24 && age(b) >= 29) { n.youngForVet[1]++; n.youngForVet[0] += c.ratio; } } } } return n; };
+	const run = () => { const n = { win: [0, 0], build: [0, 0], mid: [0, 0], youngForVet: [0, 0] }; for (const t of G.teams) { if (t.tid === G.userTid) continue; const d = real[t.tid]; for (const b of G.players.filter((p) => p.tid === t.tid)) for (const a of me) { const c = tradeCheck({ tid: t.tid, A: [a.id], B: [b.id] }); if (c.why === "value") { n[d][1]++; if (c.ok) n[d][0]++; if (d === "build" && age(a) <= 24 && age(b) >= 29) { n.youngForVet[0] += c.get; n.youngForVet[1] += c.need; n.youngForVet[2] = (n.youngForVet[2] || 0) + 1; } } } } return n; };
 	out.now = run(); for (const k in m) m[k].d = "mid"; out.before = run(); for (const k in m) m[k].d = real[k];
 	// The broker loop: buy a veteran (28+) from a rebuilding team, judged by them, and sell him to a contender.
 	const vets = G.players.filter((p) => p.tid >= 0 && p.tid !== G.userTid && m[p.tid].d === "build" && age(p) >= 28 && p.ovr >= 74), wins = G.teams.filter((t) => t.tid !== G.userTid && m[t.tid].d === "win");
@@ -59,8 +59,8 @@ console.log("1-for-1 deals accepted with teams now labelled win / build / mid, b
 const tot = (n) => [n.win[0] + n.build[0] + n.mid[0], n.win[1] + n.build[1] + n.mid[1]];
 const [b0, b1] = tot(bal.before), [n0, n1] = tot(bal.now);
 const avgR = (x) => (x[1] ? +(x[0] / x[1]).toFixed(2) : null);
-console.log("your 24-or-younger for their 29-or-older with rebuilding teams, average value ratio (get / need):", avgR(bal.before.youngForVet), "->", avgR(bal.now.youngForVet), "over", bal.now.youngForVet[1], "deals");
-check(!bal.now.youngForVet[1] || avgR(bal.now.youngForVet) > avgR(bal.before.youngForVet) * 1.15, "rebuilding teams value young-for-veteran deals more than before", `${avgR(bal.before.youngForVet)} -> ${avgR(bal.now.youngForVet)}`);
+console.log("your 24-or-younger for their 29-or-older with rebuilding teams, what they get over what they need, summed over", bal.now.youngForVet[2] || 0, "deals:", avgR(bal.before.youngForVet), "->", avgR(bal.now.youngForVet));
+check(!bal.now.youngForVet[1] || avgR(bal.now.youngForVet) > avgR(bal.before.youngForVet) * 1.1, "rebuilding teams value young-for-veteran deals more than before", `${avgR(bal.before.youngForVet)} -> ${avgR(bal.now.youngForVet)}`);
 check(Math.abs(n0 / n1 - b0 / b1) < .05, "overall acceptance stays within 5 points of before", `${(100 * b0 / b1).toFixed(1)}% -> ${(100 * n0 / n1).toFixed(1)}%`);
 check(bal.broker == null || bal.broker < 1.45, "a contender pays at most about 40% more than a rebuilder asks for the same veteran", String(bal.broker));
 

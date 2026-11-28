@@ -140,18 +140,46 @@ commissioner mode. `OF_and(list)`.
 - 1-for-1 deals of any of your players for any of theirs (2016 GSW, day 25), accepted before (every team judged as in
   the middle) → now: contenders 19.1% → 18.9%, rebuilders 56.2% → 53.2%, middle 43.0% → 43.0%; overall within a point.
   The direction changes which deals work, not how many: your 24-or-younger for their 29-or-older with rebuilding teams,
-  average value ratio 24.6 → 28.9 and 21.0 → 25.5 in two runs (about +18%).
+  what they get over what they need (summed over 78–89 such deals) 10.3 → 13.5, 11.1 → 15.4, 12.5 → 17.1 (+30–38%).
 - A contender's price for a rebuilding team's veterans (28+, 74+) over the rebuilder's own price: 1.29–1.34 (sum over
   the veterans). Buying from one to sell to the other still pays the difficulty margin twice (1.08 each way on Normal).
 - AI-to-AI trades per season over 9 seasons from 2010 (regular season + offseason): before 1.0 + 1.1, now 2.4 + 0.8.
 - Offers: over 60 tries, the team making the offer ranked on average 2.4–5.8 of 29 by how much it values the player.
 
+## B9 No trading players whose contracts ran out during re-signing
+
+**For the player.** In the re-sign phase, on Moves > Trade, your players whose contracts just ended are greyed out with
+"His contract is up. Re-sign him first or let him go." and cannot be ticked. Taking another job in that phase makes
+them free agents (news: "X, Y become free agents.") instead of leaving them on the old team. Before, such a player could
+be traded for real value (even one who refused to re-sign) and then spent the next season on the computer team at his
+old salary with a contract "through" a season already over.
+
+**Code (app.js).** `expiring(p)`: re-sign phase, on your team, in `G.resign`, still asking (`p.ask != null`).
+`tradeCheck` returns `why: "contract"`, msg "<name>'s contract is up. Re-sign him first or let him go." when your side
+holds one (for deals checked off screen, e.g. Claude's); `tradeView` drops them from `UI.tradeA` and draws their rows
+disabled (`.of-off`); `whatWould` skips them. `tradePay` (F2) counts next season's payroll in the re-sign phase, so their
+salaries no longer count against the trade rules either. `takeJob(tid)` frees the old team's still-asking players from
+`G.resign` (`tid = -1`, `prevTid` = the old team) before switching (reached from Office > switch team and the job offers
+after being fired).
+
+**Migration (office.js, `MIGRATIONS`).** For every save that loads: a player on a computer team (not yours) whose
+contract has ended — `exp < season` in the season and the draft, `exp <= season` in re-signing and free agency (the
+draft has already dealt with every computer team's ended contracts by then) — gets `exp = season` (season) or
+`season + 1` (re-signing, free agency), keeps his salary, and loses `ask` / `askY`. Idempotent: a fixed player no longer
+matches. No save-shape change.
+
 ## Tests
 
+- `tests/office-resign.mjs` (in run-all; needs old/v20 and old/v21 on PORT+20 / PORT+21, which the runner serves): in
+  this version, the greyed row and its line, a ticked expiring player dropped from the deal, tradeCheck's refusal, next
+  season's payroll in the rules, What would it take? skipping them, takeJob freeing them with a news line. Then in
+  old/v21 and old/v20: trade an expiring player in the re-sign phase (the old game allowed it), load that save here (one
+  more year at his salary, no asking price, migration idempotent), and for v21 also a save from the next season (his
+  contract now runs through this season).
 - `tests/office-teams.mjs` (in run-all): 9 / 9+ / rest split and best records chase, worst build; the label on the trade
   screen and the team page; a 31+ veteran, a 22-year-old prospect and a pick valued by a rebuilder, a contender and
   neutral; your own view neutral; the balance numbers above (overall within 5 points, broker ratio under 1.45, young-
-  for-veteran ratio up 15%+); offers from teams that value the player (average rank under 10) with the news wording;
+  for-veteran sum ratio up 10%+); offers from teams that value the player (average rank under 10) with the news wording;
   Who's selling (only rebuilders' veterans, the Centers chip, Ask about him); AI trades only win → build; the deadline-
   week line.
 - `tests/office-picks.mjs` (in run-all): prices by team for this, next and the season after, labels, the spread late in
@@ -164,8 +192,51 @@ commissioner mode. `OF_and(list)`.
   keeps the scroll and fills the bar, the bar's bottom = the tabs' top, green with the button on for an acceptable deal,
   Make this trade from the bar, and the bar below the last row at the end. `SHOTS=<dir>` saves screenshots.
 
+## Extension points and hooks added (for the merge)
+
+All in code I own; nothing added to other builders' regions of app.js.
+- New slots inside `tradeView()` (the trade screen): `trade-team` (`tid`), `trade-verdict` (`tid, c`), `trade-bar`
+  (`tid, c`). `trade-top` / `trade-bottom` keep their place and arguments.
+- office.js registers: slots `trade-team`, `trade-verdict`, `trade-bar`, `trade-top` (Who's selling; registered first,
+  so it sits above other features' trade-top content), `roster-team` (direction), `draft-top` (draft-day trades, live
+  only); acts `of_dd`, `of_trpick`, `of_sell`, `of_sellpos`, `of_ask`; `on("dayEnd")` (deadline week); one
+  `MIGRATIONS` step (B9). UI state (memory only): `UI.tradeNote`, `UI.ofDD`, `UI.ofSell`, `UI.ofSellPos`.
+- No `emit` lines added. No `window.HG` additions (tests call the globals `tradeCheck`, `tradeSel`, `pickVal`,
+  `pickInfo`, `pkProj`, `teamDirs`, `assetFor`, `pickFor`, `doTrade` directly; top-level names are visible in the page).
+- Edited outside the trade / pick / owner code: `vMoves` now calls `tradeView()` for the trade tab (the old one-line
+  branch moved into the trade section); `tests/t4.mjs` counts offers with the new news wording too.
+
+## For builder 6 (Claude suggestions) and part 2
+
+- Check a trade: `tradeCheck({ tid, A: [your player ids], B: [their ids], PA: [your pick keys], PB: [their pick
+  keys] })` → `{ ok, msg, why, ratio, get, need, sides, rule }` (see F2). Never touches the screen. Pick keys:
+  `pkKey(k)`; picks a side may trade: `tradablePicks(tid)`; labels `pkLabel(k)`, `pkProj(k)`.
+- A team's view of a player or pick: `assetFor(p, tid)`, `pickFor(k, tid)`; neutral `asset(p)`, `pickVal(k)`; a team's
+  direction `teamDir(tid)` with words `DIRTXT[d]`; all of them `teamDirs()`.
+- What a team would give for a package of yours: `buildOffer(tid, cap?)` (uses `UI.tradeA` / `UI.tradePA` as your side;
+  restores `UI.tradeTid / tradeB / tradePB`).
+- Contract pricing (unchanged in part 1): `userAsk(p)` (his price to you now, after mood), `askFor(p, years)` (+5% per
+  year away from the length he wants, `p.askY`), `mood(p)` → `{ k, why, f: [[reason, delta]], no }`, `fair(ovr, age)`,
+  `canSign(tid, p)`, `canSignAt(p, years)`, `canResignAt(p, years)`, `committed(year, tid?)`, `capYear()`.
+- Part 2 (F10 + R8 released players on the payroll as an optional league rule, P6, F5, F11): releasing is the `release`
+  act in app.js (`a === "release"`, sets `tid = -1`, `setAsk`, emits `release`); owner code is `ownerReview()` /
+  `G.owner` / `takeJob()`; new leagues start in `newGame()`. Keep `tradePay()` in mind if dead money is added to payroll:
+  the trade rules and the F2 summary read it.
+
 ## Checking it on the phone
 
-Moves > Trade, pick a team, tick one of theirs far down the list: the bar appears above the tabs. Tick your players
-until it turns green, then tap Make this trade in the bar. Tick a big contract of theirs while over the cap to see the
-"take back up to" line.
+- Moves > Trade, pick a team, tick one of theirs far down the list: the bar appears above the tabs. Tick your players
+  until it turns green, then tap Make this trade in the bar. Tick a big contract of theirs while over the cap to see the
+  "take back up to" line. Tap What would it take? and read what it added.
+- Pick rows on the same screen show "likely a top-5 pick" and so on. During the draft, Moves > Draft: tap Trade a pick,
+  then Ask about it on a pick coming up, and What would it take?; after the trade the board shows "via".
+- Under the team picker: the team's direction. Tap Who's selling? at the top of the Trade tab, try Centers, tap Ask
+  about him. Roster > another team: Front office at the end. During the season, Home offers and news say why a team
+  wants your player; in deadline week the news names buyers and sellers.
+- In the re-sign phase, Moves > Trade: your expiring players are greyed out with the reason.
+
+## Not verified
+
+- Only Chromium at 390x844 (no Safari / real iPhone). `position: sticky` and `:has()` are supported by iOS Safari 15.4+.
+- Dark mode was checked by screenshot for the trade screen (meter, summary, bar); the other new boxes use only the
+  shared tokens and classes.

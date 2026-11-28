@@ -1422,4 +1422,83 @@ addSlot("box-bottom", (i, g) => {
 });
 ST_INFO.film = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { title: `Film room: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}` } : {}; };
 
-window.STORIES = { ST, stFilmFacts, stFilmCheck, stTeamAvg, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+/* ---------- fan mailbag (C29) ----------
+   Office (under Finances, where the ticket price is set): a few letters from fans, new each week of the season, after
+   the draft and in free agency. The game picks every letter's subject and its tone by its own fan numbers: the last six
+   results (pleased, worried or angry by wins and fan interest, hype()), the ticket price against the fair price, your
+   moves, injuries and big games in the news since the last mailbag. Fans get made-up first names the game picks.
+   Claude writes one letter per subject (one JSON reply, checked: subjects it sent, one letter each, 450 characters, no
+   names the game doesn't know). "Since the last mailbag" is remembered for this visit only. */
+const ST_FANS = ["Marisol", "Dewey", "Priya", "Otis", "Bernadette", "Lionel", "Tamsin", "Hector", "Ingrid", "Rufus", "Calla", "Morty", "Yolanda", "Ezra", "Philippa", "Gus"];
+const ST_FAN_WHO = ["a season-ticket holder", "a fan since the old arena", "watching from the upper deck", "a longtime listener", "who never misses a home game"];
+const ST_MOVE_RX = /^Trade: you send|^You sign|^You re-sign|^You draft|^Your former player|will miss about|scores \d+ for the|has a triple-double/;
+ST.mail = { id: "", seen: new Set() };
+on("load", () => { ST.mail = { id: "", seen: new Set() }; });
+const stMailKey = () => `mailbag:${G.season}:${G.phase === "regular" ? "w" + Math.floor(G.day / 7) : G.phase === "playoffs" ? "p" + (G.po ? G.po.round : 0) : G.phase === "fa" ? "f" + Math.floor((G.faDay || 0) / 10) : G.phase}`;
+// The game's plan for this mailbag: up to four subjects, each with its tone and a fan.
+function stMailPlan(key) {
+	const t = team(G.userTid), hy = hype(), out = [], seen = ST.mail.id === G.id ? ST.mail.seen : new Set();
+	const fan = (k) => { let h = 0; for (const c of key + k) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `${ST_FANS[h % ST_FANS.length]}, ${ST_FAN_WHO[(h >>> 5) % ST_FAN_WHO.length]}`; };
+	const add = (label, about, tone, names) => { if (out.length < 4) out.push({ id: out.length + 1, label, about, tone, from: fan(label), names: names || [] }); };
+	const log = G.log.filter((g) => !g.po || G.phase === "playoffs").slice(-6);
+	if (log.length >= 3) { const w = log.filter((g) => g.us > g.them).length; add(`The last ${log.length} games`, `${w} wins and ${log.length - w} losses: ${log.map((g) => `${g.us > g.them ? "W" : "L"} ${g.us}-${g.them} ${g.home ? "vs" : "at"} ${team(g.o).ab}`).join(", ")}. Record ${t.w}-${t.l}, ${confRank(t)}.`, w >= 4 ? "pleased" : w <= 2 ? (hy < .45 ? "angry" : "worried") : "joking"); }
+	const f = G.fin, fair = fairPrice(), crowdNow = crowd(false, false);
+	if (f.price > fair * 1.15) add("Ticket prices", `A ticket costs $${f.price}; the game's fair price for this team is about $${fair}. Expected crowd ${crowdNow.toLocaleString()} of 20,500.`, "angry");
+	else if (f.price < fair * .9) add("Ticket prices", `A ticket costs $${f.price}, below the game's fair price of about $${fair}. Expected crowd ${crowdNow.toLocaleString()} of 20,500.`, "pleased");
+	const fresh = G.news.filter((n) => n.s === G.season && ST_MOVE_RX.test(n.t) && !seen.has(n.t) && (!/will miss about|scores \d+ for the|triple-double/.test(n.t) || roster(G.userTid).some((p) => n.t.startsWith(p.n)))).slice(0, 3);
+	for (const n of fresh) { const names = G.players.filter((p) => n.t.includes(p.n)).map((p) => p.n); const lab = /^Trade/.test(n.t) ? "Your trade" : /^You draft/.test(n.t) ? "Your draft pick" : /^You (re-)?sign/.test(n.t) ? "Your signing" : /^Your former/.test(n.t) ? "A former player" : /will miss/.test(n.t) ? "An injury" : "A big night"; add(lab + (names[0] ? ": " + names[0] : ""), n.t, /will miss/.test(n.t) ? "worried" : /scores|triple-double/.test(n.t) ? "pleased" : hy >= .6 ? "pleased" : hy <= .35 ? "worried" : "joking", names); }
+	if (out.length < 2) add("The team", `Record ${t.w}-${t.l}, ${confRank(t)}; fan interest is ${hy >= .6 ? "high" : hy <= .35 ? "low" : "middling"}.`, hy >= .6 ? "pleased" : hy <= .35 ? "worried" : "joking");
+	return { items: out, fresh: fresh.map((n) => n.t) };
+}
+AIF.mailbag = (key) => { if (key !== stMailKey()) return null; const P = stMailPlan(key); ST.mailPlan = { key, P }; return { team: tFull(team(G.userTid)), season: seasonName(G.season), when: nowText(), items: P.items.map(({ id, label, about, tone }) => ({ id, label, about, tone })) }; };
+function stMailCheck(data, key) {
+	const P = ST.mailPlan && ST.mailPlan.key === key ? ST.mailPlan.P : stMailPlan(key), odd = stChecker(P.items.flatMap((x) => x.names)), seen = new Set(), out = [];
+	for (const l of Array.isArray(data && data.letters) ? data.letters : []) {
+		const it = P.items.find((x) => x.id === Number(l && l.item)); if (!it || seen.has(it.id)) continue;
+		let t = String(l.text || "").replace(/\s+/g, " ").trim(); if (!t || odd(t).length) continue;
+		if (t.length > 450) { const c = t.lastIndexOf(" ", 449); t = t.slice(0, c > 225 ? c : 449) + "…"; }
+		seen.add(it.id); out.push({ ...it, text: t });
+	}
+	return out;
+}
+function stMailHtml(r, key) {
+	const L = stMailCheck(r.data, key); if (!L.length) return '<p class="note">No letters this time.</p>';
+	return L.map((l) => `<div class="st-letter"><span class="sub">${esc(l.label)}</span><p>${esc(l.text)}</p><p class="st-from">${esc(l.from)}</p>${l.label === "Ticket prices" ? '<p class="note">Ticket prices are set above, under Finances.</p>' : ""}</div>`).join("");
+}
+addSlot("office-bottom", () => {
+	if (!G) return "";
+	const key = stMailKey();
+	return `<section><h2 class="d">Fan mailbag</h2>${aiBox(key, { btn: "Read this week's letters", about: "Fans write in about your results, your moves and your ticket prices. The game picks what each letter is about and how the fan feels, from its own fan numbers; Claude writes the letters. Fans' names are made up.", wait: "Opening the mail…", by: "Letters written by Claude. The subjects and the fans' moods are the game's.", show: (r) => stMailHtml(r, key) })}</section>`;
+});
+// Once a mailbag is written, its news lines are "read" for the next one (this visit).
+ST_DONE.mailbag = (key) => { const P = ST.mailPlan && ST.mailPlan.key === key ? ST.mailPlan.P : null; if (!P) return; if (ST.mail.id !== G.id) ST.mail = { id: G.id, seen: new Set() }; for (const t of P.fresh) ST.mail.seen.add(t); };
+ST_INFO.mailbag = (key) => ({ title: "Fan mailbag", about: key.split(":")[2] || "" });
+
+/* ---------- in his words (C30) ----------
+   A player's page: "Hear from him", two short paragraphs in his voice about his season, his role and his contract in
+   this league, labelled as imagined. Facts are on-court league facts only: this season's line and role, his styles, his
+   best and worst ratings, his development (the G.prog row; p.dvWhy is gone after develop), his awards and seasons in
+   this league, injury, contract and, for your players and free agents, the game's mood reasons. No real seasons and
+   nothing off the court. A new take every two weeks of the season (the key carries the phase and the block). */
+const stVoiceKey = (p) => `voice:${G.season}:${p.id}:${G.phase}:${G.phase === "regular" ? Math.floor(G.day / 14) : G.phase === "fa" ? Math.floor((G.faDay || 0) / 10) : 0}`;
+AIF.voice = (key) => {
+	const [, s, id] = key.split(":"), p = byId(+id); if (!p || +s !== G.season || key !== stVoiceKey(p)) return null;
+	const st = off() && p.ls ? p.ls : p.s, gp = st && st[0], role = p.tid >= 0 ? (() => { const i = sortRoster(p.tid).findIndex((x) => x.id === p.id); return i < 0 ? "" : i < 5 ? "a starter" : i < 9 ? "in the rotation off the bench" : "at the end of the bench"; })() : p.tid === -1 ? "a free agent" : "a draft prospect";
+	const rs = RLAB.filter(([, k]) => p.r[k] != null).map(([l, k]) => [l, p.r[k]]).sort((a, b) => b[1] - a[1]), pr = progRow(p);
+	let mo = []; try { if (p.tid === G.userTid || p.tid === -1) mo = mood(p).f.map(([w]) => w); } catch (e) { mo = []; }
+	const by = {}; for (const [y, l] of p.aws || []) (by[l] = by[l] || []).push(y);
+	return { n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, team: p.tid >= 0 ? tFull(team(p.tid)) : "", rec: p.tid >= 0 ? `${team(p.tid).w}-${team(p.tid).l}, ${confRank(team(p.tid))}` : "", role, mine: p.tid === G.userTid,
+		line: gp ? `${f1(st[2] / gp)} pts, ${f1(st[3] / gp)} reb, ${f1(st[4] / gp)} ast in ${f1(st[1] / gp)} minutes over ${gp} games, ${stPct1(st[8], st[9])} shooting, ${st[7]} threes` : "", lineWhen: off() && p.ls ? "last season" : "this season",
+		styles: styleOf(p).slice(0, 3).map(([l]) => l), best: rs.slice(0, 3).map(([l, v]) => `${l} ${v}`), worst: rs.slice(-3).map(([l, v]) => `${l} ${v}`),
+		dev: pr ? `overall ${pr[1]} to ${pr[2]} before ${seasonName(G.prog.s)}${(pr[8] || []).length ? "; " + pr[8].join(", ") : ""}` : "", awards: Object.entries(by).map(([l, ys]) => `${l} (${ys.join(", ")})`),
+		seasons: (p.h || []).slice(-6).map((x) => `${seasonName(x[0])} ${x[1]}: ${f1(x[5] / x[3])} pts in ${x[3]} games`), inj: p.inj ? `out about ${p.inj} more games${p.injN ? " (" + p.injN + ")" : ""}` : "",
+		contract: p.tid >= 0 ? `${money(p.sal)} a year through ${seasonName(p.exp)}` : p.ask != null ? `asking about ${money(p.ask)} a year` : "", mood: mo.slice(0, 5) };
+};
+ST_PLAYER.push((p) => {
+	if (p.tid === -2) return "";
+	const key = stVoiceKey(p);
+	return `<p class="note"><b>In his words</b></p>${aiBox(key, { btn: "Hear from him", about: "Claude imagines what he would say about his season, his role and his contract, from this league's facts only.", wait: "He's thinking it over…", by: "Claude imagining his words from this league's facts. Not a real interview." })}`;
+});
+ST_INFO.voice = (key) => { const p = byId(+key.split(":")[2]); return p ? { title: "In his words: " + p.n } : {}; };
+
+window.STORIES = { ST, stMailPlan, stMailCheck, stMailKey, stVoiceKey, stFilmFacts, stFilmCheck, stTeamAvg, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

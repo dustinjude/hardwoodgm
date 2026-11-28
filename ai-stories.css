@@ -65,3 +65,10 @@
 /* film room: numbered reasons */
 .recap b.st-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 11px; border: 1.5px solid var(--ink); font-size: 12px; margin: 0 6px 0 0; vertical-align: 1px; }
 .st-facts .btn { margin-top: 6px; }
+/* fan mailbag */
+.st-letter { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.st-letter:last-of-type { border-bottom: 0; }
+.st-letter .sub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.st-letter p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; }
+.st-letter p.st-from { font-style: italic; color: var(--mute); font-size: 14px; }
+.st-letter p.st-from::before { content: "— "; }

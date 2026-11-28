@@ -12,7 +12,8 @@ Dustin's personal basketball GM game: run a franchise from any NBA season 1990�
 ## Files
 
 - `index.html` – page shell and all CSS.
-- `app.js` – everything else (~240 KB, one file, sections marked with `/* ---------- name ---------- */`): league setup, ratings, the possession-by-possession game engine (`makeGame`), coach mode, team strategy and player styles, schedule/playoffs, draft and lottery, free agency (30 days), re-signing, trades, finances, player development, awards, history, settings, UI views (`vHome`, `vRoster`, `vLeague`, `vMoves`, `vMore`, pop-up sheets in `vSheet`), click handlers, `migrate()`, and `window.HG` (test hooks).
+- `app.js` – everything else (~240 KB, one file, sections marked with `/* ---------- name ---------- */`): league setup, ratings, the possession-by-possession game engine (`makeGame`), coach mode, team strategy and player styles, schedule/playoffs, draft and lottery, free agency (30 days), re-signing, trades, finances, player development, awards, history, settings, UI views (`vHome`, `vRoster`, `vLeague`, `vMoves`, `vMore`, pop-up sheets in `vSheet`), actions (`act`), the extension points (`ACTS`, `SHEETS`, `slot`, `on`/`emit`, `MIGRATIONS`), the `KEEP` store and season snapshot, `migrate()`, and `window.HG` (test hooks).
+- `phone.js`, `office.js`, `history.js`, `ai-stories.js`, `ai-advisors.js` (and matching `.css`) – feature files, loaded after `app.js`; they plug in through the extension points (NOTES-pending/foundation.md lists every slot, event and rule). `boot.js` – loaded last: the page listeners, the `data.json` fetch, the first load, migrate and render.
 - `data.json` – per-season rosters and ratings for 1990–2026 plus draft classes. Rebuilt by `tools/build_data.py` (source files are not in this folder; see the top of that script). Don't hand-edit.
 - `hist.json` – real career stats for player pages.
 - `NOTES.md` – the build log, stage by stage, with the exact formulas, constants and measurements. **Read the relevant part before changing the engine, ratings, development, free agency or finances**; append a new stage entry when you finish a change.
@@ -35,8 +36,8 @@ Start the server first (`npm start` in another terminal). Tests assume port 3400
 - One test: `node tests/t28.mjs` (strategy screen, roster style line, player page, box score plans, coached game).
 - Season realism: `node tests/test.mjs 2016 2` (season, number of seasons). Compare league stats and leaders with real NBA numbers for that era; NOTES.md has the last measured values.
 - Coaching balance: `node tests/mc.mjs 2024 1500` (effect of each tactic, in points per game).
-- Old saves: `npm run serve:old` (serves old/v20 on 3420 and old/v21 on 3421), then `node tests/t26.mjs` and `node tests/t27.mjs`.
-- Full regression: `npm run test:all` (takes several minutes).
+- Old saves: `npm run serve:old` (serves old/v20 on 3420 and old/v21 on 3421), then `node tests/t26.mjs`, `node tests/t27.mjs` and `node tests/mig.mjs` (saves made on v20; `node tests/mig.mjs 3421` for v21).
+- Full regression: `npm run test:all` (starts its own servers; `JOBS=4` runs four at a time, `ONLY=t5,t28` just those, `PORT=4400` other ports; every test also reads `PORT`). The Claude function on its own: `node tests/fn-claude.mjs` (no browser, no key).
 - Set `CHROME=/path/to/chrome` to use an installed Chrome instead of Puppeteer's.
 
 Before calling a change done: run the tests that touch it, run a multi-season `test.mjs` if the engine, ratings or development changed, and check the screens you changed at phone size.

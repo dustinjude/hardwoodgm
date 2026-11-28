@@ -160,7 +160,9 @@ function genPlayer(ovr, pot, a, tid, slot, rookie) {
 const mkPicks = (y) => G.teams.flatMap((t) => [1, 2].map((r) => ({ y, r, o: t.tid, t: t.tid })));
 const pkKey = (k) => k.y + "-" + k.r + "-" + k.o, pkFind = (key) => G.picks.find((k) => pkKey(k) === key);
 const pkLabel = (k) => `${k.y} ${k.r === 1 ? "1st" : "2nd"}-round pick${k.o !== k.t ? " (from " + team(k.o).ab + ")" : ""}`;
-const tradablePicks = (tid) => G.picks.filter((k) => k.t === tid && (k.y > G.season || !off())).sort((a, b) => a.y - b.y || a.r - b.r);
+const pkShort = (k) => `${k.y} ${k.r === 1 ? "1st" : "2nd"}`;
+const pickOpen = (k) => k.y > G.season || !off();
+const tradablePicks = (tid) => G.picks.filter((k) => k.t === tid && pickOpen(k)).sort((a, b) => a.y - b.y || a.r - b.r);
 let PV = { key: "", order: [] };
 function pickVal(k) {
 	if (k.r === 2) return 1; if (k.y !== G.season) return k.y > G.season + 1 ? 8 : 10;
@@ -1016,22 +1018,39 @@ function startSeason() {
 function asset(p) { const a = age(p) + (off() ? 1 : 0), e = p.ovr + (a <= 24 ? .6 * (p.pot - p.ovr) : a <= 26 ? .3 * (p.pot - p.ovr) : 0) - Math.max(0, a - 29) * 1.6, yrs = Math.max(1, p.exp - G.season + (off() ? 0 : 1)); return Math.pow(Math.max(0, e - 58), 3) / 350 - Math.max(0, p.sal - fair(Math.round(e), a)) * yrs * .35; }
 // A team only has so many minutes to give: the best piece coming back counts in full, each extra piece for less.
 const packageVal = (vals) => vals.sort((x, y) => y - x).reduce((s, v, i) => s + v * [1, .85, .55, .3, .15][Math.min(i, 4)], 0);
-function tradeCheck() {
-	const A = UI.tradeA.map(byId).filter(Boolean), B = UI.tradeB.map(byId).filter(Boolean), PA = UI.tradePA.map(pkFind).filter(Boolean), PB = UI.tradePB.map(pkFind).filter(Boolean), sum = (x, f) => x.reduce((s, p) => s + f(p), 0);
-	if (tradeShut()) return { ok: false, msg: "The trade deadline has passed." };
-	if (!(A.length + PA.length) || !(B.length + PB.length)) return { ok: false, msg: "Pick something from each side." };
-	const sa = sum(A, (p) => p.sal), sb = sum(B, (p) => p.sal);
-	for (const [tid, inS, outS, d] of [[G.userTid, sb, sa, B.length - A.length], [UI.tradeTid, sa, sb, A.length - B.length]]) {
-		const n = roster(tid).length + d, who = tid === G.userTid ? "You" : "They";
-		if (n > RMAX) return { ok: false, msg: `${who} would have ${n} players. The limit is ${RMAX}.` };
-		if (!capFree() && payroll(tid) - outS + inS > opt("cap") && inS > (hardCap() ? outS + .05 : outS * 1.25 + .1)) return { ok: false, msg: `${who} would be over the cap and taking back too much salary (${money(inS)} for ${money(outS)}).` };
+// The deal on the table: the trade screen's picks (UI.tradeTid, tradeA/B, tradePA/PB) by default, or any deal passed as
+// { tid, A, B, PA, PB } (player ids and pick keys; A and PA are what you send). Only what each side still owns counts.
+function tradeSel(o) {
+	o = o || { tid: UI.tradeTid, A: UI.tradeA, B: UI.tradeB, PA: UI.tradePA, PB: UI.tradePB };
+	const tid = +o.tid, ps = (l, t) => (l || []).map(byId).filter((p) => p && p.tid === t), ks = (l, t) => (l || []).map(pkFind).filter((k) => k && k.t === t && pickOpen(k));
+	return { tid, A: ps(o.A, G.userTid), B: ps(o.B, tid), PA: ks(o.PA, G.userTid), PB: ks(o.PB, tid) };
+}
+// The payroll the trade rules count: in re-signing and free agency, next season's (contracts that just ended drop off).
+const tradePay = (tid) => (G.phase === "resign" || G.phase === "fa" ? committed(capYear(), tid) : payroll(tid));
+// Salary each way, payroll and roster after, and the most salary a side may take back (lim; Infinity with no cap).
+const tradeSides = (S) => [[G.userTid, S.A, S.B], [S.tid, S.B, S.A]].map(([tid, out, inn]) => {
+	const o = out.reduce((s, p) => s + p.sal, 0), i = inn.reduce((s, p) => s + p.sal, 0), pay = tradePay(tid);
+	return { tid, me: tid === G.userTid, out: o, in: i, pay, after: pay - o + i, n: roster(tid).length - out.length + inn.length, lim: capFree() ? Infinity : Math.max(hardCap() ? o + .05 : o * 1.25 + .1, opt("cap") - pay + o) };
+});
+// Judges a deal from the other team's side. Returns { ok, msg } plus the numbers behind it: get (what they value your
+// side at), give (what they value their side at), need (what it takes), ratio (get / need), why ("deadline" | "empty" | "contract" | "roster" | "cap" | "value"),
+// rule (the side a cap or roster rule stops) and sides (from tradeSides). Pass a deal object to judge it off screen.
+function tradeCheck(deal) {
+	const S = tradeSel(deal), { A, B, PA, PB } = S, sum = (x, f) => x.reduce((s, p) => s + f(p), 0), sides = tradeSides(S), r = { ok: false, msg: "", get: 0, give: 0, need: 0, ratio: null, why: "", rule: null, sides };
+	if (tradeShut()) return { ...r, why: "deadline", msg: "The trade deadline has passed." };
+	if (!(A.length + PA.length) || !(B.length + PB.length)) return { ...r, why: "empty", msg: "Pick something from each side." };
+	const get = packageVal([...A.map(asset), ...PA.map(pickVal)]), give = sum(B, (p) => asset(p) * (p.ovr >= 92 ? 1.25 : 1)) + sum(PB, pickVal), need = give * [.98, 1.08, 1.22][G.diff == null ? 1 : G.diff] + .5;
+	Object.assign(r, { get, give, need, ratio: need > .05 ? get / need : get >= need ? 1 : 0 });
+	for (const x of sides) {
+		const who = x.me ? "You" : "They";
+		if (x.n > RMAX) return { ...r, why: "roster", rule: x, msg: `${who} would have ${x.n} players. The limit is ${RMAX}.` };
+		if (!capFree() && x.pay - x.out + x.in > opt("cap") && x.in > (hardCap() ? x.out + .05 : x.out * 1.25 + .1)) return { ...r, why: "cap", rule: x, msg: `${who} would be over the cap and taking back too much salary (${money(x.in)} for ${money(x.out)}).` };
 	}
-	const get = packageVal([...A.map(asset), ...PA.map(pickVal)]), give = sum(B, (p) => asset(p) * (p.ovr >= 92 ? 1.25 : 1)) + sum(PB, pickVal);
-	return get >= give * [.98, 1.08, 1.22][G.diff == null ? 1 : G.diff] + .5 ? { ok: true, msg: "They would accept this." } : { ok: false, msg: get < give * .6 ? "They are not interested." : "They want more for that." };
+	return get >= need ? { ...r, ok: true, why: "value", msg: "They would accept this." } : { ...r, why: "value", msg: get < give * .6 ? "They are not interested." : "They want more for that." };
 }
 function doTrade(force) {
 	const c = tradeCheck(); if (!c.ok && !force) return toast(c.msg);
-	const A = UI.tradeA.map(byId), B = UI.tradeB.map(byId), PA = UI.tradePA.map(pkFind), PB = UI.tradePB.map(pkFind), t = team(UI.tradeTid), la = [...A.map((p) => p.n), ...PA.map(pkLabel)], lb = [...B.map((p) => p.n), ...PB.map(pkLabel)];
+	const S = tradeSel(), { A, B, PA, PB } = S, t = team(S.tid), la = [...A.map((p) => p.n), ...PA.map(pkLabel)], lb = [...B.map((p) => p.n), ...PB.map(pkLabel)];
 	A.forEach((p) => { p.tid = t.tid; }); B.forEach((p) => { p.tid = G.userTid; if (!G.auto) G.order.push(p.id); }); PA.forEach((k) => { k.t = t.tid; }); PB.forEach((k) => { k.t = G.userTid; });
 	G.order = G.order.filter((id) => !UI.tradeA.includes(id));
 	news(`Trade: you send ${la.join(", ")} to the ${t.name} for ${lb.join(", ")}.`); emit("trade", { user: true, a: G.userTid, b: t.tid, toA: B.map((p) => p.id), toB: A.map((p) => p.id), picksToA: PB, picksToB: PA }); UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = []; fillRosters(false); save(); toast("Trade completed.");
@@ -1045,8 +1064,24 @@ function whatWould() {
 		for (const x of c) { x.l.push(x.x); if (tradeCheck().ok) { done = true; break; } x.l.pop(); }
 		if (!done) { const x = c[c.length - 1]; x.l.push(x.x); }
 	}
-	if (tradeCheck().ok) return toast("Found an offer they would accept. Check what you are sending.");
+	if (tradeCheck().ok) {
+		const add = [...UI.tradeA.filter((id) => !a0.includes(id)).map((id) => { const p = byId(id); return p ? `${p.n} (${p.ovr})` : ""; }), ...UI.tradePA.filter((k) => !p0.includes(k)).map((k) => { const x = pkFind(k); return x ? "your " + pkLabel(x) : ""; })].filter(Boolean);
+		UI.tradeNote = { sig: tradeSig(), add }; return toast("Found an offer they would accept. Check what you are sending.");
+	}
 	UI.tradeA = a0; UI.tradePA = p0; toast("Nothing you have gets this done.");
+}
+// One string for the deal on the screen, so notes and Claude replies about an older version of it are not shown.
+const tradeSig = () => [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.tradeB.slice().sort().join(","), UI.tradePA.slice().sort().join(","), UI.tradePB.slice().sort().join(",")].join("|");
+// Moves > Trade. office.js adds the team's label (slot trade-team), the value meter, salary summary and what "What would
+// it take?" added (trade-verdict, with the tradeCheck result), and the bar that keeps the verdict in view (trade-bar).
+function tradeView() {
+	if (UI.tradeTid == null || UI.tradeTid === G.userTid || !team(UI.tradeTid)) UI.tradeTid = G.teams.find((t) => t.tid !== G.userTid).tid;
+	const o = team(UI.tradeTid), c = tradeCheck();
+	const pks = (tid, sel, side) => `<div class="list">${tradablePicks(tid).map((k) => `<label><span><input type="checkbox" id="k${side}${pkKey(k)}" data-a="tpick" data-side="${side}" data-k="${pkKey(k)}" ${sel.includes(pkKey(k)) ? "checked" : ""}> <b>${esc(pkLabel(k))}</b></span></label>`).join("")}</div>`;
+	const pick = (ps, sel, side) => `<div class="list">${ps.map((p) => `<label><span><input type="checkbox" id="t${side}${p.id}" data-a="tsel" data-side="${side}" data-id="${p.id}" ${sel.includes(p.id) ? "checked" : ""}> <b>${esc(p.n)}</b> <span class="sub">${esc(p.pos)} · ${age(p)} · ${money(p.sal)} to ${p.exp}</span></span><span class="ovr">${p.ovr}</span></label>`).join("")}</div>`;
+	if (tradeShut()) return slot("trade-top", o.tid) + `<section><h2 class="d">Trade</h2><p class="mute">${G.phase === "playoffs" ? "Trading reopens after the playoffs." : "The trade deadline has passed. Trading reopens after the playoffs."}</p></section>` + slot("trade-bottom", o.tid);
+	const block = UI.block ? `<div class="list">${UI.block.map((x, i) => `<div><span><b>${esc(team(x.tid).name)}</b> would give <span class="sub">${esc(offerText(x, 0))}</span></span><button class="btn" data-a="blockpick" data-i="${i}">Review</button></div>`).join("") || '<div class="mute">Nobody is offering anything for that.</div>'}</div>` : "";
+	return slot("trade-top", o.tid) + `<section><h2 class="d">Trade</h2><div class="row"><label for="tradeteam" class="note">With</label><select id="tradeteam" data-a="tradeteam">${G.teams.filter((t) => t.tid !== G.userTid).map((t) => `<option value="${t.tid}" ${t.tid === o.tid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select></div>${slot("trade-team", o.tid)}<p class="${c.ok ? "good" : "note"}"><b>${esc(c.msg)}</b></p>${slot("trade-verdict", o.tid, c)}${tradeTalkHtml()}<div class="row"><button class="btn go" data-a="trade" ${c.ok ? "" : "disabled"}>Make this trade</button>${c.ok ? "" : '<button class="btn alt" data-a="whatwould">What would it take?</button>'}<button class="btn alt" data-a="shop" ${UI.tradeA.length + UI.tradePA.length ? "" : "disabled"}>Shop what I send to every team</button>${G.god && !c.ok ? '<button class="btn alt" data-a="forcetrade">Force this trade</button>' : ""}</div>${block}<h2 class="d">You send</h2>${pick(sortRoster(G.userTid), UI.tradeA, "A")}${pks(G.userTid, UI.tradePA, "A")}<h2 class="d">${esc(o.name)} send</h2>${pick(sortRoster(o.tid), UI.tradeB, "B")}${pks(o.tid, UI.tradePB, "B")}${slot("trade-bar", o.tid, c)}</section>` + slot("trade-bottom", o.tid);
 }
 // Computer teams deal with each other: a winning team takes a veteran from a losing one for youth and a first-round pick.
 function aiTrade() { for (let i = 0; i < 8; i++) if (aiTradeOnce()) return; }
@@ -1636,7 +1671,7 @@ function vMoves() {
 	}
 	else if (UI.moves === "draft" && G.phase !== "draft") { const y = G.season + (off() ? 1 : 0), ps = prospects(), mine = G.picks.filter((k) => k.t === G.userTid && k.y === y); body = `<section><h2 class="d">${y} draft class</h2><p class="note">You hold: ${esc(mine.map(pkLabel).join(", ") || "no picks in this draft")}.${ps.length ? " Your scouts rank the class below, with where each player would likely go." : " The class arrives when the season starts."}</p>${ps.length ? prospectTable("scout", ps) : ""}</section>${slot("draft-bottom", false)}`; body = slot("draft-top", false) + body; }
 	else if (UI.moves === "draft") { const d = G.draft; body = `${slot("draft-top", true)}${draftView()}${d.lot && d.lot.length ? `<section><h2 class="d">Lottery <small>teams that missed the playoffs</small></h2><div class="scroll"><table><tr><th>Pick</th><th style="text-align:left">Team</th><th>Record</th><th>Move</th></tr>${d.lot.map((x) => `<tr class="${x[0] === G.userTid ? "me" : ""}"><td>${x[2] + 1}</td><td style="text-align:left">${tname(team(x[0]))}${d.order[x[2]] !== x[0] ? ` <span class="sub">to ${esc(team(d.order[x[2]]).ab)}</span>` : ""}</td><td>${x[3]}–${x[4]}</td><td class="${x[1] > x[2] ? "good" : x[1] < x[2] ? "bad" : "mute"}">${x[1] > x[2] ? "▲ " + (x[1] - x[2]) : x[1] < x[2] ? "▼ " + (x[2] - x[1]) : "–"}</td></tr>`).join("")}</table></div><p class="note">${opt("lot") === "none" ? "No lottery in this league: the worst record picks first." : opt("lot") === "flat" ? "The three top picks are drawn with even odds." : "The three top picks are drawn; worse records get better odds."}</p></section>` : ""}${slot("draft-bottom", true)}`; }
-	else { if (UI.tradeTid == null || UI.tradeTid === G.userTid) UI.tradeTid = G.teams.find((t) => t.tid !== G.userTid).tid; const o = team(UI.tradeTid), c = tradeCheck(), pks = (tid, sel, side) => `<div class="list">${tradablePicks(tid).map((k) => `<label><span><input type="checkbox" id="k${side}${pkKey(k)}" data-a="tpick" data-side="${side}" data-k="${pkKey(k)}" ${sel.includes(pkKey(k)) ? "checked" : ""}> <b>${esc(pkLabel(k))}</b></span></label>`).join("")}</div>`, pick = (ps, sel, side) => `<div class="list">${ps.map((p) => `<label><span><input type="checkbox" id="t${side}${p.id}" data-a="tsel" data-side="${side}" data-id="${p.id}" ${sel.includes(p.id) ? "checked" : ""}> <b>${esc(p.n)}</b> <span class="sub">${esc(p.pos)} · ${age(p)} · ${money(p.sal)} to ${p.exp}</span></span><span class="ovr">${p.ovr}</span></label>`).join("")}</div>`; body = slot("trade-top", o.tid) + (tradeShut() ? `<section><h2 class="d">Trade</h2><p class="mute">${G.phase === "playoffs" ? "Trading reopens after the playoffs." : "The trade deadline has passed. Trading reopens after the playoffs."}</p></section>` : `<section><h2 class="d">Trade</h2><div class="row"><label for="tradeteam" class="note">With</label><select id="tradeteam" data-a="tradeteam">${G.teams.filter((t) => t.tid !== G.userTid).map((t) => `<option value="${t.tid}" ${t.tid === o.tid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select></div><p class="${c.ok ? "good" : "note"}"><b>${esc(c.msg)}</b></p>${tradeTalkHtml()}<div class="row"><button class="btn go" data-a="trade" ${c.ok ? "" : "disabled"}>Make this trade</button>${c.ok ? "" : '<button class="btn alt" data-a="whatwould">What would it take?</button>'}<button class="btn alt" data-a="shop" ${UI.tradeA.length + UI.tradePA.length ? "" : "disabled"}>Shop what I send to every team</button>${G.god && !c.ok ? '<button class="btn alt" data-a="forcetrade">Force this trade</button>' : ""}</div>${UI.block ? `<div class="list">${UI.block.map((o, i) => `<div><span><b>${esc(team(o.tid).name)}</b> would give <span class="sub">${esc(offerText(o, 0))}</span></span><button class="btn" data-a="blockpick" data-i="${i}">Review</button></div>`).join("") || '<div class="mute">Nobody is offering anything for that.</div>'}</div>` : ""}<h2 class="d">You send</h2>${pick(sortRoster(G.userTid), UI.tradeA, "A")}${pks(G.userTid, UI.tradePA, "A")}<h2 class="d">${esc(o.name)} send</h2>${pick(sortRoster(o.tid), UI.tradeB, "B")}${pks(o.tid, UI.tradePB, "B")}</section>`) + slot("trade-bottom", o.tid); }
+	else body = tradeView();
 	return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip" aria-pressed="${UI.moves === k}" data-a="moves" data-k="${k}">${l}</button>`).join("")}</div>${body}`;
 }
 function vFin() {

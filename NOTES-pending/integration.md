@@ -211,3 +211,16 @@ engine-fa failed in about 1 run in 8 here and 2 in 16 on the merge commit itself
   Jordan is made to retire, so there is always one), and the pruning is checked directly: thirty made-up retirees of
   one franchise through `HI_keep` leave at most twenty, including the top five in each stat.
 - Test: history-legends passes 10 runs in a row (14 of 30 kept each time).
+
+### Full regression 4: advisors-fashop flaked ("paper signing differs from the game's rules")
+
+Two test assumptions from before the engine merged, each seen in repeat runs:
+- The test's own model of signing a list on paper knew only cap room and minimum deals. Since R3 the game (`AD_faWhy`)
+  also lets one signing a list go over the cap through the over-the-cap signing (`ocFits`, up to $8M). When the two
+  "fitting" players of the second list together passed the room, the game used it for the second and the test said
+  no. A forced case (room $10.5M, prices $8.9M then $7M): game yes/yes, old model yes/no, new model yes/yes. The
+  model now allows that one over-the-cap signing a list, by the engine's `ocFits`.
+- "second list should be marked short" (1 run in 16): the test dropped the three lowest-rated players for "three roster
+  spots", but after the draft the roster can hold 16, which left two spots, so the last signing failed on the roster
+  ("your roster would be full") instead of money. It now leaves exactly 12 players.
+- Test: advisors-fashop passes 16 runs in a row.

@@ -224,3 +224,14 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   spots", but after the draft the roster can hold 16, which left two spots, so the last signing failed on the roster
   ("your roster would be full") instead of money. It now leaves exactly 12 players.
 - Test: advisors-fashop passes 16 runs in a row.
+
+### Full regression 4: engine-playin flaked ("after losing both"; later also "the player's game log does not say play-in")
+
+- "after losing both": the test makes the user's team very weak (every rating 25) and expects it to lose both play-in
+  games. Measured: in 60 tries it lost the first every time but won the second twice (2 in 60), so the season was not
+  over. Fix: each play-in opponent is also made strong (ratings 95) before the game, so both losses are sure; the
+  checks are unchanged.
+- "the player's game log does not say play-in" (1 run in 24): the game log read was the best player's, and he had been
+  hurt for the play-in game (no row). Fix: the log read is that of the player with the most minutes in the play-in
+  game.
+- Test: engine-playin passes 16 + 16 runs in a row.

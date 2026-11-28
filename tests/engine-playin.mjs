@@ -67,7 +67,9 @@ if (!r2.won) {
 	if (!r3.card || r3.pin || r3.series !== 8 || !r3.seeded) fail("after winning 7 v 8: " + JSON.stringify(r3));
 }
 // Labels: the game log and Home call it a play-in game; the gameEnd events were "playin" on day 999.
-await page.evaluate(() => { const HG = window.HG, G = HG.G, best = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr)[0]; HG.UI.sheet = { k: "player", id: best.id }; HG.render(); });
+// (the player whose game log is read is the one with the most minutes in the play-in game: the best player may have
+// been hurt for it)
+await page.evaluate(() => { const HG = window.HG, G = HG.G, g = G.log.find((x) => x.d === 999), r = g.b[0].filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1])[0]; HG.UI.sheet = { k: "player", id: r[17] }; HG.render(); });
 await sleep(500);
 const r4 = await page.evaluate(() => {
 	const HG = window.HG, G = HG.G; HG.render(); const pl = (document.querySelector(".sheet") || {}).innerText || "";
@@ -109,8 +111,13 @@ if (r5.after.pin || r5.after.series !== 8 || r5.after.round !== 1) fail("finishi
 await setup(7);
 const r8 = await page.evaluate(() => {
 	const HG = window.HG, G = HG.G, me = G.userTid; for (const p of G.players) if (p.tid === me) { p.ovr = 30; p.r = p.r.map(() => 25); }
+	// (a team rated 25 still beat its last play-in opponent in 2 of 60 tries: each opponent is made strong, so both
+	// losses are sure)
+	const strong = (m) => { if (!m) return; const o = m[0] === me ? m[1] : m[0]; for (const p of G.players) if (p.tid === o) { p.ovr = 95; p.r = p.r.map(() => 95); } };
+	strong(window.pinMatch());
 	HG.playPlayoffs("day"); const first = { at: G.po.pin && G.po.pin.at, next: window.pinMatch(), news: G.news[0].t };
 	const card = (HG.render(), document.querySelector("main").innerText);
+	strong(first.next);
 	HG.watchNext(true); const live = !!HG.UI.live; HG.UI.live = null; HG.UI.sheet = null;
 	return { first, card: /Your game: .+The winner is the eighth seed; the loser's season is over\./.test(card), live, ures: G.ures, news: G.news.slice(0, 3).map((x) => x.t), pin: !!(G.po && G.po.pin), seeded: G.po.seeds.includes(me) };
 });

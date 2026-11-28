@@ -283,7 +283,8 @@ function PH_simStep() {
 function PH_simPaint() {
 	if (!UI.sheet || UI.sheet.k !== "lsim") { UI.sheet = { k: "lsim" }; UI.keepScroll = true; render(); return; }
 	const e = $("#phsim"); if (e) e.innerHTML = PH_simBody(UI.longSim);
-	const r = $(".top .rec"), t = team(G.userTid); if (r) r.textContent = `${t.w}–${t.l}`; // the header's record keeps up too
+	const r = $(".top .rec"), d = $(".top .ph"), t = team(G.userTid); if (r) r.textContent = `${t.w}–${t.l}`; // the header keeps up too
+	if (d && G.phase === "regular") d.textContent = `${seasonName(G.season)} · day ${Math.min(G.day + 1, G.sched.length)} of ${G.sched.length}`;
 }
 function PH_simEnd(S) {
 	SAVE.hold = false; const held = SAVE.held; SAVE.held = false;
@@ -330,6 +331,11 @@ SHEETS.lsim = () => {
 	<button class="btn alt" data-a="phsimend">Done for now</button><p class="note">A long stretch stops for big news: one of your five best players hurt for 10 games or more, a trade offer, or the trade deadline a day away.</p>`;
 };
 SHEETS.lsim.modal = true;
+// Switching apps or closing the page in the middle of a long stretch: save the days played so far (the stretch is
+// always between two days here), so nothing is lost if the phone closes the game in the background.
+function PH_simKeep() { if (!PH_simLive()) return; SAVE.hold = false; SAVE.held = false; save(); SAVE.hold = true; }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") PH_simKeep(); });
+addEventListener("pagehide", PH_simKeep);
 ACTS.phsimstop = () => { const S = UI.longSim; if (S && S.run) { S.stop = true; PH_simPaint(); } return false; };
 ACTS.phsimgo = () => { const S = UI.longSim; if (!S || S.run || !S.why) return; S.why = null; S.run = true; SAVE.hold = true; UI.sheet = { k: "lsim" }; setTimeout(PH_simStep, 30); };
 ACTS.phsimend = (d) => {

@@ -52,6 +52,15 @@ check(saves === 1 && after.stored === 30, "the league is saved once, at the end,
 check(after.sheet === null && /^\d+–\d+ over the last \d+ games\.$/.test(after.toast || ""), "then the sheet closes and the message gives the record", after.toast);
 await B.close();
 
+// Switching apps part way: the days played so far are saved at once, and the stretch carries on.
+await ev(() => { const H = window.HG; H.G.set.deadline = 0; window.__hid = H.on("dayEnd", () => { const t = Date.now(); while (Date.now() - t < 12); }); window.HG.render(); });
+let vis = "visible"; await ev(() => { window.__vis = "visible"; Object.defineProperty(document, "visibilityState", { configurable: true, get: () => window.__vis }); });
+await go("days:30"); await sleep(120);
+const hid = await ev(() => { window.__vis = "hidden"; document.dispatchEvent(new Event("visibilitychange")); const G = window.HG.G; return { day: G.day, stored: JSON.parse(localStorage.getItem("hardwoodgm1")).day, run: window.HG.UI.longSim.run }; });
+await ev(() => { window.__vis = "visible"; document.dispatchEvent(new Event("visibilitychange")); });
+await simDone(); await ev(() => window.__hid());
+const hidEnd = await ev(() => ({ day: window.HG.G.day, stored: JSON.parse(localStorage.getItem("hardwoodgm1")).day }));
+check(hid.run && hid.day > 30 && hid.stored === hid.day && hidEnd.day === 60 && hidEnd.stored === 60, "switching apps part way saves the days played so far, and the month still finishes", JSON.stringify({ hid, hidEnd }));
 // Timing: a whole regular season, one go and in steps.
 const timing = await ev(async () => { const H = window.HG, s = JSON.stringify(H.G); let t = performance.now(); H.playDays(999); const one = performance.now() - t; return { one: Math.round(one) }; });
 console.log("timing: the rest of a regular season in one go took", timing.one, "ms here");

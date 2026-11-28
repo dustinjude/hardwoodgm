@@ -7,13 +7,16 @@
        league's career points list; franchise leaders on the team page (G.legends), and Honor him for retired greats.
    P2  Season in review: a one-time page after the Finals, before the draft (SHEETS.review), with the real season
        and Honor him for your retired greats.
+   F8  Playoff history and rivalries: every series kept (G.poHist), a team's series on its page, series records on the
+       head-to-head sheet, Rival tags in Coming up and the schedule, and news for rematches and revenge.
    Private names start with HI_. NOTES-pending/history.md has the details. */
 
 const HI = {
 	realOn: false, rosterOn: false, gone: null,                 // F3: player-page toggle, team-page toggle, retirements read from KEEP
 	f7: null, recG: null, recS: null, cp: new Map(), top: null, // F7: whose caches these are, game / season records, careers, top 10
 	memo: new Map(), leave: null, leg: 1,                       // F7: season|ab -> tid, players who may leave the league, stat shown
-	rev: null, revLoad: null, pend: null, cap: null             // P2: the review, its loading state, the one-time flag, owner lines
+	rev: null, revLoad: null, pend: null, cap: null,            // P2: the review, its loading state, the one-time flag, owner lines
+	phSeen: new Set(), riv: null, phAll: null                   // F8: series starts already looked at, rivals by team, team with every series shown
 };
 const HI_dash = (r) => String(r == null ? "" : r).replace(/-/g, "–");
 const HI_off = (ph) => ph === "draft" || ph === "resign" || ph === "fa";
@@ -344,3 +347,132 @@ ACTS.hirev = (d) => { UI.sheet = { k: "review", s: +d.s }; };
 ACTS.hirevgo = () => { UI.sheet = null; UI.tab = "moves"; UI.moves = "draft"; };
 // Open it again from the offseason steps, for the season that just ended.
 addSlot("offsteps", () => (G.history.some((h) => h.s === G.season) ? `<div class="row"><button class="chip" data-a="hirev" data-s="${G.season}">${seasonName(G.season)} season in review ›</button></div>` : ""));
+
+/* ---------- F8: playoff history and rivalries ----------
+   G.poHist = { v: 1, since, l: [[season, round, winner tid, loser tid, winner's wins, loser's wins], …] }: every playoff
+   series in this league, oldest first (round 1 first round … 4 Finals; with fewer playoff teams the rounds start
+   later). since: the first season whose playoffs are all in the list (null when it has been there from the start).
+   Teams are franchises (tid), so a series stays with a team that moves. */
+const HI_RW = ["", "first round", "conference semifinals", "conference finals", "Finals"];
+const HI_NTH = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+const HI_nth = (n) => HI_NTH[n] || ORD(n);
+const HI_phRow = (S, r, x) => { const w = x.wa > x.wb ? x.a : x.b; return [S, r, w, w === x.a ? x.b : x.a, Math.max(x.wa, x.wb), Math.min(x.wa, x.wb)]; };
+function HI_phInit(g) {
+	if (!g.poHist || typeof g.poHist !== "object" || !Array.isArray(g.poHist.l)) {
+		const l = [], po = g.po, inPo = g.phase === "playoffs", off = HI_off(g.phase) && !(g.draft && g.draft.fantasy);
+		// A save from before this still has this season's finished series in g.po (until the next season starts).
+		if (po && (inPo || off)) {
+			for (const x of po.done || []) if (x && x.r) l.push(HI_phRow(g.season, x.r, x));
+			if (inPo) for (const x of po.series || []) { const n = x.n || 4; if (x.wa === n || x.wb === n) l.push(HI_phRow(g.season, po.round, x)); }
+		}
+		const full = g.phase === "regular" || (po && (inPo || (off && (po.done || []).length))), since = full ? g.season : g.season + 1;
+		g.poHist = { v: 1, since: (g.history || []).some((h) => h.s < since) ? since : null, l };
+	}
+	if (g.poHist.v == null) g.poHist.v = 1;
+	return g.poHist;
+}
+MIGRATIONS.push((g) => { HI_phInit(g); });
+const HI_ph = () => HI_phInit(G);
+const HI_tn = (tid) => { const t = team(tid); return t ? `${t.region} ${t.name}` : "?"; };
+// The meetings of two teams, oldest first.
+const HI_meet = (a, b) => HI_ph().l.filter((r) => (r[2] === a && r[3] === b) || (r[2] === b && r[3] === a));
+// How many seasons in a row, going back from season S - 1, these two met in the playoffs (in the Finals, with fin).
+function HI_run(a, b, S, fin) { const ss = new Set(HI_meet(a, b).filter((r) => !fin || r[1] === 4).map((r) => r[0])); let c = 0; while (ss.has(S - 1 - c)) c++; return c; }
+// News when a series starts: a rematch with your team, or a Finals rematch between two others.
+function HI_rematch(u, o, S) {
+	const m = HI_meet(u, o).filter((r) => r[0] < S); if (!m.length) return "";
+	const last = m[m.length - 1], c = HI_run(u, o, S), beat = last[2] === u;
+	if (c) return `Playoff rematch: you face the ${HI_tn(o)} for the ${HI_nth(c + 1)} year running. ${beat ? "You beat them" : "They knocked you out"} last year.`;
+	return `Playoff rematch: you meet the ${HI_tn(o)} in the playoffs again. ${beat ? "You beat them" : "They knocked you out"} in the ${seasonName(last[0])} ${HI_RW[last[1]]}.`;
+}
+function HI_finalsAgain(a, b, S) { const c = HI_run(a, b, S, true); return c ? `Finals rematch: the ${HI_tn(a)} and the ${HI_tn(b)} meet in the Finals for the ${HI_nth(c + 1)} year running.` : ""; }
+// Series start without an event of their own: checked when the game saves (right after the playoffs start or a round
+// is set) and after each playoff day (when a whole round is played at once, after its first game).
+function HI_phStart() {
+	const po = G && G.po; if (!po || G.phase !== "playoffs" || !Array.isArray(po.series)) return;
+	const S = G.season, u = G.userTid;
+	for (const s of po.series) {
+		const n = s.n || 4; if (s.wa + s.wb > 1 || s.wa === n || s.wb === n) continue;
+		const k = `${G.id}|${S}|${po.round}|${s.a}|${s.b}`; if (HI.phSeen.has(k)) continue; HI.phSeen.add(k);
+		const line = s.a === u || s.b === u ? HI_rematch(u, s.a === u ? s.b : s.a, S) : po.round === 4 ? HI_finalsAgain(s.a, s.b, S) : "";
+		// After a reload in the first game or two of a series, the line may already be there.
+		if (line && !G.news.some((x) => x.s === S && x.t === line)) news(line);
+	}
+}
+on("save", () => { HI_phStart(); });
+on("dayEnd", (d, kind) => { if (kind === "playoffs") HI_phStart(); });
+on("seriesEnd", (s, round, W, Lo) => {
+	const L = HI_ph(), S = G.season, u = G.userTid;
+	if (L.l.some((r) => r[0] === S && r[1] === round && r[2] === W && r[3] === Lo)) return;
+	// Revenge: you knock out the team that beat you the last time you met in the playoffs.
+	if (W === u) { const m = HI_meet(u, Lo), last = m[m.length - 1]; if (last && last[2] === Lo) news(`Revenge: you knock out the ${HI_tn(Lo)}, who ended your season ${last[0] === S - 1 ? "last year" : "in " + seasonName(last[0])}.`); }
+	L.l.push([S, round, W, Lo, Math.max(s.wa, s.wb), Math.min(s.wa, s.wb)]); HI.riv = null;
+});
+on("seasonStart", (season, first) => { if (first) { HI.riv = null; HI_phInit(G); } });
+on("load", () => { HI.riv = null; });
+
+/* ---------- F8: rivals ----------
+   A rival is a team you keep meeting in the playoffs (twice in the last five seasons, or three times in all with the
+   last within six seasons), or an evenly matched division rival (same division, both with a winning record last season,
+   at most four wins apart). Two at most, playoff rivals first. Divisions come from the real league's table for the
+   season (today's for invented-player leagues and seasons after 2026). */
+const HI_RIV_N = 2, HI_RIV_WIN = 5, HI_RIV_GAP = 4;
+function HI_div(t) { const s = DATA["s" + (G.fake ? 2026 : Math.min(G.season, 2026))], d = s && t && s.teams.find((x) => x[8] === t.fr); return d && d[5] === t.cid ? d[6] : null; }
+function HI_rivals(tid) {
+	const L = HI_ph(), S = G.season, key = `${G.id}|${S}|${G.phase}|${G.day}|${L.l.length}|${G.history.length}`;
+	if (!HI.riv || HI.riv.key !== key) HI.riv = { key, m: new Map() };
+	if (HI.riv.m.has(tid)) return HI.riv.m.get(tid);
+	const met = new Map(), out = [];
+	for (const r of L.l) {
+		if (r[2] !== tid && r[3] !== tid) continue; const o = r[2] === tid ? r[3] : r[2], a = met.get(o) || { n: 0, n5: 0, from: 0, last: 0, w: 0 };
+		a.n++; if (r[0] > S - HI_RIV_WIN) { a.n5++; if (!a.from) a.from = r[0]; } a.last = Math.max(a.last, r[0]); if (r[2] === tid) a.w++; met.set(o, a);
+	}
+	for (const [o, a] of met) if (team(o) && (a.n5 >= 2 || (a.n >= 3 && a.last > S - 7))) out.push({ o, po: a, sc: (a.n5 >= 2 ? 1000 : 0) + a.n * 10 + a.last / 1e4 });
+	const t = team(tid), dv = HI_div(t), h1 = t && t.hist && t.hist[t.hist.length - 1];
+	if (dv != null && h1 && h1[0] >= S - 1 && h1[1] > h1[2]) for (const o of G.teams) {
+		if (o.tid === tid || out.some((x) => x.o === o.tid)) continue; const h2 = o.hist && o.hist[o.hist.length - 1];
+		if (h2 && h2[0] === h1[0] && h2[1] > h2[2] && Math.abs(h1[1] - h2[1]) <= HI_RIV_GAP && HI_div(o) === dv) out.push({ o: o.tid, dv: { S: h1[0], a: h1.slice(1, 3), b: h2.slice(1, 3) }, sc: -Math.abs(h1[1] - h2[1]) });
+	}
+	out.sort((x, y) => (x.po ? 0 : 1) - (y.po ? 0 : 1) || y.sc - x.sc);
+	const m = new Map(out.slice(0, HI_RIV_N).map((x) => [x.o, x])); HI.riv.m.set(tid, m); return m;
+}
+const HI_rivTag = '<span class="tag hi-riv">Rival</span>';
+// The Rival tag next to an opponent in Coming up (Home) and the schedule.
+addSlot("opp-tag", (tid, o) => (HI_rivals(tid).has(o) ? HI_rivTag : ""));
+// Why a team is a rival, from the point of view of team tid.
+function HI_rivWhy(tid, x) {
+	const nm = esc(team(tid).ab);
+	if (x.po) { const a = x.po; return a.n5 >= 2 ? `${a.n5} playoff meetings since ${seasonName(a.from)}` : `${a.n} playoff meetings, the last in ${seasonName(a.last)}`; }
+	return `division rival: ${nm} ${x.dv.a[0]}–${x.dv.a[1]}, ${esc(team(x.o).ab)} ${x.dv.b[0]}–${x.dv.b[1]} in ${seasonName(x.dv.S)}`;
+}
+
+/* ---------- F8: the team page (Playoff history) and the head-to-head sheet (series records) ---------- */
+const HI_PH_N = 8;
+function HI_phHtml(tid) {
+	const L = HI_ph(), rows = L.l.filter((r) => r[2] === tid || r[3] === tid), riv = [...HI_rivals(tid).values()];
+	if (!rows.length && !riv.length) return "";
+	const won = rows.filter((r) => r[2] === tid).length, titles = rows.filter((r) => r[1] === 4 && r[2] === tid).length, by = new Map();
+	for (const r of rows) { const o = r[2] === tid ? r[3] : r[2], a = by.get(o) || [0, 0]; a[r[2] === tid ? 0 : 1]++; by.set(o, a); }
+	const most = [...by].sort((x, y) => y[1][0] + y[1][1] - (x[1][0] + x[1][1]))[0], all = HI.phAll === tid, shown = rows.slice().reverse().slice(0, all ? 999 : HI_PH_N);
+	const sum = [titles ? `${titles} title${titles === 1 ? "" : "s"}` : "", most && most[1][0] + most[1][1] > 1 ? `Most often met: the ${esc(HI_tn(most[0]))}, ${most[1][0] + most[1][1]} times (${most[1][0]}–${most[1][1]} in series)` : ""].filter(Boolean).join(" · ");
+	const then = (S, o) => { const a = G.legends && G.legends.ab && G.legends.ab[S]; return a && a[o] && a[o] !== team(o).ab ? ` <span class="mute">(then ${esc(a[o])})</span>` : ""; };
+	const row = (r) => {
+		const w = r[2] === tid, o = w ? r[3] : r[2], ttl = w && r[1] === 4;
+		return `<div data-a="viewteam" data-tid="${o}" style="cursor:pointer"><span><b>${seasonName(r[0])}</b> ${esc(HI_RW[r[1]][0].toUpperCase() + HI_RW[r[1]].slice(1))}<span class="sub">${w ? `Beat the ${esc(HI_tn(o))} ${r[4]}–${r[5]}` : `Lost ${r[5]}–${r[4]} to the ${esc(HI_tn(o))}`}${then(r[0], o)}</span></span>${ttl ? '<span class="tag ok">Champions</span>' : `<b class="${w ? "good" : "bad"}">${w ? "W" : "L"}</b>`}</div>`;
+	};
+	return `<section class="hi-ph"><h2 class="d">Playoff history <small>${rows.length ? `${won}–${rows.length - won} in series` : "no series yet"}</small></h2>
+	${riv.map((x) => `<p class="note">${HI_rivTag} <b>${esc(HI_tn(x.o))}</b>: ${HI_rivWhy(tid, x)}.</p>`).join("")}
+	${rows.length ? `${sum ? `<p class="note">${sum}.</p>` : ""}<div class="list">${shown.map(row).join("")}</div>${rows.length > HI_PH_N ? `<button class="btn alt" data-a="hiphall" data-tid="${tid}">${all ? "Show fewer" : `Show all ${rows.length} series`}</button>` : ""}` : ""}
+	${L.since && L.since > G.start ? `<p class="note">Series are counted from ${seasonName(L.since)}, when this page arrived. Earlier playoff runs are in Franchise history.</p>` : ""}</section>`;
+}
+ACTS.hiphall = (d) => { HI.phAll = HI.phAll === +d.tid ? null : +d.tid; };
+addSlot("roster-mine", (tid) => HI_phHtml(tid));
+addSlot("roster-team", (tid) => HI_phHtml(tid));
+// Results and head-to-head: series records against each team met in the playoffs.
+addSlot("tlog-bottom", (tid) => {
+	const L = HI_ph(), by = new Map();
+	for (const r of L.l) { if (r[2] !== tid && r[3] !== tid) continue; const o = r[2] === tid ? r[3] : r[2], a = by.get(o) || { w: 0, l: 0, last: null }; a[r[2] === tid ? "w" : "l"]++; a.last = r; by.set(o, a); }
+	if (!by.size) return "";
+	const riv = HI_rivals(tid), rows = [...by].sort((x, y) => y[1].w + y[1].l - (x[1].w + x[1].l) || y[1].last[0] - x[1].last[0]);
+	return `<h2 class="d">Playoff series</h2><div class="scroll"><table class="hi-pst"><tr><th>Opponent</th><th>Series</th><th>Last met</th></tr>${rows.map(([o, a]) => `<tr data-a="tlog" data-tid="${o}"><td>${tname(team(o))}${riv.has(o) ? HI_rivTag : ""}</td><td class="${a.w > a.l ? "good" : a.w < a.l ? "bad" : ""}">${a.w}–${a.l}</td><td>${a.last[2] === tid ? "Won" : "Lost"} ${seasonName(a.last[0])}<span class="sub">${esc(HI_RW[a.last[1]])}</span></td></tr>`).join("")}</table></div><p class="note">Playoff series won and lost${L.since && L.since > G.start ? `, counted from ${seasonName(L.since)}` : ""}.</p>`;
+});

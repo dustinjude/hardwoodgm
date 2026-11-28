@@ -75,3 +75,31 @@ addSlot("draft-top", (live) => {
 	}
 	return `<section class="of-dd"><p class="note"><b>Picks can be traded until they are made.</b> A pick's price goes by its exact slot: No. 3 is worth far more than No. 14. <button class="linkbtn" data-a="of_dd">${UI.ofDD ? "Hide picks" : "Trade a pick"}</button></p>${UI.ofDD ? `<div class="list">${rows.join("") || '<div class="mute">No picks left to trade.</div>'}</div>` : ""}</section>`;
 });
+
+/* ---------- where each computer team is headed (F4) ----------
+   teamDirs() / teamDir(tid) / DIRTXT / assetFor / pickFor live in app.js (trades): the trade rules use them. Here: the
+   label on a team's page and on the trade screen, the "Who's selling" list, and deadline week. */
+const OF_dirLine = (tid) => { if (tid == null || tid === G.userTid) return ""; const d = teamDir(tid), [h, t] = DIRTXT[d]; return `<p class="note of-dir of-dir-${d}"><b>${h}:</b> ${t}.</p>`; };
+addSlot("trade-team", (tid) => OF_dirLine(tid));
+addSlot("roster-team", (tid) => { const l = OF_dirLine(tid); return l ? `<section><h2 class="d">Front office</h2>${l}</section>` : ""; });
+// Veterans on teams building for later: the players most likely to be had. "Ask about him" opens the trade screen with him ticked.
+const OF_sellers = (pos) => { const m = teamDirs(), plus = off() ? 1 : 0; return G.players.filter((p) => p.tid >= 0 && p.tid !== G.userTid && m[p.tid] && m[p.tid].d === "build" && age(p) + plus >= 27 && p.ovr >= 70 && (!pos || p.pos.includes(pos))).sort((a, b) => b.ovr - a.ovr); };
+ACTS.of_sell = () => { UI.ofSell = !UI.ofSell; };
+ACTS.of_sellpos = (d) => { UI.ofSellPos = d.k || ""; };
+ACTS.of_ask = (d) => { const p = byId(+d.id); if (!p || p.tid < 0 || p.tid === G.userTid) return; UI.tradeTid = p.tid; UI.tradeA = []; UI.tradePA = []; UI.tradeB = [p.id]; UI.tradePB = []; UI.block = null; UI.ofSell = false; UI.tab = "moves"; UI.moves = "trade"; UI.keepScroll = false; };
+addSlot("trade-top", () => {
+	if (tradeShut()) return "";
+	const pos = UI.ofSellPos || "", all = OF_sellers(""), ps = pos ? all.filter((p) => p.pos.includes(pos)) : all;
+	if (!UI.ofSell) return `<section class="of-sell"><button class="btn alt" data-a="of_sell">Who's selling? ${all.length} veteran${all.length === 1 ? "" : "s"}</button></section>`;
+	return `<section class="of-sell"><h2 class="d">Who's selling <small>veterans on teams building for later</small></h2><div class="chips">${POSF.map(([k, l]) => `<button class="chip" aria-pressed="${pos === k}" data-a="of_sellpos" data-k="${k}">${l}</button>`).join("")}</div><div class="list">${ps.slice(0, 12).map((p) => `<div><span class="of-who"><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · ${age(p) + (off() ? 1 : 0)} · ${esc(team(p.tid).ab)} · ${money(p.sal)} to ${p.exp}</span></span><span class="ovr">${p.ovr}</span><button class="btn alt" data-a="of_ask" data-id="${p.id}">Ask about him</button></div>`).join("") || '<div class="mute">Nobody at that position.</div>'}</div><p class="note">Teams building for later ask less for players 27 and older and pay more for young players and picks. <button class="linkbtn" data-a="of_sell">Hide the list</button></p></section>`;
+});
+// Deadline week: a news line naming the buyers and sellers, and a few extra deals between them.
+const OF_and = (l) => (l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " and " + l[l.length - 1]);
+on("dayEnd", (day, kind) => {
+	if (kind !== "regular" || !opt("deadline") || G.god) return; const D = DEADLINE();
+	if (G.day === D - 6) {
+		const m = teamDirs(), pickN = (d) => G.teams.filter((t) => t.tid !== G.userTid && m[t.tid] && m[t.tid].d === d).sort((a, b) => m[a.tid].rank - m[b.tid].rank), buy = pickN("win").slice(0, 3), sell = pickN("build").slice(-3);
+		if (buy.length && sell.length) news(`Deadline week: the ${OF_and(buy.map((t) => t.name))} are buying, and the ${OF_and(sell.map((t) => t.name))} are listening to offers for their veterans.`);
+	}
+	if (G.day >= D - 6 && G.day < D && Math.random() < .3) aiTrade();
+});

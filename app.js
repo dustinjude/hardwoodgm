@@ -1055,7 +1055,35 @@ function startSeason() {
 
 /* ---------- trades ---------- */
 // What a player is worth in a trade. Value climbs steeply at the top: one 95 is worth far more than three 80s.
-function asset(p) { const a = age(p) + (off() ? 1 : 0), e = p.ovr + (a <= 24 ? .6 * (p.pot - p.ovr) : a <= 26 ? .3 * (p.pot - p.ovr) : 0) - Math.max(0, a - 29) * 1.6, yrs = Math.max(1, p.exp - G.season + (off() ? 0 : 1)); return Math.pow(Math.max(0, e - 58), 3) / 350 - Math.max(0, p.sal - fair(Math.round(e), a)) * yrs * .35; }
+// assetParts = [what his play is worth, what his contract costs beyond a fair salary]; asset = the difference, the same
+// for every team (expansion keepers, sorting). assetFor(p, tid) is what one computer team would pay (F4).
+function assetParts(p) { const a = age(p) + (off() ? 1 : 0), e = p.ovr + (a <= 24 ? .6 * (p.pot - p.ovr) : a <= 26 ? .3 * (p.pot - p.ovr) : 0) - Math.max(0, a - 29) * 1.6, yrs = Math.max(1, p.exp - G.season + (off() ? 0 : 1)); return [Math.pow(Math.max(0, e - 58), 3) / 350, Math.max(0, p.sal - fair(Math.round(e), a)) * yrs * .35]; }
+function asset(p) { const [v, c] = assetParts(p); return v - c; }
+/* Where each computer team is headed: "win" (chasing a title), "build" (building for later) or "mid" (in between).
+   Teams are ranked by team rating, with this season's record mixed in as the season goes on (as for the pick order):
+   the top 30% chase a title, the bottom 30% build for later, and so does a team in the bottom half whose eight best
+   players average 25 or younger. Worked out once a week in the season and once a day in the offseason. */
+let TDIR = { key: "", m: null };
+function teamDirs() {
+	const key = G.season + "|" + G.phase + "|" + (G.phase === "regular" ? Math.floor(G.day / 7) : G.day) + "|" + (G.faDay || 0) + "|" + G.teams.length; if (TDIR.key === key && TDIR.m) return TDIR.m;
+	const R = allRatings(), w = G.phase === "regular" ? clamp(G.day / Math.max(1, (G.sched || []).length / 2), 0, 1) : G.phase === "playoffs" ? 1 : 0, N = G.teams.length, sc = (t) => w * pct(t) + (1 - w) * R[t.tid] / 100, m = {};
+	G.teams.slice().sort((a, b) => sc(b) - sc(a)).forEach((t, i) => {
+		const top = roster(t.tid).sort((a, b) => b.ovr - a.ovr).slice(0, 8), ag = top.reduce((s, p) => s + age(p) + (off() ? 1 : 0), 0) / (top.length || 1), q = N > 1 ? i / (N - 1) : .5;
+		m[t.tid] = { d: q <= .3 ? "win" : q >= .7 || (q >= .5 && ag <= 25) ? "build" : "mid", rank: i + 1, age: Math.round(ag * 10) / 10 };
+	});
+	TDIR = { key, m }; return m;
+}
+const teamDir = (tid) => (tid == null || tid === G.userTid || !G.teams[tid] ? "mid" : (teamDirs()[tid] || { d: "mid" }).d);
+const DIRTXT = { win: ["Chasing a title", "wants proven players now and cares less about draft picks"], build: ["Building for later", "wants players 25 and under and draft picks, and will sell veterans"], mid: ["In the middle", "weighs every deal on its merits"] };
+// A rebuilding team pays more for youth and picks, less for veterans and minds bad contracts more; a contender the reverse.
+function dirMul(p, d) {
+	const a = age(p) + (off() ? 1 : 0);
+	if (d === "build") return a <= 22 ? 1.18 : a <= 25 ? 1.1 : a <= 27 ? 1 : a <= 30 ? .9 : .82;
+	if (d === "win") return a >= 26 && p.ovr >= 70 ? 1.1 : a <= 23 && p.ovr < 68 ? .88 : 1;
+	return 1;
+}
+function assetFor(p, tid) { const d = teamDir(tid), [v, c] = assetParts(p); return v * dirMul(p, d) - c * (d === "build" ? 1.15 : d === "win" ? .9 : 1); }
+const pickFor = (k, tid) => pickVal(k) * { build: 1.2, win: .85, mid: 1 }[teamDir(tid)];
 // A team only has so many minutes to give: the best piece coming back counts in full, each extra piece for less.
 const packageVal = (vals) => vals.sort((x, y) => y - x).reduce((s, v, i) => s + v * [1, .85, .55, .3, .15][Math.min(i, 4)], 0);
 // The deal on the table: the trade screen's picks (UI.tradeTid, tradeA/B, tradePA/PB) by default, or any deal passed as
@@ -1079,7 +1107,7 @@ function tradeCheck(deal) {
 	const S = tradeSel(deal), { A, B, PA, PB } = S, sum = (x, f) => x.reduce((s, p) => s + f(p), 0), sides = tradeSides(S), r = { ok: false, msg: "", get: 0, give: 0, need: 0, ratio: null, why: "", rule: null, sides };
 	if (tradeShut()) return { ...r, why: "deadline", msg: "The trade deadline has passed." };
 	if (!(A.length + PA.length) || !(B.length + PB.length)) return { ...r, why: "empty", msg: "Pick something from each side." };
-	const get = packageVal([...A.map(asset), ...PA.map(pickVal)]), give = sum(B, (p) => asset(p) * (p.ovr >= 92 ? 1.25 : 1)) + sum(PB, pickVal), need = give * [.98, 1.08, 1.22][G.diff == null ? 1 : G.diff] + .5;
+	const va = (p) => assetFor(p, S.tid), vk = (k) => pickFor(k, S.tid), get = packageVal([...A.map(va), ...PA.map(vk)]), give = sum(B, (p) => va(p) * (p.ovr >= 92 ? 1.25 : 1)) + sum(PB, vk), need = give * [.98, 1.08, 1.22][G.diff == null ? 1 : G.diff] + .5;
 	Object.assign(r, { get, give, need, ratio: need > .05 ? get / need : get >= need ? 1 : 0 });
 	for (const x of sides) {
 		const who = x.me ? "You" : "They";
@@ -1123,22 +1151,27 @@ function tradeView() {
 	const block = UI.block ? `<div class="list">${UI.block.map((x, i) => `<div><span><b>${esc(team(x.tid).name)}</b> would give <span class="sub">${esc(offerText(x, 0))}</span></span><button class="btn" data-a="blockpick" data-i="${i}">Review</button></div>`).join("") || '<div class="mute">Nobody is offering anything for that.</div>'}</div>` : "";
 	return slot("trade-top", o.tid) + `<section><h2 class="d">Trade</h2><div class="row"><label for="tradeteam" class="note">With</label><select id="tradeteam" data-a="tradeteam">${G.teams.filter((t) => t.tid !== G.userTid).map((t) => `<option value="${t.tid}" ${t.tid === o.tid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select></div>${slot("trade-team", o.tid)}<p class="${c.ok ? "good" : "note"}"><b>${esc(c.msg)}</b></p>${slot("trade-verdict", o.tid, c)}${tradeTalkHtml()}<div class="row"><button class="btn go" data-a="trade" ${c.ok ? "" : "disabled"}>Make this trade</button>${c.ok ? "" : '<button class="btn alt" data-a="whatwould">What would it take?</button>'}<button class="btn alt" data-a="shop" ${UI.tradeA.length + UI.tradePA.length ? "" : "disabled"}>Shop what I send to every team</button>${G.god && !c.ok ? '<button class="btn alt" data-a="forcetrade">Force this trade</button>' : ""}</div>${block}<h2 class="d">You send</h2>${pick(sortRoster(G.userTid), UI.tradeA, "A")}${pks(G.userTid, UI.tradePA, "A")}<h2 class="d">${esc(o.name)} send</h2>${pick(sortRoster(o.tid), UI.tradeB, "B")}${pks(o.tid, UI.tradePB, "B")}${slot("trade-bar", o.tid, c)}</section>` + slot("trade-bottom", o.tid);
 }
-// Computer teams deal with each other: a winning team takes a veteran from a losing one for youth and a first-round pick.
+// Computer teams deal with each other: a team chasing a title takes a veteran (27 or older, 74+, one of the seller's
+// two best) from a team building for later, for
+// young players and a first-round pick. Each side judges the deal its own way (assetFor / pickFor): the seller wants
+// at least 85% of what it thinks the veteran is worth, and the buyer will not pay more than 1.6 times what he is worth
+// to it.
 function aiTrade() { for (let i = 0; i < 8; i++) if (aiTradeOnce()) return; }
 function aiTradeOnce() {
-	const st = standings().filter((t) => t.tid !== G.userTid), n = Math.floor(st.length / 3), A = st[rnd(0, n - 1)], B = st[st.length - 1 - rnd(0, n - 1)];
-	const target = roster(B.tid).filter((p) => age(p) >= 28 && p.ovr >= 76).sort((a, b) => b.ovr - a.ovr)[0]; if (!target) return;
-	const tv = asset(target); if (tv < 3) return;
+	const dirs = teamDirs(), ais = G.teams.filter((t) => t.tid !== G.userTid), buy = ais.filter((t) => dirs[t.tid] && dirs[t.tid].d === "win"), sell = ais.filter((t) => dirs[t.tid] && dirs[t.tid].d === "build");
+	if (!buy.length || !sell.length) return; const A = buy[rnd(0, buy.length - 1)], B = sell[rnd(0, sell.length - 1)];
+	const vets = roster(B.tid).filter((p) => age(p) + (off() ? 1 : 0) >= 27 && p.ovr >= 74).sort((a, b) => b.ovr - a.ovr), target = vets[rnd(0, Math.min(1, vets.length - 1))]; if (!target) return;
+	const tvB = assetFor(target, B.tid), tvA = assetFor(target, A.tid); if (tvB < 3) return;
 	const pool = roster(A.tid).sort((a, b) => b.ovr - a.ovr).slice(3), pick = G.picks.find((k) => k.t === A.tid && k.r === 1 && k.y === G.season + (off() ? 1 : 0));
-	const give = []; let gv = pick ? pickVal(pick) : 0;
-	for (const p of pool.filter((x) => age(x) <= 25).sort((a, b) => asset(b) - asset(a))) { if (gv >= tv * .9) break; give.push(p); gv += asset(p); }
-	if (gv < tv * .85 || gv > tv * 1.8) return;
+	const give = []; let gv = pick ? pickFor(pick, B.tid) : 0, ga = pick ? pickFor(pick, A.tid) : 0;
+	for (const p of pool.filter((x) => age(x) <= 25).sort((a, b) => assetFor(b, B.tid) - assetFor(a, B.tid))) { if (gv >= tvB * .9) break; give.push(p); gv += assetFor(p, B.tid); ga += assetFor(p, A.tid); }
+	if (gv < tvB * .85 || ga > tvA * 1.6) return;
 	let out = give.reduce((s, p) => s + p.sal, 0); const fill = pool.filter((p) => !give.includes(p)).sort((a, b) => asset(a) - asset(b));
 	const over = () => payroll(A.tid) - out + target.sal > opt("cap") && target.sal > out * 1.25 + .1;
 	while (over() && fill.length) { const f = fill.shift(); give.push(f); out += f.sal; }
 	if (over() || (payroll(B.tid) - target.sal + out > opt("cap") && out > target.sal * 1.25 + .1) || roster(B.tid).length - 1 + give.length > RMAX) return;
 	const label = [...give.map((p) => p.n), pick ? pkLabel(pick) : ""].filter(Boolean).join(", ");
-	target.tid = A.tid; give.forEach((p) => { p.tid = B.tid; }); if (pick) pick.t = B.tid;
+	target.tid = A.tid; give.forEach((p) => { p.tid = B.tid; }); if (pick) pick.t = B.tid; syncDraft();
 	news(`Trade: the ${A.name} get ${target.n} from the ${B.name} for ${label}.`); emit("trade", { user: false, a: A.tid, b: B.tid, toA: [target.id], toB: give.map((p) => p.id), picksToA: [], picksToB: pick ? [pick] : [] }); fillRosters(false); return true;
 }
 
@@ -1163,18 +1196,24 @@ function takeJob(tid) { G.userTid = tid; G.fired = false; G.owner = { w: 0, p: 0
 // What would a team give for what you are shopping? They add their best pieces for as long as they would still say yes.
 function buildOffer(tid, cap) {
 	const keep = [UI.tradeTid, UI.tradeB, UI.tradePB]; UI.tradeTid = tid; UI.tradeB = []; UI.tradePB = []; let v = 0;
-	const c = [...roster(tid).map((p) => ({ v: asset(p), l: UI.tradeB, x: p.id })), ...tradablePicks(tid).map((k) => ({ v: pickVal(k), l: UI.tradePB, x: pkKey(k) }))].filter((x) => x.v > 1).sort((a, b) => b.v - a.v);
+	const c = [...roster(tid).map((p) => ({ v: assetFor(p, tid), l: UI.tradeB, x: p.id })), ...tradablePicks(tid).map((k) => ({ v: pickFor(k, tid), l: UI.tradePB, x: pkKey(k) }))].filter((x) => x.v > 1).sort((a, b) => b.v - a.v);
 	for (const x of c) { if (UI.tradeB.length + UI.tradePB.length >= 3) break; if (cap && v + x.v > cap) continue; x.l.push(x.x); if (tradeCheck().ok) v += x.v; else x.l.pop(); }
 	const out = { tid, A: UI.tradeA.slice(), PA: UI.tradePA.slice(), B: UI.tradeB, PB: UI.tradePB, v }; [UI.tradeTid, UI.tradeB, UI.tradePB] = keep; return v > 0 ? out : null;
 }
 const offerText = (o, side) => [...(side ? o.A : o.B).map((id) => { const p = byId(id); return p ? `${p.n} (${p.ovr})` : ""; }), ...(side ? o.PA : o.PB).map((k) => { const x = pkFind(k); return x ? pkLabel(x) : ""; })].filter(Boolean).join(", ");
 const offerLive = (o) => o.s === G.season && G.day - o.day <= 12 && o.A.every((id) => (byId(id) || {}).tid === G.userTid) && o.B.every((id) => (byId(id) || {}).tid === o.tid);
+// A computer team that wants one of your players makes an offer: the teams that would pay the most for him (their
+// direction, and how much better he is than what they have at his position) are the likeliest to call.
+const POSW = { PG: "point guard", SG: "shooting guard", G: "guard", GF: "wing", SF: "small forward", F: "forward", PF: "power forward", FC: "big man", C: "center" };
+const posGap = (tid, p) => { const ls = [..."GFC"].filter((l) => p.pos.includes(l)), best = roster(tid).filter((x) => ls.some((l) => x.pos.includes(l))).reduce((m, x) => Math.max(m, x.ovr), 0); return p.ovr - best; };
 function aiOffer() {
 	if (G.phase === "playoffs") return; const mine = roster(G.userTid).filter((p) => p.ovr >= 72 && !p.inj); if (!mine.length) return;
-	const p = mine[rnd(0, mine.length - 1)], ts = G.teams.filter((t) => t.tid !== G.userTid), t = ts[rnd(0, ts.length - 1)], keep = [UI.tradeA, UI.tradePA];
-	UI.tradeA = [p.id]; UI.tradePA = []; const o = buildOffer(t.tid, asset(p) * .95); [UI.tradeA, UI.tradePA] = keep;
-	if (!o || o.v < asset(p) * .75) return; o.s = G.season; o.day = G.day; G.offers.unshift(o); G.offers.length = Math.min(G.offers.length, 3);
-	news(`The ${t.name} have made you an offer for ${p.n}. It is on your Home screen.`);
+	const p = mine[rnd(0, mine.length - 1)], base = Math.max(1, asset(p)), want = G.teams.filter((t) => t.tid !== G.userTid).map((t) => ({ t, w: assetFor(p, t.tid) / base + clamp(posGap(t.tid, p), -10, 10) * .02 + Math.random() * .15 })).sort((a, b) => b.w - a.w);
+	if (!want.length) return; const t = want[rnd(0, Math.min(2, want.length - 1))].t, keep = [UI.tradeA, UI.tradePA], worth = assetFor(p, t.tid);
+	UI.tradeA = [p.id]; UI.tradePA = []; const o = buildOffer(t.tid, worth * .95); [UI.tradeA, UI.tradePA] = keep;
+	if (!o || o.v < worth * .75) return; o.s = G.season; o.day = G.day; G.offers.unshift(o); G.offers.length = Math.min(G.offers.length, 3);
+	const d = teamDir(t.tid), a = age(p), what = `your ${POSW[p.pos] || "player"}, ${p.n}`;
+	news(`${d === "win" ? `The ${t.name} are chasing a title and want ${what}` : d === "build" && a <= 25 ? `The ${t.name} are building for later and like ${what}` : `The ${t.name} want ${what}`}. Their offer is on your Home screen.`);
 }
 function allStar() {
 	const el = G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= .5 * (team(p.tid).w + team(p.tid).l)), sides = [0, 1].map((c) => el.filter((p) => team(p.tid).cid === c).sort((a, b) => MVS(b) - MVS(a)).slice(0, 12));

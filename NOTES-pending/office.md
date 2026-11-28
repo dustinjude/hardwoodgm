@@ -53,8 +53,56 @@ env(safe-area-inset-bottom))` inside the trade `<section>` (no change to `main`'
 height shows up there (set `--tabs-h` if the tabs change). The bar's button is the same `data-a="trade"` action. A
 toast moves up to 150 px while the bar is on screen (`#app:has(.of-bar) .toast`).
 
+## R9 + F6 Draft picks priced by the team that owns them, and trades on draft day
+
+**For the player.** Pick rows on the trade screen have a second line: "likely a top-5 pick", "likely a top-10 pick",
+"likely a lottery pick", "likely mid first round", "likely late first round" for the next draft; "could be high: a weak
+team today", "likely late: a strong team today" or "too early to tell" for later ones. Computer teams price picks the
+same way, so a bad team's future first costs real value and a contender's is cheap, and a pick no longer jumps in price
+the day the season starts. During the draft, picks not yet made can be traded: the Draft screen says "Picks can be
+traded until they are made" with Trade a pick, which lists the picks coming up (yours with Trade this pick, the next six
+of other teams' first-rounders with Ask about it); each opens the trade screen with that pick ticked. This draft's
+picks are labelled "2025 1st-round pick (No. 3, from DEN)" and "3 picks away"; the draft order follows the trade and the
+board shows "via".
+
+**Value (app.js, draft picks).**
+- `SLOTV(s) = 3 + 55·e^(−(s−1)/5.5)` for first-round slot s (No. 1 58, No. 3 41, No. 6 25, No. 11 12, No. 15 7.3, No. 30
+  3.3). Group averages are close to the old step table (top 3: 49 vs 45, 4–8: 26 vs 24, 9–14: 11.5 vs 12, 15–22: 5.5 vs
+  7, 23–30: 3.6 vs 4; mean over 30 slots 14.0 vs 13.8). `SLOTAVG(n)` = the mean over n teams.
+- `pickOrders()` (cached per season, day, phase, FA day and team count in `PV`): `now` = teams worst first by
+  `w·(win% + point diff/1e6) + (1−w)·rating/100` with `w = day / (half the schedule)` capped at 1 in the regular
+  season, 1 in the playoffs, 0 in the offseason; `later` = by rating only. `allRatings()` once per cache key.
+- `pickInfo(k)`: during the draft `{ exact, slot, no, used }`; otherwise `t` = seasons until its draft (in season
+  `y − season + 1 − share of the season played`, in the offseason `y − season`), `slot` from `now` (t ≤ 1) or `later`,
+  `c = .85·e^(−.55t)` (.95 with no lottery), `disc = 1` up to t = 1, then `1 − .12(t−1)` (min .6).
+- `pickVal(k)`: second round 1; during the draft `SLOTV(exact slot)`; else `disc·(c·SLOTV(slot) + (1−c)·SLOTAVG)`.
+  The offseason price of next year's pick and its opening-day price use the same t = 1, so they match on the same
+  rosters (measured 0.0% change).
+- `pkProj(k)`: the label above. `pkLabel(k)` adds "No. N" during the draft (news lines and offers use it). `pkShort(k)`:
+  "2026 1st" or "No. 3 pick" (the trade bar).
+
+**Draft-day trading.** `draftOn()` (regular draft with `G.draft.orig`; older saves without `orig` simply cannot trade
+picks mid-draft), `draftSlot(k)` (index in `G.draft.order`: round one by `orig.slice(0, n)`, round two from `n`),
+`pickOpen(k)` (future drafts; this season's outside the offseason; during the draft the picks not yet made),
+`tradablePicks(tid)` uses it, `syncDraft()` (after any trade during the draft: `order[i]` = owner of the pick for slot
+i, from `G.picks`), called from `doTrade`. No save change: `G.draft.order` is updated in place and picks keep their shape.
+office.js: slot `draft-top` (live only) with `UI.ofDD` toggle, acts `of_dd`, `of_trpick` (`data-k` = pick key) →
+`OF_tradePick(key)`.
+
+**Measured** (office-picks, 2024 league, BOS; value in asset() units: 10 ≈ a prime 73, 45 ≈ a prime 83):
+- Opening day: this season's firsts worst team 35.6, middle 10.4, best 8.7 (old 45 / 12 / 4); next season's 23.3 /
+  10.5 / 9.6 (old flat 10); two seasons out 16.1 / 9.7 / 9.3 (old flat 8).
+- Day 35: this season's 41.3 / 9.4 / 7.3.
+- Free agency after the 2024 draft: next season's 35.6 / 10.4 / 8.7 (old flat 10, then 45 / 12 / 4 on opening day);
+  two out 23.3 / 10.5 / 9.6. Summer to opening day on the same rosters: 0.0% change.
+- During the draft: No. 3 41.2, No. 14 8.2.
+
 ## Tests
 
+- `tests/office-picks.mjs` (in run-all): prices by team for this, next and the season after, labels, the spread late in
+  the season, pick lines on the trade screen, summer = opening-day price, exact-slot values and labels during the draft,
+  trading your pick away (order, news, "via" on the board), trading up for a pick coming up, made picks dropping out of
+  the lists, the Draft screen box and Trade this pick, and the draft finishing with this year's picks gone.
 - `tests/office-trade.mjs` (in run-all): the cap limit in dollars and on screen, payroll after, the meter percentage and
   colour, both summary lines, `tradeCheck(deal)` off screen (screen's deal untouched; players a side does not own are
   dropped), the What-would note and its removal, and at 390x844: no bar with nothing ticked, a tap far down the list

@@ -24,3 +24,10 @@
 /* draft-day trades */
 .of-dd .list .btn { flex: none; min-width: 132px; }
 .of-mine { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* team direction, who's selling */
+.of-dir b { color: var(--ink); }
+.of-sell .list > div { gap: 8px; }
+.of-sell .of-who { flex: 1; min-width: 0; }
+.of-sell .of-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.of-sell .list .btn { flex: none; padding: 0 12px; }

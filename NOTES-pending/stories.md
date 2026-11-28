@@ -482,9 +482,10 @@ default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are 
 
 ## Regression (end of part 2)
 
-- `CHROME=/opt/pw-browsers/chromium PORT=4800 JOBS=2 RETRY=1 node tests/run-all.mjs`: 45 of 45 passed in 3.5 min
-  (`stories-series` failed once under load and passed on retry; it now waits for its sheet). The new story tests take
-  4 to 9 s each. `fn-claude` passes with every new kind.
+- `CHROME=/opt/pw-browsers/chromium PORT=4800 JOBS=2 RETRY=1 node tests/run-all.mjs`: 45 of 45 passed in 2.9 min with
+  no retries on the final run (an earlier run had `stories-series` fail once under load and pass on retry; it now waits
+  for its sheet). `ONLY=mig` (old/v20 and old/v21 saves) passes. The new story tests take 4 to 9 s each. `fn-claude`
+  passes with every new kind.
 - 390x844 screenshots of every changed screen were taken and looked at (`stories-career-*`, `stories-real`,
   `stories-franchise*`, `stories-radio-*`, `stories-press-*`, `stories-film`, `stories-mailbag`, `stories-voice`).
 

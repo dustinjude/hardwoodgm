@@ -15,7 +15,11 @@ cause, fix, test.
   tap that fast, and the redraw keeps what is typed and focused.
 - Fix: `settle(page)` in tests/lib.mjs waits until `#app` has gone 250 ms without a full redraw (at most 5 s).
   office-picks waits for it before and after the tap. No check changed.
-- Test: office-picks passes 8 runs in a row.
+- A second cause showed up in 3 runs of 8 once the first was fixed: history's Season in review is a sheet shown once,
+  on the first render in the draft with no sheet open, and the test's own `UI.sheet = null; render()` could be that
+  render, so the tap went into the review sheet. The test now closes a sheet that opens on that render, as the
+  player would. (The game is right: the review is meant to greet the draft once.)
+- Test: office-picks passes 10 runs in a row.
 
 ### 2. phone-saves failed ("Try saving again works once there is room")
 

@@ -83,7 +83,8 @@ check(up.ok && up.mine && up.owner, "trading up: a pick coming up becomes yours"
 const used = await ev(() => { const H = window.HG, G = H.G, d = G.draft; if (d.order[d.i] === G.userTid) H.act("autopick", {}); while (G.phase === "draft" && G.draft.i < 5) { if (G.draft.order[G.draft.i] === G.userTid) H.act("autopick", {}); else { window.HG.act("draftnext", {}); } } const k = G.picks.find((x) => x.y === G.season && x.r === 1 && x.o === G.draft.orig[0]); return { open: pickOpen(k), proj: pkProj(k), list: tradablePicks(k.t).includes(k) }; });
 check(!used.open && !used.list && used.proj === "already made", "picks already made drop out of the trade lists", JSON.stringify(used));
 // The box on the Draft screen.
-await ev(() => { const H = window.HG; H.UI.tab = "moves"; H.UI.moves = "draft"; H.UI.sheet = null; H.UI.ofDD = false; H.render(); window.scrollTo(0, 0); });
+// (a sheet shown once, such as Season in review, can open on a render with no sheet: close it, as the player would)
+await ev(() => { const H = window.HG; H.UI.tab = "moves"; H.UI.moves = "draft"; H.UI.sheet = null; H.UI.ofDD = false; H.render(); if (H.UI.sheet) { H.UI.sheet = null; H.render(); } window.scrollTo(0, 0); });
 check(await ev(() => !!document.querySelector(".of-dd [data-a='of_dd']")), "the Draft screen offers draft-day trades");
 // (the story and advisor boxes on this screen read what they kept and draw it again a moment later: tap after that)
 await settle(page); await page.tap(".of-dd [data-a='of_dd']"); await sleep(120); await settle(page);

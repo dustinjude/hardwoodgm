@@ -515,7 +515,7 @@ long-sim progress and news sheets, coach box and tactics, and the part 1 screens
 - **Builder 1, P4:** the long-sim summary now takes playDays' own last-day message, so "Next: the play-in, …" shows
   after Play to the end of the regular season. P4's Home buttons (`go` `po:day`) go through simGo and play at once.
   During the play-in (round 0, no series) `PH_poLine` says nothing unless his season is over.
-- **Builder 1, B3:** `tests/jsc/autoswitch.js` starts asserting once `UI.autoN.id` exists.
+- **Builder 1, B3:** `tests/jsc/autoswitch.js` starts asserting once `UI.autoN.id` exists. (Done at integration, item 16: it now fails without `UI.autoN.id`, if the other league moved, or if auto-play still runs.)
 - **Builder 3, F4:** `PV` blends `R[t.tid] / 100` with the record; ratings above 80 or below 20 now bend (P3), so a
   very strong or weak team's blended value moves slightly. Orders by rating alone are unchanged.
 - **Builder 4:** its `emit("render")` (in render(), before the screen is drawn) must stay after this branch's first

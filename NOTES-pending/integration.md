@@ -343,6 +343,14 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   and all five feature styles included. The existing checks still cover the sign-in page never being kept and the
   update waiting for Update now or the next start (not offered during a coached game).
 
+### 16. tests/jsc/autoswitch.js only reported
+
+- Cause: written before the engine's B3 (auto-play remembers its league, `UI.autoN.id`) was merged, it printed what
+  happened and passed either way.
+- Fix: it now fails when auto-play does not know its league, when the league opened while it ran moved on, or when
+  auto-play is still running after the switch. On the merged game: "second league … now 2002–03 regular day 1; on
+  screen the second league; auto-play stopped". Runs in `tests/jsc/run.sh` (and so in phone-jsc).
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

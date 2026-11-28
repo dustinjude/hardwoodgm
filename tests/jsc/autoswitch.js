@@ -1,8 +1,7 @@
 // Auto-play while switching leagues: auto-play started in one league must never play seasons in another league that is
 // opened while it runs (a tap that lands on the leagues list between two seasons). Two leagues are saved, auto-play
 // starts in the first, and after its first season the second league is opened the way the leagues list opens it.
-// Auto-play remembering its own league comes with the engine work (builder 1's B3, UI.autoN.id); on a version without
-// it, this check says what happened and passes, so the harness stays usable on every branch.
+// Auto-play remembers its own league (UI.autoN.id, the engine's B3) and stops when another league is opened.
 //   tests/jsc/run.sh autoswitch
 JSC_loadGame();
 localStorage.clear();
@@ -21,6 +20,7 @@ var JSC_moved = JSC_b1.season !== JSC_b0.season || JSC_b1.phase !== JSC_b0.phase
 JSC_print("first league: " + seasonName(JSC_a1.season) + " " + JSC_a1.phase + "; second league: was " + seasonName(JSC_b0.season) + " day " + (JSC_b0.day + 1) + ", now " + seasonName(JSC_b1.season) + " " + JSC_b1.phase + (JSC_b1.phase === "regular" ? " day " + (JSC_b1.day + 1) : "") + "; on screen " + (G ? (G.id === JSC_B ? "the second league" : "the first league") : "no league") + "; auto-play " + (UI.autoN ? "still running" : "stopped"));
 if (G && G.id !== JSC_B) JSC_fail("the second league is not the one open");
 if (JSC_a1.season !== 2017) JSC_fail("the first league should have one season played, it is at " + JSC_a1.season);
-if (!JSC_knows) JSC_print(JSC_moved ? "auto-play went on in the second league: this version's auto-play does not remember its league yet (builder 1's B3); not counted" : "the second league was left alone");
-else if (JSC_moved) JSC_fail("auto-play played on in the league opened while it ran");
+if (!JSC_knows) JSC_fail("auto-play does not remember the league it started in (UI.autoN.id)");
+if (JSC_moved) JSC_fail("auto-play played on in the league opened while it ran");
+if (UI.autoN) JSC_fail("auto-play is still running after another league was opened");
 JSC_done();

@@ -210,6 +210,15 @@ function rotation(ps, tid) {
 	return h.map((p, i) => ({ p, m: m2[i] * 240 / s2, mn: mn[i] }));
 }
 const net = (rt) => rt.reduce((s, x) => s + x.m / 48 * imp(x.p.ovr + (x.mn == null ? 0 : x.m > x.mn ? -.35 * (x.m - x.mn) : .15 * (x.mn - x.m))), 0);
+/* A team's strength against the league average, as it enters the expected margin (K_MARGIN points a game per unit of
+   net()). The best real rosters of 1990-2026 are 4.5 to 8.7 net() above average; past CEIL.at each extra star adds less
+   and less, so a stacked team tops out near CEIL.at + CEIL.w instead of running away to 75-80 wins. It applies to every
+   team, the user's included. */
+const CEIL = { at: 7, w: 3 };
+function lopsided(n, ctx) {
+	if (ctx.nAvg == null) ctx.nAvg = ctx.rots.reduce((s, rt) => s + net(rt), 0) / Math.max(1, ctx.rots.length);
+	const g = n - ctx.nAvg; return K_MARGIN * (g <= CEIL.at ? g : CEIL.at + CEIL.w * Math.tanh((g - CEIL.at) / CEIL.w));
+}
 const wT = (p) => Math.max(.3, p.r[1] - 25);
 const wsum = (rt, f) => rt.reduce((s, x) => s + x.m * f(x.p), 0);
 /* ---------- possession engine ----------
@@ -242,7 +251,7 @@ function makeGame(h, a, ctx, userSide, opts) {
 	const starIx = (tid, id) => { const rt = ctx.rots[tid]; let k = id != null ? rt.findIndex((x) => x.p.id === id) : -1; if (k < 0) k = rt.slice(0, 8).reduce((b, x, j) => (x.p.ovr + 6 * x.f.uf > rt[b].p.ovr + 6 * rt[b].f.uf ? j : b), 0); return k; };
 	const mk = (tid, i) => ({ tid, i, ab: team(tid).ab, pts: 0, q: [0, 0, 0, 0], on: [], run: 0, to: 6, dl: 0, lock: null, lateFoul: false, wantTO: false, c: { pace: PL[i].pace, off: PL[i].off, star: starIx(tid, PL[i].star), def: PL[i].def, auto: true }, pl: ctx.rots[tid].map((x, k) => ({ ...x.f, k, tgt: x.m, min: 0, isOn: false, en: 1, L: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] })) });
 	const T = [mk(h, 0), mk(a, 1)], sum = (t, k) => t.pl.reduce((s, x) => s + x.tgt * x[k], 0);
-	const M = (K_MARGIN * (net(ctx.rots[h]) - net(ctx.rots[a])) + opt("hca")) * DRIFT, base = L[0] / E.pace * (G.cal || 1);
+	const M = (lopsided(net(ctx.rots[h]), ctx) - lopsided(net(ctx.rots[a]), ctx) + opt("hca")) * DRIFT, base = L[0] / E.pace * (G.cal || 1);
 	T.forEach((t, i) => {
 		// Teams full of players who attack the basket get to the line more often.
 		t.ff = clamp(Math.pow(sum(t, "wfd") / ctx.wfd, .6), .8, 1.25);

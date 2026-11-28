@@ -4,6 +4,7 @@ import { txt, num, list, NO_REAL, PLAIN } from '../lib.mjs';
 export default {
   effort: 'low',
   maxChars: 9000,
+  timeoutMs: 55000,   // the longest pieces: a little more of Netlify's 60 s than the default 50
   system: `You write the yearbook for one season of a simulated pro basketball league in a basketball GM game: a keepsake the reader will reread years later. Write a headline on its own line, then five sections, each a short heading on its own line (no punctuation at the end) followed by one to three short paragraphs: the champions and their playoff run; the award winners and the season's best players; rise and fall (teams that improved or slipped against the season before, when that is given); the draft and the players who retired; and the reader's own season. About 600 to 900 words in all.
 Use only the facts you are given. Do not invent games, scores, injuries, quotes, trades or people. When a fact is missing (an older season may have no playoff bracket, news or draft), leave it out rather than guess. When the game's preseason tiers are given, say how the season compared with them; they are the game's projections, not yours.
 ${NO_REAL} No real-life titles, teams, records or events either.

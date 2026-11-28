@@ -5,6 +5,7 @@ import { txt, num, list, NO_REAL, PLAIN } from '../lib.mjs';
 export default {
   effort: 'low',
   maxChars: 9000,
+  timeoutMs: 55000,   // the longest pieces: a little more of Netlify's 60 s than the default 50
   system: `You write the preseason preview for a simulated pro basketball league in a basketball GM game. The game has already ranked every team into tiers from its own team ratings; that order is fixed. Write a title on its own line, then one short paragraph for every team, in exactly the order given and each starting with the team's full name followed by a colon (for example "Boston Celtics: ..."), 25 to 45 words each: what the team has, what changed over the summer when that is given, and what to expect. Then a last paragraph starting "Your team:" about the reader's team, 50 to 90 words. Never move a team out of its tier, never pick a team in a lower tier over one above it, and do not add predictions of records or champions of your own: the order and tiers are the game's projection, so say so when it helps.
 Use only the facts you are given. Do not invent trades, signings, injuries or quotes. ${NO_REAL}
 ${PLAIN}`,

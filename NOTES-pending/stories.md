@@ -10,11 +10,14 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 
 ## Shared pieces (ai-stories.js, section "shared")
 
-- `ST` – memory: `cache` (KEEP values read for this league, `"<id>|<kind>|<key>"` → value or null), `scrap` (the
-  scrapbook map), `unknown` (names the game didn't know, see below), `odds`, `ed`.
+- `ST` – memory: `cache` (KEEP values read for this league, `"<id>|<kind>|<key>"` → value or null), `lists` (whole
+  KEEP kinds read with `stList`), `unknown` (names the game didn't know, see below), `odds` (series odds), `ed`
+  (yearbook editions), `pv` (preseason projections), `desk` (the draft column's grades).
 - `stKept(kind, key)` – a KEEP value for the current league: `undefined` while it is read (the screen re-renders once
-  it arrives, through `stRender()`), `null` when there is none. `stPut` / `stDel` write through the cache. The cache
-  is cleared on `load`, `leagueDelete`, a new league (`seasonStart` with first) and a fantasy draft start.
+  it arrives, through `stRender()`), `null` when there is none. A value put while the read was on its way wins.
+  `stList(kind)` – every value of a kind as a Map (key → value), the same way. `stPut` / `stDel` write through both.
+  `stNeed([[kind, key], …])` – a promise that resolves once all are read (for actions that must not start without
+  them). Everything is cleared on `load`, `leagueDelete`, a new league (`seasonStart` with first) and a fantasy draft.
 - `stRender()` – one full render on the next tick, keeping scroll and anything half typed in the assistant GM box;
   skipped while a live or coached game sheet is open.
 - `stFit(kind, facts, trims)` – trims the facts until `JSON.stringify({kind, facts})` is at most 15 000 characters
@@ -24,11 +27,18 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   paragraph and then "Read more".
 - `stLinker(key, extraNames)` – returns a function that escapes one line of a reply and links names the game knows:
   players still in the league open their page (`data-a="player"`), teams open their roster (`stteam`, which closes
-  the sheet). Capitalised two- or three-word names it doesn't know (not players, Hall of Famers, teams, regions or the
-  names in the facts) are logged once per reply in `ST.unknown` and with `console.info` (not an error); the tests
-  check that log. A stop list keeps headings and basketball words out of it.
+  the sheet). Runs of capitalised words are split at a stop list of headline and basketball words; each part of two
+  or more words that is not a player, Hall of Famer, team, region or a name in `extraNames` is logged once per reply
+  in `ST.unknown` and with `console.info` (not an error); the tests check that log.
 - `stWatch(key, done)` – polls a reply every 500 ms (up to two minutes) and calls `done(r)` once it finished.
-- `window.STORIES` – test hooks.
+- Registries per kind (all `Object.create(null)`): `ST_DONE[kind](key, r)` runs when a finished reply is drawn (and
+  from `stWatch`), used to keep things automatically; `ST_AUTO[kind](key, r)` replaces the Keep button with its own
+  line; `ST_SHOW[kind](piece)` draws a kept scrapbook piece; `ST_INFO[kind](key, r, text)` gives a piece's `title`,
+  `about` and `data`. `ST_SEASONED` lists kinds whose key's second part is the season; `ST_LABEL` names kinds.
+- `window.STORIES` – test hooks (state, the helpers above, the facts builders, `ST_LOOKBACK`).
+- **app.js**: not edited. No new slot, event or emit line was needed; everything uses existing slots (`ai-actions`,
+  `league-bottom`, `history-season`, `home-top`, `draft-top`, `draft-bottom`, `awards-bottom`) and events (`news`,
+  `save`, `load`, `seasonStart`, `draftStart`, `draftPick`, `draftEnd`, `leagueDelete`).
 
 ## C3 Scrapbook
 
@@ -58,7 +68,8 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 
 ## C1 Season yearbook
 
-- **Kind** `yearbook` (`kinds/yearbook.mjs`): streamed prose, effort `low`, `maxChars` 9000. Prompt: a headline, then
+- **Kind** `yearbook` (`kinds/yearbook.mjs`): streamed prose, effort `low`, `maxChars` 9000, `timeoutMs` 55000 (the
+  default is 50 000; Netlify stops a function at 60 s). Prompt: a headline, then
   five headed sections (the champions and their run; the awards and best players; rise and fall against the season
   before; the draft and retirements; your season), 600 to 900 words; only the facts given; a missing fact is left out,
   not guessed; the game's preseason tiers (when kept) are its projection; `NO_REAL` plus "No real-life titles, teams,
@@ -79,7 +90,7 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 - **Where**: the season sheet (League › History › a season, slot `history-season`), section "Yearbook": "Write the
   yearbook"; and a Home card (slot `home-top`) from the end of the Finals until the next season starts ("The 2015–16
   yearbook", which opens the season sheet and starts writing). League › History lists every season with a yearbook
-  (slot `league-bottom`, above the Scrapbook).
+  (slot `league-bottom`, above the Scrapbook). Right after it is written the box also offers "Write a new edition".
 - **Drawn**: headline and first section open, the other sections folded under their headings (`stFolded`); player
   names the game knows link to their page, team names to their roster; unknown full names are logged (`ST.unknown`).
 - **Kept on its own** (`ST_AUTO.yearbook`, `stWatch`): KEEP `yearbook` [season] `{ v, s, ed, text, thin, made }` as
@@ -95,7 +106,7 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 
 ## C5 Preseason preview
 
-- **Kind** `preseason` (`kinds/preseason.mjs`): streamed prose, effort `low`, `maxChars` 9000. Prompt: a title, then
+- **Kind** `preseason` (`kinds/preseason.mjs`): streamed prose, effort `low`, `maxChars` 9000, `timeoutMs` 55000. Prompt: a title, then
   one paragraph per team in exactly the order given, each starting "<Team full name>:" (25 to 45 words), then "Your
   team:" (50 to 90 words); never move a team out of its tier or pick a lower team over a higher one, no predicted
   records or champions; the order is the game's projection; `NO_REAL`, `PLAIN`.
@@ -117,7 +128,9 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   the user's block first, then Contenders open, the other tiers folded with their counts; a team without a note says
   "No note for this team."; the screen says "The order and tiers are the game's projection from its team ratings.
   Claude wrote the notes."
-- **Where**: Home (slot `home-top`) while `G.phase === "regular" && G.day < 14`, section "Season preview". Kept
+- **Where**: Home (slot `home-top`) while `G.phase === "regular" && G.day < 14`, section "Season preview". (The
+  plan asked to share the development card's place; that card is built into `vHome`, which this area doesn't edit, so
+  the preview is its own card at the top for the same two weeks.) Kept
   automatically when finished (`ST_DONE.preseason`, KEEP `preseason` [season] `{ v, s, tiers, ratings, last, notes,
   yours, title, intro, text, made }`), so after a reload it is shown again without a call; it also has the Keep button
   for the scrapbook (the piece carries the tiers so it is redrawn the same way). The season's sheet in History adds
@@ -257,3 +270,34 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 
 - `stKept`: a read that was already on its way when a value was put (`stPut`) no longer overwrites the newer value
   with the old one (found by the award race test: the second column had no "last column").
+
+## Regression (end of part 1)
+
+- `CHROME=/opt/pw-browsers/chromium PORT=4800 JOBS=2 RETRY=1 node tests/run-all.mjs`: 38 of 38 passed in 2.9 min, no
+  retries (six builders sharing the machine). Old saves: `mig` against old/v20 and old/v21 both pass (`t26`, `t27`
+  are in the run). The story tests take 5 to 12 s each.
+- Not checked against the real API (no key here): every reply in these tests comes from the stub. The prompts, the
+  facts and the request shapes are checked in `fn-claude`; how well Claude follows "one note per team by name" or
+  "the odds are fixed" is only known after the first real taps on the deploy preview.
+
+## For part 2 (C12, C13, C18, C16, C25, C26, C29, C30, same worktree)
+
+- Add each feature as a new section at the end of `ai-stories.js`, before `window.STORIES = {…}` (add its hooks there).
+  Reuse the shared pieces above: `stKept`/`stPut`/`stList`/`stNeed` for KEEP, `stFit` for the size limit, `stFolded`
+  and `stLinker` for drawing, `ST_DONE` to keep something automatically, `ST_INFO`/`ST_SHOW`/`ST_SEASONED`/`ST_LABEL`
+  so the scrapbook titles and redraws it. Every finished reply already gets the Keep button.
+- Season facts: `await KEEP.get("season", S)` / `stKept("season", S)` (shape in foundation.md); the yearbook's
+  `stYearFacts(S)` shows how to read it with a thin fallback for seasons without a snapshot. Retirees of a season are
+  in `snap.retired` (C12 career stories can start there). The preseason tiers (KEEP `preseason`), the last award race
+  (KEEP `awardrace`), the draft column (KEEP `draftdesk`) and kept scrapbook pieces (KEEP `scrap`, by season) are there
+  for C18 (franchise decades).
+- C13: read builder 4's table as `window.REAL_SEASONS?.[year]` (`{ champ, runnerUp, result, mvp, finalsMvp }`, team
+  names as plain strings, result like "4-1"); hide the feature when it is absent; in tests define a small stub with
+  `page.evaluateOnNewDocument`. Do not write the table.
+- Kinds: one file per kind in `netlify/functions/claude/kinds/`, one sorted line in `kinds/index.mjs`, effort `low`
+  for writing, streamed unless the game must check structured data (then a `schema` without length keywords). In
+  `tests/fn-claude.mjs` add checks inside block 10 (before its "stories kinds registered" line) and add the kind to
+  that list. New tests `tests/stories-<what>.mjs`, appended at the end of `LIST` in `tests/run-all.mjs`; copy the
+  `tap`/`until` helpers from an existing story test (they wait up to 15 s, which other builders' runs on the same
+  machine need).
+- Ports for this area: 4800 (and 4820, 4821 for the old versions).

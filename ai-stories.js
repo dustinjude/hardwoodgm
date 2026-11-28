@@ -302,7 +302,7 @@ function stYearBox(S) {
 	const key = stYearKey(S, kept), thin = !snap, H = G.history.find((h) => h.s === S);
 	if (!snap && !H) return "";
 	let body;
-	if (AI[key]) body = aiBox(key, stYearOpts(S, thin));
+	if (AI[key]) body = aiBox(key, stYearOpts(S, thin)) + (AI[key].st === "done" ? `<button class="btn alt" data-a="styb" data-s="${S}" data-new="1">Write a new edition</button>` : "");
 	else if (kept && kept.ed === +key.split(":")[2]) body = `<div class="recap">${stFolded(kept.text, stLinker(key, stYearNames(S)))}<p class="note">Written by Claude from this season's facts. Kept in your yearbooks on this phone.</p></div><button class="btn alt" data-a="styb" data-s="${S}" data-new="1">Write a new edition</button><p class="note">A new edition replaces this one once it is finished.</p>`;
 	else body = `<button class="btn" data-a="styb" data-s="${S}">Write the yearbook</button><p class="note">${thin ? "This season was played before the game kept full season records, so this yearbook is thinner: the champion, the awards and every team's record, but no playoff bracket, news or retirements." : "Sends this season's results, awards, playoff series, draft, retirements and news to Claude, which writes a yearbook of the season. It is kept on this phone."}</p>`;
 	return `<section class="st-yb"><h2 class="d">Yearbook</h2>${body}</section>`;

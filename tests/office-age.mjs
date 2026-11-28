@@ -40,6 +40,15 @@ console.log("  measured AGEDEV:", JSON.stringify(measured));
 check(Math.abs(m.err.mean) < .6, "one-year projections are right on average", `mean miss ${m.err.mean.toFixed(2)} over ${m.n} players`);
 check(m.inside > .55 && m.inside < .85, "about two thirds land inside the stated spread", `${(m.inside * 100).toFixed(0)}%`);
 
+// The likely overall for 1, 2, 3 and 4 seasons never zigzags (up, down, up again or the reverse): a player who reaches
+// his potential stays near it until 27 instead of bouncing by a point from one length to the next.
+const zz = await page.evaluate(() => {
+	const H = window.HG, zig = (s) => { const d = s.slice(1).map((v, i) => Math.sign(v - s[i])).filter(Boolean); return d.some((x, i) => i >= 2 && x === d[i - 2] && x !== d[i - 1]); }, ex = []; let n = 0;
+	for (const S of [1990, 2016, 2026]) { H.newGame(S, 1); for (const p of H.G.players.filter((x) => x.tid >= -1)) for (const st of ["now", "next"]) { const s = [1, 2, 3, 4].map((y) => ageProj(p, y, st).mid); n++; if (zig(s) && ex.length < 4) ex.push(`${age(p)}/${p.ovr}/${p.pot} ${st}: ${s.join(" ")}`); } }
+	return { n, ex };
+});
+check(!zz.ex.length, "the numbers for longer deals never zigzag", `${zz.n} players; ${zz.ex.join(" | ")}`);
+
 // ---------- on screen ----------
 // Re-sign phase (offseason: the screen shows age + 1, deals start next season)
 const r = await page.evaluate(() => {

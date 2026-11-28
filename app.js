@@ -888,7 +888,11 @@ const ageDev = (a, below) => { const r = AGEDEV.find((x) => a <= x[0]) || AGEDEV
 // updates before that season).
 function ageProj(p, y, start) {
 	let a = age(p), r = p.ovr, pot = p.pot, v = 0, n = start === "next" ? y : y - 1; if (p.fresh === G.season && n > 0) n--;
-	for (let i = 0; i < n; i++, a++) { const [m, sd] = ageDev(a, r < pot - .5), [m2] = ageDev(a, false); r = r < pot - .5 ? Math.min(r + m, Math.max(pot, r + m2)) : r + m; v += sd * sd; pot = a >= 27 ? r : Math.max(pot, r); }
+	// Below his potential he grows toward it (not past it). Once he is at it, his potential follows him: the first season
+	// uses the at-potential mean, and after that, before 27, he holds steady (develop() lifts a player again whenever he
+	// slips below his potential, so on average he hovers there). This keeps the numbers from zigzagging by a point.
+	let at = false;
+	for (let i = 0; i < n; i++, a++) { const below = !at && r < pot - .5, [m, sd] = ageDev(a, below), [m2] = ageDev(a, false); if (below) r = Math.min(r + m, Math.max(pot, r + m2)); else { r += i && a < 27 ? Math.max(0, m) : m; at = true; } v += sd * sd; pot = a >= 27 || at ? r : Math.max(pot, r); }
 	const sd = Math.sqrt(v), c = (x) => clamp(Math.round(x), 40, 99); return { mid: c(r), lo: c(r - sd), hi: c(r + sd), n };
 }
 // The line under a contract offer: "What to expect. Players his age (30) usually lose about 1 point a year. In the last

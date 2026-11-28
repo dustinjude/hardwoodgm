@@ -7,7 +7,7 @@
 // game's checks, the talk kept in the save across a reload, the agent's tip clamped and checked, words turned into an
 // offer only for the stepper, the migration step for old or broken talks; and the phone layout. Also prints the
 // discount the rule allows across a free-agent market. Prints "ERRORS []" when everything held.
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, settle } from "./lib.mjs";
 const SHOTS = process.env.SHOTS || "tests/shots";
 const browser = await launch();
 const page = await phonePage(browser);
@@ -46,7 +46,10 @@ else {
 	if (!setup.allPass) fail("a counter fails the game's trade check");
 	if (!setup.same) fail("building counters changed the trade screen");
 	if (!(await text(".adct"))) fail("no counteroffer box when they want more");
-	await page.type("#adctsay", "I'd rather keep my young guys");
+	// half typed, the screen redraws on its own (as when a kept piece is read back): the words and the keyboard stay
+	await settle(page); await page.type("#adctsay", "I'd rather keep"); await page.evaluate(() => renderKeepTyping()); await page.keyboard.type(" my young guys");
+	const kept = await page.evaluate(() => [document.querySelector("#adctsay").value, document.activeElement && document.activeElement.id]);
+	if (kept[0] !== "I'd rather keep my young guys" || kept[1] !== "adctsay") fail("a redraw while typing lost the words or the focus: " + JSON.stringify(kept));
 	await tap('[data-a="adctask"]');
 	const f = ctl.last().facts;
 	console.log("counter facts:", JSON.stringify({ say: f.say, value: f.value, packages: f.packages.map((x) => [x.n, x.add.length, x.keep.length]), bytes: JSON.stringify(ctl.last().body).length }));
@@ -144,7 +147,7 @@ await tap('[data-a="adtkmore"]');
 await tap('[data-a="ai"][data-k^="agenttalk:a:"]');
 box = await text(".adtk"); console.log("tip:", (box.match(/His agent's idea[^\n]*/) || ["none"])[0]);
 if (!new RegExp("His agent's idea: \\$" + g3.p2 + "M a year for 2 years \\(moved by the game").test(box)) fail("tip not clamped to his price");
-await page.type("#adtkw", "eight million for two years");
+await settle(page); await page.type("#adtkw", "eight million for two years");
 await tap('[data-a="adtkwords"]');
 const wf = ctl.last().facts; console.log("words facts:", JSON.stringify(wf));
 if (ctl.last().kind !== "offerwords" || wf.words !== "eight million for two years") fail("words not sent");

@@ -1963,10 +1963,17 @@ function aiEnd(key, r, st, extra) {
 	if (AI[key] !== r) return;
 	clearTimeout(r.paint); r.paint = 0; r.st = st; Object.assign(r, extra || {});
 	if (!aiBoxes(key).length) return;
-	const q = $("#askq"), typed = q ? q.value : null, focused = q && document.activeElement === q, at = q ? [q.selectionStart, q.selectionEnd] : null;
-	if (q) UI.askQ = typed;
+	renderKeepTyping();
+}
+// A full render that answers no tap (a Claude reply arriving, a kept piece read back, a practice run finishing): it keeps
+// the question in the assistant GM's box, and whatever the player is typing in any text field (the words, the focus and
+// the cursor), so the screen redrawing under him neither loses his words nor closes the keyboard.
+function renderKeepTyping() {
+	const q = $("#askq"), f = document.activeElement, typing = f && f.id && f.tagName === "INPUT" && f.type === "text" ? { id: f.id, v: f.value, at: [f.selectionStart, f.selectionEnd] } : null;
+	if (q) UI.askQ = q.value;
 	UI.keepScroll = true; render();
-	const q2 = $("#askq"); if (q2 && focused) { q2.focus(); try { q2.setSelectionRange(at[0], at[1]); } catch (e) { /* not a text field */ } }
+	const n = typing && document.getElementById(typing.id); if (!n || n.tagName !== "INPUT") return;
+	n.value = typing.v; n.focus(); try { n.setSelectionRange(typing.at[0], typing.at[1]); } catch (e) { /* not a text field */ }
 }
 // What a refused call means for the player, from its status and the function's code.
 const aiRefused = (status, code) => status === 401 || code === "signin" ? "signin" : code === "budget" ? "budget" : status === 429 ? "slow" : status === 503 ? "setup" : status === 404 ? "nofn" : "err";

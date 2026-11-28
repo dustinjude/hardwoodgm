@@ -2,7 +2,7 @@
 // agent on a free agent's page, and the other GM on the trade screen. The function is stubbed (no API key needed): each
 // reply names its kind and streams in, so the test checks that every button sends the right kind and facts and shows
 // what comes back, and that a question half typed while an answer streams in survives the render at the end.
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, settle } from "./lib.mjs";
 const browser = await launch();
 const page = await phonePage(browser, { dpr: 2 });
 const errors = watchErrors(page, []);
@@ -23,7 +23,7 @@ console.log("news headings bold:", await page.evaluate(() => [...document.queryS
 await page.screenshot({ path: "tests/shots/s30-news.png" });
 
 // assistant GM
-await page.type("#askq", "Who should we target to improve our defense?");
+await settle(page); await page.type("#askq", "Who should we target to improve our defense?");
 const askTap = await tap('[data-a="askgm"]');
 await page.focus("#askq"); await page.type("#askq", "And who next");   // typed while the answer streams in
 await sleep(2200);

@@ -122,3 +122,37 @@ series) were already right. Fixed:
   fix they pass, and t28, t29, t30, history-teamstats, history-playoffs, advisors-pregame, advisors-timeout,
   stories-film, stories-radio, office-owner and fn-claude still pass. Phone screenshot looked at:
   shots/integrate/sched-playin.png (rows 83 and 84 "· play-in").
+
+### 8. Advisors quoted the old free-agent odds and a fixed 1.5% price drop
+
+- Cause: `AD_faOdds` (C20) copied the pre-R3 rule for which teams go after a free agent (room and a spot or 3 better
+  than their worst). The engine's `aiWants` now also counts a full team that would let a cheap player go, the
+  over-the-cap signing and the hold on it for a better player. And C20's odds line, C22's "Who else wants him?" answer,
+  C24's talks facts and both prompts (kinds/fashop.mjs, kinds/agenttalk.mjs) said the price drops "about 1.5% a day",
+  while R3 drops it about 8% a day for a player asking more than any team can pay.
+- Fix: app.js gets three small helpers next to `faDrop`, so there is one source: `faDayOdds(p)` (the day's chance by
+  rating; `aiDay` uses it, same numbers), `faHold()` (aiDay's hold), `faDropPct(p)` (8 while he asks more than any
+  team can pay, else 1.5, 0 at the minimum; the same test as the contract box's sentence). `AD_faOdds` counts the
+  teams `aiWants(t, p, faHold())` says would go for him (inside `withRosters`, for speed) at `faDayOdds`; the words
+  come from `AD_dropText` / `AD_dropLine` ("no team can pay what he asks, so his price drops about 8% a day until one
+  can"); the fashop facts carry each player's `drop` and the talks facts the number (was true/false). The counts say
+  "could sign him" (the over-the-cap signing counts, as in the engine's contract box) instead of "have room".
+- Test: advisors-fashop checks for every player in the pool that the odds are aiWants' teams at faDayOdds, that the
+  facts' odds and drop are the game's, and the words for a 1.5% player and one nobody can pay (whose price then falls
+  8% in a day through `faDrop`), and the agent's "Who else wants him?" answer for both. fn-claude checks both prompts
+  print each player's own rate and never a fixed 1.5%. The fn-claude fashop check now reads "7 other teams could sign
+  him" (same count, new words). engine-fa, advisors-talks, advisors-summer, advisors-review, advisors-oldsave, t19,
+  t30, office-resign pass.
+
+### 8b. Found on the way: a redraw while typing lost the words (C24 counteroffer note, talks words)
+
+- Cause: advisors-talks failed once in a parallel run ("counter facts wrong"): the note typed for their GM (#adctsay)
+  was lost. Renders that answer no tap (a kept piece read back in ai-stories.js `stRender`, advisors' practice games,
+  draft board and summer plan read back, a Claude reply ending in `aiEnd`) kept only the assistant GM's question
+  (#askq); any other text field lost what was typed and its focus (the phone keyboard would close mid-word).
+- Fix: app.js `renderKeepTyping()` keeps #askq as before and also whatever text field has the focus (its words,
+  focus and cursor); aiEnd, stRender and the three advisors renders use it.
+- Test: advisors-talks types half the note, forces such a redraw, types the rest with the keyboard and checks the
+  whole note is there and the field still has the focus; it and t30 also wait for the screen to settle before typing
+  (as advisors-gm). t29, t30, advisors-gm, advisors-draft, advisors-summer, stories-scrap, stories-preseason,
+  stories-yearbook pass.

@@ -514,7 +514,7 @@ ACTS.adpg = (d) => {
 	AD_practice(AD_PG_N, AD_STRAT0, (res) => {
 		const T = AD_PG[d.k]; if (!T) return;
 		if (!res) { T.phase = "fail"; } else { T.phase = ""; T.coach = res; aiFetch(d.k); }
-		UI.keepScroll = true; render();
+		renderKeepTyping();
 	});
 };
 ACTS.adpgfold = (d) => { const S = AD_PG[d.k]; if (S) S.fold = !S.fold; };
@@ -953,7 +953,7 @@ function AD_dbSeed() {
 		const n = +v.key.split(":")[3] || 0; if ((AD_DB.n[y] || 0) > n) return;
 		AD_DB.n[y] = n; AD_DB.maps[v.key] = v.m; AD_DB.saved.add(v.key);
 		if (!AI[v.key]) AI[v.key] = { st: "done", data: v.data };
-		UI.keepScroll = true; render();
+		renderKeepTyping();
 	}).catch((e) => featureFailed("advisors draft board keep", e));
 }
 ACTS.adbdagain = () => { const y = AD_dbYear(); AD_DB.n[y] = (AD_DB.n[y] || 0) + 1; AD_DB.fold = false; aiFetch(AD_dbKey()); };
@@ -1637,7 +1637,7 @@ function AD_suSeed() {
 		AD_SU.signed = Array.isArray(v.signed) ? v.signed.filter(Number.isInteger) : [];
 		const n = +v.key.split(":").pop() || 0; if ((AD_SU.n[String(G.season)] || 0) > n) return;
 		AD_SU.n[String(G.season)] = n; AD_SU.saved.add(v.key); AD_SU.plans[v.key] = v.m; if (!AI[v.key]) AI[v.key] = { st: "done", data: v.data };
-		UI.keepScroll = true; render();
+		renderKeepTyping();
 	}).catch((e) => featureFailed("advisors summer keep", e));
 }
 const AD_suPut = (key, data) => Promise.resolve(KEEP.put("adv-summer", String(G.season), { key, data, m: AD_SU.plans[key] || null, signed: AD_SU.signed.slice(), made: Date.now() })).catch((e) => featureFailed("advisors summer keep", e));

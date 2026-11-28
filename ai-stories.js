@@ -33,16 +33,13 @@ const ST_FACTS_MAX = 15000;            // the function refuses bodies over 16 00
 const stLabel = (kind) => ST_LABEL[kind] || kind.charAt(0).toUpperCase() + kind.slice(1);
 const stErr = (where, e) => featureFailed("stories " + where, e);
 const stFull = (tid) => { const t = team(tid); return t ? t.region + " " + t.name : ""; };
-// A full render a moment later (after KEEP answers), keeping the scroll and anything half typed in the question box.
+// A full render a moment later (after KEEP answers), keeping the scroll and anything half typed (renderKeepTyping).
 function stRender() {
 	if (ST.soon) return;
 	ST.soon = setTimeout(() => {
 		ST.soon = 0; if (!G) return;
 		const s = UI.sheet; if (s && (s.k === "live" || (s.k === "coach" && UI.coach && !UI.coach.done))) return;
-		const q = $("#askq"), focused = q && document.activeElement === q, at = q ? [q.selectionStart, q.selectionEnd] : null;
-		if (q) UI.askQ = q.value;
-		UI.keepScroll = true; render();
-		const q2 = $("#askq"); if (q2 && focused) { q2.focus(); try { q2.setSelectionRange(at[0], at[1]); } catch (e) { /* not a text field */ } }
+		renderKeepTyping();
 	}, 0);
 }
 // One kept value: undefined while it is read (the screen redraws when it arrives), null when there is none.

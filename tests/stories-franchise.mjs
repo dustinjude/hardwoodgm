@@ -22,8 +22,8 @@ const stub = await stubClaude(page, (c) => {
 });
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(600);
 check(await until(() => !!window.HG.HIST, 20000), "the real stats (hist.json) loaded");
-// The keep store gives up on IndexedDB for the visit when it takes over 2 s to open, as a fresh browser profile's first
-// open can on a busy machine: then reload once (the database exists by then) so the kept story outlives the reload below.
+// A fresh browser profile's first open of the keep store's database can take over 2 s on a busy machine; the store then
+// carries on from memory and opens it on a later try. Reloading once here just gets it open sooner.
 if (!(await until(() => window.HG.KEEP.opening ? window.HG.KEEP.opening.then(() => true) : (window.HG.KEEP.open(), false), 5000)) || !(await ev(() => !!window.HG.KEEP.db))) { await page.reload({ waitUntil: "networkidle2" }); await sleep(600); await ev(() => window.HG.KEEP.open()); }
 check(await until(() => !!window.HG.KEEP.db, 20000), "the keep store is open on IndexedDB");
 

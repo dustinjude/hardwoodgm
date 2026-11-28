@@ -381,6 +381,8 @@ on("load", (g) => {
 	const box = STSUM = { id: g.id, s: g.season + 1, a: [], dirty: false, ready: false };
 	KEEP.get("summer", box.s, g.id).then((a) => { if (STSUM !== box) return; if (Array.isArray(a)) box.a = [...a, ...box.a].slice(-200); box.ready = true; if (box.dirty) { box.dirty = false; stPut("summer", box.s, box.a.slice()); } }, () => { box.ready = true; });
 });
+// The summer's lines collected while the keep store was shut join the ones an earlier visit kept (keepLines, app.js).
+KEEP.merge.summer = (stored, mine, k) => { if (STSUM && k === KEEP.k(STSUM.id, "summer", STSUM.s)) STSUM.a = keepLines(stored, STSUM.a, 200); return keepLines(stored, mine, 200); };
 on("seasonStart", (season, first) => {
 	if (first) return;
 	if (STSUM && STSUM.id === G.id && STSUM.s === season) { stPut("summer", season, STSUM.a.slice()); STSUM = null; }
@@ -654,10 +656,13 @@ on("draftPick", (p, tid, n) => { if (STDR && STDR.id === G.id && STDR.s === G.se
 const stDrSave = () => { if (STDR && STDR.dirty && G && STDR.id === G.id) { STDR.dirty = false; stPut("draftrank", STDR.s, { v: 1, s: STDR.s, rank: STDR.rank, ids: STDR.ids, made: Date.now() }); } };
 on("save", stDrSave);
 on("draftEnd", () => stDrSave());
-on("load", (g) => {
-	STDR = null; if (!g.draft || g.draft.fantasy || !["draft", "resign", "fa"].includes(g.phase)) return;
+function stDrLoad(g) {
+	if (!g || !g.draft || g.draft.fantasy || !["draft", "resign", "fa"].includes(g.phase)) return;
 	const id = g.id, s = g.season; KEEP.get("draftrank", s, id).then((x) => { if (!x || !G || G.id !== id || STDR) return; STDR = { id, s, rank: x.rank || {}, ids: x.ids || {}, dirty: false }; stRender(); });
-});
+}
+on("load", (g) => { STDR = null; stDrLoad(g); });
+// The keep store opened late (see KEEP in app.js): what was read as missing is read again.
+on("keepOpen", () => { if (!G) return; stForget(null); if (!STDR) stDrLoad(G); stRender(); });
 const ST_GP = { A: 4, "A-": 3.7, "B+": 3.3, B: 3, "C+": 2.3, C: 2, D: 1 };
 const stGrade = (n, rk, av) => (av == null ? "" : av === 1 ? (n - rk >= 3 ? "A" : "A-") : av <= 3 ? "B+" : av <= 6 ? "B" : av <= 10 ? "C+" : av <= 16 ? "C" : "D");
 const stRankLabel = (rk, n1) => (rk <= 3 ? "projected top 3" : rk <= 10 ? "projected top 10" : rk <= n1 ? "projected first round" : rk <= 2 * n1 ? "projected second round" : "projected to go undrafted");

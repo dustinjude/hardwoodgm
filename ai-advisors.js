@@ -665,6 +665,10 @@ function AD_lkSave() {
 	Promise.resolve(KEEP.put("adv-locker", "cd", AD_LK.cd)).catch((e) => featureFailed("advisors locker keep", e));
 }
 on("load", () => { AD_LK.id = null; AD_lkLoad(); });
+// Cooldowns noted while the keep store was shut join the kept ones (see KEEP.merge in app.js).
+KEEP.merge["adv-locker"] = (stored, mine, k) => { const o = (x) => (x && typeof x === "object" ? x : {}); if (AD_LK.id != null && k === KEEP.k(AD_LK.id, "adv-locker", "cd")) AD_LK.cd = Object.assign({}, o(stored), AD_LK.cd); return Object.assign({}, o(stored), o(mine)); };
+// The keep store opened late: the explanations, boards and plans kept on earlier visits are looked up again.
+on("keepOpen", () => { AD_PK.asked.clear(); AD_DB.asked.clear(); AD_SU.asked.clear(); });
 const AD_lkCool = (pid, trig) => { AD_LK.cd[pid + ":" + trig] = AD_LK.cd[pid + ":" + trig] || { t: AD_lkT(), wk: AD_lkWeek() }; };
 function AD_lkFlags() {
 	AD_lkLoad();

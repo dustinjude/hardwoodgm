@@ -12,6 +12,16 @@ addSlot("top-bar", () => {
 	if (!SAVE.fail || !G) return "";
 	return `<div class="ph-bar" role="alert"><p><b>Not saved</b> since ${PH_time(SAVE.since)}. This browser is not keeping your moves${SAVE.auto ? ", so auto-play stopped" : ""}.</p><div class="row"><button class="btn" data-a="export">Back up now</button><button class="btn alt" data-a="phroom">Fix it</button></div></div>`;
 });
+// The keep store (scrapbook, yearbooks, season reviews: KEEP in app.js) cannot reach the browser's database and something
+// kept this visit is only in memory: a quieter line says so, with the way to keep it safe. It goes once the store opens
+// (and writes what it held), or for this visit with Later.
+const PH_keep = { later: false };
+addSlot("top-bar", () => {
+	if (!G || SAVE.fail || PH_keep.later || !KEEP.stuck() || PH_inGame()) return "";
+	return `<div class="ph-bar info" role="status"><p><b>Kept pages not stored yet.</b> This browser isn't answering, so the scrapbook, yearbook and season pages kept this visit are only on this screen. The game keeps trying; a backup file keeps them safe now.</p><div class="row"><button class="btn" data-a="export">Back up now</button><button class="btn alt" data-a="phkeeplater">Later</button></div></div>`;
+});
+ACTS.phkeeplater = () => { PH_keep.later = true; };
+on("keepStuck", () => { if (G && !PH_inGame()) { UI.keepScroll = true; renderKeepTyping(); } });
 // What to do when saving fails: back up, make room by deleting another league, save again.
 SHEETS.room = () => {
 	const others = leagues().filter((l) => l.id !== G.id), when = SAVE.since ? PH_time(SAVE.since) : "";

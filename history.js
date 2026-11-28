@@ -287,6 +287,8 @@ on("seasonEnd", (S) => {
 	HI.pend = !autoBusy() && !G.fired ? { id: G.id, s: S } : null;
 });
 on("load", () => { HI.pend = null; HI.cap = null; });
+// The keep store opened late (see KEEP in app.js): the retired players and the season snapshot are read again.
+on("keepOpen", () => { HI.gone = null; HI.revLoad = null; });
 on("render", () => {
 	const p = HI.pend; if (!p) return;
 	if (!G || p.id !== G.id || G.season !== p.s || G.phase !== "draft") { HI.pend = null; return; }

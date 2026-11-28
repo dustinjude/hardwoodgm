@@ -2108,27 +2108,80 @@ const BX = {
 	} };
 // Things kept between visits but outside the save (season facts, scrapbook pieces, yearbooks): their own IndexedDB
 // database "hardwoodgm-keep", store "keep", one record per league id + kind + key. Every read and write also goes through
-// memory, so if IndexedDB is missing, refused or does not answer within 2 s, the store works for this visit only.
+// memory. If IndexedDB is missing, refused or does not answer within 2 s, the store carries on from memory and keeps
+// trying to open it in the background (after 2, 4, 8 … then every 30 s). What is kept in the meantime is written to it as
+// soon as it opens (flush), and the event "keepOpen" then tells the screens to read again what they found missing.
+// While a piece kept this visit is still only in memory after a few seconds, KEEP.stuck() is true (the phone area tells
+// the player, with a way to back the league up to a file).
 // Values must survive structured cloning (plain objects, arrays, numbers, strings). All calls return promises.
 //   KEEP.put(kind, key, value, id?)  KEEP.get(kind, key, id?)  KEEP.list(kind, id?) -> [{ key, value }] sorted by key
 //   KEEP.del(kind, key, id?)  KEEP.dropLeague(id)      id defaults to the current league (G.id)
 //   KEEP.all(id) reads a whole league into memory; KEEP.now(id) then gives its records at once, as [kind|key, value]
 //   pairs (league files carry them; a tap that saves a file must not wait); KEEP.restore(id, pairs) puts them back.
+//   KEEP.merge[kind] = (stored, mine, k) => value: for a kind whose value grows through a visit (a list of lines), how a
+//   value kept while the database was shut combines with what an earlier visit stored. Without one, the newer value wins.
 const KEEP = {
 	db: null, opening: null, mem: new Map(), ready: new Set(), gone: new Set(),
+	// While the database is shut: the keys written since (put or deleted) and the leagues dropped, for the flush.
+	dirty: new Set(), drops: [], down: 0, wait: 0, timer: 0, res: null, merge: Object.create(null),
 	lid: (id) => String(id != null ? id : (G && G.id) || "1"),
 	k: (id, kind, key) => `${KEEP.lid(id)}|${kind}|${key}`,
 	copy: (v) => { try { return typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v)); } catch (e) { return JSON.parse(JSON.stringify(v)); } },
+	// Callers wait at most 2 s for the database (true: open; false: carry on from memory).
 	open() {
-		if (!KEEP.opening) KEEP.opening = new Promise((res) => {
-			setTimeout(() => res(false), 2000);
-			try { const rq = indexedDB.open("hardwoodgm-keep", 1); rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains("keep")) rq.result.createObjectStore("keep"); }; rq.onsuccess = () => { KEEP.db = rq.result; res(true); }; rq.onerror = () => res(false); rq.onblocked = () => res(false); } catch (e) { res(false); }
-		});
+		if (!KEEP.opening) KEEP.opening = new Promise((res) => { KEEP.res = res; setTimeout(() => { if (!KEEP.db) KEEP.shut(); }, 2000); KEEP.req(); });
 		return KEEP.opening;
 	},
+	// One request to open it. It may answer after the game stopped waiting (a slow first open, a tab that was blocking).
+	req() {
+		let rq; try { rq = indexedDB.open("hardwoodgm-keep", 1); } catch (e) { return KEEP.shut(); }
+		if (!rq) return KEEP.shut();
+		rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains("keep")) rq.result.createObjectStore("keep"); };
+		rq.onsuccess = () => KEEP.up(rq.result);
+		rq.onerror = () => KEEP.shut();
+	},
+	up(db) {
+		if (KEEP.db) { try { db.close(); } catch (e) { /* a second open that answered late */ } return; }
+		KEEP.db = db; db.onclose = db.onversionchange = () => { try { db.close(); } catch (e) { /* already closed */ } if (KEEP.db === db) { KEEP.db = null; KEEP.shut(); } };
+		const late = !!KEEP.down; clearTimeout(KEEP.timer); KEEP.down = 0; KEEP.wait = 0;
+		KEEP.opening = Promise.resolve(true); if (KEEP.res) { KEEP.res(true); KEEP.res = null; }
+		if (late) KEEP.flush(); else { KEEP.dirty.clear(); KEEP.drops = []; }   // (the writes waiting on the first open run now)
+	},
+	// The database is shut for now: callers stop waiting, and it is tried again in the background.
+	shut() {
+		if (KEEP.db) return;
+		if (!KEEP.down) KEEP.down = Date.now();
+		KEEP.opening = Promise.resolve(false); if (KEEP.res) { KEEP.res(false); KEEP.res = null; }
+		if (KEEP.timer || typeof indexedDB === "undefined" || !indexedDB) return;
+		const tick = () => { KEEP.timer = 0; if (KEEP.db) return; if (KEEP.stuck() && !KEEP.told) { KEEP.told = true; emit("keepStuck"); } KEEP.wait = Math.min(30000, (KEEP.wait || 1000) * 2); KEEP.timer = setTimeout(tick, KEEP.wait); KEEP.req(); };
+		KEEP.wait = Math.min(30000, (KEEP.wait || 1000) * 2); KEEP.timer = setTimeout(tick, KEEP.wait);
+	},
+	// Something kept this visit has been only in memory for more than 8 s (it would be lost on a reload).
+	stuck: () => !KEEP.db && !!KEEP.down && Date.now() - KEEP.down > 8000 && (KEEP.dirty.size > 0 || KEEP.drops.length > 0),
+	// What was kept while the database was shut, written in one go: the leagues dropped first, then each key written
+	// since (memory holds its newest value; a kind with a merge rule is combined with what is stored). Then every
+	// screen reads again (keepOpen), and league files read the whole league again (ready is cleared).
+	flush() {
+		const drops = KEEP.drops.splice(0), keys = [...KEEP.dirty]; KEEP.dirty.clear(); KEEP.ready.clear(); KEEP.told = false;
+		const again = () => { for (const k of keys) KEEP.dirty.add(k); KEEP.drops.unshift(...drops); };
+		let t; try { t = KEEP.db.transaction("keep", "readwrite"); } catch (e) { again(); return; }
+		const st = t.objectStore("keep");
+		for (const pre of drops) st.delete(IDBKeyRange.bound(pre, pre + "\uffff"));
+		for (const k of keys) {
+			if (!KEEP.mem.has(k)) { st.delete(k); continue; }
+			const m = KEEP.merge[k.split("|")[1]];
+			if (!m) { st.put(KEEP.mem.get(k), k); continue; }
+			const rq = st.get(k);
+			rq.onsuccess = () => { const mine = KEEP.mem.get(k); let v = mine; if (rq.result !== undefined && mine !== undefined) { try { v = m(rq.result, mine, k); } catch (e) { featureFailed("keep merge " + k, e); v = mine; } } if (v !== undefined) { KEEP.mem.set(k, v); st.put(v, k); } };
+		}
+		t.oncomplete = () => { emit("keepOpen"); keepRedraw(); };
+		t.onerror = t.onabort = () => again();
+	},
+	// A write while the database is shut is remembered for the flush.
+	note(k) { if (!KEEP.db) KEEP.dirty.add(k); },
 	// Runs fn(store) in a transaction once the database is open; resolves with fn's request result, or fb without IndexedDB.
 	tx(mode, fn, fb) { return KEEP.open().then((ok) => new Promise((res) => { if (!ok || !KEEP.db) return res(fb); try { const t = KEEP.db.transaction("keep", mode), rq = fn(t.objectStore("keep")); t.oncomplete = () => res(rq && "result" in rq ? rq.result : fb); t.onerror = t.onabort = () => res(fb); } catch (e) { res(fb); } })); },
-	put(kind, key, value, id) { const k = KEEP.k(id, kind, key), v = KEEP.copy(value); KEEP.mem.set(k, v); KEEP.gone.delete(k); return KEEP.tx("readwrite", (st) => st.put(v, k), undefined).then(() => true); },
+	put(kind, key, value, id) { const k = KEEP.k(id, kind, key), v = KEEP.copy(value); KEEP.mem.set(k, v); KEEP.gone.delete(k); KEEP.note(k); return KEEP.tx("readwrite", (st) => st.put(v, k), undefined).then(() => true); },
 	get(kind, key, id) { const k = KEEP.k(id, kind, key); if (KEEP.mem.has(k)) return Promise.resolve(KEEP.copy(KEEP.mem.get(k))); return KEEP.tx("readonly", (st) => st.get(k), undefined).then((v) => { if (v === undefined) return undefined; if (!KEEP.mem.has(k)) KEEP.mem.set(k, v); return KEEP.copy(KEEP.mem.get(k)); }); },
 	list(kind, id) {
 		const pre = KEEP.k(id, kind, "");
@@ -2144,15 +2197,27 @@ const KEEP = {
 	now(id) { const pre = KEEP.lid(id) + "|"; return [...KEEP.mem.keys()].filter((k) => k.startsWith(pre)).sort().map((k) => [k.slice(pre.length), KEEP.mem.get(k)]); },
 	restore(id, pairs) {
 		const pre = KEEP.lid(id) + "|", ok = (Array.isArray(pairs) ? pairs : []).filter((x) => Array.isArray(x) && typeof x[0] === "string" && x[0].indexOf("|") > 0 && x[1] !== undefined).map(([rk, v]) => [pre + rk, KEEP.copy(v)]);
-		for (const [k, v] of ok) { KEEP.mem.set(k, v); KEEP.gone.delete(k); }
+		for (const [k, v] of ok) { KEEP.mem.set(k, v); KEEP.gone.delete(k); KEEP.note(k); }
 		return KEEP.tx("readwrite", (st) => { let rq = null; for (const [k, v] of ok) rq = st.put(v, k); return rq; }, undefined).then(() => ok.length);
 	},
-	del(kind, key, id) { const k = KEEP.k(id, kind, key); KEEP.mem.delete(k); KEEP.gone.add(k); return KEEP.tx("readwrite", (st) => st.delete(k), undefined).then(() => true); },
+	del(kind, key, id) { const k = KEEP.k(id, kind, key); KEEP.mem.delete(k); KEEP.gone.add(k); KEEP.note(k); return KEEP.tx("readwrite", (st) => st.delete(k), undefined).then(() => true); },
 	// Forget everything kept for a league (when it is deleted, or when a new league reuses its id).
 	dropLeague(id) {
 		const pre = KEEP.lid(id) + "|"; for (const k of [...KEEP.mem.keys()]) if (k.startsWith(pre)) { KEEP.mem.delete(k); KEEP.gone.add(k); }
+		if (!KEEP.db) { KEEP.drops.push(pre); for (const k of [...KEEP.dirty]) if (k.startsWith(pre)) KEEP.dirty.delete(k); }
 		return KEEP.tx("readwrite", (st) => st.delete(IDBKeyRange.bound(pre, pre + "￿")), undefined).then(() => true);
 	} };
+// Lines kept as a list that grows (this season's news, the summer's): the stored list, then the lines of mine that come
+// after it. mine may already start with some of the stored lines (it was read back before the database shut), so the
+// longest end of stored that mine starts with is counted once. At most max lines, the newest.
+function keepLines(stored, mine, max) {
+	const a = Array.isArray(stored) ? stored : [], b = Array.isArray(mine) ? mine : [];
+	let n = Math.min(a.length, b.length);
+	for (; n > 0; n--) { let same = true; for (let i = 0; i < n; i++) if (a[a.length - n + i] !== b[i]) { same = false; break; } if (same) break; }
+	return [...a, ...b.slice(n)].slice(-max);
+}
+// Once kept pieces are reachable again, the screen is drawn again (not under a game being watched or coached).
+function keepRedraw() { const s = UI.sheet; if (!G || (s && (s.k === "live" || (s.k === "coach" && UI.coach && !UI.coach.done)))) return; renderKeepTyping(); }
 /* ---------- season snapshot ---------- */
 // When a season ends, its facts go into KEEP (kind "season", key = the season, e.g. 2016 for 2015-16) so Season in review,
 // the yearbook, the preseason preview and the history pages can read them later. The exact shape is in
@@ -2176,6 +2241,8 @@ on("load", (g) => {
 	});
 });
 on("seasonStart", (season, first) => { if (!first) KEEP.del("news", season - 1); });
+// Lines collected while the keep store was shut are added to the ones an earlier visit kept, here and in SNEWS.
+KEEP.merge.news = (stored, mine, k) => { if (SNEWS.id != null && k === KEEP.k(SNEWS.id, "news", SNEWS.s)) SNEWS.a = keepLines(stored, SNEWS.a, SNAP_NEWS); return keepLines(stored, mine, SNAP_NEWS); };
 function seasonSnap(S, champ, gone) {
 	const po = G.po || {}, H = G.history[0] && G.history[0].s === S ? G.history[0] : null, ab = (tid) => (team(tid) ? team(tid).ab : "");
 	const who = (p) => ({ id: p.id, n: p.n, tid: p.tid, ab: ab(p.tid) }), reached = (t) => { const x = (t.hist || [])[(t.hist || []).length - 1]; return x && x[0] === S ? x[3] : 0; };

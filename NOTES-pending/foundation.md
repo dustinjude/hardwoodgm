@@ -111,6 +111,8 @@ listeners still run and the sim carries on, a migration is skipped, an action st
 | `load` | a league was loaded and migrated into `G`: startup, opening a league, import, cloud restore (not `HG.load()` alone) | `G` |
 | `leagueDelete` | a league is deleted from the leagues list (after its save, box scores and KEEP entries are dropped) | `id` |
 | `news` | every `news()` line | `text` |
+| `keepOpen` | the keep store's database opened late and what was kept meanwhile is written (integration item 11) | – |
+| `keepStuck` | once, while something kept this visit has been only in memory for over 8 s | – |
 
 ## KEEP store (app.js, section "saving", next to BX)
 
@@ -124,8 +126,14 @@ is untouched. Record key: `"<leagueId>|<kind>|<key>"`. Every call returns a prom
 - `KEEP.del(kind, key, id?)` → true.
 - `KEEP.dropLeague(id)` → true. Called when a league is deleted and when `newGame` gives a new league an id that was
   used before ("1").
-- Memory fallback: if IndexedDB is missing, refuses, or does not open within 2 s, everything works from memory for this
-  visit (`KEEP.db` stays null). Keys must not contain `|` in `kind`.
+- Memory fallback: if IndexedDB is missing, refuses, or does not open within 2 s, everything works from memory and the
+  store keeps trying to open it in the background (after 2, 4, 8, 16 s, then every 30 s). Writes made meanwhile are
+  noted (`KEEP.dirty`, `KEEP.drops`) and written in one transaction once it opens (`KEEP.flush`); then the event
+  `keepOpen` fires and the screen is drawn again, so features read again what they found missing. A kind whose value
+  grows during a visit registers `KEEP.merge[kind] = (stored, mine, k) => value` (news, summer: `keepLines`;
+  adv-locker: the cooldown objects joined); otherwise the newer value wins. `KEEP.stuck()` is true while something kept
+  this visit has been only in memory for over 8 s (`keepStuck` fires once; phone shows a line with Back up now).
+  (Integration item 11; test plumb-keep.) Keys must not contain `|` in `kind`.
 - Kinds in use: `season` (snapshot, key = season), `news` (this season's notable news lines, key = season; removed
   when the next season starts). Export and backups should include KEEP (builder 2).
 - `KEEP.get` answers with the newest value, including one `put` in this visit that has not reached IndexedDB yet. A

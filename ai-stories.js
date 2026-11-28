@@ -1375,10 +1375,17 @@ addSlot("home-top", () => {
 const ST_FILM_COLS = [["fg", "field goals", 8, 9], ["tp", "threes", 7, 10], ["ft", "free throws", 11, 12]];
 // Team totals from box rows: [min, pts, reb, ast, stl, blk, tpm, fgm, fga, tpa, ftm, fta, orb, tov, pf].
 const stBoxTot = (rows) => { const t = Array(17).fill(0); for (const r of rows) for (let k = 1; k <= 16; k++) t[k] += +r[k] || 0; return t; };
-// A team's season per game, from its players' season lines (box-row order).
+// A player's line for the season the box scores belong to: in the offseason that is last season (p.ls), since
+// endSeason has already cleared p.s.
+const stSeasonLine = (p) => (off() ? p.ls : p.s) || null;
+// A team's season per game, from its players' season lines (box-row order). Players traded or released during the
+// season are missing and players traded in bring their games elsewhere, so the totals are scaled to the team's real
+// points a game (t.pf, kept for the regular season like p.s): shooting percentages are unchanged, counts come out right.
 function stTeamAvg(tid) {
 	const t = team(tid), g = t.w + t.l || 1, a = Array(17).fill(0);
-	for (const p of roster(tid)) { const s = p.s || []; [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 7], [8, 8], [9, 9], [10, 10], [11, 11], [12, 12], [13, 13], [14, 14], [15, 15]].forEach(([bk, sk]) => { a[bk] += (+s[sk] || 0) / g; }); }
+	for (const p of roster(tid)) { const s = stSeasonLine(p) || []; for (let k = 1; k <= 15; k++) a[k] += (+s[k] || 0) / g; }
+	const f = t.w + t.l && a[2] > 0 ? (t.pf / g) / a[2] : 1;
+	if (f > .5 && f < 2) for (let k = 2; k <= 15; k++) a[k] *= f;   // (a player traded in counts his games elsewhere too)
 	return a;
 }
 const stPct1 = (m, a) => (a ? Math.round(100 * m / a) + "%" : "–");
@@ -1386,7 +1393,7 @@ function stFilmFacts(i, ranks) {
 	const g = G.log[i]; if (!g || !g.b) return null;
 	const sides = [[G.userTid, g.b[0], g.us], [g.o, g.b[1], g.them]].map(([tid, rows, pts]) => {
 		const T = stBoxTot(rows), A = stTeamAvg(tid), line = (x) => `${Math.round(x[2])} pts, ${Math.round(x[8])}/${Math.round(x[9])} FG, ${Math.round(x[7])}/${Math.round(x[10])} threes, ${Math.round(x[11])}/${Math.round(x[12])} FT, ${Math.round(x[3])} reb (${Math.round(x[13])} offensive), ${Math.round(x[4])} ast, ${Math.round(x[14])} turnovers, ${Math.round(x[5])} stl, ${Math.round(x[6])} blk, ${Math.round(x[15])} fouls`;
-		const players = rows.filter((r) => r[1] >= 12).sort((a, b) => b[1] - a[1]).slice(0, 8).map((r) => { const p = byId(r[17]), s = p && p.s && p.s[0] ? p.s : null; return { n: r[0], line: `${r[1]} min, ${r[2]} pts, ${r[8]}/${r[9]} FG, ${r[7]}/${r[10]} threes, ${r[3]} reb, ${r[4]} ast, ${r[14] || 0} turnovers, ${r[16] > 0 ? "+" : ""}${r[16] || 0}`, avg: s ? `${f1(s[2] / s[0])} pts on ${stPct1(s[8], s[9])} shooting in ${f1(s[1] / s[0])} min` : "", d: s ? r[2] - s[2] / s[0] : 0 }; });
+		const players = rows.filter((r) => r[1] >= 12).sort((a, b) => b[1] - a[1]).slice(0, 8).map((r) => { const p = byId(r[17]), ln = p && stSeasonLine(p), s = ln && ln[0] ? ln : null; return { n: r[0], line: `${r[1]} min, ${r[2]} pts, ${r[8]}/${r[9]} FG, ${r[7]}/${r[10]} threes, ${r[3]} reb, ${r[4]} ast, ${r[14] || 0} turnovers, ${r[16] > 0 ? "+" : ""}${r[16] || 0}`, avg: s ? `${f1(s[2] / s[0])} pts on ${stPct1(s[8], s[9])} shooting in ${f1(s[1] / s[0])} min` : "", d: s ? r[2] - s[2] / s[0] : 0 }; });
 		return { tid, n: tFull(team(tid)), pts, T, A, game: line(T), season: line(A), players };
 	});
 	// what stood out, by the game's own thresholds

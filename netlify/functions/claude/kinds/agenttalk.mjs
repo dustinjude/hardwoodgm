@@ -30,7 +30,7 @@ The game decides every price and every answer; you never change them. When the f
       out.push('', `Mode: followup. The GM asks: "${txt(b.q, 60)}"`, `The game's answer: ${txt(b.answer, 400)}`);
     } else {
       out.push(`Prices by length: ${list(b.lens, 5).map((x) => `${num(x.y, 1, 5)} yr ${money(x.a)}`).join(', ')}; he wants ${num(b.wants, 1, 5)} years.`,
-        `${num(b.others, 0, 40)} other teams could pay him now.${b.drop ? ` His price drops about 1.5% a day while he is unsigned; ${num(b.daysLeft, 0, 30)} days of free agency left.` : ''} The GM's cap room: ${money(b.room)}.`,
+        `${num(b.others, 0, 40)} other teams could pay him now.${num(b.drop, 0, 20, 1) ? ` His price drops about ${num(b.drop, 0, 20, 1)}% a day while he is unsigned${num(b.drop, 0, 20, 1) >= 5 ? ' (no team can pay what he asks; it falls fast until one can)' : ''}; ${num(b.daysLeft, 0, 30)} days of free agency left.` : ''} The GM's cap room: ${money(b.room)}.`,
         `Offers today: ${list(b.offers, 3).map((o) => `${money(o.s)} for ${num(o.y, 1, 5)} years (${o.a === 'yes' ? 'accepted' : o.a === 'off' ? 'refused, talks off' : `countered at ${money(o.c)}`})`).join('; ') || 'none yet'}. ${num(b.left, 0, 3)} offers left today.${b.off ? ' Talks are off for today.' : ''}`);
       if (b.mode === 'round') out.push('', `Mode: round. The game's answer to the last offer: ${txt(b.answer, 200)}`);
       else out.push('', `Mode: advice. The GM's offer so far: ${money(b.draft && b.draft.s)} for ${num(b.draft && b.draft.y, 1, 5)} years. Suggest what to offer next.`);

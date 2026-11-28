@@ -312,6 +312,14 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("recap: a play-in game is called one, not a playoff game", /2015-16, play-in game\./.test(say({ playin: true, playoffs: false })) && /2015-16, playoffs\./.test(say({ playoffs: true })) && !/play-in|playoffs/.test(say({})), [say({ playin: true, playoffs: false }), say({ playoffs: true })]);
 }
 
+// The price drop the free-agent kinds quote is the game's, per player (1.5% a day, or 8% while no team can pay him).
+{
+	const pool = (drop) => fn.KINDS.fashop.facts({ fa: true, daysLeft: 20, pool: [{ id: 7, n: "A Guard", pos: "G", age: 27, ovr: 70, pot: 70, wants: 2, prices: [{ y: 2, a: 5 }], others: 3, today: 12, drop }] });
+	const talk = (drop) => fn.KINDS.agenttalk.facts({ p: {}, mode: "advice", lens: [], drop, daysLeft: 20, offers: [] });
+	check("fashop and agenttalk: each player's own price drop, never a fixed 1.5%", /his price drops about 1\.5% a day\./.test(pool(1.5)) && /about 8% a day \(no team can pay what he asks; it falls fast until one can\)/.test(pool(8)) && !/% a day/.test(pool(0)) && !/1\.5% cheaper/.test(pool(1.5))
+		&& /His price drops about 1\.5% a day while he is unsigned;/.test(talk(1.5)) && /about 8% a day while he is unsigned \(no team can pay/.test(talk(8)) && !/a day while/.test(talk(0)), [pool(8).split("\n").pop(), talk(8).split("\n")[3]]);
+}
+
 // 11. the advisor kinds (builder 6): effort, a line of each prompt, schema kinds answer with data, and every schema
 // keeps to what structured outputs accept (no length or number limits, every object closed and fully required).
 {
@@ -403,7 +411,7 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	reply = { text: JSON.stringify({ lists: [{ name: "One starter", signings: [{ id: 385, years: 2 }], why: "Fits." }], wait: [{ id: 12, why: "Nobody has room." }], note: "One." }) };
 	r = await call("fashop", { season: "2016-17", fa: true, daysLeft: 28, team: "Houston Rockets", w: 30, l: 52, pay: 70.1, cap: 90, room: 19.9, n: 10, rmin: 12, rmax: 15, rules: "Soft cap: a signing must fit in your cap room, except minimum deals.", broke: "The team is more than $25M in debt, so the owner allows only minimum deals.", roster: [{ n: "A Guard", pos: "G", age: 27, ovr: 93, pot: 97, sal: 27.6, exp: 2019 }], pool: [{ id: 385, n: "B Shooter", pos: "G", age: 33, ovr: 82, pot: 82, wants: 2, prices: [{ y: 1, a: 10.1, ok: true }, { y: 2, a: 9.6, ok: false }], others: 7, today: 22 }] });
 	check("fashop: one JSON reply with lists", r.json && r.json.data && r.json.data.lists[0].signings[0].id === 385 && !last().stream, r);
-	check("fashop: prices for every length, what's allowed now, the odds, room and the debt rule in the prompt", /\[id 385\] B Shooter[^\n]*wants 2 years; 1 yr \$10.1M now, 2 yr \$9.6M; 7 other teams have room; 22% chance/.test(prompt()) && /cap room \$19.9M/.test(prompt()) && /only minimum deals/.test(prompt()) && /28 days of free agency left/.test(prompt()) && /room shrinks after each signing/.test(last().system), prompt().slice(0, 900));
+	check("fashop: prices for every length, what's allowed now, the odds, room and the debt rule in the prompt", /\[id 385\] B Shooter[^\n]*wants 2 years; 1 yr \$10.1M now, 2 yr \$9.6M; 7 other teams could sign him; 22% chance/.test(prompt()) && /cap room \$19.9M/.test(prompt()) && /only minimum deals/.test(prompt()) && /28 days of free agency left/.test(prompt()) && /room shrinks after each signing/.test(last().system), prompt().slice(0, 900));
 
 	// C22 counter and agenttalk, C24 offerwords
 	for (const k of ["counter", "agenttalk", "offerwords"]) schemaCheck(k);

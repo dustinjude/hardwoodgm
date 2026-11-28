@@ -1359,12 +1359,18 @@ addSlot("fa-top", () => (G.phase === "fa" || G.phase === "draft" ? (ocNote() ? `
 addSlot("cap-bottom", () => ocNote());
 // Saves from before the over-the-cap signing have no t.oc, which means not used. Anything else that is not a season goes.
 MIGRATIONS.push((g) => { for (const t of g.teams || []) if (t.oc != null && !Number.isFinite(t.oc)) delete t.oc; });
+// The chance a computer team goes for a free agent on one day of free agency, by his rating (aiDay; the advisors quote it).
+const faDayOdds = (p) => (p.ovr >= 85 ? .35 : p.ovr >= 78 ? .22 : p.ovr >= 70 ? .12 : .05);
+// The best rating still on the market asking more than an over-the-cap signing covers: teams keep that signing for him (aiDay's hold).
+const faHold = () => { const cover = Math.max(OCX(), 1.5); let h = 0; for (const q of G.players) if (q.tid === -1 && q.ovr >= 80 && q.ask > cover + 1e-9 && q.ovr > h) h = q.ovr; return h; };
+// How fast an unsigned player's price falls each day, in percent (faDrop): 8 while he asks more than any team can pay, else 1.5; 0 at the minimum.
+const faDropPct = (p) => (p.ask == null || p.ask <= MINSAL ? 0 : p.ask > Math.max(bestRoom(), OCX()) + 1e-9 ? Math.round((1 - DROPF) * 100) : Math.round((1 - DROP) * 1000) / 10);
 function faDrop(p, best) { if (p.ask <= MINSAL) return; const x = Math.round(p.ask * DROP * 100) / 100; p.ask = Math.max(MINSAL, p.ask > best + 1e-9 ? Math.min(x, Math.max(best, OCX(), Math.round(p.ask * DROPF * 100) / 100)) : x); }
 function aiFreeAgencyDay() { withRosters(aiDay); emit("faDay", G.faDay || 0); }
 function aiDay() {
 	const fas = G.players.filter((x) => x.tid === -1).sort((a, b) => b.ovr - a.ovr), cover = Math.max(OCX(), 1.5);
 	for (const p of fas) {
-		if (p.tid !== -1 || Math.random() > (p.ovr >= 85 ? .35 : p.ovr >= 78 ? .22 : p.ovr >= 70 ? .12 : .05)) continue;
+		if (p.tid !== -1 || Math.random() > faDayOdds(p)) continue;
 		const hold = (fas.find((q) => q.tid === -1 && q.ovr >= 80 && q.ask > cover + 1e-9) || {}).ovr || 0;
 		const c = G.teams.filter((t) => aiWants(t, p, hold));
 		if (c.length) aiSign(aiPickTeam(c, p), p, 76);

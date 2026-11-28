@@ -1111,14 +1111,18 @@ on("load", () => { AD_FA.pools = {}; });
 const AD_faOn = () => !!G && (G.phase === "fa" || G.phase === "regular") && G.players.some((p) => p.tid === -1 && p.ask != null);
 const AD_faKey = () => `fashop:${G.season}:${G.phase}:${G.phase === "fa" ? G.faDay || 0 : G.day}`;
 const AD_yMax = (p) => (age(p) + (off() ? 1 : 0) >= 32 ? 2 : 4);
-// The game's chance another team signs him today (aiFreeAgencyDay: a chance by overall, if some team has room, a spot
-// and a use for him). During the season other teams only sign to fill a roster.
+// The game's chance another team signs him today: the engine's own day of free agency (aiDay: a chance by rating,
+// faDayOdds, if some computer team wants him by aiWants: it can pay him, has a spot or a player it would let go, and is
+// not keeping its over-the-cap signing for a better player, faHold). During the season teams only sign to fill a roster.
 function AD_faOdds(p) {
 	if (G.phase !== "fa") return { pct: 0, teams: 0 };
-	const c = G.teams.filter((t) => { if (t.tid === AD_me() || !canSign(t.tid, p)) return false; const ps = roster(t.tid); return ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3; });
-	return { pct: c.length ? (p.ovr >= 85 ? 35 : p.ovr >= 78 ? 22 : p.ovr >= 70 ? 12 : 5) : 0, teams: c.length };
+	const hold = faHold(), c = withRosters(() => G.teams.filter((t) => t.tid !== AD_me() && aiWants(t, p, hold)));
+	return { pct: c.length ? Math.round(faDayOdds(p) * 100) : 0, teams: c.length };
 }
-const AD_oddsText = (o) => (G.phase !== "fa" ? "During the season other teams only sign players to fill their rosters." : o.pct >= 20 ? `Sign today: about a ${o.pct}% chance another team signs him tonight (${o.teams} team${o.teams === 1 ? " has" : "s have"} room and a use for him).` : o.pct > 0 ? `Can wait a little: about a ${o.pct}% chance another team signs him tonight, and his price drops about 1.5% a day.` : "Can wait: no other team has room and a use for him right now, and his price drops about 1.5% a day.");
+// How his price moves while he is unsigned, as the game's contract box says it (faDropPct).
+const AD_dropText = (p) => { const d = faDropPct(p); return d >= 5 ? `no team can pay what he asks, so his price drops about ${d}% a day until one can` : d > 0 ? `his price drops about ${d}% a day` : "he already asks the minimum"; };
+const AD_dropLine = (p) => { const d = faDropPct(p), t = AD_dropText(p); return (d > 0 && d < 5 ? t + " while he is unsigned" : t).replace(/^./, (c) => c.toUpperCase()); };
+const AD_oddsText = (o, p) => (G.phase !== "fa" ? "During the season other teams only sign players to fill their rosters." : o.pct >= 20 ? `Sign today: about a ${o.pct}% chance another team signs him tonight (${o.teams} team${o.teams === 1 ? "" : "s"} could sign him and want${o.teams === 1 ? "s" : ""} him).` : o.pct > 0 ? `Can wait a little: about a ${o.pct}% chance another team signs him tonight, and ${AD_dropText(p)}.` : `Can wait: no other team wants him and could sign him right now, and ${AD_dropText(p)}.`);
 // The free agents the game puts in front of Claude: the best 30, plus the best two at each position not already in.
 function AD_faPool() {
 	const fa = G.players.filter((p) => p.tid === -1 && p.ask != null).sort((a, b) => b.ovr - a.ovr), pool = fa.slice(0, AD_FA_N);
@@ -1167,7 +1171,7 @@ AIF.fashop = (key) => {
 		rules: capFree() ? "There is no salary cap for you in this league: you can sign anyone while you have a roster spot." : hardCap() ? `Hard cap: a signing must fit under the cap; minimum deals (${money(1.5)} or less) are allowed over it only to fill a roster to 13.` : `Soft cap: a signing must fit in your cap room, except minimum deals (${money(1.5)} or less), which are allowed even over the cap. Room shrinks with each signing.`,
 		broke: broke() ? "The team is more than $25M in debt, so the owner allows only minimum deals." : "", plan: AD_suFaRows(),
 		roster: sortRoster(me).map((p) => ({ ...AD_pp(p.id), style: styleOf(p).map(([l]) => l).slice(0, 3) })),
-		pool: (AD_FA.pools[key] = AD_faPool()).map((p) => { const o = AD_faOdds(p), ys = []; for (let y = 1; y <= AD_yMax(p); y++) ys.push({ y, a: askFor(p, y), ok: canSignAt(p, y) }); return { id: p.id, n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, style: styleOf(p).map(([l]) => l).slice(0, 3), wants: p.askY, prices: ys, others: G.teams.filter((x) => x.tid !== me && canSign(x.tid, p)).length, today: o.pct }; }) };
+		pool: (AD_FA.pools[key] = AD_faPool()).map((p) => { const o = AD_faOdds(p), ys = []; for (let y = 1; y <= AD_yMax(p); y++) ys.push({ y, a: askFor(p, y), ok: canSignAt(p, y) }); return { id: p.id, n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, style: styleOf(p).map(([l]) => l).slice(0, 3), wants: p.askY, prices: ys, others: G.teams.filter((x) => x.tid !== me && canSign(x.tid, p)).length, today: o.pct, drop: G.phase === "fa" ? faDropPct(p) : 0 }; }) };
 };
 // Claude's lists, checked: free agents in the pool only, lengths he would take, each player once a list, four signings
 // and three lists at most; the wait list only names pool players.
@@ -1198,13 +1202,13 @@ function AD_faShow(key, r) {
 			if (x.gone) return `<p><s>${x.p ? esc(x.p.n) : "A player"}</s> <span class="sub" style="display:inline">(${esc(x.why)})</span></p>`;
 			const can = canSignAt(x.p, x.y);
 			return `<div class="adsign"><p>${nm(x.p)} <span class="sub" style="display:inline">${esc(x.p.pos)} · ${x.p.ovr} · ${age(x.p) + (off() ? 1 : 0)}</span><br><strong>${x.y} year${x.y > 1 ? "s" : ""} at ${money(x.a)}</strong>${x.ok ? "" : ` <span class="bad">· doesn't fit: ${esc(x.why)}</span>`}</p>
-			<p class="note">${esc(AD_oddsText(AD_faOdds(x.p)))}</p>${x.ok && can ? `<button class="btn alt" data-a="sign" data-id="${x.p.id}" data-y="${x.y}">Sign him: ${x.y} yr${x.y > 1 ? "s" : ""} · ${money(x.a)}</button>` : ""}</div>`;
+			<p class="note">${esc(AD_oddsText(AD_faOdds(x.p), x.p))}</p>${x.ok && can ? `<button class="btn alt" data-a="sign" data-id="${x.p.id}" data-y="${x.y}">Sign him: ${x.y} yr${x.y > 1 ? "s" : ""} · ${money(x.a)}</button>` : ""}</div>`;
 		}).join("");
 		return `<div class="adcard"><p class="adhead"><strong>${esc(l.name)}</strong></p>${rows}
 		<p class="${pp.fits ? "good" : "bad"}"><strong>${!pp.rows.some((x) => x.ok) ? "Doesn't fit: none of these can be signed right now." : `${pp.fits ? `Fits: ${money(pp.total)} a year` : `Doesn't all fit: the ones that fit cost ${money(pp.total)} a year`}. Room left ${money(Math.max(0, pp.room))}${pp.room < 0 ? ` (${money(-pp.room)} over the cap)` : ""}. ${pp.n} players. Team rating ${pp.rating[0]} → ${pp.rating[1]}.`}</strong></p>
 		${l.why ? `<p>${esc(l.why)}</p>` : ""}</div>`;
 	}).join("");
-	const wait = pl.wait.map((w) => { const p = byId(w.id); return p.tid === -1 ? `<p>${nm(p)}: ${esc(w.why)} <span class="sub">${esc(AD_oddsText(AD_faOdds(p)))}</span></p>` : `<p><s>${esc(p.n)}</s> <span class="sub" style="display:inline">(${p.tid === AD_me() ? "you signed him" : p.tid >= 0 ? `signed with ${team(p.tid).ab}` : "gone"})</span></p>`; }).join("");
+	const wait = pl.wait.map((w) => { const p = byId(w.id); return p.tid === -1 ? `<p>${nm(p)}: ${esc(w.why)} <span class="sub">${esc(AD_oddsText(AD_faOdds(p), p))}</span></p>` : `<p><s>${esc(p.n)}</s> <span class="sub" style="display:inline">(${p.tid === AD_me() ? "you signed him" : p.tid >= 0 ? `signed with ${team(p.tid).ab}` : "gone"})</span></p>`; }).join("");
 	return `${cards}${wait ? `<p class="note" style="margin-top:8px"><strong>Can wait</strong></p>${wait}` : ""}${pl.note ? `<p>${esc(pl.note)}</p>` : ""}${pl.bad ? AD_note(`${pl.bad} of Claude's entries named players or lengths the game couldn't use and ${pl.bad === 1 ? "was" : "were"} left out.`) : ""}`;
 }
 addSlot("fa-top", () => {
@@ -1306,7 +1310,7 @@ const AD_atBase = (ak) => { const p = byId(+ak.split(":")[1]); return p && p.ask
 function AD_atFact(p, q, re) {
 	if (/^y\d$/.test(q)) { const y = +q.slice(1), a = askFor(p, y), ok = re ? canResignAt(p, y) : canSignAt(p, y); return `${y} year${y > 1 ? "s" : ""}: ${money(a)} a year, ${money(a * y)} in all. He wants ${p.askY}; every year away from that adds 5%.${ok ? "" : re ? " The hard cap leaves no room for it." : " You couldn't sign him at that today."}`; }
 	if (q === "why") { const m = mood(p); return `Market value ${money(p.ask)} a year (what other teams would pay a player of his rating and age). ${m.f.length ? m.f.map(([t, d]) => `He ${t}: ${d > 0 ? "+" : "-"}${Math.round(Math.abs(d) * 100)}%`).join("; ") + "." : ""} His price to you: ${money(userAsk(p))}.`; }
-	if (q === "others") { const ts = G.teams.filter((t) => t.tid !== AD_me() && canSign(t.tid, p)); return re ? "He is yours to re-sign until you finish re-signing; then he becomes a free agent if you don't." : `${ts.length ? `${ts.length} other team${ts.length === 1 ? " has" : "s have"} room for him now${ts.length <= 5 ? ` (${ts.map((t) => t.name).join(", ")})` : ""}.` : "No other team has room for him right now."}${G.phase === "fa" ? ` His price drops about 1.5% a day while he is unsigned; ${FA_DAYS - (G.faDay || 0)} days of free agency are left.` : ""}`; }
+	if (q === "others") { const ts = G.teams.filter((t) => t.tid !== AD_me() && canSign(t.tid, p)); return re ? "He is yours to re-sign until you finish re-signing; then he becomes a free agent if you don't." : `${ts.length ? `${ts.length} other team${ts.length === 1 ? "" : "s"} could sign him now${ts.length <= 5 ? ` (${ts.map((t) => t.name).join(", ")})` : ""}.` : "No other team could sign him right now."}${G.phase === "fa" ? ` ${AD_dropLine(p)}; ${FA_DAYS - (G.faDay || 0)} days of free agency are left.` : ""}`; }
 	return "";
 }
 const AD_atQ = (p, re) => [...[1, 2, 3, 4].slice(0, AD_yMax(p)).filter((y) => y !== p.askY).map((y) => [`y${y}`, `What about ${y} year${y > 1 ? "s" : ""}?`]), ["why", "Why so high?"], ...(re ? [] : [["others", "Who else wants him?"]])];
@@ -1417,7 +1421,7 @@ function AD_tkFacts(key, base, p) {
 	const [, mode, , , re] = key.split(":"), t = AD_tkTalk(p), r1 = re === "1", d = AD_tkDraft(p), room = opt("cap") - payroll(AD_me());
 	const lens = []; for (let y = 1; y <= AD_yMax(p); y++) lens.push({ y, a: askFor(p, y) });
 	return { ...base, mode: mode === "r" ? "round" : "advice", answer: t ? AD_tkLine(p, t) : "", offers: t ? t.log.map(([s, y, a, c]) => ({ s, y, a, c })) : [], left: t ? 3 - t.n : 3, off: !!(t && t.x),
-		lens, wants: p.askY, room: AD_r1(room), draft: d, others: AD_tkOthers(p, r1), drop: G.phase === "fa" && !r1, daysLeft: G.phase === "fa" ? FA_DAYS - (G.faDay || 0) : null };
+		lens, wants: p.askY, room: AD_r1(room), draft: d, others: AD_tkOthers(p, r1), drop: G.phase === "fa" && !r1 ? faDropPct(p) : 0, daysLeft: G.phase === "fa" ? FA_DAYS - (G.faDay || 0) : null };
 }
 // The agent's tip, checked: a length he would take, a salary between the minimum and his price for it, one you could pay.
 function AD_tkTip(p, tip, re) {

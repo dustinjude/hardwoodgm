@@ -20,7 +20,7 @@ export default {
   },
   facts(b) {
     const out = [
-      `Season ${txt(b.season, 10)}, ${txt(b.when, 40)}.${b.fa ? ` ${num(b.daysLeft, 0, 30)} days of free agency left; every day other teams sign players (best first) and everyone left gets about 1.5% cheaper.` : ' During the season other teams only sign players to fill their rosters.'}`,
+      `Season ${txt(b.season, 10)}, ${txt(b.when, 40)}.${b.fa ? ` ${num(b.daysLeft, 0, 30)} days of free agency left; every day other teams sign players (best first) and everyone left gets cheaper, at the rate given for each player.` : ' During the season other teams only sign players to fill their rosters.'}`,
       `Your team: ${txt(b.team)} ${num(b.w, 0, 82)}-${num(b.l, 0, 82)}, team rating ${num(b.rating, 0, 100)}. How you play: ${txt(b.ident, 200)}`,
       `Payroll ${money(b.pay)}, salary cap ${money(b.cap)}, cap room ${money(b.room)}${b.tax ? `, luxury tax line ${money(b.tax)}` : ''}. Roster ${num(b.n, 0, 20)} players (${num(b.rmin, 0, 20)} to ${num(b.rmax, 0, 20)} allowed). ${txt(b.problem, 120)}`,
       txt(b.rules, 240), txt(b.broke, 120),
@@ -30,7 +30,7 @@ export default {
       '', 'Free agents (price a year by length; "now" = you could sign him at that length today):',
     ];
     for (const p of list(b.pool, 40)) {
-      out.push(`  [id ${num(p.id, 0, 1e7)}] ${txt(p.n)} (${txt(p.pos, 5)}, age ${num(p.age, 15, 50)}, ${num(p.ovr, 0, 100)}/${num(p.pot, 0, 100)}${list(p.style, 3).length ? ', ' + list(p.style, 3).map((s) => txt(s, 30)).join(', ') : ''}): wants ${num(p.wants, 1, 5)} years; ${list(p.prices, 5).map((x) => `${num(x.y, 1, 5)} yr ${money(x.a)}${x.ok ? ' now' : ''}`).join(', ')}; ${num(p.others, 0, 40)} other teams have room; ${num(p.today, 0, 100)}% chance another team signs him today.`);
+      out.push(`  [id ${num(p.id, 0, 1e7)}] ${txt(p.n)} (${txt(p.pos, 5)}, age ${num(p.age, 15, 50)}, ${num(p.ovr, 0, 100)}/${num(p.pot, 0, 100)}${list(p.style, 3).length ? ', ' + list(p.style, 3).map((s) => txt(s, 30)).join(', ') : ''}): wants ${num(p.wants, 1, 5)} years; ${list(p.prices, 5).map((x) => `${num(x.y, 1, 5)} yr ${money(x.a)}${x.ok ? ' now' : ''}`).join(', ')}; ${num(p.others, 0, 40)} other teams could sign him; ${num(p.today, 0, 100)}% chance another team signs him today${num(p.drop, 0, 20, 1) ? `; his price drops about ${num(p.drop, 0, 20, 1)}% a day${num(p.drop, 0, 20, 1) >= 5 ? ' (no team can pay what he asks; it falls fast until one can)' : ''}` : ''}.`);
     }
     return out.filter((x) => x !== null && x !== undefined).join('\n');
   },

@@ -45,7 +45,29 @@ console.log("lists:", cards.length);
 if (cards.length !== 2) fail("the nonsense list should be dropped");
 if (!/^One starter/.test(cards[0]) || !/Fits: \$/.test(cards[0]) || !/Team rating \d+ → \d+/.test(cards[0])) fail("first list not priced and fitted by the game");
 if (!/Doesn't all fit/.test(cards[1]) || !/doesn't fit: \$[\d.]+M short/.test(cards[1])) fail("second list should be marked short");
-if (!/left out/.test(t) || !/Can wait/.test(t) || !/chance another team signs him tonight|no other team has room/.test(t)) fail("left-out count, wait list or the game's odds missing");
+if (!/left out/.test(t) || !/Can wait/.test(t) || !/chance another team signs him tonight|no other team wants him/.test(t)) fail("left-out count, wait list or the game's odds missing");
+// the odds and the price drop are the engine's own: the teams counted are those aiWants says would go for him (with
+// the day's hold), the chance is the day's chance by rating, and the drop is faDrop's (8% a day while no team can pay)
+const eng = await page.evaluate((pool) => {
+	const H = window.HG, AD = H.AD, G = H.G, hold = faHold(), out = { odds: true, today: true, drop: true, fast: null, slow: null };
+	for (const x of pool) {
+		const p = G.players.find((q) => q.id === x.id), o = AD.AD_faOdds(p), want = G.teams.filter((t) => aiWants(t, p, hold)).length;
+		if (o.teams !== want || o.pct !== (want ? Math.round(faDayOdds(p) * 100) : 0)) out.odds = false;
+		if (x.today !== o.pct) out.today = false;
+		if (x.drop !== faDropPct(p)) out.drop = false;
+	}
+	// one player nobody can pay (his price made too high) and one with an ordinary price, in the game's words
+	const p = G.players.filter((q) => q.tid === -1 && faDropPct(q) === 1.5).sort((a, b) => b.ovr - a.ovr)[0], keep = p.ask;
+	out.slow = AD_dropText(p); out.slowQ = AD_atFact(p, "others", false); p.ask = 60; out.fast = AD_dropText(p); out.fastPct = faDropPct(p); out.fastQ = AD_atFact(p, "others", false);
+	const r = { ask: p.ask }; faDrop(p, bestRoom()); out.fell = Math.round((1 - p.ask / r.ask) * 1000) / 10; p.ask = keep;
+	return out;
+}, f.pool);
+console.log("engine's odds and drop:", JSON.stringify(eng));
+if (!eng.odds) fail("the odds are not the engine's (aiWants teams, faDayOdds)");
+if (!eng.today) fail("the facts' odds differ from the box's");
+if (!eng.drop) fail("the facts' price drop is not faDrop's");
+if (!/^his price drops about 1\.5% a day$/.test(eng.slow) || eng.fastPct !== 8 || eng.fell !== 8 || !/^no team can pay what he asks, so his price drops about 8% a day until one can$/.test(eng.fast)) fail("the price-drop words don't match faDrop: " + JSON.stringify(eng));
+if (!/ His price drops about 1\.5% a day while he is unsigned; \d+ days of free agency are left\.$/.test(eng.slowQ) || !/ No team can pay what he asks, so his price drops about 8% a day until one can; \d+ days of free agency are left\.$/.test(eng.fastQ)) fail("the agent's 'Who else wants him?' answer doesn't match faDrop: " + JSON.stringify([eng.slowQ, eng.fastQ]));
 // the paper check against the game's own rules, signing by signing
 const paper = await page.evaluate(() => {
 	const H = window.HG, AD = H.AD, key = AD.AD_faKey(), pl = AD.AD_faPlan(key, H.AI[key]), G = H.G, me = G.userTid, cap = H.opt("cap");

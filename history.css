@@ -1,1 +1,11 @@
 /* League history and stats (builder 4). */
+/* Real life (F3) */
+.hi-h3 { font-size: 22px; }
+.hi-r { text-align: right; }
+.hi-chart { width: 100%; height: auto; display: block; margin: 4px 0 0; }
+.hi-key { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hi-k1, .hi-k2 { display: inline-block; width: 22px; height: 0; border-top: 3px solid var(--accent); vertical-align: middle; }
+.hi-k2 { border-top: 2px dashed var(--mute); margin-left: 8px; }
+.hi-rt tr.hi-rl td { color: var(--mute); border-bottom-color: var(--rule-strong); }
+.hi-rt td { height: 38px; }
+.hi-rt td.hi-gap { text-align: left; white-space: normal; }

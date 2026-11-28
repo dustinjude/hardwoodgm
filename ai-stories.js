@@ -1394,8 +1394,10 @@ addSlot("home-top", () => {
    below their own averages); Claude writes a one-line verdict, three reasons and, if it sees one, a change of plan in
    the game's own strategy terms (one JSON reply, checked: known values only, lengths cut, reasons naming someone not in
    the game dropped). The suggestion can be made your team strategy with one tap; the game says that one game is mostly
-   luck. Not built: replaying a coached game with your calls and with the coach's (needs a log of every call inside
-   coach mode, which this area does not own). */
+   luck. A game you coached in this visit can also be replayed in practice games (makeGame with coach on, never
+   finished, so nothing is recorded): 200 with your calls at the minutes you made them and 200 with the coach's, from
+   the rotations at tip-off. Your calls are logged from the coach sheet's own redraws (slot "coach-side": every change
+   of tactics, lineup or timeout redraws it). The game's number, with its uncertainty, goes to Claude as a fact. */
 const ST_FILM_COLS = [["fg", "field goals", 8, 9], ["tp", "threes", 7, 10], ["ft", "free throws", 11, 12]];
 // Team totals from box rows: [min, pts, reb, ast, stl, blk, tpm, fgm, fga, tpa, ftm, fta, orb, tov, pf].
 const stBoxTot = (rows) => { const t = Array(17).fill(0); for (const r of rows) for (let k = 1; k <= 16; k++) t[k] += +r[k] || 0; return t; };
@@ -1435,7 +1437,12 @@ function stFilmFacts(i, ranks) {
 	return { result: `${g.us > g.them ? "You won" : "You lost"} ${g.us}-${g.them} ${g.home ? "at home" : "on the road"} against the ${tFull(team(g.o))}${g.po ? " in the playoffs" : ""}`, won: g.us > g.them, quarters: g.q ? [`You: ${g.q[0].join(", ")}`, `Them: ${g.q[1].join(", ")}`] : [], plans: g.pl ? `you ${planText(g.pl[0], 1).replace("played their", "played your")}; they ${planText(g.pl[1], 1)}` : "",
 		sides: sides.map(({ n, pts, game, season, players }) => ({ n, pts, game, season, players: players.map(({ n, line, avg }) => ({ n, line, avg })) })), stood: out.slice(0, 8), ranks: rk, now: stratSummary(), names: sides.flatMap((x) => x.players.map((p) => p.n)) };
 }
-AIF.film = (key) => { const F = stFilmFacts(+key.split(":")[2], true); if (!F) return null; const { names, ...f } = F; return stFit("film", f, [(x) => x.sides.forEach((y) => { y.players = y.players.slice(0, 6); })]); };
+AIF.film = (key) => {
+	const i = +key.split(":")[2], F = stFilmFacts(i, true); if (!F) return null;
+	const { names, ...f } = F, R = stCoachRes(i); if (R && key.endsWith(":p")) f.practice = stCoachWords(R);
+	return stFit("film", f, [(x) => x.sides.forEach((y) => { y.players = y.players.slice(0, 6); })]);
+};
+const stFilmKey = (i) => `film:${G.season}:${i}${stCoachRes(i) ? ":p" : ""}`;   // a new breakdown once the replays are in
 const ST_FILM_PACE = Object.assign(Object.create(null), { slow: -1, normal: 0, fast: 1 });
 // Claude's breakdown, checked: lengths cut, reasons naming someone not in the game dropped, a plan in known terms only.
 function stFilmCheck(data, i) {
@@ -1454,18 +1461,83 @@ function stFilmHtml(r, i) {
 	return `${C.verdict ? `<b>${esc(C.verdict)}</b>` : ""}${C.reasons.map((x, k) => `<p><b class="st-n">${k + 1}</b> ${esc(x)}</p>`).join("")}${C.note ? `<p>${esc(C.note)}</p>` : ""}${C.plan ? `<div class="st-facts"><span><b>Next time:</b> ${esc(stPlanWords(C.plan))}.</span><span class="note">Claude's idea, in the game's strategy terms. It has not been tested in practice games.</span><button class="btn alt" data-a="stfilmuse" data-i="${i}">Make it your team strategy</button></div>` : ""}`;
 }
 ACTS.stfilmuse = (d) => {
-	const r = AI[`film:${G.season}:${d.i}`], C = r && r.st === "done" ? stFilmCheck(r.data, +d.i) : null; if (!C || !C.plan) return;
+	const r = AI[stFilmKey(+d.i)], C = r && r.st === "done" ? stFilmCheck(r.data, +d.i) : null; if (!C || !C.plan) return;
 	const t = team(G.userTid); t.st = Object.assign({}, STRAT0, t.st || {}, C.plan); save();
 	toast("Team strategy: " + stratSummary() + ". Change it any time under Roster › Team strategy.");
 };
 addSlot("box-bottom", (i, g) => {
 	if (!g || !g.b) return "";
 	const F = stFilmFacts(i); if (!F) return "";
-	const key = `film:${G.season}:${i}`;
+	const key = stFilmKey(i);
 	return `<section><h2 class="d" style="font-size:22px">Film room</h2>${F.stood.length ? `<div class="st-facts"><span><b>What stood out</b> (the game's numbers against season averages):</span>${F.stood.map((x) => `<span>· ${esc(x)}</span>`).join("")}</div>` : ""}
-	${aiBox(key, { btn: "Why we won or lost", about: "Sends this box score, both teams' season averages and the game plans to Claude, which explains the result and suggests one thing to try next time.", wait: "Watching the tape…", by: "Written by Claude from this box score. One game is mostly luck: the same two teams can swing 10 or more points from one night to the next.", show: (r) => stFilmHtml(r, i) })}</section>`;
+	${stCoachBox(i)}${aiBox(key, { btn: "Why we won or lost", about: "Sends this box score, both teams' season averages and the game plans to Claude, which explains the result and suggests one thing to try next time.", wait: "Watching the tape…", by: "Written by Claude from this box score. One game is mostly luck: the same two teams can swing 10 or more points from one night to the next.", show: (r) => stFilmHtml(r, i) })}</section>`;
 });
 ST_INFO.film = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { title: `Film room: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}` } : {}; };
+
+// The coached game of this visit: its tip-off rotations and every call, so it can be replayed both ways.
+const ST_CO_N = 200, ST_CO_CHUNK = 10;   // practice games each way; games a chunk
+let STCO = null;   // { game, id, s, h, a, side, ctx, start, log: [{ slice, c, lock, to }], i (its G.log index once played), res }
+const stCoSnap = (us) => ({ c: { ...us.c }, lock: !us.c.auto && us.lock ? us.lock.map((x) => x.k) : null, to: us.to });
+addSlot("coach-side", (C) => {
+	if (!C || !C.game || !G) return "";
+	const g = C.game, us = g.T[C.side];
+	if (!STCO || STCO.game !== g) {
+		// (only from tip-off: a log that starts late cannot be replayed)
+		STCO = g.slice === 0 && !C.started && !C.done ? { game: g, id: G.id, s: G.season, h: C.h, a: C.a, side: C.side, ctx: dayCtx(), start: stCoSnap(us), log: [], i: null, res: null } : { game: g, bad: true };
+	}
+	if (STCO.bad) return "";
+	const now = stCoSnap(us), last = STCO.log.length ? STCO.log[STCO.log.length - 1] : STCO.start;
+	if (JSON.stringify([now.c, now.lock, now.to]) !== JSON.stringify([last.c, last.lock, last.to])) STCO.log.push({ slice: g.slice, ...now });
+	return "";
+});
+// The coached game is played into the league by simGame (endCoach): tie the log to its place in G.log.
+on("gameEnd", (h, a, hs, as) => {
+	const X = STCO; if (!X || X.bad || X.i != null || X.h !== h || X.a !== a || !X.game.done() || X.game.T[0].pts !== hs || X.game.T[1].pts !== as) return;
+	const i = G.log.length - 1, g = G.log[i]; if (g && g.o === (h === G.userTid ? a : h)) X.i = i;
+});
+on("load", () => { STCO = null; });
+const stCoachOf = (i) => (STCO && !STCO.bad && STCO.i === i && STCO.id === G.id && STCO.s === G.season && G.log[i] ? STCO : null);
+const stCoachRes = (i) => { const X = stCoachOf(i); return X && X.res && X.res.st === "done" ? X.res : null; };
+// One practice game of the coached matchup: with the logged calls (mine) or the coach's own (the starting plan).
+function stCoachGame(X, mine, peek) {
+	const g = makeGame(X.h, X.a, X.ctx, X.side, { coach: true }), us = g.T[X.side];
+	const put = (s) => { us.c = { ...us.c, ...s.c }; us.lock = s.lock ? s.lock.map((k) => us.pl[k]).filter(Boolean) : null; if (us.lock && us.lock.length < 5) us.lock = null; while (us.to > s.to && g.timeout(X.side)) { /* a timeout taken at this minute */ } };
+	us.c.pace = paceStep(us.c.pace);   // as startCoach does
+	if (mine) put(X.start);
+	let k = 0;
+	while (!g.done()) { if (mine) while (k < X.log.length && X.log[k].slice <= g.slice) put(X.log[k++]); g.step(); }
+	if (peek) peek(us, g);   // (tests: the settings the replay ended with)
+	return us.pts - g.T[1 - X.side].pts;
+}
+// Runs the replays in chunks (the screen stays responsive), painting the progress line.
+function stCoachRun(i) {
+	const X = stCoachOf(i); if (!X || (X.res && X.res.st !== "err")) return;
+	const R = X.res = { st: "run", n: 0, mine: [], coach: [] }, id = G.id;
+	const step = () => {
+		if (!G || G.id !== id || X.res !== R) return;
+		try { for (let k = 0; k < ST_CO_CHUNK && R.n < 2 * ST_CO_N; k++, R.n++) (R.n % 2 ? R.coach : R.mine).push(stCoachGame(X, R.n % 2 === 0)); }
+		catch (e) { R.st = "err"; stErr("coached replays", e); stRender(); return; }
+		if (R.n < 2 * ST_CO_N) { for (const el of document.querySelectorAll(`[data-stco="${i}"]`)) el.textContent = `Replaying the game: ${R.n} of ${2 * ST_CO_N} practice games…`; setTimeout(step, 0); return; }
+		const avg = (a) => a.reduce((t, x) => t + x, 0) / a.length, sd = (a) => { const m = avg(a); return Math.sqrt(a.reduce((t, x) => t + (x - m) * (x - m), 0) / Math.max(1, a.length - 1)); };
+		Object.assign(R, { st: "done", m: avg(R.mine), c: avg(R.coach), d: avg(R.mine) - avg(R.coach), se: Math.sqrt((sd(R.mine) ** 2 + sd(R.coach) ** 2) / ST_CO_N), calls: X.log.length });
+		stRender();
+	};
+	setTimeout(step, 0);
+}
+ACTS.stcoach = (d) => { stCoachRun(+d.i); };
+// The game's line on the replays, in plain words (also the fact Claude is given).
+function stCoachWords(R) {
+	const d = Math.round(R.d * 10) / 10, se = Math.max(.1, Math.round(R.se * 10) / 10), luck = Math.abs(R.d) < 2 * R.se;
+	return `${R.calls ? `Your ${R.calls} call${R.calls > 1 ? "s" : ""}` : "With no changes, your game"}: ${d === 0 ? "level with" : `${Math.abs(d)} points a game ${d > 0 ? "better than" : "worse than"}`} the coach's own calls over ${2 * ST_CO_N} practice games (${ST_CO_N} each way; give or take ${se}${luck ? ", so it could be luck" : ""}).`;
+}
+function stCoachBox(i) {
+	const X = stCoachOf(i); if (!X) return "";
+	const R = X.res;
+	if (!R || R.st === "err") return `<div class="st-facts"><span><b>Your calls</b>: you coached this game. The game can replay it ${2 * ST_CO_N} times from tip-off, half with your calls at the minutes you made them and half with the coach's, to see whether your changes helped.</span><button class="btn alt" data-a="stcoach" data-i="${i}">Check my calls in practice games</button>${R ? '<span class="note">The replays could not be run just now.</span>' : ""}</div>`;
+	if (R.st === "run") return `<div class="st-facts"><span class="note" data-stco="${i}">Replaying the game: ${R.n} of ${2 * ST_CO_N} practice games…</span></div>`;
+	const by = (m) => (Math.abs(m) < .05 ? "finished level" : m > 0 ? `won by ${f1(m)}` : `lost by ${f1(-m)}`);
+	return `<div class="st-facts"><span><b>Practice replays</b> (the game's): ${esc(stCoachWords(R))}</span><span class="note">On average you ${by(R.m)} with your calls and ${by(R.c)} with the coach's. Practice games are not the real one: they show what your calls tend to do, not what happened.</span></div>`;
+}
 
 /* ---------- fan mailbag (C29) ----------
    Office (under Finances, where the ticket price is set): a few letters from fans, new each week of the season, after
@@ -1546,4 +1618,4 @@ ST_PLAYER.push((p) => {
 });
 ST_INFO.voice = (key) => { const p = byId(+key.split(":")[2]); return p ? { title: "In his words: " + p.n } : {}; };
 
-window.STORIES = { ST, stMailPlan, stMailCheck, stMailKey, stVoiceKey, stFilmFacts, stFilmCheck, stTeamAvg, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stRadioKey, stRadioPick, stNk, stLookFacts, stSeasonLine, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+window.STORIES = { ST, stMailPlan, stMailCheck, stMailKey, stVoiceKey, stFilmFacts, stFilmCheck, stTeamAvg, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stCoachGame, stCoachWords, stCoachRes, get STCO() { return STCO; }, stRadioKey, stRadioPick, stNk, stLookFacts, stSeasonLine, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

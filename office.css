@@ -46,3 +46,8 @@
 .of-goals .list > div, .of-career .list > div { gap: 10px; }
 .of-goals .of-st { flex: none; font-size: 14px; }
 .of-career .of-title b { color: var(--accent-ink, var(--ink)); }
+
+/* challenges */
+.of-chal-pick .chips { flex-wrap: wrap; }
+.of-rules { margin: 6px 0 0; padding-left: 20px; color: var(--mute); font-size: 14px; line-height: 1.4; }
+.of-rules li { margin: 2px 0; }

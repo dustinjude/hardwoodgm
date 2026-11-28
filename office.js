@@ -177,3 +177,30 @@ addSlot("fired", () => {
 	const miss = x && x.goals ? x.goals.filter((g) => !g[2]).map((g) => g[1].toLowerCase()) : [];
 	return `<p class="note">The owner's mood ended at ${ownerTot(o) >= 0 ? "+" : "−"}${Math.abs(Math.round(ownerTot(o) * 10) / 10)}, below the −2.5 he accepts: ${parts.map(([k, v]) => `${k} ${word(v)}`).join(", ")}.${miss.length ? ` Goals missed last season: ${esc(miss.join("; "))}.` : ""}</p>`;
 });
+
+/* ---------- challenges (F11) ----------
+   app.js (owner): CHAL, chalOn, chalStop (the rules at each signing, re-signing, extension and trade), chalRebuild,
+   chalInit (fixes UI.ofChal into G.chal when the first season starts), chalReview (end of season, from ownerReview),
+   ownerGrace. Here: the optional step on the new-league screen and the Challenge section in Office. */
+const OF_CHTXT = {
+	rebuild: ["Your three best players are traded away for draft picks before the first game.", "The owner gives you five seasons before he can fire you."],
+	now: ["The owner fires you the first season you miss the playoffs, even in your first three."],
+	draft: ["You can sign free agents only to minimum deals ($1.5M or less). Re-signing your own players and trades are fine."],
+	thrift: ["Your payroll may not go over the luxury tax line: signings, re-signings, extensions and trades that would take it over are refused (minimum deals to fill a roster to 13 are fine).", "Paying any luxury tax ends the challenge, and the owner counts money twice."] };
+const OF_goalTxt = (k) => `Win a title within ${CHAL[k].yrs} seasons.`;
+ACTS.of_chal = (d) => { UI.ofChal = d.k && CHAL[d.k] ? d.k : null; };
+// New league: an optional step after Difficulty. Nothing here reads G (there is no league yet).
+addSlot("start-setup", (n) => {
+	const k = UI.ofChal && CHAL[UI.ofChal] ? UI.ofChal : "";
+	return `<section class="of-chal-pick"><h2 class="d"><span><span class="stepn">${n}</span>Challenge <small>optional</small></span></h2><div class="chips"><button class="chip" aria-pressed="${!k}" data-a="of_chal" data-k="">No challenge</button>${Object.keys(CHAL).map((c) => `<button class="chip" aria-pressed="${k === c}" data-a="of_chal" data-k="${c}">${esc(CHAL[c].n)}</button>`).join("")}</div><p class="note">${k ? `<b>${esc(CHAL[k].n)}.</b> ${esc(OF_goalTxt(k))} ${esc(OF_CHTXT[k].join(" "))} Win it for its own achievement.` : "Play the league your way. Or pick a scenario with a goal and a deadline: it is shown in Office as you go."}</p></section>`;
+});
+// Office: the challenge, its deadline and how it is going (or how it ended).
+addSlot("owner-top", () => {
+	const c = G.chal; if (!c || !CHAL[c.k]) return "";
+	const d = CHAL[c.k], last = c.s0 + d.yrs - 1, left = last - G.season + (G.phase === "regular" || G.phase === "playoffs" ? 1 : 0);
+	let st;
+	if (c.end && c.end.ok) st = `<p class="good"><b>Complete: won the title in ${seasonName(c.end.s)}.</b>${G.ach && G.ach["chal_" + c.k] ? ` Achievement: ${esc(d.ach[0])}.` : " Commissioner mode was used, so it does not count as an achievement."}</p>`;
+	else if (c.end) st = `<p class="bad"><b>Over in ${seasonName(c.end.s)}: ${c.end.why === "fired" ? "you were fired" : c.end.why === "tax" ? "you paid luxury tax" : `no title by ${seasonName(last)}`}.</b> Its rules no longer apply.</p>`;
+	else { const pay = payroll(G.userTid), tl = TAXL(); st = `<p class="note"><b>${left > 0 ? `${left} season${left === 1 ? "" : "s"} left` : "Last chance"}</b>, ${seasonName(last)} the last.${c.k === "thrift" && tl < 1e8 ? ` Payroll ${money(pay)}: ${pay <= tl ? `${money(tl - pay)} under` : `<b class="bad">${money(pay - tl)} over</b>`} the tax line${pay > tl ? "; get under it before the season ends" : ""}.` : ""}</p>`; }
+	return `<section class="of-chal"><h2 class="d">Challenge <small>${esc(d.n)}</small></h2><p><b>${esc(OF_goalTxt(c.k))}</b> Started ${seasonName(c.s0)}.</p>${st}<ul class="of-rules">${OF_CHTXT[c.k].map((t) => `<li>${esc(t)}</li>`).join("")}</ul></section>`;
+});

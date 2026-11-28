@@ -402,3 +402,60 @@ owner): `G.owner.goals`, `goalLabel(g)`, `OF_goalProg(g)`, `ownerTot()`.
 
 **Phone check.** Home during the season: the owner's goals card. Office: The owner (four bars, mood number, goals), Your
 career below it. Finish a season to see the review in News and Office.
+
+## F11 Challenge modes when starting a league
+
+**For the player.** The new-league screen has a fifth step (fourth with invented players), "Challenge · optional", with
+chips No challenge / From the ground up / Win now / Draft and develop / Shoestring and a line saying the picked one's
+goal and rules ("Win now. Win a title within 3 seasons. The owner fires you the first season you miss the playoffs, even
+in your first three. Win it for its own achievement."). Each is a scenario with a goal and a deadline (our own names,
+wording and rules; the review noted that three resemble another game's challenge settings, so they are framed as goals
+with deadlines):
+- **From the ground up**: your three best players are traded away for draft picks before the first game (each to the
+  computer team that values him most, a different team each, for its picks worth up to about three quarters of him, at
+  most three; news "From the ground up: you trade X to the Warriors for …"); the owner waits five seasons before he can
+  fire you. Goal: a title within 8 seasons.
+- **Win now**: the owner fires you the first season you miss the playoffs ("The owner has fired you: the Lakers missed
+  the playoffs, and this was a Win now job."). Goal: a title within 3 seasons.
+- **Draft and develop**: free agents only on minimum deals ($1.5M or less); re-signing your own and trades are fine.
+  Goal: a title within 10 seasons.
+- **Shoestring**: your payroll may not go over the luxury tax line: signings, re-signings, extensions and trades that
+  would take it over are refused (minimum deals to fill a roster to 13 are fine), with "Shoestring challenge: that would
+  take your payroll over the luxury tax line ($100M)." on the contract box, extension box and trade screen; paying any
+  luxury tax ends the challenge; the owner counts money twice (mood and firing). Goal: a title within 8 seasons.
+Office has a Challenge section above The owner: the goal, the start season, "3 seasons left, 2017–18 the last" (Shoestring
+adds payroll against the tax line), the rules, and once it ends "Complete: won the title in …" (with the achievement, or
+that commissioner mode stopped it counting) or "Over in …: you were fired / you paid luxury tax / no title by …. Its rules
+no longer apply." News: "Challenge: Win now. Win a title by 2017–18.", "Challenge complete: …", "Achievement earned: Now
+or never.", "Challenge over: … The league carries on without it." Achievements (in Office's list for every league, each
+"picked when starting a league"): Back from nothing, Now or never, Grown at home, Penny wise.
+
+**Code (app.js, owner).** `CHAL = { k: { n, yrs, ach } }`, `ACH.push` of the four; `chalOn(k?)`, `chalLast()`;
+`chalStop(kind, add, pay, n)` → the refusal or "" (`sign`: `canSign` for your team and `canSignAt`; `resign`:
+`canResignAt`; `extend`: `canExtendAt` / `extend`; `trade`: `tradeCheck` on your side, new `why: "challenge"`);
+`dealBox` and `extBox` prefix the refusal to their fit line. `chalRebuild()`; `chalInit()` on `seasonStart` with
+`first` (and `draftStart` of a fantasy draft): `G.chal = { k, s0, end: null }` from `UI.ofChal` (then cleared) or null,
+and From the ground up's trades once the phase is regular (`G.chal.setup = 1`), before `setGoals`, so the owner's goals
+follow the gutted roster. `chalReview(fired, f)` at the end of `ownerReview`. `ownerGrace()` 5 for From the ground up;
+`ownerReview` fires on a missed playoff (round code 0) under Win now (not in commissioner mode) and counts `o.m` twice
+under Shoestring (`ownerHtml` shows the same total). Rules stop once `G.chal.end` is set.
+
+**Code (office.js).** `OF_CHTXT` (rules in words), `OF_goalTxt`, act `of_chal` (UI.ofChal), slot `start-setup` (the
+step; reads no `G`), slot `owner-top` (Office section). One line added to `vStart` in app.js: `${slot("start-setup", n +
+1)}` after the Difficulty section (`n` = steps so far, so the number follows the screen).
+
+**Save.** `G.chal` (absent in older saves = no challenge; null = none chosen). No migration needed: `chalInit` only runs
+for a league's first season, so an older save never gets one.
+
+**Tests.** `tests/office-chal.mjs` (in run-all): the step (5, or 4 with invented players) and its chips; the picked
+one's words; Start fixes it (news, Office section with seasons left and rules, achievements listed); a title completes it
+with the achievement and news; the deadline passing ends it; Win now fires a team that misses the playoffs in its first
+season and ends the challenge; From the ground up trades the three best to three teams for first-round picks (roster
+refilled to 13+, news, five-season grace, goals follow) and, with a fantasy draft, only after the draft; Draft and
+develop refuses a free agent above the minimum (with the box's reason) and allows minimum deals; Shoestring refuses a
+signing, a salary-adding trade and an extension over the line, allows minimum fills, doubles money in the mood, and ends
+when luxury tax is paid; old/v21 and old/v20 saves: no challenge, normal rules, and none added when the next season
+starts.
+
+**Phone check.** Office > Leagues > Start a new league: step 5 Challenge; pick one, Start; Office shows the Challenge
+section above The owner.

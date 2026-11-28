@@ -252,7 +252,10 @@ function PH_simRun(S, ms) {
 	try {
 		while (PH_simMore(S)) {
 			const mark = G.phase + ":" + G.day + ":" + (G.faDay || 0) + ":" + (G.po ? G.po.pd || 0 : "");
-			if (S.k === "days") playDays(1, true); else if (S.k === "po") playPlayoffs("day"); else faAdvance(1);
+			if (S.k === "days") { // the last day of the season keeps the game's own message ("Regular season over…", and what comes next)
+				const last = G.day + 1 >= G.sched.length; playDays(1, !last);
+				if (last && G.phase !== "regular") S.end = UI.toast;
+			} else if (S.k === "po") playPlayoffs("day"); else faAdvance(1);
 			S.did++;
 			if (G.phase + ":" + G.day + ":" + (G.faDay || 0) + ":" + (G.po ? G.po.pd || 0 : "") === mark) { S.err = true; break; } // nothing moved: stop rather than spin
 			PH_simCheck(S);
@@ -267,7 +270,7 @@ function PH_simCheck(S) {
 	const mine = roster(G.userTid), top = new Set(mine.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 5).map((p) => p.id)), left = S.k === "days" && G.phase === "regular" && S.did < S.n;
 	for (const p of mine) {
 		const was = S.inj.get(p.id) || 0; S.inj.set(p.id, p.inj || 0);
-		if (p.inj > 0 && !was) { S.hurt.push(p.id); if (left && p.inj >= 10 && top.has(p.id) && !S.why) S.why = { k: "inj", id: p.id, text: `${p.n} has a ${p.injN || "injury"} and will miss about ${p.inj} games.` }; }
+		if (p.inj > 0 && !was) { if (!S.hurt.includes(p.id)) S.hurt.push(p.id); if (left && p.inj >= 10 && top.has(p.id) && !S.why) S.why = { k: "inj", id: p.id, text: `${p.n} has a ${p.injN || "injury"} and will miss about ${p.inj} games.` }; }
 	}
 	const o = (G.offers || [])[0];
 	if (o && o !== S.offer) { S.offer = o; if (left && !S.why) S.why = { k: "offer", text: `The ${team(o.tid).name} have made you an offer: ${offerText(o, 0)} for ${offerText(o, 1)}.` }; }
@@ -295,21 +298,35 @@ function PH_simEnd(S) {
 			if (S.why) { UI.sheet = { k: "lsim" }; UI.keepScroll = true; return render(); }
 			UI.longSim = null; if (UI.sheet && UI.sheet.k === "lsim") UI.sheet = null;
 			const msg = PH_simSummary(S); UI.keepScroll = S.k !== "fa" || G.phase === "fa";
-			if (msg) toast(msg); else render();
+			if (msg) toast(msg); else { UI.toast = ""; render(); } // the days' own messages ("Day 29 of free agency…") are not the summary
 		} catch (e) { featureFailed("long sim", e); UI.longSim = null; UI.sheet = null; UI.simHold = false; render(); }
 	};
-	if (UI.sheet && UI.sheet.k === "lsim") { try { PH_simPaint(); } catch (e) { /* drawn again below */ } setTimeout(fin, 0); } // taps made just now land on this sheet
-	else fin();
+	if (UI.sheet && UI.sheet.k === "lsim") { try { PH_simPaint(); } catch (e) { /* drawn again below */ } }
+	// The next screen comes a moment later, and the stretch counts as running until then: taps made while the days played
+	// (a week played at once freezes the page for a moment too) land on the screen they were aimed at, and are refused.
+	setTimeout(fin, 0);
 }
 // P3: the message when a stretch ends: the record since, and who got hurt (still out).
 function PH_simSummary(S) {
 	const t = team(G.userTid), w = t.w - S.w0, l = t.l - S.l0, g = w + l, out = S.hurt.map(byId).filter((p) => p && p.tid === G.userTid && p.inj > 0);
 	const hurt = out.length ? " " + out.slice(0, 2).map((p) => `${p.n} has a ${p.injN || "injury"}: out about ${p.inj} game${p.inj === 1 ? "" : "s"}.`).join(" ") + (out.length > 2 ? ` ${out.length - 2} more hurt.` : "") : "";
-	if (S.k === "days") return (S.season === G.season && G.phase === "playoffs" ? `Regular season over. You finished ${t.w}–${t.l}.` : g ? `${w}–${l} over the last ${g} game${g === 1 ? "" : "s"}.` : "No game for you today.") + (S.stop && G.phase === "regular" && S.did < S.n ? " Stopped." : "") + (S.err ? " Stopped early: tap Play to carry on." : "") + hurt;
-	if (S.k === "po") { if (G.phase !== "playoffs") return ""; const s = G.po.series.find((x) => x.a === G.userTid || x.b === G.userTid); return (s ? `${ROUND[G.po.round]}: ${team(s.a).ab} ${s.wa}–${s.wb} ${team(s.b).ab}.` : G.ures ? `${G.ures}. The playoffs go on.` : "") + hurt; }
+	if (S.k === "days") return (S.season === G.season && G.phase !== "regular" ? S.end || `Regular season over. You finished ${t.w}–${t.l}.` : g ? `${w}–${l} over the last ${g} game${g === 1 ? "" : "s"}.` : "No game for you today.") + (S.stop && G.phase === "regular" && S.did < S.n ? " Stopped." : "") + (S.err ? " Stopped early: tap Play to carry on." : "") + hurt;
+	if (S.k === "po") return G.phase === "playoffs" ? PH_poLine(S) + hurt : "";
 	if (G.phase !== "fa") return "";
 	const signed = S.fa0 - G.players.filter((p) => p.tid === -1).length;
 	return `Day ${G.faDay} of free agency. ${signed > 0 ? `${signed} player${signed === 1 ? "" : "s"} signed elsewhere.` : "Nobody else signed."}${G.faDay >= FA_DAYS && rosterProblem() ? " " + rosterProblem() + " Then the season can start." : ""}${S.stop && S.did < S.n ? " Stopped." : ""}`;
+}
+// After playoff days: how his series stands, or how the one just decided went and who is next.
+function PH_poLine(S) {
+	const u = G.userTid, po = G.po, opp = (x) => team(x.a === u ? x.b : x.a).name, sc = (x) => (x.a === u ? [x.wa, x.wb] : [x.wb, x.wa]);
+	const s = (po.series || []).find((x) => x.a === u || x.b === u), need = s ? s.n || 4 : 0;
+	const was = (po.done || []).filter((x) => x.r >= S.round && x.r < po.round && (x.a === u || x.b === u)).pop(); // decided in this stretch, in an earlier round
+	const res = (x, r) => { const [w, l] = sc(x); return w > l ? `${ROUND[r]}: you beat the ${opp(x)} ${w}–${l}.` : `${ROUND[r]}: the ${opp(x)} beat you ${l}–${w}.`; };
+	if (!s) return was ? res(was, was.r) + " The playoffs go on." : G.ures ? `${G.ures}. The playoffs go on.` : "";
+	const [w, l] = sc(s);
+	if (w === need || l === need) return res(s, po.round) + (w === need ? " The next round starts when this one is over." : " The playoffs go on.");
+	if (!w && !l) return (was ? res(was, was.r) + " " : "") + `Next: the ${opp(s)} in the ${ROUND[po.round].toLowerCase()}.`;
+	return `${ROUND[po.round]}: ${w > l ? `you lead the ${opp(s)} ${w}–${l}` : w < l ? `the ${opp(s)} lead ${l}–${w}` : `${w}–${l} with the ${opp(s)}`}.`;
 }
 function PH_simBody(S) {
 	if (!S) return "";

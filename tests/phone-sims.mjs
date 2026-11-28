@@ -81,8 +81,9 @@ console.log(`timing: the rest of the season in steps took ${secs.toFixed(1)} s h
 
 // ---------- B7: playoffs and free agency ----------
 await go("po:round"); await simDone(); await sleep(60);
-const r1 = await ev(() => ({ round: window.HG.G.po && window.HG.G.po.round, phase: window.HG.G.phase }));
+const r1 = await ev(() => ({ round: window.HG.G.po && window.HG.G.po.round, phase: window.HG.G.phase, toast: document.querySelector(".toast")?.innerText || "" }));
 check(r1.phase !== "playoffs" || r1.round >= 2, "Finish this round plays the round in steps", JSON.stringify(r1));
+check(r1.phase !== "playoffs" || /^First round: (you beat the .+ 4–[0-3]\. Next: the .+ in the conference semifinals\.|the .+ beat you 4–[0-3]\. The playoffs go on\.|.+\. The playoffs go on\.)/.test(r1.toast), "the message says how his first-round series went and who is next", r1.toast);
 await go("po:all"); await simDone(); await sleep(100);
 check((await ev(() => window.HG.G.phase)) === "draft", "Finish the playoffs plays to the draft", await ev(() => window.HG.G.phase));
 await ev(() => { const H = window.HG; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); const g = H.G, mine = g.players.filter((p) => p.tid === g.userTid).sort((a, b) => a.ovr - b.ovr); while (mine.length > 15) mine.shift().tid = -1; H.fillMine(); H.UI.sheet = null; H.UI.toast = ""; H.render(); });
@@ -93,9 +94,10 @@ const s0 = await ev(() => window.HG.G.season); await ev(() => { window.__slow = 
 await click('[data-a="play"]'); await ev(() => { const b = [...document.querySelectorAll('.sheet [data-a="go"]')].find((x) => /^fa:30/.test(x.dataset.k)); b.click(); }); await sleep(80);
 const faMid = await txt("#phsim"); await shot("b7-fa");
 await simDone(); await sleep(150); await ev(() => window.__slow());
-const faEnd = await ev(() => ({ season: window.HG.G.season, phase: window.HG.G.phase, sheet: window.HG.UI.sheet && window.HG.UI.sheet.k }));
+const faEnd = await ev(() => ({ season: window.HG.G.season, phase: window.HG.G.phase, sheet: window.HG.UI.sheet && window.HG.UI.sheet.k, toast: window.HG.UI.toast }));
 check(/Free agency, day \d+ of 30|Last day of free agency/i.test(faMid), "finishing free agency shows the days going by", faMid);
 check(faEnd.season === s0 + 1 && faEnd.phase === "regular" && faEnd.sheet === "prog", "then the new season starts and the development report opens, as before", JSON.stringify(faEnd));
+check(!faEnd.toast, "no leftover free-agency day message once the season has started", faEnd.toast);
 await ev(() => { window.HG.UI.sheet = null; window.HG.UI.toast = ""; window.HG.render(); });
 
 // ---------- P10: stops for big news ----------
@@ -114,6 +116,17 @@ const bench = await ev(() => { const H = window.HG, G = H.G, p = G.players.filte
 await go("days:30"); await simDone(); await sleep(100);
 const b2 = await ev(() => ({ day: window.HG.G.day, sheet: window.HG.UI.sheet, toast: document.querySelector(".toast")?.innerText }));
 check(b2.day === bench.day + 30 && !b2.sheet && b2.toast.includes(`${bench.n} has a sprained ankle: out about`), "a bench player's injury does not stop the month but is in the message", b2.toast);
+// A player hurt, healed and hurt again in one stretch is named once (a fresh league: the season above is nearly over).
+await ev(() => { const H = window.HG; localStorage.clear(); H.newGame(2024, H.DATA.s2024.teams.findIndex((t) => t[0] === "LAL")); H.UI.sheet = null; H.UI.toast = ""; H.render(); }); await calm();
+const twice = await ev(() => { const H = window.HG, G = H.G, p = G.players.filter((x) => x.tid === G.userTid && !x.inj).sort((a, b) => a.ovr - b.ovr)[1], d0 = G.day; const off = H.on("dayEnd", (d) => { if (d === d0 + 1) { p.inj = 2; p.injN = "sore knee"; } else if (d === d0 + 3) p.inj = 0; else if (d === d0 + 5) { p.inj = 25; p.injN = "sprained wrist"; off(); } }); return { n: p.n }; });
+await go("days:30"); await simDone(); await sleep(100);
+const tw = await ev(() => document.querySelector(".toast")?.innerText || "");
+check(tw.split(twice.n).length === 2 && tw.includes(`${twice.n} has a sprained wrist`), "a player hurt twice in one stretch is named once", tw);
+// A tap that lands while a short stretch plays at once is refused, not done on the next screen.
+await ev(() => { const H = window.HG; H.UI.tab = "home"; H.UI.toast = ""; H.render(); document.querySelector('[data-a="play"]').click(); document.querySelector('.sheet [data-a="go"][data-k="days:7"]').click(); document.querySelector('[data-a="tab"][data-k="league"]').click(); });
+await sleep(120);
+const stray = await ev(() => ({ tab: window.HG.UI.tab, toast: document.querySelector(".toast")?.innerText || "", run: !!window.HG.UI.longSim }));
+check(stray.tab === "home" && /over the last \d+ game/.test(stray.toast) && !stray.run, "a tap made while a week plays at once does nothing on the next screen", JSON.stringify(stray));
 // A trade offer.
 await ev(() => { const H = window.HG, G = H.G, at = G.day + 3, mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr)[3], them = G.players.filter((p) => p.tid === 2).sort((a, b) => b.ovr - a.ovr)[0]; const off = H.on("dayEnd", (d) => { if (d === at) { G.offers.unshift({ tid: 2, A: [mine.id], PA: [], B: [them.id], PB: [], v: 1, s: G.season, day: G.day }); off(); } }); });
 await go("days:30"); await simDone(); await sleep(100);
@@ -153,7 +166,7 @@ check(/top 6 in each conference go to the playoffs\. 7th to 10th play in for the
 await shot("p8-standings");
 const home = await ev(() => { const H = window.HG, G = H.G, t = G.teams[G.userTid], st = H.standings(t.cid), r = st.indexOf(t) + 1; H.UI.tab = "home"; H.render(); return { r, span: document.querySelector("main .kv div:nth-child(2) span").innerText }; });
 check((home.r >= 7 && home.r <= 10) === /play-in/i.test(home.span), "Home adds play-in next to the place when it applies", JSON.stringify(home));
-await ev(() => { const H = window.HG, G = H.G, t = G.teams[G.userTid], st = H.standings(t.cid); t.w = st[7].w; t.l = st[7].l; t.pf = st[7].pf; t.pa = st[7].pa - 1; H.render(); });
+await ev(() => { const H = window.HG, G = H.G, t = G.teams[G.userTid], st = H.standings(t.cid).filter((x) => x !== t), o = st[6]; t.w = o.w; t.l = o.l; t.pf = o.pf; t.pa = o.pa + 1; H.render(); }); // just behind the 7th of the others: 7th to 10th
 const home8 = await ev(() => { const H = window.HG, G = H.G, t = G.teams[G.userTid]; return { r: H.standings(t.cid).indexOf(t) + 1, span: document.querySelector("main .kv div:nth-child(2) span").innerText }; });
 check(home8.r >= 7 && home8.r <= 10 && /play-in/i.test(home8.span), "a team in 7th to 10th reads play-in on Home", JSON.stringify(home8));
 await ev(() => { const H = window.HG; (H.G.set = H.G.set || {}).pot = 4; H.UI.tab = "league"; H.render(); });

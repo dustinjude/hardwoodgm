@@ -390,7 +390,7 @@ function AD_practice(n, st, cb) {
 	const me = AD_me(), t = team(me), sig = AD_pgSig(nx), t0 = Date.now(); let ctx = null, i = 0, w = 0, mg = 0;
 	const chunk = () => {
 		if (!G || !AD_next() || AD_pgSig(nx) !== sig) return cb(null);
-		const keep = t.st;
+		const keep = t.st; let broke = false;
 		try {
 			t.st = Object.assign({}, st);
 			if (!ctx) ctx = dayCtx();   // rotations depend on the plan's rotation setting
@@ -399,9 +399,10 @@ function AD_practice(n, st, cb) {
 				const us = nx.h === me ? g.T[0].pts : g.T[1].pts, them = nx.h === me ? g.T[1].pts : g.T[0].pts;
 				if (us > them) w++; mg += us - them;
 			}
-		} catch (e) { featureFailed("advisors practice games", e); return cb(null); }
+		} catch (e) { featureFailed("advisors practice games", e); broke = true; }
 		finally { t.st = keep; }
-		if (i < n) setTimeout(chunk, 0); else cb({ n, w: w / n, m: mg / n, ms: Date.now() - t0 });
+		// The callback runs only after the strategy is back, so nothing it draws can show the practice plan.
+		if (broke) cb(null); else if (i < n) setTimeout(chunk, 0); else cb({ n, w: w / n, m: mg / n, ms: Date.now() - t0 });
 	};
 	setTimeout(chunk, 0);
 }

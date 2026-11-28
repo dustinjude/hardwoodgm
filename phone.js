@@ -103,5 +103,58 @@ ACTS.phtip = (d) => { PH_flag(d.k, "1"); };
 // Ask the browser to keep the game's storage (harmless if refused; Safari decides on its own).
 try { if (!window.claude && navigator.storage && navigator.storage.persist) navigator.storage.persisted().then((p) => (p ? p : navigator.storage.persist())).catch(() => {}); } catch (e) { /* ignore */ }
 
+/* ---------- offline copy and updates (H5) ----------
+   sw.js keeps a complete set of the game's files. It is registered only on https outside the Claude app, so local
+   play and the tests get fresh files (a test can switch it on for localhost with localStorage "hardwoodgm:sw" = "on").
+   After each start the page asks it to check the server for a new version; a new version is used from the next start,
+   or at once when he taps Update now, never in the middle of a coached or watched game or auto-play. */
+const PH_sw = { reg: null, ready: false, waiting: false, signin: false, later: false, last: 0, applied: null };
+function PH_swOK() {
+	try { if (!("serviceWorker" in navigator) || window.claude) return false; if (location.protocol === "https:") return true; return /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem("hardwoodgm:sw") === "on"; } catch (e) { return false; }
+}
+const PH_inGame = () => !!((UI.coach && !UI.coach.done) || (UI.live && !UI.live.done) || UI.autoN || (UI.sheet && (UI.sheet.k === "coach" || UI.sheet.k === "live")));
+function PH_swPaint() { if (!PH_inGame()) { UI.keepScroll = true; render(); } }
+function PH_swCheck() { if (!PH_sw.reg) return; PH_sw.last = Date.now(); navigator.serviceWorker.ready.then((r) => r.active && r.active.postMessage({ t: "check" })).catch(() => {}); }
+function PH_swStart() {
+	if (!PH_swOK()) return;
+	if (/[?&]signin=/.test(location.search)) try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ }
+	navigator.serviceWorker.addEventListener("message", (e) => {
+		const m = e.data || {}; if (!m.hg) return;
+		if (m.t === "ready") { PH_sw.ready = true; PH_swPaint(); }
+		else if (m.t === "signin") { PH_sw.signin = true; PH_swPaint(); }
+		else if (m.t === "none") { if (PH_sw.signin) { PH_sw.signin = false; PH_swPaint(); } }
+		else if (m.t === "applied" && PH_sw.applied) PH_sw.applied();
+	});
+	navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+		PH_sw.reg = reg;
+		// A new sw.js waits until the next start, or until Update now.
+		const watch = (w) => { if (w) w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) { PH_sw.waiting = true; PH_swPaint(); } }); };
+		if (reg.waiting && navigator.serviceWorker.controller) PH_sw.waiting = true;
+		watch(reg.installing); reg.addEventListener("updatefound", () => watch(reg.installing));
+		setTimeout(PH_swCheck, 4000);
+	}).catch(() => {});
+	document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - PH_sw.last > 30 * 60e3) { try { if (PH_sw.reg) PH_sw.reg.update(); } catch (e) { /* ignore */ } PH_swCheck(); } });
+}
+// Update now: save, put the new set in use (and a new sw.js), then start again.
+function PH_swApply() {
+	const reg = PH_sw.reg; if (!reg) return location.reload();
+	const swap = PH_sw.ready && reg.active ? new Promise((ok) => { PH_sw.applied = ok; reg.active.postMessage({ t: "apply" }); setTimeout(ok, 4000); }) : Promise.resolve();
+	swap.then(() => {
+		if (!reg.waiting) return location.reload();
+		let gone = false; const go = () => { if (!gone) { gone = true; location.reload(); } };
+		navigator.serviceWorker.addEventListener("controllerchange", go); reg.waiting.postMessage({ t: "skip" }); setTimeout(go, 4000);
+	});
+}
+addSlot("top-bar", () => {
+	if (!G || SAVE.fail || PH_sw.later || PH_inGame()) return "";
+	if (PH_sw.ready || PH_sw.waiting) return `<div class="ph-bar info" role="status"><p><b>A new version of the game is ready.</b> Your league is saved; updating takes a second.</p><div class="row"><button class="btn" data-a="phupdate">Update now</button><button class="btn alt" data-a="phlater">Later</button></div></div>`;
+	if (PH_sw.signin) return `<div class="ph-bar info" role="status"><p>The site wants you to sign in again before it sends updates or Claude's writing. Your league is saved here.</p><div class="row"><button class="btn" data-a="phsignin">Sign in</button><button class="btn alt" data-a="phlater">Later</button></div></div>`;
+	return "";
+});
+ACTS.phupdate = () => { if (PH_inGame()) return; save(true); PH_swApply(); return false; };
+ACTS.phsignin = () => { save(true); location.assign(location.pathname + "?signin=" + Date.now()); return false; };
+ACTS.phlater = () => { PH_sw.later = true; };
+PH_swStart();
+
 // For the tests.
-Object.assign(window.HG, { SAVE, ROOM, roomUsed, leagueBytes, deleteLeague, backupOf, setBackup, leagueText, leagueFile, readLeagueFile, twinOf, addLeague, importFiles, giveFile });
+Object.assign(window.HG, { PH_sw, PH_swCheck, SAVE, ROOM, roomUsed, leagueBytes, deleteLeague, backupOf, setBackup, leagueText, leagueFile, readLeagueFile, twinOf, addLeague, importFiles, giveFile });

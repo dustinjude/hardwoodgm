@@ -106,7 +106,7 @@ the act() lines for export / import / leagues.
 Office › Your league › Back up now: the share sheet opens; Save to Files. Then All leagues › Import a league file, pick
 it: the game asks because the league is already here. Skip.
 
-## H3: moving day from the Claude version
+## H3: moving day from the Claude version (commit e2c3604)
 
 - First visit with no leagues, outside the Claude app, until dismissed: a box at the top of the start screen (slot
   `start-top`, above the setup steps): "Moving from the Claude version?", three steps (Claude app › Office › Your league
@@ -119,7 +119,7 @@ it: the game asks because the league is already here. Skip.
   there). The steps match the wording of old/v20 and old/v21 (Office tab, "Your league", "Export this league to a
   file"). Dustin should try it once before relying on the steps; the computer fallback is in the box.
 
-## H2: a real Home Screen app
+## H2: a real Home Screen app (commit e2c3604)
 
 - `index.html` head: `viewport-fit=cover`; `manifest.json` (fetched with `crossorigin="use-credentials"`, or the
   site's team login would refuse it); `icons/icon.svg` as the page icon; `apple-touch-icon` `icons/icon-180.png`;
@@ -149,3 +149,51 @@ it: the game asks because the league is already here. Skip.
 Open the site in Safari: the tip on Home shows the steps. Back up (Office › Your league), Share › Add to Home Screen,
 open the new icon (full screen, the ball icon), import the file on the first screen. The bottom tabs sit just above
 the home bar.
+
+## H5: opens at once and plays offline
+
+### Fonts
+- Archivo and Big Shoulders Display are now served from `fonts/` (variable weight, Latin and Latin Extended, woff2,
+  132 KB in all), declared in phone.css with the same unicode ranges; the two Latin files are preloaded in index.html.
+  The Google Fonts links are gone, so nothing is asked of a font service. Source and licences: `fonts/README.txt`,
+  `fonts/OFL-*.txt` (SIL OFL 1.1, from the `@fontsource-variable` npm packages 5.3.0).
+
+### The service worker (`sw.js`, registered by phone.js)
+- Registered only on https outside the Claude app (`PH_swOK`); on localhost only when a test sets localStorage
+  `hardwoodgm:sw` = "on". So `npm start`, every other test and the Claude artifact never see it.
+- Keeps one complete set of files in Cache Storage `hg-set-<ms>`, with a pointer in `hg-meta` (`__hg/live`,
+  `__hg/next`: `{ name, files: { path: sha256-prefix } }`). The set is `FIXED` (data.json, hist.json, manifest, icons,
+  fonts) plus every `<script src>` and `<link href>` in index.html, so a new feature file is picked up by itself.
+- Never keeps the sign-in page: an answer is kept only if it is a 200, `type` basic, not redirected (fetched with
+  `redirect: "manual"`), and of the expected Content-Type (a portal's HTML in place of app.js is refused); the page must
+  contain `id="app"`. The page is fetched as the folder (`./`), not `index.html`, in case the host redirects that name.
+- No-cache: the kept set is used without asking (that is the offline part), but after every start (4 s) and when the
+  game comes back after 30 minutes away, the page asks for a check: every file is fetched with `cache: "no-cache"`
+  (the server is asked, ETag → 304), hashed and compared. A change → the whole new set is fetched and kept as `next`,
+  and the page shows "A new version of the game is ready" (Update now / Later).
+- Never swaps mid-game: the set in use changes only (a) on Update now (`apply`, after `save(true)`), or (b) when a page
+  loads (a navigation promotes `next` first). The bar is hidden while coaching or watching a game, during auto-play and
+  while the Not saved line shows. A new `sw.js` waits too: Update now also activates it (`skip`), else it takes over
+  at the next start.
+- The page itself: network first for 3 s (30 s after a Sign in tap, `?signin=`), so the site's sign-in (401, a
+  redirect, or a 200 page that is not the game) is shown by the browser; otherwise the kept page, so page, scripts and
+  data always come from one version. No connection or no answer in 3 s → the kept page.
+- A check that meets the sign-in keeps nothing and shows "The site wants you to sign in again…" with Sign in
+  (`phsignin`: save, then load `?signin=…`).
+- Only GET requests inside the folder are answered; POST `/api/claude` and anything with a query string go to the
+  network as before.
+- Not changed: boot.js still fetches hist.json at every start (now from the kept set, so it costs no download).
+- Test `tests/phone-offline.mjs` with its own Netlify-like server at **PORT+7** (no-cache, ETags, 304; modes: down,
+  401, slow): no worker on localhost by default; a full set on the first visit (24 files); no connection → the league
+  and both fonts, player pages; a pushed app.js is not used by the open game, found by the check, offered on the bar,
+  not while coaching, Update now runs it with the league as it was and drops the old set; a second push used at the
+  next start without a tap; the 401 page shows and is never kept; a check meeting the sign-in asks to sign in and keeps
+  nothing; a 6 s server → the copy opens in about 3.1 s.
+- **Not verified here:** a real iPhone Home Screen app, and Netlify's real team-login answers (the test assumes 401 or
+  a redirect, as the build plan says). If the site's sign-in comes back as a 200 page without the game's `id="app"`,
+  the worker shows it too.
+
+### How Dustin checks it on his phone
+Open the game from the Home Screen once with signal. Then turn on Airplane Mode and open it again: it opens with the
+league, same fonts. After the next push, a dark bar says a new version is ready; tap Update now (or just open the
+game again later).

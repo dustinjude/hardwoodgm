@@ -50,8 +50,9 @@ check(eras.split.length === 2 && eras.split[1].from === 2003, "a new era where y
 await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); for (let i = 0; i < 4; i++) { H.autoSeason(); H.G.fired = false; } H.UI.tab = "roster"; H.UI.viewTid = null; H.UI.sheet = null; H.render(); });
 const plan = await ev(() => { const H = window.HG, t = H.G.teams[H.G.userTid]; return { plan: window.STORIES.stFrPlan(t, null), hist: t.hist.map((x) => x[0]) }; });
 console.log("plan:", JSON.stringify(plan));
-check(plan.plan[0].before && plan.plan[0].from === 1990 && plan.plan[0].to === 2015, "the first chapter is the real years before the league (1989–90 to 2014–15)");
-check(cover(plan.plan.slice(1), Math.min(...plan.hist), Math.max(...plan.hist)), "the other chapters cover every season played, in order");
+const bs = plan.plan.filter((c) => c.before);
+check(bs.length === 3 && plan.plan.slice(0, 3).every((c) => c.before) && cover(bs, 1990, 2015) && bs.every((c) => c.to - c.from + 1 <= 10), "the real years before the league come first, in chapters of at most ten seasons (1989–90 to 2014–15 in three)");
+check(cover(plan.plan.filter((c) => !c.before), Math.min(...plan.hist), Math.max(...plan.hist)), "the other chapters cover every season played, in order");
 check(await until(() => /Franchise story/i.test(document.body.innerText) && !!document.querySelector('[data-a="stfr"]')), "the roster page offers 'Tell the franchise story'");
 
 // ---------- writing it, one chapter at a time; a failed chapter waits for Try again ----------
@@ -69,11 +70,12 @@ console.log("calls:", fc.length, "kept:", kept.chapters.length, JSON.stringify(f
 check(kept.chapters.length === plan.plan.length && kept.upto === Math.max(...plan.hist), "every chapter is kept, up to the last season", `${kept.chapters.length} of ${plan.plan.length}`);
 check(fc.length === plan.plan.length + 1, "one call a chapter (plus the one that failed)");
 const b = fc[0].facts, e1 = fc.find((c) => !c.facts.before && c.n > 2).facts;
-check(b.before && b.seasons.length === 26 && b.seasons[0].name === "Boston Celtics" && b.seasons.every((y) => y.players.length >= 1) && !("w" in b.seasons[0]), "before the league: real names and real leading scorers, no records");
+check(b.before && b.seasons.length === bs[0].to - bs[0].from + 1 && b.seasons[0].name === "Boston Celtics" && b.seasons.every((y) => y.players.length >= 1) && !("w" in b.seasons[0]), "before the league: real names and real leading scorers, no records");
 check(e1.seasons.every((y) => /^\d+$/.test(String(y.w)) && y.res) && e1.stars.length >= 3 && Array.isArray(e1.earlier) && e1.earlier.length >= 1 && /before this league/.test(e1.earlier[0]) && e1.yours, "an era: seasons with records, its best players and the earlier chapters' headings", JSON.stringify(e1).slice(0, 400));
 const rec = await ev((S) => { const t = window.HG.G.teams[window.HG.G.userTid]; return t.hist.filter((x) => x[0] >= S.f && x[0] <= S.t).map((x) => x[1] + "-" + x[2]).join(","); }, { f: +fc[fc.length - 1].body.facts.from.slice(0, 4) + 1, t: +fc[fc.length - 1].body.facts.to.slice(0, 4) + 1 });
 check(fc[fc.length - 1].facts.seasons.map((y) => y.w + "-" + y.l).join(",") === rec, "the records sent are the game's own (t.hist)", rec);
 check(fc.every((c) => JSON.stringify(c.body).length < 15000), "every chapter fits the function's size limit");
+check(fc.filter((c) => c.status !== 503).map((c) => c.facts.n).join() === plan.plan.map((c, i) => i + 1).join() || fc.map((c) => c.facts.n).filter((n, i, a) => a.indexOf(n) === i).join() === plan.plan.map((c, i) => i + 1).join(), "chapters are numbered 1, 2, 3… in order", fc.map((c) => c.facts.n).join());
 await page.screenshot({ path: SHOTS + "/stories-franchise-writing.png" });
 
 // ---------- read back after a reload ----------
@@ -93,9 +95,11 @@ check(await ev(() => document.documentElement.scrollWidth <= innerWidth), "no si
 // ---------- a run stopped part way (a reload) is finished later ----------
 await ev(async () => { const H = window.HG, v = await H.KEEP.get("franchise", "BOS"); window.__full = v; await H.KEEP.put("franchise", "BOS", { ...v, chapters: v.chapters.slice(0, 1), upto: null }); window.STORIES.ST.cache.clear(); H.render(); });
 check(await until(() => /Finish the story/.test((document.querySelector(".st-fr") || {}).innerText || "")), "a story that stopped part way offers 'Finish the story'");
+const n1 = stub.calls.length;
 await tap('[data-a="stfr"]');
 check(await until(async (n) => { const v = await window.HG.KEEP.get("franchise", "BOS"); return v.chapters.length === n && !window.STORIES.stFrBusy(); }, 30000, plan.plan.length), "...which writes only the missing chapters");
-check(!stub.calls[stub.calls.length - 1].facts.before && stub.calls.filter((c) => c.facts && c.facts.before).length === 1, "the real years before the league are not written twice");
+const fin = stub.calls.slice(n1);
+check(!fin[fin.length - 1].facts.before && fin.filter((c) => c.facts.before).length === bs.length - 1 && !fin.some((c) => c.facts.before && c.facts.from === "1989–90"), "the real years already kept are not written twice", fin.map((c) => c.facts.from).join());
 
 // ---------- add the latest chapter ----------
 await ev(async () => { window.STORIES.ST_FR.fresh = 1; const H = window.HG, v = await H.KEEP.get("franchise", "BOS"), last = v.chapters[v.chapters.length - 1]; v.chapters = v.chapters.slice(0, -1); v.upto = v.goal = last.from - 1; await H.KEEP.put("franchise", "BOS", v); window.STORIES.ST.cache.clear(); H.render(); });

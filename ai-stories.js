@@ -1045,6 +1045,7 @@ addSlot("history-season", (S) => {
    "franchise", key = the franchise id), so it survives leaving the page; five seasons later "Add the latest chapter"
    writes the seasons since. */
 const ST_ERA_MAX = 6, ST_ERA_LONG = 10, ST_FR = { fresh: 5 };   // fresh: seasons before "Add the latest chapter"
+const ST_BEFORE_MAX = 3;   // the real years before the league: chapters of at most ten seasons, three at most (36 years: 12 each)
 const stFrKey = (fr) => String(fr).replace(/[:|]/g, "_");
 const stFrTeam = (fr) => G.teams.find((t) => stFrKey(t.fr) === fr) || null;
 // Seasons the user ran this team (their current job).
@@ -1079,7 +1080,7 @@ function stFrHead(t, ch) {
 // The chapters still to write: every era after `upto` (and the real years before the league, first time only).
 function stFrPlan(t, upto) {
 	const rows = (t.hist || []).filter((x) => upto == null || x[0] > upto), ten = stTenure(t), out = [];
-	if (upto == null && !G.fake) { let first = 0; for (let y = 1990; y < G.start; y++) if (DATA["s" + y] && DATA["s" + y].teams.some((x) => x[8] === t.fr)) { first = y; break; } if (first) out.push({ from: first, to: G.start - 1, before: true }); }
+	if (upto == null && !G.fake) { let first = 0; for (let y = 1990; y < G.start; y++) if (DATA["s" + y] && DATA["s" + y].teams.some((x) => x[8] === t.fr)) { first = y; break; } if (first) { const n = G.start - first, parts = Math.min(ST_BEFORE_MAX, Math.ceil(n / ST_ERA_LONG)); for (let k = 0; k < parts; k++) out.push({ from: first + Math.round(k * n / parts), to: first + Math.round((k + 1) * n / parts) - 1, before: true }); } }
 	for (const e of stEras(rows, ten && ten.length && ten[0] > G.start ? ten[0] : null)) out.push(e);
 	return out.map((ch) => ({ ...ch, key: `franchise:${stFrKey(t.fr)}:${ch.before ? "b" : ""}${ch.from}-${ch.to}` }));
 }
@@ -1100,8 +1101,8 @@ function stFrFacts(key) {
 	const t = stFrTeam(m[1]); if (!t) return null;
 	const before = !!m[2], from = +m[3], to = +m[4], plan = stFrRun(t) || { chapters: stFrPlan(t, null) }, idx = plan.chapters.findIndex((c) => c.key === key);
 	const kept = stKept("franchise", stFrKey(t.fr)) || { chapters: [] };
-	const earlier = [...(kept.chapters || []), ...plan.chapters.slice(0, Math.max(0, idx))].filter((c, i, a) => a.findIndex((y) => y.from === c.from && !!y.before === !!c.before) === i && (c.before || c.to < from)).map((c) => stFrHead(t, c));
-	const f = { team: stFull(t.tid), from: seasonName(from), to: seasonName(to), before, n: idx + 1 + (kept.chapters || []).length, earlier, yours: t.tid === G.userTid };
+	const earlier = [...(kept.chapters || []), ...plan.chapters.slice(0, Math.max(0, idx))].filter((c, i, a) => a.findIndex((y) => y.from === c.from && !!y.before === !!c.before) === i && (c.before ? !before || c.to < from : !before && c.to < from)).map((c) => stFrHead(t, c));
+	const f = { team: stFull(t.tid), from: seasonName(from), to: seasonName(to), before, n: earlier.length + 1, earlier, yours: t.tid === G.userTid };
 	if (before) {
 		f.seasons = [];
 		for (let y = from; y <= to; y++) {
@@ -1143,7 +1144,7 @@ ACTS.stfr = (d) => {
 	const t = team(+d.tid); if (!t) return; const fr = stFrKey(t.fr), id = G.id;
 	stNeed([["franchise", fr]]).then(() => {
 		if (!G || G.id !== id) return;
-		const kept = stKept("franchise", fr), chapters = stFrPlan(t, kept ? kept.upto : null).filter((c) => !(kept && c.before && kept.chapters.some((y) => y.before)));
+		const kept = stKept("franchise", fr), chapters = stFrPlan(t, kept ? kept.upto : null).filter((c) => !(kept && c.before && kept.chapters.some((y) => y.before && y.from === c.from)));
 		if (!chapters.length) return;
 		ST.fr = ST.fr || Object.create(null); ST.fr[fr] = { chapters, done: new Set(), goal: Math.max(0, ...chapters.filter((c) => !c.before).map((c) => c.to)) || null };
 		stAsk(chapters[0].key); stWatch(chapters[0].key, (x) => stFrDone(chapters[0].key, x)); stRender();

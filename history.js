@@ -9,6 +9,8 @@
        and Honor him for your retired greats.
    F8  Playoff history and rivalries: every series kept (G.poHist), a team's series on its page, series records on the
        head-to-head sheet, Rival tags in Coming up and the schedule, and news for rematches and revenge.
+   F12 Team stats: every team's totals and game plans counted game by game (G.tstat); pace, efficiency, per-game,
+       opponent and game-plan views in League > Teams, a full line per team (SHEETS.hits), a card on team pages.
    Private names start with HI_. NOTES-pending/history.md has the details. */
 
 const HI = {
@@ -21,6 +23,10 @@ const HI = {
 const HI_dash = (r) => String(r == null ? "" : r).replace(/-/g, "–");
 const HI_off = (ph) => ph === "draft" || ph === "resign" || ph === "fa";
 const HI_yours = '<span class="tag ok">yours</span>';
+// The team page, under the roster: this season's team stats first (F12, below), then the real roster (F3), franchise
+// legends (F7) and playoff history (F8), each registered in its own section.
+addSlot("roster-mine", (tid) => HI_tsCard(tid));
+addSlot("roster-team", (tid) => HI_tsCard(tid));
 
 /* ---------- F3: real results (window.REAL_SEASONS from real-seasons.js) ---------- */
 function HI_realRow(S) { if (!G || G.fake) return null; const R = window.REAL_SEASONS; return (R && R[S]) || null; }
@@ -475,4 +481,193 @@ addSlot("tlog-bottom", (tid) => {
 	if (!by.size) return "";
 	const riv = HI_rivals(tid), rows = [...by].sort((x, y) => y[1].w + y[1].l - (x[1].w + x[1].l) || y[1].last[0] - x[1].last[0]);
 	return `<h2 class="d">Playoff series</h2><div class="scroll"><table class="hi-pst"><tr><th>Opponent</th><th>Series</th><th>Last met</th></tr>${rows.map(([o, a]) => `<tr data-a="tlog" data-tid="${o}"><td>${tname(team(o))}${riv.has(o) ? HI_rivTag : ""}</td><td class="${a.w > a.l ? "good" : a.w < a.l ? "bad" : ""}">${a.w}–${a.l}</td><td>${a.last[2] === tid ? "Won" : "Lost"} ${seasonName(a.last[0])}<span class="sub">${esc(HI_RW[a.last[1]])}</span></td></tr>`).join("")}</table></div><p class="note">Playoff series won and lost${L.since && L.since > G.start ? `, counted from ${seasonName(L.since)}` : ""}.</p>`;
+});
+
+/* ---------- F12: team stats (pace, efficiency, game plans) ----------
+   G.tstat = { v: 1, s: season, part, r: [row by tid], p: [row by tid] }: each team's totals this season, r for the
+   regular season and p for the playoffs (play-in games are left out), added from every game's box score as it is
+   played (event gameBox), so a traded player's numbers stay with the team he scored them for. Kept through the
+   offseason, started again when a season starts, and kept in KEEP kind "tstats" (key = season) when a season ends.
+   part: 0 counted from the first game; 1 a save from before this, whose games so far are still to be added from the
+   box scores on this device; 2 that was done (games without a box score are missing, and so are the game plans of
+   games played before the update). */
+// A row: 0 games, 1 player minutes, 2-15 the team's totals (points, rebounds, assists, steals, blocks, threes made,
+// field goals made, attempted, threes attempted, free throws made, attempted, offensive rebounds, turnovers, fouls:
+// box score columns 2-15), 16-29 the same for its opponents, 30-33 offense plan (balanced, attack the rim, threes,
+// one player), 34-36 defense plan (normal, pressure the ball, pack the paint), 37-39 pace (slow, normal, fast), 40 wins.
+const HI_TSN = 41, HI_OFFK = ["bal", "in", "three", "star"], HI_DEFK = ["norm", "press", "pack"];
+const HI_tsZero = () => new Array(HI_TSN).fill(0);
+function HI_tsInit(g) {
+	const T = g.tstat;
+	if (!T || typeof T !== "object" || !Array.isArray(T.r) || !Array.isArray(T.p)) {
+		const started = g.phase !== "regular" || (g.teams || []).some((t) => t.w + t.l > 0);
+		g.tstat = { v: 1, s: g.season, part: started ? 1 : 0, r: [], p: [] };
+	}
+	return g.tstat;
+}
+MIGRATIONS.push((g) => { HI_tsInit(g); });
+function HI_tsAdd(rows, h, a, bh, ba, pl, hs, as) {
+	const one = (tid, own, opp, c, won) => {
+		const x = rows[tid] || (rows[tid] = HI_tsZero()); x[0]++; if (won) x[40]++;
+		for (const r of own) { x[1] += r[1] || 0; for (let k = 2; k < 16; k++) x[k] += r[k] || 0; }
+		for (const r of opp) for (let k = 2; k < 16; k++) x[k + 14] += r[k] || 0;
+		if (c) { const o = HI_OFFK.indexOf(c.off), d = HI_DEFK.indexOf(c.def); if (o >= 0) x[30 + o]++; if (d >= 0) x[34 + d]++; x[38 + paceStep(c.pace || 0)]++; }
+	};
+	one(h, bh, ba, pl && pl[0], hs > as); one(a, ba, bh, pl && pl[1], as > hs);
+}
+on("gameBox", (h, a, g, kind) => {
+	if (kind === "playin" || !g || !g.bh || !g.ba) return;
+	let T = HI_tsInit(G); if (T.s !== G.season) T = G.tstat = { v: 1, s: G.season, part: 0, r: [], p: [] };
+	HI_tsAdd(kind === "playoffs" ? T.p : T.r, h, a, g.bh, g.ba, g.pl, g.hs, g.as);
+});
+on("seasonStart", (season) => { G.tstat = { v: 1, s: season, part: 0, r: [], p: [] }; });
+on("seasonEnd", (S) => { const T = G.tstat; if (T && T.s === S) KEEP.put("tstats", S, { r: T.r, p: T.p, part: T.part }); });
+// A save from before this: add this season's games from the box scores kept on this device (the game plans of those
+// games were not kept anywhere). Games played meanwhile are in the box scores too, so the totals are recounted whole.
+function HI_tsFill() {
+	const T = G && G.tstat; if (!T || T.part !== 1 || T.s !== G.season) return;
+	const id = G.id, S = G.season; if (HI.tsFill === id + "|" + S) return; HI.tsFill = id + "|" + S;
+	BX.loadSeason().then(() => {
+		if (!G || G.id !== id || G.season !== S || G.tstat !== T || T.part !== 1) return;
+		const fresh = { r: [], p: [] };
+		for (const k of Object.keys(G.sc || {})) {
+			const dk = +k; if (dk === 999) continue; const box = BX.day(dk) || [];
+			(G.sc[k] || []).forEach((sc, i) => { const b = box[i]; if (b && b.h === sc[0] && b.a === sc[1] && b.b) HI_tsAdd(dk >= 1000 ? fresh.p : fresh.r, b.h, b.a, b.b[0], b.b[1], null, b.hs, b.as); });
+		}
+		for (const k of ["r", "p"]) { const out = [], n = Math.max(fresh[k].length, T[k].length); for (let tid = 0; tid < n; tid++) { const a = fresh[k][tid], b = T[k][tid]; if (!a && !b) continue; const x = a || HI_tsZero(); if (b) for (let j = 30; j < 40; j++) x[j] = b[j]; out[tid] = x; } T[k] = out; }
+		T.part = 2; save(); if (UI.tab === "league" || (UI.sheet && UI.sheet.k === "hits")) { UI.keepScroll = true; render(); }
+	});
+}
+on("load", () => { HI.tsFill = null; HI_tsFill(); });
+
+/* ---------- F12: the numbers ---------- */
+// Possessions are estimated from the box score the usual way (shots + 0.44 x free throws + turnovers - offensive
+// rebounds), averaged over the two teams; pace is possessions per 48 minutes.
+function HI_tsCalc(x) {
+	if (!x || !x[0]) return null;
+	const g = x[0], o = (k) => x[k], d = (k) => x[k + 14], P = (o(9) + .44 * o(12) - o(13) + o(14) + d(9) + .44 * d(12) - d(13) + d(14)) / 2, gm = x[1] / 5 || 48 * g;
+	const side = (v) => ({ pts: v(2) / g, reb: v(3) / g, orb: v(13) / g, ast: v(4) / g, stl: v(5) / g, blk: v(6) / g, tov: v(14) / g, pf: v(15) / g, tpa: v(10) / g, fta: v(12) / g,
+		fg: v(9) ? 100 * v(8) / v(9) : 0, efg: v(9) ? 100 * (v(8) + .5 * v(7)) / v(9) : 0, p2: v(9) - v(10) ? 100 * (v(8) - v(7)) / (v(9) - v(10)) : 0, p3: v(10) ? 100 * v(7) / v(10) : 0, ft: v(12) ? 100 * v(11) / v(12) : 0,
+		tpr: v(9) ? 100 * v(10) / v(9) : 0, ftr: v(9) ? 100 * v(12) / v(9) : 0, tovp: v(9) + .44 * v(12) + v(14) ? 100 * v(14) / (v(9) + .44 * v(12) + v(14)) : 0, rtg: P ? 100 * v(2) / P : 0 });
+	const me = side(o), op = side(d);
+	me.orbp = o(13) + (d(3) - d(13)) ? 100 * o(13) / (o(13) + d(3) - d(13)) : 0; op.orbp = d(13) + (o(3) - o(13)) ? 100 * d(13) / (d(13) + o(3) - o(13)) : 0;
+	return { g, w: x[40], pace: 48 * P / gm, net: me.rtg - op.rtg, me, op, plan: x.slice(30, 40), planN: x[30] + x[31] + x[32] + x[33] };
+}
+// The real team's pace that season (real-player leagues, seasons up to 2026): the league's pace times the team's own.
+function HI_realPace(tid, S) { if (G.fake || S > 2026 || !PACE[S]) return null; const t = team(tid), d = DATA["s" + S] && t && DATA["s" + S].teams.find((x) => x[8] === t.fr); return d && d[9] ? PACE[S] * d[9] / 1000 : null; }
+// Every team's numbers for this season (po: the playoffs); HI_rank gives the ranks.
+function HI_tsAll(po) {
+	const T = G.tstat; if (!T || T.s !== G.season) return null;
+	const rows = G.teams.map((t) => ({ t, c: HI_tsCalc((po ? T.p : T.r)[t.tid]) })).filter((x) => x.c);
+	return rows.length ? { T, po, rows, n: rows.length } : null;
+}
+
+/* ---------- F12: League > Teams, the team stats table ---------- */
+// The full line: [label, field, 1 if more is better for the team (and less for its opponents), -1 the other way, 0 neither
+// (ranked by most), decimals, suffix].
+const HI_TSL = [["Points", "pts", 1, 1], ["Points per 100 trips", "rtg", 1, 1], ["Field goals", "fg", 1, 1, "%"], ["Shooting, threes counted extra (eFG)", "efg", 1, 1, "%"], ["Two-pointers", "p2", 1, 1, "%"], ["Three-pointers", "p3", 1, 1, "%"], ["Threes tried", "tpa", 0, 1], ["Shots from three", "tpr", 0, 1, "%"], ["Free throws", "ft", 1, 1, "%"], ["Free throws tried", "fta", 1, 1], ["Free throws per 100 shots", "ftr", 1, 1], ["Rebounds", "reb", 1, 1], ["Offensive rebounds", "orb", 1, 1], ["Own misses rebounded", "orbp", 1, 1, "%"], ["Assists", "ast", 1, 1], ["Steals", "stl", 1, 1], ["Blocks", "blk", 1, 1], ["Turnovers", "tov", -1, 1], ["Turnovers per 100 trips", "tovp", -1, 1], ["Fouls", "pf", -1, 1]];
+const HI_get = (id) => (id.indexOf(".") > 0 ? ((a, b) => (c) => c[a][b])(...id.split(".")) : (c) => c[id]);
+// Ranks: 1 is the best (or the most, for a stat that is neither good nor bad).
+function HI_rank(A, x, id, dir) {
+	const k = id + "|" + dir; A.rk = A.rk || new Map();
+	if (!A.rk.has(k)) { const f = HI_get(id); A.rk.set(k, A.rows.map((y) => f(y.c)).sort((a, b) => (dir < 0 ? a - b : b - a))); }
+	const l = A.rk.get(k), v = HI_get(id)(x.c); return 1 + l.filter((z) => (dir < 0 ? z < v - 1e-9 : z > v + 1e-9)).length;
+}
+const HI_fx = (v, d, u) => (v == null || !isFinite(v) ? "–" : v.toFixed(d == null ? 1 : d) + (u || ""));
+const HI_sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1);
+// The table's views: [key, chip, note, columns]; a column is [head, id, sort direction (1: biggest first), decimals, suffix, show the rank].
+const HI_TSV = [
+	["eff", "Pace and efficiency", "Pace is trips down the floor (possessions) a game; Real is the real team's pace that season. Offense and Defense are points scored and allowed per 100 trips, with the league rank (1 is best). 3PA% is the share of shots taken from three, FT rate free throws per 100 shots, TOV% turnovers per 100 trips, OReb% the share of their own misses a team gets back.",
+		[["Pace", "pace", 1], ["Real", "real", 1], ["Off", "me.rtg", 1, 1, "", 1], ["Def", "op.rtg", -1, 1, "", 1], ["Net", "net", 1, 1], ["3PA%", "me.tpr", 1, 1], ["FT rate", "me.ftr", 1, 1], ["TOV%", "me.tovp", -1, 1], ["OReb%", "me.orbp", 1, 1]]],
+	["pg", "Per game", "Per game, counted for the team each game was played for: a traded player's games stay with his old team.",
+		[["G", "g", 1, 0], ["Pts", "me.pts", 1], ["Opp", "op.pts", -1], ["FG%", "me.fg", 1], ["3P%", "me.p3", 1], ["FT%", "me.ft", 1], ["Reb", "me.reb", 1], ["Ast", "me.ast", 1], ["Stl", "me.stl", 1], ["Blk", "me.blk", 1], ["TO", "me.tov", -1]]],
+	["opp", "Opponents", "What opponents did against each team, per game. Lower is better for the defense, except turnovers.",
+		[["Pts", "op.pts", -1], ["FG%", "op.fg", -1], ["2P%", "op.p2", -1], ["3P%", "op.p3", -1], ["3PA", "op.tpa", -1], ["FTA", "op.fta", -1], ["Reb", "op.reb", -1], ["OReb", "op.orb", -1], ["TO", "op.tov", 1]]],
+	["plan", "Game plans", "How many games each team played with each plan. Inside is attack the rim, Star is run the offense through one player, Press is pressure the ball, Pack is pack the paint. Computer teams' coaches pick a plan for each opponent; yours follow your Team strategy.",
+		[["Balanced", "pl0", 1, 0], ["Inside", "pl1", 1, 0], ["Threes", "pl2", 1, 0], ["Star", "pl3", 1, 0], ["Normal D", "pl4", 1, 0], ["Press", "pl5", 1, 0], ["Pack", "pl6", 1, 0]]]
+];
+function HI_tsVal(A, x, id) {
+	if (id === "real") return HI_realPace(x.t.tid, G.season);
+	if (/^pl\d$/.test(id)) return x.c.plan[+id.slice(2)];
+	return HI_get(id)(x.c);
+}
+function HI_tsGames(A) {
+	// Games counted against games played, for saves from before this page (regular season only).
+	if (A.po) return null; const want = A.rows.reduce((s, x) => s + x.t.w + x.t.l, 0), got = A.rows.reduce((s, x) => s + x.c.g, 0);
+	return got < want ? [got / 2, want / 2] : null;
+}
+function HI_tsTable() {
+	const T = G.tstat; if (!T || T.s !== G.season) return "";
+	const hasPo = T.p.some((x) => x && x[0]), po = hasPo && HI.tsPo, A = HI_tsAll(po); if (!A) return "";
+	const V = HI_TSV.find((v) => v[0] === HI.tsMode) || HI_TSV[0], cols = V[3].filter((c) => c[1] !== "real" || A.rows.some((x) => HI_realPace(x.t.tid, G.season)));
+	const st = HI.tsSort && HI.tsSort.m === V[0] ? HI.tsSort : { m: V[0], k: V[0] === "eff" ? cols.findIndex((c) => c[1] === "net") : V[0] === "opp" ? 0 : 1, rev: false };
+	const k = Math.min(st.k, cols.length - 1), sc = cols[k], dir = (sc[2] || 1) * (st.rev ? -1 : 1);
+	const rows = A.rows.slice().sort((a, b) => { const va = HI_tsVal(A, a, sc[1]), vb = HI_tsVal(A, b, sc[1]); return (vb == null ? -1e9 : vb) * dir - (va == null ? -1e9 : va) * dir || a.t.tid - b.t.tid; });
+	const cell = (x, c) => { const v = HI_tsVal(A, x, c[1]); return `<td>${c[1] === "net" ? (v == null ? "–" : HI_sg(v)) : HI_fx(v, c[3], c[4])}${c[5] ? `<small class="hi-rk">${HI_rank(A, x, c[1], c[2])}</small>` : ""}</td>`; };
+	const gm = HI_tsGames(A), planGap = V[0] === "plan" && A.rows.some((x) => x.c.planN < x.c.g);
+	return `<section class="hi-ts"><h2 class="d">Team stats <small>${seasonName(G.season)} · ${po ? "playoffs" : "regular season"}</small></h2>
+	<div class="chips">${HI_TSV.map((v) => `<button class="chip" aria-pressed="${v[0] === V[0]}" data-a="hitsm" data-k="${v[0]}">${v[1]}</button>`).join("")}</div>
+	${hasPo ? `<div class="chips">${[[0, "Regular season"], [1, "Playoffs"]].map(([v, l]) => `<button class="chip" aria-pressed="${!!po === !!v}" data-a="hitspo" data-k="${v}">${l}</button>`).join("")}</div>` : ""}
+	<p class="note">${V[2]} Tap a column to sort, or a team for its full line.</p>
+	${T.part === 1 ? '<p class="note">Adding this season\'s earlier games from the box scores on this device…</p>' : gm ? `<p class="note">These numbers count ${gm[0]} of the ${gm[1]} games played: games from before this page arrived were not all kept on this device.</p>` : ""}
+	${planGap ? '<p class="note">Game plans are counted from when this page arrived.</p>' : ""}
+	<div class="scroll"><table class="hi-tst"><tr><th>Team</th>${cols.map((c, i) => `<th><button class="thb" data-a="hitssort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${rows.map((x) => `<tr data-a="hits" data-tid="${x.t.tid}" class="${x.t.tid === G.userTid ? "me" : ""}"><td>${tname(x.t)}</td>${cols.map((c) => cell(x, c)).join("")}</tr>`).join("")}</table></div></section>`;
+}
+// Above the old table that added up current players' stats (hidden by history.css while this one shows).
+addSlot("league-teams", () => HI_tsTable());
+ACTS.hitsm = (d) => { HI.tsMode = d.k; };
+ACTS.hitspo = (d) => { HI.tsPo = d.k === "1"; };
+ACTS.hitssort = (d) => { const m = HI.tsMode || "eff", k = +d.k; HI.tsSort = HI.tsSort && HI.tsSort.m === m && HI.tsSort.k === k ? { m, k, rev: !HI.tsSort.rev } : { m, k, rev: false }; };
+
+/* ---------- F12: one team's full line (sheet), the team page and coach mode ---------- */
+// Strengths and weak spots: [field, words when it ranks near the top, near the bottom], ranked the way the full line is.
+const HI_TSW = [["me.p3", "makes threes", "misses threes"], ["me.tpr", "takes a lot of threes", "rarely shoots threes"], ["me.ftr", "gets to the free-throw line", "rarely gets to the line"], ["me.tovp", "takes care of the ball", "turns it over a lot"], ["me.orbp", "crashes the offensive glass", "gets few second chances"], ["op.p2", "protects the rim", "weak at the rim"], ["op.p3", "guards the three-point line", "gives up threes"], ["op.tovp", "forces turnovers", "rarely forces turnovers"], ["op.ftr", "defends without fouling", "fouls a lot"]];
+function HI_tsDir(id) { const [s, f] = id.split("."), l = HI_TSL.find((r) => r[1] === f), d = l ? l[2] : 1; return s === "op" ? -d : d; }
+function HI_tsWords(A, x) {
+	const n = A.n, top = [], low = [];
+	for (const [id, good, bad] of HI_TSW) {
+		const dir = HI_tsDir(id), r = HI_rank(A, x, id, dir || 1);
+		if (r <= 3) top.push(`${good} (${ORD(r)})`); else if (r > n - 3) low.push(`${bad} (${ORD(r)})`);
+	}
+	return { top, low };
+}
+// A pace rank in words: "3rd fastest", "2nd slowest", "the fastest".
+const HI_paceWord = (r, n) => (r === 1 ? "the fastest" : r === n ? "the slowest" : r <= n / 2 ? `${ORD(r)} fastest` : `${ORD(n - r + 1)} slowest`);
+function HI_tsSummary(A, x) { return { off: HI_rank(A, x, "me.rtg", 1), def: HI_rank(A, x, "op.rtg", -1), pace: HI_rank(A, x, "pace", 1) }; }
+SHEETS.hits = (s) => {
+	const tid = +s.tid, t = team(tid), T = G.tstat; if (!t || !T || T.s !== G.season) return "";
+	const po = !!HI.tsPo && T.p.some((y) => y && y[0]), A = HI_tsAll(po), x = A && A.rows.find((y) => y.t.tid === tid); if (!x) return "";
+	const c = x.c, sm = HI_tsSummary(A, x), w = HI_tsWords(A, x), rp = HI_realPace(tid, G.season), cap = (z) => z.charAt(0).toUpperCase() + z.slice(1);
+	const pl = (keys, from, names) => keys.map((k, i) => [names[k], c.plan[from + i]]).filter((y) => y[1] > 0).sort((a, b) => b[1] - a[1]).map(([l, v], i) => `${l} ${v}${i ? "" : ` game${v === 1 ? "" : "s"}`}`).join(", ");
+	const line = (r) => { const own = HI_rank(A, x, "me." + r[1], r[2] || 1), opp = HI_rank(A, x, "op." + r[1], -r[2] || 1); return `<tr><td>${r[0]}</td><td><b>${HI_fx(c.me[r[1]], r[3], r[4])}</b></td><td>${ORD(own)}</td><td>${HI_fx(c.op[r[1]], r[3], r[4])}</td><td>${ORD(opp)}</td></tr>`; };
+	return `<h2 class="d">${esc(t.region)} ${esc(t.name)} <small>${seasonName(G.season)} · ${po ? "playoffs" : "regular season"}</small></h2>
+	<div class="list"><div><span class="mute">Games</span><b class="hi-r">${c.g} (${c.w}–${c.g - c.w})</b></div>
+	<div><span class="mute">Offense</span><b class="hi-r">${HI_fx(c.me.rtg)} per 100 trips · ${ORD(sm.off)}</b></div>
+	<div><span class="mute">Defense</span><b class="hi-r">${HI_fx(c.op.rtg)} allowed · ${ORD(sm.def)}</b></div>
+	<div><span class="mute">Net</span><b class="hi-r">${HI_sg(c.net)} per 100 trips</b></div>
+	<div class="hi-stack"><span class="mute">Pace</span><span class="hi-r"><b>${HI_fx(c.pace)} trips a game · ${HI_paceWord(sm.pace, A.n)}</b>${rp ? `<span class="sub">The real ${seasonName(G.season)} ${esc(t.name)}: ${HI_fx(rp)}</span>` : ""}</span></div></div>
+	${w.top.length ? `<p><b>Strengths:</b> ${esc(w.top.join(", "))}.</p>` : ""}${w.low.length ? `<p><b>Weak spots:</b> ${esc(w.low.join(", "))}.</p>` : ""}
+	<h2 class="d hi-h3">Full line <small>per game</small></h2><div class="scroll"><table class="hi-tsl"><tr><th>Stat</th><th>Team</th><th>Rank</th><th>Opp</th><th>Rank</th></tr>${HI_TSL.map(line).join("")}</table></div>
+	<p class="note">Rank among the ${A.n} teams: 1st is the best (for threes tried and shots from three, the most). Opp is what opponents did against them, ranked from the defense's side.</p>
+	<h2 class="d hi-h3">Game plans</h2>${c.planN ? `<div class="list"><div class="hi-stack"><span class="mute">Offense</span><span>${esc(cap(pl(HI_OFFK, 0, OFFL)))}</span></div><div class="hi-stack"><span class="mute">Defense</span><span>${esc(cap(pl(HI_DEFK, 4, DEFL)))}</span></div><div class="hi-stack"><span class="mute">Pace</span><span>${esc(cap(pl(["-1", "0", "1"], 7, PACEL)))}</span></div></div>${c.planN < c.g ? `<p class="note">Counted for ${c.planN} of ${c.g} games, from when this page arrived.</p>` : ""}` : '<p class="note">Game plans are counted from when this page arrived.</p>'}
+	<button class="btn alt" data-a="hitsteam" data-tid="${tid}">${tid === G.userTid ? "Your team page" : "Their team page"}</button>`;
+};
+ACTS.hits = (d) => { UI.sheet = { k: "hits", tid: +d.tid, id: "hits" + d.tid }; };
+ACTS.hitsteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; };
+// One line for the team page and coach mode: offense, defense and pace ranks, strengths and weak spots.
+function HI_tsLine(tid) {
+	const T = G && G.tstat; if (!T || T.s !== G.season) return null;
+	const A = HI_tsAll(false), x = A && A.rows.find((y) => y.t.tid === tid); if (!x || x.c.g < 3) return null;
+	const sm = HI_tsSummary(A, x), w = HI_tsWords(A, x);
+	const ranks = `offense ${ORD(sm.off)}, defense ${ORD(sm.def)}, pace ${HI_paceWord(sm.pace, A.n)} (${HI_fx(x.c.pace)} trips a game)`;
+	return { x, sm, w, n: A.n, ranks, text: `Ranks among ${A.n} teams: ${ranks}.` };
+}
+function HI_tsCard(tid) {
+	const L = HI_tsLine(tid); if (!L) return "";
+	return `<section class="hi-tsc"><h2 class="d">Team stats <small>${seasonName(G.season)}</small></h2><p>${L.text}</p>${L.w.top.length ? `<p class="note"><b>Strengths:</b> ${esc(L.w.top.join(", "))}.</p>` : ""}${L.w.low.length ? `<p class="note"><b>Weak spots:</b> ${esc(L.w.low.join(", "))}.</p>` : ""}<button class="btn alt" data-a="hits" data-tid="${tid}">Full team stats</button></section>`;
+}
+// Coach mode, before the tip: the other team's line.
+addSlot("coach-side", (C) => {
+	if (!C || C.started) return ""; const o = C.side ? C.h : C.a, L = HI_tsLine(o); if (!L) return "";
+	return `<p class="note hi-tsco"><b>The ${esc(team(o).name)} this season</b>, among ${L.n} teams: ${esc(L.ranks)}.${L.w.top.length ? ` Strengths: ${esc(L.w.top.join(", "))}.` : ""}${L.w.low.length ? ` Weak spots: ${esc(L.w.low.join(", "))}.` : ""}</p>`;
 });

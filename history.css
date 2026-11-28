@@ -25,3 +25,9 @@
 .hi-ph .note .tag { margin: 0 4px 0 0; }
 .hi-pst td .sub { display: block; }
 .hi-pst td:first-child .tag { margin-left: 6px; }
+/* Team stats (F12) */
+.hi-ts + section { display: none; } /* the old table that added up current players' stats; this one replaces it */
+.hi-rk { display: block; font-size: 10.5px; color: var(--mute); font-weight: 400; line-height: 1; }
+.hi-tst td { white-space: nowrap; }
+.hi-tsl td:first-child { white-space: normal; min-width: 128px; }
+.hi-tsc .btn { margin-top: 4px; }

@@ -68,17 +68,18 @@ const rv = await ev(() => {
 	H.UI.tab = "home"; H.UI.sheet = null; H.render();
 	const up = [...document.querySelectorAll("section")].find((s) => /^Coming up/.test(s.querySelector("h2") ? s.querySelector("h2").textContent : ""));
 	const rows = up ? [...up.querySelectorAll(".list > div")].map((d) => ({ ab: d.querySelector(".team span").textContent, tag: !!d.querySelector(".hi-riv") })) : [];
-	return { x, xab: G.teams[x].ab, mate: mate.tid, mab: mate.ab, keys: [...m.keys()], why: [...m.values()].map((v) => HI_rivWhy(u, v)), rows };
+	const met = G.poHist.l.filter((r) => (r[2] === u && r[3] === x) || (r[2] === x && r[3] === u)).length; // 3 if you also met in 2015-16
+	return { met, x, xab: G.teams[x].ab, mate: mate.tid, mab: mate.ab, keys: [...m.keys()], why: [...m.values()].map((v) => HI_rivWhy(u, v)), rows };
 });
 check(rv.keys.length === 2 && rv.keys[0] === rv.x && rv.keys[1] === rv.mate, "rivals: the playoff rival first, then the division rival", JSON.stringify(rv.why));
-check(rv.why[0] === "2 playoff meetings since 2013–14" && /^division rival: GSW 50–32, \w+ 47–35 in 2015–16$/.test(rv.why[1]), "the reasons, in words", JSON.stringify(rv.why));
+check(rv.why[0] === `${rv.met} playoff meetings since 2013–14` && /^division rival: GSW 50–32, \w+ 47–35 in 2015–16$/.test(rv.why[1]), "the reasons, in words", JSON.stringify(rv.why));
 check(rv.rows.length && rv.rows.every((r) => r.tag === (r.ab === rv.xab || r.ab === rv.mab)) && rv.rows.some((r) => r.tag), "Home, Coming up: the Rival tag on rivals only", JSON.stringify(rv.rows));
 await ev(() => { const s = [...document.querySelectorAll("section")].find((x) => x.querySelector("h2") && /^Coming up/.test(x.querySelector("h2").textContent)); window.scrollTo(0, s.getBoundingClientRect().top + window.scrollY - 70); }); await shot("f8-coming");
 const sc = await ev((ab) => { const H = window.HG; H.UI.sheet = { k: "sched" }; H.render(); const rows = [...document.querySelectorAll(".sheet .list > div")].filter((d) => d.querySelector(".mute .team")); return { n: rows.length, tagged: rows.filter((d) => d.querySelector(".hi-riv")).map((d) => d.querySelector(".team span").textContent) }; }, rv.xab);
 const want = await ev((ids) => { const G = window.HG.G, u = G.userTid; let n = 0; for (let d = G.day; d < G.sched.length; d++) { const g = G.sched[d].find((y) => y.includes(u)); if (g && ids.includes(g[0] === u ? g[1] : g[0])) n++; } return n; }, [rv.x, rv.mate]);
 check(sc.n > 60 && sc.tagged.length === want && sc.tagged.every((a) => a === rv.xab || a === rv.mab), "schedule: every game left against a rival is tagged", `${sc.tagged.length} of ${sc.n}, want ${want}`);
 const tr = await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.viewTid = null; H.render(); const s = document.querySelector(".hi-ph"); return s ? [...s.querySelectorAll("p.note")].filter((p) => p.querySelector(".hi-riv")).map((p) => p.innerText) : []; });
-check(tr.length === 2 && /2 playoff meetings since 2013–14/.test(tr[0]) && /division rival/.test(tr[1]), "team page: who the rivals are and why", JSON.stringify(tr));
+check(tr.length === 2 && tr[0].includes(`${rv.met} playoff meetings since 2013–14`) && /division rival/.test(tr[1]), "team page: who the rivals are and why", JSON.stringify(tr));
 await ev(() => { const s = document.querySelector(".hi-ph"); window.scrollTo(0, s.getBoundingClientRect().top + window.scrollY - 70); }); await shot("f8-team-rivals");
 
 // ---------- season two's playoffs: rematch, revenge, Finals rematch ----------
@@ -111,7 +112,7 @@ check(!fr.skip && fr.got.length === 1 && fr.got[0] === fr.want, "news: a Finals 
 await ev(() => { const H = window.HG; H.playPlayoffs("all"); H.UI.sheet = null; H.UI.tab = "home"; H.UI.nf = ""; H.render(); });
 const s2 = await ev(() => window.HG.G.poHist.l.filter((r) => r[0] === 2017).length);
 check(s2 === 15, "season two's 15 series are kept too", String(s2));
-await ev(() => { const l = [...document.querySelectorAll(".list > div")].find((d) => /^Revenge/.test(d.innerText)); if (l) window.scrollTo(0, l.getBoundingClientRect().top + window.scrollY - 300); }); await shot("f8-news");
+await ev(() => { const l = [...document.querySelectorAll(".list > div")].find((d) => /^(Revenge|Playoff rematch)/.test(d.textContent.trim())); if (l) window.scrollTo(0, l.getBoundingClientRect().top + window.scrollY - 300); }); await shot("f8-news");
 
 // ---------- old saves (old/v20): MIGRATIONS gives them G.poHist ----------
 const old = await browser.newPage(); await old.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true }); watchErrors(old, errors, { prefix: "old: " });

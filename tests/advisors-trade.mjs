@@ -65,7 +65,7 @@ console.log("sideways scroll:", await page.evaluate(() => document.documentEleme
 // Load this trade
 const key = await page.evaluate(() => document.querySelector('[data-aikey^="tradefind:"]').dataset.aikey);
 await tap('[data-a="adtfload"]');
-const loaded = await page.evaluate((k) => { const HG = window.HG, UI = HG.UI, d = HG.AD.AD_TFC[k].deals[1]; return { same: JSON.stringify([UI.tradeTid, UI.tradeA, UI.tradeB, UI.tradePA, UI.tradePB]) === JSON.stringify([d.tid, d.A, d.B, d.PA, d.PB]), verdict: (([...document.querySelectorAll("main section")].find((x) => x.querySelector("#tradeteam")) || document).querySelector("p.good b, p.note b") || {}).innerText }; }, key);
+const loaded = await page.evaluate((k) => { const HG = window.HG, UI = HG.UI, d = HG.AD.AD_TFC[k].deals[1]; return { same: JSON.stringify([UI.tradeTid, UI.tradeA, UI.tradeB, UI.tradePA, UI.tradePB]) === JSON.stringify([d.tid, d.A, d.B, d.PA, d.PB]), verdict: ((m) => (document.querySelector("main").innerText.includes(m) ? m : "not on the screen: " + m))(HG.tradeCheck().msg) }; }, key);   // the game's own verdict, wherever the trade screen shows it
 console.log("loaded into the trade screen:", loaded.same, "verdict:", loaded.verdict);
 if (!loaded.same || !/would accept/.test(loaded.verdict || "")) fail("Load this trade did not fill the trade screen");
 

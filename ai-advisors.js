@@ -1375,6 +1375,8 @@ function AD_tkRule(p, re) {
 const AD_r1up = (x) => Math.ceil(x * 10 - 1e-9) / 10;
 const AD_tkFloor = (p, y, re) => Math.max(MINSAL, AD_r1up(askFor(p, y) * (1 - AD_tkRule(p, re) * (.5 + .5 * AD_tkFrac(p)))));
 // Can you sign him at this salary today? The game's own rules (canSignAt / canResignAt) with that salary.
+// The front office's challenge rule against a deal at this salary, in its own words ("" when none).
+const AD_tkStop = (p, s, re) => AD_chal(re ? "resign" : "sign", s, re ? committed(capYear()) : payroll(AD_me()), roster(AD_me()).length);
 // Every rule there only gets easier as the salary goes down, so if the game would let you pay his full price for that
 // length (canSignAt / canResignAt), the agreed salary is fine too; otherwise the same rules are checked at that salary.
 function AD_tkCan(p, s, y, re) {
@@ -1448,7 +1450,7 @@ ACTS.adtksign = (d) => {
 	const p = byId(+d.id), re = d.re === "1", t = p && AD_tkTalk(p); if (!t || !t.ok) return;
 	const { s, y } = t.ok, me = AD_me();
 	if (re ? !(G.phase === "resign" && p.tid === me) : p.tid !== -1) return toast("He is no longer available.");
-	if (!AD_tkCan(p, s, y, re)) return toast(re ? "The hard cap leaves no room to re-sign him at that." : "You can't fit him at that salary today.");
+	if (!AD_tkCan(p, s, y, re)) return toast(AD_tkStop(p, s, re) || (re ? "The hard cap leaves no room to re-sign him at that." : "You can't fit him at that salary today."));
 	sign(p, me, s, y); if (!re && !G.auto) G.order.push(p.id);
 	news(re ? `You re-sign ${p.n} for ${money(s)} a year for ${y} year${y > 1 ? "s" : ""}.` : `You sign ${p.n} for ${money(s)} a year.`);
 	UI.sheet = null; save(); toast(`${p.n} ${re ? "re-signed" : "signed"}: ${money(s)} a year through ${seasonName(p.exp)}.`);
@@ -1478,7 +1480,7 @@ addSlot("deal-box", (p, re) => {
 	<p class="note">His price for ${x.y} year${x.y > 1 ? "s" : ""}: ${money(a)}. ${done ? "" : `${left} offer${left === 1 ? "" : "s"} left today.`}</p>
 	${done ? "" : `<button class="btn go" data-a="adtksend" data-id="${p.id}" data-re="${r1}">Send offer: ${money(x.s)} for ${x.y} yr${x.y > 1 ? "s" : ""}</button>`}`}
 	${line ? `<p class="${t.ok ? "good" : t.x ? "bad" : ""} adtkans"><strong>${esc(line)}</strong></p>` : ""}
-	${t && t.ok ? (AD_tkCan(p, t.ok.s, t.ok.y, !!re) ? `<button class="btn go" data-a="adtksign" data-id="${p.id}" data-re="${r1}">${re ? "Re-sign" : "Sign"} him: ${money(t.ok.s)} a year through ${seasonName(capYear() + t.ok.y - 1)}</button>${re ? "" : AD_note("The deal holds until the end of today. Tomorrow the talks start over at his price then.")}` : AD_note(re ? "The hard cap leaves no room for this deal." : "You can't fit him at that salary today: clear room or a roster spot first.")) : ""}
+	${t && t.ok ? (AD_tkCan(p, t.ok.s, t.ok.y, !!re) ? `<button class="btn go" data-a="adtksign" data-id="${p.id}" data-re="${r1}">${re ? "Re-sign" : "Sign"} him: ${money(t.ok.s)} a year through ${seasonName(capYear() + t.ok.y - 1)}</button>${re ? "" : AD_note("The deal holds until the end of today. Tomorrow the talks start over at his price then.")}` : AD_note(esc(AD_tkStop(p, t.ok.s, !!re)) || (re ? "The hard cap leaves no room for this deal." : "You can't fit him at that salary today: clear room or a roster spot first."))) : ""}
 	${roundKey ? aiBox(roundKey, { btn: "Hear his agent", about: "", wait: "Calling his agent…", by: "Claude speaking as his agent. The answer in bold is the game's.", show: AD_tkShowAgent(roundKey, p, !!re) }) : ""}
 	${done ? "" : `<p class="note"><button class="linkbtn" data-a="adtkmore" data-id="${p.id}">${AD_TK.more === p.id ? "Hide the other ways" : "More ways to make an offer"}</button></p>${AD_TK.more !== p.id ? "" : `<div class="adtkmore">
 	${aiBox(adviceKey, { btn: "What should I offer?", about: "His agent suggests a next offer. The game decides the answer.", wait: "Calling his agent…", by: "Claude speaking as his agent; the game checks any number before it goes in your offer.", show: AD_tkShowAgent(adviceKey, p, !!re) })}

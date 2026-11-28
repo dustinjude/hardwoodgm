@@ -330,6 +330,7 @@ the "Team stats" card under the roster after five games. Coach your next game: t
   37 of 37 in 2.9 min; t7 (live game box score, timing) failed once and passed on its retry, and passes alone 3 of 3.
   t31's "release and sign events" failed once in a parallel targeted run and passes alone 3 of 3: neither touches this
   file's code. history-playoffs and history-teamstats passed 3 runs in a row after the fix below.
+  After the last change, the full regression again: 37 of 37 in 2.8 min, no retries.
 - The history tests now drop the user's worst players past 15 before finishing free agency: after the draft the roster
   can be over the limit, and then `faAdvance` refuses to start the season (that made the new-season steps flaky).
 - Phone screenshots at 390x844 looked at: F8 team page Playoff history (with and without rivals; light and dark), the

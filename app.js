@@ -657,7 +657,7 @@ function endSeason(champ) {
 	G.history.unshift({ s: S, champ: ct.ab, mvp: give(mvp, "MVP"), line: mvp ? `${f1(mvp.s[2] / mvp.s[0])} pts, ${f1(mvp.s[3] / mvp.s[0])} reb, ${f1(mvp.s[4] / mvp.s[0])} ast` : "", rec: `${u.w}–${u.l}`, res: G.ures, dpoy: give(dpoy, "Defensive Player of the Year"), roy: give(roy, "Rookie of the Year"), fmvp: give(fmvp, "Finals MVP"), all: rank.slice(0, 5).map((p) => give(p, "All-League")), all2: rank.slice(5, 10).map((p) => give(p, "All-League 2nd team")), all3: rank.slice(10, 15).map((p) => give(p, "All-League 3rd team")), alld: top(el(.6), dS).slice(0, 5).map((p) => give(p, "All-Defensive")), allr: top(el(.4).filter((p) => p.dy === S - 1), val).slice(0, 5).map((p) => give(p, "All-Rookie")), six: give(six, "Sixth Man"), mip: give(mip, "Most Improved"), as: G.as || null });
 	G.as = null; ownerReview();
 	news(`${ct.region} ${ct.name} win the ${seasonName(S)} title.` + (mvp ? ` MVP: ${mvp.n} (${team(mvp.tid).ab}).` : ""));
-	const gone = new Set();
+	const gone = new Set(), mine = [];
 	for (const p of G.players) {
 		if (p.tid === -2) continue;
 		if (p.ps && p.ps[0] && p.tid >= 0) { (p.hp = p.hp || []).push([S, team(p.tid).ab, ...p.ps.map(Math.round)]); if (p.hp.length > 22) p.hp.shift(); }
@@ -665,14 +665,35 @@ function endSeason(champ) {
 		if (p.s[0] && p.tid >= 0) { (p.h = p.h || []).push([S, team(p.tid).ab, p.ovr, ...p.s.map(Math.round)]); if (p.h.length > 22) p.h.shift(); }
 		p.c[0] += p.s[0]; p.c[1] += p.s[2]; p.c[2] += p.s[3]; p.c[3] += p.s[4]; p.ls = p.s; p.s = Z(); p.inj = 0;
 		const a = age(p);
-		const fa = p.tid === -1;
-		if ((a >= 34 && (p.ovr < 60 || Math.random() < (a - 33) * .12 + (p.ovr < 66 ? .2 : 0))) || (fa && (a >= 31 || p.ovr < 60))) { gone.add(p.id); if (p.c[1] >= 17000 || p.aw || (p.aws || []).filter((x) => x[1] === "All-League").length >= 4) { G.hof.unshift({ n: p.n, y: S, gp: p.c[0], pts: p.c[1], mvp: p.aw }); if (p.mine) UI.hallFlag = true; } if (p.c[1] > 12000 || p.aw) news(`${p.n} retires at ${a} with ${p.c[1].toLocaleString()} career points${p.aw ? " and " + p.aw + " MVP award" + (p.aw > 1 ? "s" : "") : ""}.`); }
+		if (Math.random() < retireChance(p, a, S)) { gone.add(p.id); if (p.c[1] >= 17000 || p.aw || (p.aws || []).filter((x) => x[1] === "All-League").length >= 4) { G.hof.unshift({ n: p.n, y: S, gp: p.c[0], pts: p.c[1], mvp: p.aw }); if (p.mine) UI.hallFlag = true; }
+			const career = `${p.c[1].toLocaleString()} career points${p.aw ? " and " + p.aw + " MVP award" + (p.aw > 1 ? "s" : "") : ""}`;
+			if (p.tid === G.userTid) { mine.push([p.n, p.exp > S ? p.sal : 0, p.exp]); news(`${p.n} is retiring at ${a}${p.c[1] > 12000 || p.aw ? `, with ${career}` : ""}. ${p.exp > S ? `His ${money(p.sal)} a year comes off your books.` : "His contract was up anyway."}`); }
+			else if (p.c[1] > 12000 || p.aw) news(`${p.n} retires at ${a} with ${career}.`); }
 	}
+	G.retMine = { s: S, rows: mine };
 	// Awards, history rows and this year's retirees (gone) are all known here, and the retirees are still in G.players.
 	emit("seasonEnd", S, champ, gone);
 	G.players = G.players.filter((p) => !gone.has(p.id)); G.order = G.order.filter((id) => !gone.has(id));
 	checkAch(); if (opt("timeline")) applyTimeline(S + 1);
 	startDraft();
+}
+/* Retirement, decided after the Finals at the game's age (season minus birth year, so a year older than in most of the
+   season). Good players keep playing while they are good: the chance climbs with age from 34, is much lower for players
+   rated 78+ (85+ rarely go before 38-40), and a player still under contract usually plays it out. Unsigned free agents
+   go a little sooner, and anyone rated under 60 who is unsigned or 34+ is done. */
+const RET_AGE = [.05, .1, .17, .26, .37, .5, .63, .75, .85, .92];
+function retireChance(p, a, S) {
+	const o = p.ovr, fa = p.tid === -1;
+	if (o < 60 && (fa || a >= 34)) return 1;
+	if (a < 34) return 0; if (a >= 45) return 1;
+	const k = (o >= 85 ? .3 : o >= 78 ? .55 : o >= 70 ? .85 : o >= 66 ? 1.1 : 1.3) * (p.exp > S ? .35 : fa ? 1.4 : 1);
+	return clamp(RET_AGE[Math.min(RET_AGE.length - 1, a - 34)] * k + (o < 66 ? .1 : 0), 0, .97);
+}
+// The user's own retirees this offseason, in words, for the top of the draft and re-sign screens.
+function retMineLine() {
+	const r = G.retMine; if (!r || r.s !== G.season || !r.rows.length) return "";
+	const free = r.rows.reduce((s, x) => s + x[1], 0);
+	return `${r.rows.length === 1 ? `${r.rows[0][0]} is retiring` : `Retiring: ${andJoin(r.rows.map((x) => x[0]))}`}.${free > 0 ? ` That takes ${money(free)} a year off your books.` : ""}`;
 }
 // The real league's moves, renames and expansion teams arrive on schedule (through 2026).
 function applyTimeline(y) {
@@ -998,8 +1019,8 @@ function fillMine() {
 // Where the user is in the offseason, and what to do now.
 function offSteps() {
 	const ph = G.phase, at = ph === "draft" ? 0 : ph === "resign" ? 1 : ph === "fa" ? 2 : -1; if (at < 0) return "";
-	const steps = ["Draft", "Re-sign", "Free agency", "Season"], now = ph === "draft" ? "" : ph === "resign" ? "Decide which of your players to keep, then tap Done." : rosterProblem() ? rosterProblem() : `Sign free agents, or tap Next to let the days pass. The season starts after day ${FA_DAYS}.`;
-	return `<section><div class="steps">${steps.map((l, i) => `<span class="${i < at ? "done" : i === at ? "now" : ""}">${i < at ? "✓ " : ""}${l}${i === 2 && ph === "fa" ? ` · day ${G.faDay || 0}/${FA_DAYS}` : ""}</span>`).join("")}</div>${now ? `<p class="note"><b>${esc(now)}</b></p>` : ""}${slot("offsteps", ph)}</section>`;
+	const steps = ["Draft", "Re-sign", "Free agency", "Season"], now = ph === "draft" ? "" : ph === "resign" ? "Decide which of your players to keep, then tap Done." : rosterProblem() ? rosterProblem() : `Sign free agents, or tap Next to let the days pass. The season starts after day ${FA_DAYS}.`, ret = ph === "fa" ? "" : retMineLine();
+	return `<section><div class="steps">${steps.map((l, i) => `<span class="${i < at ? "done" : i === at ? "now" : ""}">${i < at ? "✓ " : ""}${l}${i === 2 && ph === "fa" ? ` · day ${G.faDay || 0}/${FA_DAYS}` : ""}</span>`).join("")}</div>${ret ? `<p class="note"><b>${esc(ret)}</b></p>` : ""}${now ? `<p class="note"><b>${esc(now)}</b></p>` : ""}${slot("offsteps", ph)}</section>`;
 }
 function aiFreeAgency() {
 	for (let round = 0; round < 5; round++) {
@@ -1017,17 +1038,20 @@ function aiFreeAgency() {
    real swings: breakouts and setbacks for young players, late bloomers and rough years in the prime, sudden declines for veterans.
    Rookies who just entered the league start developing a year later. Afterwards the league is rebalanced so the spread of talent
    stays where real seasons have it. */
+// The yearly change before the league rebalance, by age in the season just played: [up to age, range while below his
+// potential (lo, hi), range otherwise (lo, hi)]. sd = chance of a sudden decline from 31; top = the rank pull at the top.
+const AGE = { c: [[21, 1, 7, 0, 3], [24, -1, 5, -2, 2], [27, -2, 3, -3, 2], [30, -3, 2, -3, 2], [33, -4, 1, -4, 1], [36, -4, 1, -4, 1], [99, -6, 0, -6, 0]], sd: .05, top: .75 };
 function develop() {
 	const S = G.season, fresh = (p) => p.fresh === S;
 	const before = new Map(G.players.filter((p) => p.tid >= -1 && !fresh(p)).map((p) => [p.id, [p.ovr, p.pot, p.r.slice(), age(p) + 1]]));
 	for (const p of G.players) {
 		if (p.tid < -1 || fresh(p)) continue;
 		const a = age(p), below = p.ovr < p.pot; let d;
-		if (a <= 21) d = below ? rnd(2, 9) : rnd(0, 4); else if (a <= 24) d = below ? rnd(0, 7) : rnd(-2, 3); else if (a <= 27) d = below ? rnd(-2, 5) : rnd(-3, 2); else if (a <= 30) d = rnd(-4, 2); else if (a <= 33) d = rnd(-6, 1); else if (a <= 36) d = rnd(-8, -1); else d = rnd(-10, -3);
+		{ const c = AGE.c.find((x) => a <= x[0]) || AGE.c[AGE.c.length - 1]; d = below ? rnd(c[1], c[2]) : rnd(c[3], c[4]); }
 		let ev = 0, cb = 0, why = ""; const x = Math.random();
 		if (a <= 25) { if (x < .09) { ev = rnd(4, 10); why = "breakout year"; } else if (x < .15) { ev = -rnd(3, 7); why = "setback year"; } }
 		else if (a <= 30) { if (x < .05) { ev = rnd(3, 6); why = "late bloomer"; } else if (x < .10) { ev = -rnd(3, 7); why = "rough year"; } }
-		else if (x < .09) { ev = -rnd(4, 8); why = "sudden decline"; }
+		else if (x < AGE.sd) { ev = -rnd(4, 8); why = "sudden decline"; }
 		d += ev;
 		if (p.tid === G.userTid && Math.random() < Math.abs(G.fin.lv[0] - 3) * .15) { cb = Math.sign(G.fin.lv[0] - 3); d += cb; }
 		p.dvWhy = [why, cb > 0 ? "your coaching staff helped" : cb < 0 ? "your coaching budget held him back" : ""].filter(Boolean);

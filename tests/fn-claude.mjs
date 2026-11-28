@@ -1,0 +1,218 @@
+// The Claude function on its own, in Node: no browser, no Netlify and no API key. It imports
+// netlify/functions/claude/claude.mjs and points the Anthropic SDK at a stand-in for the Anthropic API on this computer
+// (ANTHROPIC_BASE_URL), which answers the way the real API does (server-sent events when streaming, JSON otherwise).
+// Checks: the request the SDK sends (model, effort, adaptive thinking, no sampling settings, fallbacks), a streamed kind,
+// a kind with a schema, max_tokens, refusals, a stream that breaks, upstream errors, 401 without a signed-in user,
+// the origin check, the daily cap and the per-minute limit. Prints "ERRORS []" when everything held.
+import http from "node:http";
+
+const errors = [];
+const check = (name, ok, got) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : " - got " + JSON.stringify(got).slice(0, 400)}`); if (!ok) errors.push(name); };
+
+/* ---------- a stand-in for the Anthropic API ---------- */
+let reply = null;            // what the next /v1/messages call gets (see answer())
+const seen = [];             // { headers, body } of every call
+const api = http.createServer((req, res) => {
+	let raw = ""; req.on("data", (d) => (raw += d));
+	req.on("end", () => {
+		let body = {}; try { body = JSON.parse(raw); } catch { body = {}; }
+		seen.push({ headers: req.headers, body, path: req.url });
+		const r = typeof reply === "function" ? reply(body) : reply || {};
+		if (r.status) { res.writeHead(r.status, { "content-type": "application/json" }); return res.end(JSON.stringify({ type: "error", error: { type: r.etype || "invalid_request_error", message: "stand-in error" } })); }
+		const text = r.text ?? "A stand-in reply.", stop = r.stop || "end_turn", usage = r.usage || { input_tokens: 1000, output_tokens: 500 };
+		const msg = { id: "msg_stand_in", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: usage.input_tokens, output_tokens: 1 } };
+		if (!body.stream) {
+			res.writeHead(200, { "content-type": "application/json" });
+			return res.end(JSON.stringify({ ...msg, content: stop === "refusal" && !r.text ? [] : [{ type: "thinking", thinking: "", signature: "sig" }, { type: "text", text }], stop_reason: stop, stop_details: stop === "refusal" ? { type: "refusal", category: null, explanation: null } : null, usage }));
+		}
+		res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+		const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+		ev("message_start", { message: msg });
+		ev("content_block_start", { index: 0, content_block: { type: "thinking", thinking: "", signature: "" } });
+		ev("content_block_delta", { index: 0, delta: { type: "signature_delta", signature: "sig" } });
+		ev("content_block_stop", { index: 0 });
+		ev("content_block_start", { index: 1, content_block: { type: "text", text: "" } });
+		const pieces = text.match(/.{1,12}/gs) || [];
+		pieces.forEach((x, i) => { if (r.breakAfter != null && i >= r.breakAfter) return; ev("content_block_delta", { index: 1, delta: { type: "text_delta", text: x } }); });
+		if (r.breakAfter != null) return setTimeout(() => res.destroy(), 20);
+		ev("content_block_stop", { index: 1 });
+		ev("message_delta", { delta: { stop_reason: stop, stop_sequence: null, ...(stop === "refusal" ? { stop_details: { type: "refusal", category: null, explanation: null } } : {}) }, usage: { output_tokens: usage.output_tokens } });
+		ev("message_stop", {});
+		res.end();
+	});
+});
+await new Promise((ok) => api.listen(0, "127.0.0.1", ok));
+process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${api.address().port}`;
+process.env.ANTHROPIC_API_KEY = "stand-in-key-for-the-local-mock";   // never a real key: nothing leaves this computer
+delete process.env.ANTHROPIC_AUTH_TOKEN;
+process.env.CLAUDE_DAILY_USD = "5";
+
+const fn = await import("../netlify/functions/claude/claude.mjs");
+const lib = await import("../netlify/functions/claude/lib.mjs");
+const handler = fn.default;
+
+/* ---------- calling the function ---------- */
+const ORIGIN = "https://hardwoodgm-ug2o.netlify.app";
+const user = { id: "user-1", email: undefined, expiresAt: new Date(Date.now() + 3600e3) };
+let uid = 0;   // a fresh user per call, so the per-minute limit only bites where the test wants it
+async function call(kind, facts, { origin = ORIGIN, ctx, method = "POST", raw } = {}) {
+	const req = new Request("https://hardwoodgm-ug2o.netlify.app/api/claude", { method, headers: { "content-type": "application/json", ...(origin ? { origin } : {}) }, body: method === "POST" ? raw ?? JSON.stringify({ kind, facts }) : undefined });
+	const res = await handler(req, ctx === undefined ? { user: { ...user, id: "user-" + ++uid } } : ctx);
+	const type = res.headers.get("content-type") || "", text = await res.text();
+	const lines = type.includes("ndjson") ? text.split("\n").filter(Boolean).map((l) => JSON.parse(l)) : null;
+	let json = null; if (!lines) { try { json = JSON.parse(text); } catch { json = null; } }
+	return { status: res.status, type, text, lines, json, joined: lines ? lines.filter((l) => l.t === "text").map((l) => l.x).join("") : null, last: lines ? lines[lines.length - 1] : null };
+}
+const box = { season: "2015-16", playoffs: false, home: true, you: { team: "Houston Rockets", pts: 110, q: [28, 30, 25, 27], players: [{ n: "A Guard", min: 36, pts: 31, reb: 5, ast: 8, stl: 2, blk: 0, fg: "10-20", tp: "4-9", ft: "7-8" }] }, opp: { team: "Sacramento Kings", pts: 101, q: [25, 25, 25, 26], players: [] } };
+
+// 1. a streamed kind
+reply = { text: "Rockets hold off the Kings\nA first paragraph.\nA second paragraph." };
+let r = await call("recap", box);
+check("recap streams NDJSON", r.status === 200 && /application\/x-ndjson/.test(r.type), r);
+check("the text arrives in pieces and joins up", r.lines.filter((l) => l.t === "text").length > 2 && r.joined === reply.text, r.lines);
+check("the last line is done with end_turn", r.last && r.last.t === "done" && r.last.stop === "end_turn", r.last);
+const q = seen[seen.length - 1];
+check("request: model claude-opus-5-5", q.body.model === "claude-opus-5-5", q.body.model);
+check("request: effort set explicitly (low for writing)", q.body.output_config && q.body.output_config.effort === "low", q.body.output_config);
+check("request: adaptive thinking, never disabled or budgeted", q.body.thinking && q.body.thinking.type === "adaptive" && !("budget_tokens" in q.body.thinking), q.body.thinking);
+check("request: no temperature / top_p / top_k", !["temperature", "top_p", "top_k"].some((k) => k in q.body), Object.keys(q.body));
+check("request: generous max_tokens", q.body.max_tokens >= 8000, q.body.max_tokens);
+check("request: server-side fallbacks", q.body.fallbacks === "default" && /server-side-fallback-2026-07-01/.test(q.headers["anthropic-beta"] || ""), { f: q.body.fallbacks, beta: q.headers["anthropic-beta"] });
+check("request: streamed, to /v1/messages", q.body.stream === true && q.path.startsWith("/v1/messages"), q.path);
+check("request: the facts became the prompt, the rules are in the system prompt", /Houston Rockets \(your team\): 110 points/.test(q.body.messages[0].content) && /real NBA players/.test(q.body.system), q.body.messages[0].content.slice(0, 200));
+check("request: no key from the game in the body", !JSON.stringify(q.body).includes("stand-in-key"), "");
+await call("ask", { q: "Who should we sign?", roster: [] });
+check("reasoning kinds use medium effort", seen[seen.length - 1].body.output_config.effort === "medium", seen[seen.length - 1].body.output_config);
+
+// 2. max_tokens and refusal on a streamed kind
+reply = { text: "A reply that ran out of room", stop: "max_tokens" };
+r = await call("news", { season: "2015-16", east: [], west: [] });
+check("max_tokens: partial text kept, done says max_tokens", r.joined === reply.text && r.last.t === "done" && r.last.stop === "max_tokens", r.lines);
+reply = { text: "", stop: "refusal" };
+r = await call("scout", { n: "A Prospect", r: [] });
+check("refusal: done says refusal", r.status === 200 && r.last.t === "done" && r.last.stop === "refusal", r.lines);
+
+// 3. a stream that breaks part way
+reply = { text: "This reply will break off somewhere in the middle of it.", breakAfter: 2 };
+r = await call("recap", box);
+check("broken stream: the text so far is kept, then an error line", r.joined === "This reply will break off".slice(0, 24) && r.last.t === "error" && r.last.msg, r.lines);
+
+// 4. a kind with a schema: one JSON reply, never streamed
+const schema = { type: "object", properties: { pick: { type: "string" }, why: { type: "string" } }, required: ["pick", "why"], additionalProperties: false };
+fn.KINDS.zz_pick = { effort: "medium", system: "Pick one. Reply as JSON.", schema, facts: (b) => `Options: ${lib.list(b.o, 5).map((x) => lib.txt(x)).join(", ")}` };
+reply = { text: JSON.stringify({ pick: "A", why: "Because." }) };
+r = await call("zz_pick", { o: ["A", "B"] });
+const sq = seen[seen.length - 1].body;
+check("structured: plain JSON reply with data", r.status === 200 && r.json && r.json.stop === "end_turn" && r.json.data && r.json.data.pick === "A", r);
+check("structured: not streamed, schema sent as output_config.format", !sq.stream && sq.output_config.format && sq.output_config.format.type === "json_schema" && sq.output_config.format.schema.required.length === 2 && sq.output_config.effort === "medium", sq.output_config);
+reply = { text: '{"pick":"A","wh', stop: "max_tokens" };
+r = await call("zz_pick", { o: ["A"] });
+check("structured max_tokens: stop given, no half object", r.json && r.json.stop === "max_tokens" && !("data" in r.json), r.json);
+reply = { text: "", stop: "refusal" };
+r = await call("zz_pick", { o: ["A"] });
+check("structured refusal: stop refusal, nothing else", r.json && r.json.stop === "refusal" && !("data" in r.json), r.json);
+reply = { text: "not json" };
+r = await call("zz_pick", { o: ["A"] });
+check("structured: a reply that is not JSON is an upstream error", r.status === 502 && r.json.code === "upstream", r);
+delete fn.KINDS.zz_pick;
+
+// 5. upstream errors before any text: proper status codes
+reply = { status: 400 };
+r = await call("recap", box);
+check("Anthropic 400 -> 502 upstream", r.status === 502 && r.json.code === "upstream", r);
+reply = { status: 401, etype: "authentication_error" };
+r = await call("recap", box);
+check("Anthropic 401 (bad key) -> 503 setup", r.status === 503 && r.json.code === "setup", r);
+
+// 6. the lock, the origin check and the other refusals
+reply = {};
+const n0 = seen.length;
+r = await call("recap", box, { ctx: {} });
+check("no signed-in user -> 401 signin", r.status === 401 && r.json.code === "signin", r);
+r = await call("recap", box, { ctx: { user: null } });
+check("user null -> 401", r.status === 401, r.status);
+r = await call("recap", box, { origin: "https://evil.example" });
+check("another site -> 403", r.status === 403 && r.json.code === "origin", r);
+r = await call("recap", box, { origin: "" });
+check("no origin -> 403", r.status === 403, r.status);
+r = await call("recap", box, { origin: "https://deploy-preview-12--hardwoodgm-ug2o.netlify.app" });
+check("a deploy preview is allowed", r.status === 200 && r.lines, r.status);
+r = await call("recap", box, { origin: "http://localhost:8888" });
+check("local testing is allowed", r.status === 200, r.status);
+r = await call("nope", {});
+check("unknown kind -> 400", r.status === 400 && r.json.code === "bad", r);
+r = await call("__proto__", {});
+check("__proto__ is not a kind", r.status === 400, r.status);
+r = await call("recap", null, { raw: "{not json" });
+check("bad JSON -> 400", r.status === 400, r.status);
+r = await call("recap", null, { raw: JSON.stringify({ kind: "recap", facts: { x: "y".repeat(20000) } }) });
+check("too big -> 413", r.status === 413 && r.json.code === "big", r.status);
+r = await call("recap", box, { method: "GET" });
+check("GET -> 405", r.status === 405, r.status);
+check("none of the refused calls reached Anthropic", seen.length - n0 === 2, seen.length - n0);
+const key = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;
+r = await call("recap", box);
+check("no API key set -> 503 setup", r.status === 503 && r.json.code === "setup", r);
+process.env.ANTHROPIC_API_KEY = key;
+
+// 7. per-minute limit, per signed-in user
+const same = { user: { ...user, id: "busy-user" } };
+let codes = [];
+for (let i = 0; i < 13; i++) codes.push((await call("recap", box, { ctx: same })).status);
+check("the 13th call in a minute from one user -> 429 slow", codes.slice(0, 12).every((c) => c === 200) && codes[12] === 429, codes);
+
+// 8. the daily cap (Blobs is not available here, so the memory fallback holds it)
+lib.resetSpend();
+const opus = lib.costOf({ input_tokens: 1e6, output_tokens: 1e6 }, "claude-opus-5-5");
+check("price table: Opus 5.5 $4 + $20", Math.abs(opus - 24) < 1e-9, opus);
+check("price table: Sonnet 5.5 $2 + $10, Haiku 5.5 $0.10 + $0.50", Math.abs(lib.costOf({ input_tokens: 1e6, output_tokens: 1e6 }, "claude-sonnet-5-5") - 12) < 1e-9 && Math.abs(lib.costOf({ input_tokens: 1e6, output_tokens: 1e6 }, "claude-haiku-5-5") - 0.6) < 1e-9, "");
+check("fallback usage: every model that ran is charged", Math.abs(lib.costOf({ input_tokens: 10, output_tokens: 10, iterations: [{ type: "message", model: "claude-opus-5-5", input_tokens: 1e6, output_tokens: 0 }, { type: "fallback_message", model: "claude-opus-4-8", input_tokens: 1e6, output_tokens: 0 }] }, "claude-opus-4-8") - 9) < 1e-9, "");
+process.env.CLAUDE_DAILY_USD = "0.05";
+reply = { text: "Costs about four cents.", usage: { input_tokens: 2500, output_tokens: 1500 } };   // $0.01 + $0.03
+r = await call("recap", box);
+check("under the cap: answered", r.status === 200 && r.last.stop === "end_turn", r.status);
+check("the reply's cost was counted", Math.abs((await lib.spentToday()) - 0.04) < 1e-6, await lib.spentToday());
+r = await call("recap", box);
+check("still under the cap: answered", r.status === 200, r.status);
+const before = seen.length;
+r = await call("recap", box);
+check("over the cap -> 429 budget, Anthropic not called", r.status === 429 && r.json.code === "budget" && seen.length === before, r);
+process.env.CLAUDE_DAILY_USD = "0";
+lib.resetSpend();
+r = await call("recap", box);
+check("a cap of 0 turns Claude off", r.status === 429 && r.json.code === "budget", r.status);
+process.env.CLAUDE_DAILY_USD = "";
+check("cap defaults to $5", lib.capUsd() === 5, lib.capUsd());
+process.env.CLAUDE_DAILY_USD = "5";
+
+// 8b. the same cap kept in Netlify Blobs, against the Blobs package's own local server
+{
+	const os = await import("node:os"), fs = await import("node:fs"), path = await import("node:path");
+	const { BlobsServer } = await import("@netlify/blobs/server"), { setEnvironmentContext } = await import("@netlify/blobs");
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hg-blobs-")), token = "local-blobs-token";
+	const bs = new BlobsServer({ directory: dir, token, port: 0, logger: () => {} }), { port } = await bs.start();
+	setEnvironmentContext({ edgeURL: `http://127.0.0.1:${port}`, uncachedEdgeURL: `http://127.0.0.1:${port}`, siteID: "local-site", token });
+	lib.resetSpend(); process.env.CLAUDE_DAILY_USD = "0.05";
+	reply = { text: "Costs about four cents.", usage: { input_tokens: 2500, output_tokens: 1500 } };
+	r = await call("recap", box);
+	check("Blobs: answered and counted", r.status === 200 && Math.abs((await lib.spentToday()) - 0.04) < 1e-6, await lib.spentToday());
+	lib.resetSpend();   // a new function instance: memory is empty, Blobs still has the spending
+	check("Blobs: another instance sees the same total", Math.abs((await lib.spentToday()) - 0.04) < 1e-6, await lib.spentToday());
+	await call("recap", box); lib.resetSpend();
+	r = await call("recap", box);
+	check("Blobs: over the cap -> 429 budget", r.status === 429 && r.json.code === "budget", r.status);
+	check("Blobs: the next day starts from nothing", (await lib.spentToday(Date.now() + 864e5)) === 0, "");
+	await bs.stop(); fs.rmSync(dir, { recursive: true, force: true });
+	process.env.CLAUDE_DAILY_USD = "5"; delete globalThis.netlifyBlobsContext; delete process.env.NETLIFY_BLOBS_CONTEXT; lib.resetSpend();
+}
+
+// 9. every kind builds a request from empty facts without throwing (a missing fact never breaks a prompt)
+for (const k of Object.keys(fn.KINDS)) {
+	let ok = true; try { const p = fn.request(k, {}); ok = typeof p.messages[0].content === "string" && p.output_config.effort && p.max_tokens >= 8000; } catch (e) { ok = false; }
+	check(`kind ${k}: builds from empty facts`, ok, k);
+}
+check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+
+api.close();
+console.log("ERRORS", JSON.stringify(errors));
+process.exit(errors.length ? 1 : 0);

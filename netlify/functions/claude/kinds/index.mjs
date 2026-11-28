@@ -1,0 +1,19 @@
+// Every kind the Claude function answers, one line each, sorted by name. To add a kind, write kinds/<kind>.mjs and add
+// its line here (see NOTES for the whole recipe). The name before .mjs is what the game sends as `kind`.
+//
+// A kind file's default export:
+//   system     the system prompt (keep the shared rules: NO_REAL, PLAIN, and "the game decides" where it applies)
+//   facts(b)   turns the game's facts object into the user message; clean every value with txt / num / list
+//   model      optional, default claude-opus-5-5
+//   effort     'low' for writing, 'medium' where reasoning matters (always set: Opus 5.5 defaults to medium)
+//   maxTokens  optional, default 16000 (thinking plus text: keep it generous, set length in the prompt)
+//   timeoutMs  optional, default 50000 (Netlify stops the function at 60 s)
+//   maxChars   optional, default 4000: the reply text is cut to this
+//   stream     optional, default true; a kind with a schema is never streamed
+//   schema     optional JSON schema: the reply is one JSON object of this shape ({stop, data}), checked by the game
+export { default as agent } from './agent.mjs';
+export { default as ask } from './ask.mjs';
+export { default as news } from './news.mjs';
+export { default as recap } from './recap.mjs';
+export { default as scout } from './scout.mjs';
+export { default as trade } from './trade.mjs';

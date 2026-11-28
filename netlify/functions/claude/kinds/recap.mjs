@@ -13,6 +13,6 @@ The player's own team is marked (your team). Write it like a newspaper game stor
       return [`${txt(s?.team)}${label}: ${num(s?.pts, 0, 300)} points${q.length ? ` (by quarter: ${q.join(', ')})` : ''}`,
         ...list(s?.players, 8).map((p) => `  ${txt(p.n)}: ${num(p.min, 0, 70)} min, ${num(p.pts, 0, 99)} pts, ${num(p.reb, 0, 50)} reb, ${num(p.ast, 0, 40)} ast, ${num(p.stl, 0, 20)} stl, ${num(p.blk, 0, 20)} blk, FG ${made(p.fg)}, 3P ${made(p.tp)}, FT ${made(p.ft)}`)];
     };
-    return [`Season: ${txt(b.season, 10)}${b.playoffs ? ', playoffs' : ''}. Your team was ${b.home ? 'at home' : 'on the road'}.`, ...side(b.you, ' (your team)'), ...side(b.opp, '')].join('\n');
+    return [`Season: ${txt(b.season, 10)}${b.playin ? ', play-in game' : b.playoffs ? ', playoffs' : ''}. Your team was ${b.home ? 'at home' : 'on the road'}.`, ...side(b.you, ' (your team)'), ...side(b.opp, '')].join('\n');
   },
 };

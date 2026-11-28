@@ -1916,7 +1916,7 @@ const AIF = {
 	recap(key) {
 		const g = G.log[+key.split(":")[2]]; if (!g || !g.b) return null;
 		const side = (t, rows, pts, q) => ({ team: tFull(t), pts, q: q || [], players: rows.filter((r) => r[1] > 0).sort((a, b) => b[2] - a[2]).slice(0, 6).map((r) => ({ n: r[0], min: r[1], pts: r[2], reb: r[3], ast: r[4], stl: r[5], blk: r[6], fg: r[8] + "-" + r[9], tp: r[7] + "-" + r[10], ft: r[11] + "-" + r[12] })) });
-		return { season: seasonName(G.season), playoffs: !!g.po, home: !!g.home, you: side(team(G.userTid), g.b[0], g.us, g.q && g.q[0]), opp: side(team(g.o), g.b[1], g.them, g.q && g.q[1]) };
+		return { season: seasonName(G.season), playoffs: !!g.po && g.d !== 999, playin: g.d === 999, home: !!g.home, you: side(team(G.userTid), g.b[0], g.us, g.q && g.q[0]), opp: side(team(g.o), g.b[1], g.them, g.q && g.q[1]) };
 	},
 	news() {
 		const conf = (cid) => standings(cid).map((t) => ({ n: tFull(t), w: t.w, l: t.l, me: t.tid === G.userTid })), ps = G.players.filter((p) => p.tid >= 0 && p.s && p.s[0]), most = Math.max(1, ...ps.map((p) => p.s[0]));

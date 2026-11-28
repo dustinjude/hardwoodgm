@@ -306,6 +306,12 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("radiofast: one JSON reply with the lines, sent to the smaller model with adaptive thinking", r.status === 200 && r.json && r.json.data && r.json.data.lines[0].at === 401 && q.body.model === "claude-haiku-5-5" && q.body.thinking.type === "adaptive", { status: r.status, model: q.body.model });
 }
 
+// The recap's facts say play-in for a play-in game (not a playoff game) and playoffs for a playoff game.
+{
+	const say = (x) => fn.KINDS.recap.facts({ ...box, ...x }).split("\n")[0];
+	check("recap: a play-in game is called one, not a playoff game", /2015-16, play-in game\./.test(say({ playin: true, playoffs: false })) && /2015-16, playoffs\./.test(say({ playoffs: true })) && !/play-in|playoffs/.test(say({})), [say({ playin: true, playoffs: false }), say({ playoffs: true })]);
+}
+
 // 11. the advisor kinds (builder 6): effort, a line of each prompt, schema kinds answer with data, and every schema
 // keeps to what structured outputs accept (no length or number limits, every object closed and fully required).
 {

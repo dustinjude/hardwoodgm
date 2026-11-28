@@ -28,8 +28,10 @@ Finals MVP, and a note that the league plays out on its own. `HI_realHtml(S)`.
 "What really happened" (closed by default; `HI.realOn`, one switch for every player, memory only). Open: a table with,
 for each season since the league began up to 2025-26 (newest first), his line here (team, GP, points, rebounds,
 assists per game, overall) and his real line from hist.json under it; the season in progress shows "here, so far";
+the real line names the team the way it was that season (`HI_realAb(S, code)`: hist.json uses franchise codes, so the
+1997-98 Sonics are "OKC" there and show as SEA, the 2004-05 Nets BKN → NJ, the first Hornets NOL → CHH, NYC → NYK);
 gaps say "Did not play in this league", "Did not play" or "Retired in real life" (after his last real season), and the
-note names his last real season. Above it, a rating chart (`HI_realChart`): overall here (accent, solid) and real
+note names his last real season. Above it, a rating chart (`HI_realChart`): overall here (accent text colour, solid) and real
 (muted, dashed, 0.6 opacity), drawn when there are 3+ points. Nothing for invented players (`p.gen`), invented-player
 leagues, or before hist.json has loaded (boot.js re-renders the player sheet when it arrives). `HI_realPlayer(p)`.
 
@@ -72,7 +74,10 @@ Roster tab (yours or any team's): "The real 1998–99 …" card, tap "Show the r
 - Passing on this league's career points list (`dayEnd`): the top ten of active players (free agents included) and
   the Hall of Fame, as League > History shows it. A player who moves up past someone who is still on the list:
   "LeBron James passes Tim Duncan for 3rd on this league's career points list, with 26,538." Players dropping off
-  (retiring outside the Hall) do not count as being passed.
+  (retiring outside the Hall) do not count as being passed. `HI_list()` keeps eleven (`HI_TOPN` = 10 plus one), so
+  moving into 10th past someone is a pass too; nothing is said for 11th. The same pass ("A passes B for") is news
+  once a season, so two players close on the list who trade places do not fill the feed (checked against this
+  season's lines in `G.news`).
 - Caches (`HI.recG`, `HI.recS`, `HI.cp`, `HI.top`) are memory only, built on `load` and on a new league
   (`seasonStart` with first = true) by `HI_f7Sync()`, so the first games after opening a league count.
 - Measured (10 auto-played seasons from 2016): about 5 to 8 such lines a season (records 1 to 4 a season after the
@@ -198,8 +203,9 @@ series won–lost (green/red), "Won 2015–16" and the round, Rival tag; most me
 **Rivals** (`HI_rivals(tid)` → Map opponent → why; memoised per league, season, phase, day, series count and seasons):
 - a playoff rival: met in the playoffs in 2+ of the last five seasons (`HI_RIV_WIN` = 5: seasons > S − 5), or 3+
   times in all with the last meeting within six seasons;
-- an evenly matched division rival: same division (from `DATA["s"+season].teams[i][6]`, matched on `t.fr`; today's
-  table for invented-player leagues and seasons after 2026), both with a winning record in the last finished season
+- an evenly matched division rival: same division (`HI_div`: `DATA["s"+season].teams[i][6]`, matched on `t.fr`;
+  2025-26's table after 2026; the league's first season's table for invented-player leagues and for real leagues with
+  "Follow real league history" off, whose teams never move), both with a winning record in the last finished season
   (`t.hist`, which must be last season or this one), at most `HI_RIV_GAP` = 4 wins apart;
 - two at most (`HI_RIV_N`), playoff rivals first (most meetings), then the closest division record.
 - The why, in words: "2 playoff meetings since 2013–14", "division rival: GSW 50–32, SAC 47–35 in 2015–16".
@@ -271,7 +277,7 @@ games, attack the rim 350, threes 187, one player 0; normal D 1541, press 322, p
 history.css hides while this one shows: `.hi-ts + section { display: none }`; with no games counted yet the slot
 is empty and the old table shows). "Team stats", season and regular season / playoffs, chips:
 - Pace and efficiency (default, by net rating): Pace, Real, Off and Def (with the league rank under each), Net, 3PA%,
-  FT rate, TOV%, OReb%. "Real" only when some team has a real pace.
+  FT rate, TOV%, OReb%. "Real" only when some team has a real pace (and the note explains it only then).
 - Per game: G, Pts, Opp, FG%, 3P%, FT%, Reb, Ast, Stl, Blk, TO.
 - Opponents: Pts, FG%, 2P%, 3P%, 3PA, FTA, Reb, OReb, TO (fewest points first).
 - Game plans: games with each plan: Balanced, Inside, Threes, Star, Normal D, Press, Pack.
@@ -280,7 +286,8 @@ is empty and the old table shows). "Team stats", season and regular season / pla
   420 games played…" for saves that started counting late; "Game plans are counted from when this page arrived".
   View state (`HI.tsMode`, `HI.tsPo`) is memory only.
 
-**A team's full line** (`SHEETS.hits`, `UI.sheet = { k: "hits", tid }`): games and record, offense and defense per
+**A team's full line** (`SHEETS.hits`, `UI.sheet = { k: "hits", tid }`; the playoffs when the table shows them, else, or
+for a team with no playoff games, the regular season): games and record, offense and defense per
 100 trips with ranks, net, pace ("96.9 trips a game · 15th fastest", "2nd slowest", "the fastest") and the real team's
 pace; Strengths and Weak spots (top three / bottom three of 30 in: makes threes, takes threes, gets to the line, takes
 care of the ball, offensive glass, protects the rim (opponents' 2P%), guards the three-point line, forces turnovers,
@@ -341,3 +348,78 @@ the "Team stats" card under the roster after five games. Coach your next game: t
 - Not done: a long multi-season `test.mjs` run (the engine is unchanged apart from the one `emit` line; the counters
   only read the box lines); the real results (F3) were checked through search results and summaries, not by opening
   each source page.
+
+## Review (a second builder, fresh eyes)
+
+Every item re-read against `build-plan/items.json` (idea, evidence, skeptic check) and tried on: new leagues from 1990,
+1994 (across the 1995-96 expansion), 2003 (the 2004-05 Bobcats), 2016 and 2026 (into 2027, where real data ends), an
+invented-player league from 1995, old/v20 and old/v21 saves made in the regular season, the playoffs, the draft,
+re-signing, free agency and a second season (all six phases each: migrations, every history screen, then played on into
+the next season with no duplicate series and team totals equal to the standings), a 10-season auto-played league, and
+a league deleted and started again with the same id. All five items do what their entries ask, including the
+skeptic notes (P2 skips auto-play and a firing, F7 says "this league's" list, F8 counts from when it arrived, F12
+keeps a traded player's games with his old team and uses the scrolling table).
+
+**Fixed (one commit each):**
+- F3 (`04155ee`): the real rows on the player page showed hist.json's franchise codes ("OKC" for the 1997-98 Sonics,
+  "BKN" for the Nets in New Jersey). `HI_realAb(S, code)` shows that season's abbreviation from data.json; every hist
+  row 1990-2026 maps to a team that season (checked over the whole file). The existing season table in app.js
+  (`realRows`, seasons before the league) still shows the codes: not this file's code, left for the merge to decide.
+- F7 (`9f217e1`): moving into 10th on the career list was never news (the list kept ten, so nobody was left behind to
+  have been passed). It keeps eleven now. The same pass is news once a season (two players close on the list could
+  trade places for days).
+- P2 (`004d706`): during re-signing the review said "You can re-sign them after the draft"; it now says "Re-sign them
+  now in Moves > Re-sign." The three callbacks that run when a stored read comes back (`KEEP.list("gone")`, the
+  review's `KEEP.get("season")`, `BX.loadSeason()` for team stats) are wrapped in `HI_later(where, fn)`, which logs a
+  throw as "Hardwood GM: a feature failed (history, …)" and skips it, like app.js's own guards.
+- F8 (`f262cf1`): division rivals in invented-player leagues used 2025-26's divisions for teams that never move from
+  their first season; `HI_div` now uses the first season's table there and for real leagues with "Follow real league
+  history" off.
+- F12 (`5605e61`): with Playoffs chosen in League > Teams, "Full team stats" on the page of a team that missed the
+  playoffs opened nothing; the sheet now falls back to its regular season. The table's note no longer explains a Real
+  column that is not shown (invented players, after 2026).
+- F3 (`dd17bc0`): the rating chart's league line used `--accent`, which almost vanished for dark team colours on the
+  dark theme (Seattle's green); it uses `--accent-text` (contrast-checked) now, and so does the key.
+- All (`ba0b0b2`): a new league can reuse the id "1" of one deleted in the same visit. On a league's first
+  `seasonStart`, the remembered retirements (`HI.gone`), seen series starts (`HI.phSeen`) and the review state
+  (`HI.rev`, `HI.revLoad`, `HI.pend`) start over.
+
+**Tests added:** history-real (franchise codes → abbreviations for six cases, Gary Payton's real rows say SEA not OKC; a
+new league with the same id starts without the old retirements), history-legends (a move into 10th is a pass, and the
+same pass is told once), history-review (the re-signing wording), history-playoffs (divisions for invented players and
+with history off), history-teamstats (a non-playoff team's full line with Playoffs chosen; no Real column or note in an
+invented-player league). Each new check was seen to fail on the old code where that was practical (the 10th-place one).
+
+**Measured:** 10 auto-played seasons from 2016: a full render of your team page 10.1 ms (the history slots 1.6 ms of
+it; legends 0.6 ms), League > Teams 5.5 ms, Home 6.4 ms; save 524 KB with `G.legends` 13 KB (213 kept rows),
+`G.poHist` 2.7 KB (150 series). `node tests/test.mjs 2016 2`: league scoring 102.7 and 105.6 a game, no errors
+(the engine only gained the `gameBox` emit). Full regression after the fixes: 37 of 37 in 2.7 min, no retries.
+
+**Real results re-checked:** 1990-2025 against well-known results (every champion, runner-up, series score, MVP and
+Finals MVP agree); 2025-26 by web search: the NBA's press release naming Shai Gilgeous-Alexander the 2025-26 MVP, and
+reports of the Knicks beating the Spurs 4-1 (Game 5 on 13 June 2026) with Jalen Brunson unanimous Finals MVP.
+
+**Screens looked at (390x844):** the review during re-signing (light, dark), Gary Payton's real rows and chart
+(light, dark), a non-playoff team's full line with Playoffs chosen, an invented-player league's table (light, dark),
+plus team pages after 10 seasons (legends with Honor him, playoff history with rivals), a 1990 review, real roster
+card, League > Teams and the full line in a 2026 league.
+
+**Left as they are (noted, not bugs):** rivals are capped at two per team, so a rivalry can show on one side only
+(GSW lists SEA while SEA's two are SA and PHO); "takes a lot of threes" / "rarely shoots threes" are style words that
+sit under Strengths / Weak spots; a player dropped as an unsigned free agent shows "retired" in Franchise legends.
+
+## For the merge: lines outside history.js / history.css
+
+- `index.html`: `<script src="real-seasons.js"></script>` right after `app.js` (before the feature files). The offline
+  worker (Builder 2, `sw.js`) reads scripts from index.html, so it needs no change. Builder 5's C13 reads
+  `window.REAL_SEASONS` from it.
+- `app.js`, five one-line extension points: `emit("render")` in `render()` after the `progPending` line; `emit("gameBox",
+  …)` in `simGame` after `BX.add(…)` (Builder 1 rewrote the `gameEnd` lines a few lines below: a hand merge may be
+  needed); `h += slot("tlog-bottom", t.tid);` in `vSheet` (tlog); `${slot("opp-tag", t.tid, o.tid)}` inside the Home
+  Coming up line and the schedule sheet's line (Builder 2's screens are near); `${slot("league-teams")}` in `vLeague`
+  Teams. Slots defined here for others: `review-bottom` (`S`, snapshot or null).
+- `tests/run-all.mjs` LIST: `history-real`, `history-legends`, `history-review`, `history-playoffs`,
+  `history-teamstats` appended at the end.
+- Save shape (all through `MIGRATIONS` in history.js, no `migrate()` step): `G.legends`, `G.poHist`, `G.tstat`. KEEP
+  kinds: `gone`, `tstats`.
+- No Claude kind, no change to `kinds/index.mjs` or `fn-claude.mjs`.

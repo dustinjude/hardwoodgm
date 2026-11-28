@@ -29,6 +29,9 @@ if (r1.rank !== 8) fail("setup: the user's team finished " + r1.rank);
 if (!(r1.phase === "playoffs" && r1.round === 0 && r1.pin && r1.series === 0)) fail("did not stop before the play-in: " + JSON.stringify(r1));
 if (!/Regular season over\. You finished \d+–\d+\. Next: the play-in, at /.test(r1.toast)) fail("toast: " + r1.toast);
 await page.evaluate(() => { window.HG.UI.toast = ""; window.HG.render(); });
+// the press conference does not call the season over while the play-in is still to play
+const pm0 = await page.evaluate(() => { const m = window.STORIES.stPressMoment(); return m ? m.line : null; });
+if (pm0 && /Season over/.test(pm0)) fail("the press conference says the season is over before the play-in: " + pm0);
 let t = await text();
 if (!/PLAY-IN|Play-in/.test(t) || !/Your game: at .+\(\d+–\d+\)\. The winner is the seventh seed; the loser gets one more game for the eighth\./.test(t)) fail("Home card: " + t.slice(0, 500));
 for (const b of ["Coach this game", "Watch it live", "Just play it"]) if (!t.includes(b)) fail("Home card has no button " + b);
@@ -119,12 +122,13 @@ const r8 = await page.evaluate(() => {
 	const card = (HG.render(), document.querySelector("main").innerText);
 	strong(first.next);
 	HG.watchNext(true); const live = !!HG.UI.live; HG.UI.live = null; HG.UI.sheet = null;
-	return { first, card: /Your game: .+The winner is the eighth seed; the loser's season is over\./.test(card), live, ures: G.ures, news: G.news.slice(0, 3).map((x) => x.t), pin: !!(G.po && G.po.pin), seeded: G.po.seeds.includes(me) };
+	return { first, card: /Your game: .+The winner is the eighth seed; the loser's season is over\./.test(card), live, ures: G.ures, news: G.news.slice(0, 3).map((x) => x.t), pin: !!(G.po && G.po.pin), seeded: G.po.seeds.includes(me), press: (window.STORIES.stPressMoment() || {}).line || "" };
 });
 console.log("losing both:", JSON.stringify(r8));
 if (!r8.first.next || !/One more chance/.test(r8.first.news) || !r8.card) fail("after losing 7 v 8: " + JSON.stringify(r8.first));
 if (!r8.live) fail("could not watch the second play-in game");
 if (r8.ures !== "Missed the playoffs" || r8.pin || r8.seeded || !r8.news.some((x) => /Season over: the .+ beat you in the play-in\./.test(x))) fail("after losing both: " + JSON.stringify(r8));
+if (!/^Season over: you finished \d+–\d+ and lost in the play-in\.$/.test(r8.press)) fail("the press conference after losing in the play-in: " + r8.press);
 
 // 4. Not in the play-in (5th): no stop, the play-in is played at once as before.
 const r6 = await setup(5);

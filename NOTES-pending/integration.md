@@ -116,6 +116,11 @@ series) were already right. Fixed:
   `pinWhat()`; kinds/pregame.mjs allows that line 120 characters (it was cut at 80).
 - Owner's playoff goals on Home and Office (office.js `OF_goalProg`) said "In the playoffs: play-in"; now "In the
   play-in" (the goal is not met yet).
+- Press conference (ai-stories.js `stPressMoment`, found later on the Home screenshot during the play-in): "Face the
+  press: Season over: you finished 40–42 and missed the playoffs" showed while the play-in was still to play (no
+  series yet). It now waits while the play-in is on unless the team is already out (`G.ures` is set at once when it
+  loses), and says "… and lost in the play-in." for a team that went out there. engine-playin checks both (with the old
+  code both fail); stories-press passes.
 - Test: engine-playin now also checks the schedule sheet (play-in rows say play-in, playoff rows say playoffs), the
   recap and film facts, the team stats (no play-in game in the playoff or regular-season totals), the pregame facts
   and the goal line during the play-in. With the old code the new checks fail (schedule, recap, team stats); with the

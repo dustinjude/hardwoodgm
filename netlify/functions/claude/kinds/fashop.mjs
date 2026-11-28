@@ -24,6 +24,7 @@ export default {
       `Your team: ${txt(b.team)} ${num(b.w, 0, 82)}-${num(b.l, 0, 82)}, team rating ${num(b.rating, 0, 100)}. How you play: ${txt(b.ident, 200)}`,
       `Payroll ${money(b.pay)}, salary cap ${money(b.cap)}, cap room ${money(b.room)}${b.tax ? `, luxury tax line ${money(b.tax)}` : ''}. Roster ${num(b.n, 0, 20)} players (${num(b.rmin, 0, 20)} to ${num(b.rmax, 0, 20)} allowed). ${txt(b.problem, 120)}`,
       txt(b.rules, 240), txt(b.broke, 120),
+      list(b.plan, 4).length ? `Your summer plan for free agency (made earlier; follow it unless the market says otherwise): ${list(b.plan, 4).map((x) => txt(x, 200)).join('; ')}.` : null,
       '', 'Your roster, lineup order:',
       ...list(b.roster, 17).map((p) => `  ${txt(p.n)} (${txt(p.pos, 5)}, age ${num(p.age, 15, 50)}, ${num(p.ovr, 0, 100)}/${num(p.pot, 0, 100)}, ${money(p.sal)} through ${num(p.exp, 1990, 2200)}${list(p.style, 3).length ? ', ' + list(p.style, 3).map((s) => txt(s, 30)).join(', ') : ''})`),
       '', 'Free agents (price a year by length; "now" = you could sign him at that length today):',

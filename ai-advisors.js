@@ -1165,7 +1165,7 @@ AIF.fashop = (key) => {
 	return { season: seasonName(G.season), when: nowText(), fa: G.phase === "fa", daysLeft: G.phase === "fa" ? FA_DAYS - (G.faDay || 0) : null, team: tFull(t), w: t.w, l: t.l, rating: teamRating(me), ident,
 		pay: AD_r1(pay), cap: opt("cap"), room: AD_r1(Math.max(0, opt("cap") - pay)), tax: tax < 1e8 ? tax : 0, n, rmin: RMIN, rmax: RMAX, problem: rosterProblem() || "",
 		rules: capFree() ? "There is no salary cap for you in this league: you can sign anyone while you have a roster spot." : hardCap() ? `Hard cap: a signing must fit under the cap; minimum deals (${money(1.5)} or less) are allowed over it only to fill a roster to 13.` : `Soft cap: a signing must fit in your cap room, except minimum deals (${money(1.5)} or less), which are allowed even over the cap. Room shrinks with each signing.`,
-		broke: broke() ? "The team is more than $25M in debt, so the owner allows only minimum deals." : "",
+		broke: broke() ? "The team is more than $25M in debt, so the owner allows only minimum deals." : "", plan: AD_suFaRows(),
 		roster: sortRoster(me).map((p) => ({ ...AD_pp(p.id), style: styleOf(p).map(([l]) => l).slice(0, 3) })),
 		pool: (AD_FA.pools[key] = AD_faPool()).map((p) => { const o = AD_faOdds(p), ys = []; for (let y = 1; y <= AD_yMax(p); y++) ys.push({ y, a: askFor(p, y), ok: canSignAt(p, y) }); return { id: p.id, n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, style: styleOf(p).map(([l]) => l).slice(0, 3), wants: p.askY, prices: ys, others: G.teams.filter((x) => x.tid !== me && canSign(x.tid, p)).length, today: o.pct }; }) };
 };
@@ -1589,6 +1589,15 @@ function AD_suRow(it) {
 	if (p && p.tid >= 0 && (p.exp || 0) > G.season) return { st: "bad", t: `${p.tid === me ? "" : `He stayed with or signed with ${team(p.tid).ab}.`}` };
 	if (p && p.tid === -1) return { st: "open", t: `He asks ${money(userAsk(p))} for ${yrs(p.askY)}${it.budget != null ? `; the plan's budget is ${money(it.budget)}` : ""}.`, btn: ["player", p.id, "See him"] };
 	return { st: "open", t: `${it.pos ? AD_POSL.find((x) => x[0] === it.pos)[1] : "Anyone"}${it.budget != null ? ` for about ${money(it.budget)} a year` : ""}.${p ? ` ${p.n}'s contract ends; he may re-sign first.` : ""}`, btn: G.phase === "fa" ? ["adsugo", "fa", "Open free agents"] : null };
+}
+// The summer plan's free-agency steps in words, for the shopping list's facts (C20): [] when there is no plan.
+function AD_suFaRows() {
+	try {
+		if (!off()) return [];
+		const key = AD_suKey(false), r = AI[key]; if (!r || r.st !== "done") return [];
+		const pl = AD_suPlan(key, r); if (!pl) return [];
+		return pl.items.filter((it) => it.step === "sign").slice(0, 4).map((it) => { const p = it.id != null ? byId(it.id) : null; return `${p ? p.n : it.pos ? AD_POSL.find((x) => x[0] === it.pos)[1].toLowerCase() : "anyone"}${it.budget != null ? ` for about ${money(it.budget)} a year` : ""}${it.why ? ` (${it.why})` : ""}`; });
+	} catch (e) { featureFailed("advisors summer plan rows", e); return []; }
 }
 // Room after the plan: next season's commitments plus the re-signings it keeps (at their price now), against the cap.
 function AD_suRoom(pl) {

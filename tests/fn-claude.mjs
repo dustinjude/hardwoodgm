@@ -355,6 +355,11 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	r = await call("owner", { meeting: "the season review", team: "Houston Rockets", owner: { w: 0.2, p: -0.4, m: 0.1, total: -0.1, label: "Wants to see more", yrs: 2 }, rule: "x", goals: ["Make the playoffs"] });
 	check("owner: next season's goals in the offseason, no goals line without one", /Goals for next season:/.test(prompt()) && !/Goals met/.test(prompt()), prompt());
 	check("offerwords: the no-real-life rule", fn.KINDS.offerwords.system.includes(lib.NO_REAL), fn.KINDS.offerwords.system);
+	reply = { text: JSON.stringify({ lists: [], wait: [], note: "n" }) };
+	r = await call("fashop", { team: "Houston Rockets", plan: ["a guard for about $10M a year (shooting)"], pool: [] });
+	check("fashop: the summer plan's free-agency steps in the prompt", /Your summer plan for free agency \(made earlier[^\n]*a guard for about \$10M a year \(shooting\)/.test(prompt()), prompt());
+	r = await call("fashop", { team: "Houston Rockets", pool: [] });
+	check("fashop: no plan line without a plan", !/summer plan/.test(prompt()), prompt());
 	check("compare: the headline gives a reason (the game names the pick itself)", !/For your team: Jones/.test(fn.KINDS.compare.system) && /the game shows its own line naming the pick/.test(fn.KINDS.compare.system), fn.KINDS.compare.system);
 }
 

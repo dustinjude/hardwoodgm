@@ -134,6 +134,21 @@ const cv = await page.evaluate(() => {
 console.log("value line:", JSON.stringify(cv));
 if (!cv.ok) fail("their GM's value line");
 
+/* ---------- C20: the summer plan's free-agency steps go with the shopping list ---------- */
+const sp = await page.evaluate(() => {
+	const HG = window.HG, AD = HG.AD, G = HG.G, ph = G.phase, fa = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr)[0], ask = fa.ask;
+	try {
+		G.phase = "fa"; if (fa.ask == null) fa.ask = 3;
+		const key = AD.AD_suKey(false); AD.AD_SU.plans[key] = { up: [], mine: [], fa: [fa.id], draft: false };
+		HG.AI[key] = { st: "done", data: { summary: "s", items: [{ step: "sign", id: null, max_salary: null, years: null, position: "G", budget: 10, why: "A shooter." }, { step: "sign", id: fa.id, max_salary: null, years: null, position: null, budget: null, why: "" }, { step: "keep", id: null, why: "" }], outlook: [] } };
+		const f = HG.AIF.fashop(AD.AD_faKey()); delete HG.AI[key]; delete AD.AD_SU.plans[key];
+		const g = HG.AIF.fashop(AD.AD_faKey());
+		return { plan: f && f.plan, none: g && g.plan, n: fa.n };
+	} finally { G.phase = ph; fa.ask = ask; }
+});
+console.log("summer plan in the shopping facts:", JSON.stringify(sp));
+if (!sp.plan || sp.plan[0] !== "guards for about $10M a year (A shooter.)" || sp.plan[1] !== sp.n || sp.none.length) fail("the summer plan's free-agency steps didn't reach the shopping list");
+
 const tids = await page.evaluate(() => window.HG.G.players.filter((p) => p.tid === window.HG.G.userTid).length);
 console.log("roster unchanged:", tids >= 13);
 console.log("ERRORS", errors);

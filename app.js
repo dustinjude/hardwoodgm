@@ -1339,7 +1339,34 @@ function autoMine0() {
 	}
 	fillRosters(true);
 }
-function autoPlay(n) { UI.autoN = { n, i: 0 }; const step = () => { const a = UI.autoN; if (!a) return; if (G.fired || a.i >= a.n) { UI.autoN = null; return render(); } autoSeason(); a.i++; UI.tab = "more"; toast(G.fired ? "Stopped: you were fired." : `Simulated ${a.i} of ${a.n} season${a.n > 1 ? "s" : ""}.`); setTimeout(step, 40); }; step(); }
+/* Auto-play: whole seasons in a row, with a short pause between them so the screen updates and taps get through. A run
+   belongs to the league it started in (UI.autoN.id): if another league is opened, or none, it stops instead of playing
+   there. "Stop after this season" (autostop) ends it at the next pause; anything that sets UI.autoN to null (a failed
+   save, for one) ends it too. */
+function autoPlay(n) {
+	if (UI.autoN) return toast("Auto-play is already running. Tap Stop after this season to end it.");
+	const run = UI.autoN = { n, i: 0, id: G.id, stop: false };
+	const step = () => {
+		if (UI.autoN !== run) return;
+		const end = (msg) => { UI.autoN = null; if (msg) toast(msg); else render(); };
+		if (!G) return end("");
+		if (G.id !== run.id) return end("Auto-play stopped because you opened another league. Nothing was played in this one.");
+		if (G.fired) return end("Stopped: you were fired.");
+		if (run.stop) return end(`Auto-play stopped after ${run.i} season${run.i === 1 ? "" : "s"}.`);
+		if (run.i >= run.n) return end("");
+		autoSeason(); run.i++; UI.tab = "more";
+		toast(G.fired ? "Stopped: you were fired." : `Simulated ${run.i} of ${run.n} season${run.n > 1 ? "s" : ""}.`); setTimeout(step, 40);
+	};
+	step();
+}
+ACTS.autostop = () => { if (UI.autoN) { UI.autoN.stop = true; toast("Auto-play will stop after this season."); } return false; };
+// While auto-play runs, the Leagues box (top of Office, where the screen lands after each season) says how far it is
+// and offers the Stop button; opening another league from there stops auto-play first.
+addSlot("leagues-box", () => {
+	const a = UI.autoN; if (!a || !G || a.id !== G.id) return "";
+	const now = Math.min(a.i + 1, a.n);
+	return `<div class="note" style="margin-top:12px"><b>${a.stop ? `Auto-play stops after this season (${a.i} of ${a.n} played).` : `Auto-playing season ${now} of ${a.n} in this league.`}</b> Opening another league stops auto-play first; nothing is played there.</div>${a.stop ? "" : '<button class="btn alt" data-a="autostop">Stop after this season</button>'}`;
+});
 
 /* ---------- play-by-play ---------- */
 // Your game is simulated first; the feed is then written from its box score, so the two always agree.

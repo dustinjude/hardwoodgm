@@ -1115,25 +1115,29 @@ function AD_faPool() {
 	for (const pos of ["G", "F", "C"]) for (const p of fa.filter((q) => AD_fits(q, pos) && !pool.includes(q)).slice(0, 2)) pool.push(p);
 	return pool;
 }
-// Why a signing can't happen on paper, in the order canSignAt checks, or "" when it can.
-function AD_faWhyNot(a, n, pay) {
-	if (n >= RMAX) return `your roster would be full (${RMAX})`;
-	if (a <= 1.5 && (!hardCap() || n < 13)) return "";
-	if (capFree()) return "";
-	if (a <= 1.5) return "under the hard cap, minimum deals only fill a roster to 13";
-	if (broke()) return "in debt, the owner allows only minimum deals";
-	if (pay + a <= opt("cap") + 1e-9) return "";
-	return `${money(pay + a - opt("cap"))} short`;
+// Why a signing can't happen on paper, by canSignAt's rules, or "" when it can. oc: the over-the-cap signing (when the
+// game has one) is still unused on paper. Returns { why, oc } where oc says the over-the-cap signing was used.
+function AD_faWhy(a, n, pay, oc) {
+	if (n >= RMAX) return { why: `your roster would be full (${RMAX})` };
+	const fits = (a <= 1.5 && (!hardCap() || n < 13)) || capFree() || (pay + a <= opt("cap") + 1e-9 && !broke());
+	const chal = AD_chal("sign", a, pay, n); if (chal) return { why: chal };
+	if (fits) return { why: "" };
+	if (oc && AD_ocFits(a)) return { why: "", oc: true };
+	if (broke()) return { why: "in debt, the owner allows only minimum deals" };
+	if (a <= 1.5) return { why: "under the hard cap, minimum deals over the cap only fill a roster to 13" };
+	return { why: `${money(pay + a - opt("cap"))} short` };
 }
+const AD_faWhyNot = (a, n, pay) => AD_faWhy(a, n, pay, true).why;
 // One list signed on paper, in order. Returns the rows (with the game's price and whether it fits), totals and the
 // team rating after (the fitting signings join for a moment and are always put back).
 function AD_faPaper(signings) {
-	const me = AD_me(), rows = []; let pay = payroll(me), n = roster(me).length;
+	const me = AD_me(), rows = []; let pay = payroll(me), n = roster(me).length, oc = true;
 	for (const s of signings) {
 		const p = byId(s.id), y = s.years;
 		if (!p || p.tid !== -1 || p.ask == null) { rows.push({ p, y, gone: true, why: p && p.tid >= 0 ? (p.tid === me ? "you signed him" : `signed with ${team(p.tid).ab}`) : "no longer a free agent" }); continue; }
-		const a = askFor(p, y), why = G.phase === "resign" ? "signing opens after re-signing" : AD_faWhyNot(a, n, pay);
+		const a = askFor(p, y), w = G.phase === "resign" ? { why: "signing opens after re-signing" } : AD_faWhy(a, n, pay, oc), why = w.why;
 		rows.push({ p, y, a, ok: !why, why });
+		if (w.oc) oc = false;
 		if (!why) { pay += a; n++; }
 	}
 	const ok = rows.filter((x) => x.ok), was = teamRating(me), order = G.order, keep = ok.map((x) => [x.p, x.p.tid]);
@@ -1237,6 +1241,9 @@ function AD_ctDiff(d0, d) {
 const AD_ctText = (x) => [x.add.length ? `you add ${x.add.join(", ")}` : "", x.keep.length ? `they keep ${x.keep.join(", ")}` : ""].filter(Boolean).join("; ");
 // How the other team sees the value, from the trade check's own sums (read only).
 function AD_ctValue(d) {
+	// A trade check that reports its own sums (get, need) is used as it is; otherwise the same sums are worked out here.
+	const c = AD_withTrade(d, tradeCheck);
+	if (c && typeof c.get === "number" && typeof c.need === "number" && c.need > 0) return { get: AD_r1(c.get), need: AD_r1(c.need), short: AD_r1(Math.max(0, c.need - c.get)) };
 	const A = d.A.map(byId).filter(Boolean), B = d.B.map(byId).filter(Boolean), PA = d.PA.map(pkFind).filter(Boolean), PB = d.PB.map(pkFind).filter(Boolean);
 	const get = packageVal([...A.map(asset), ...PA.map(pickVal)]), give = B.reduce((s, p) => s + asset(p) * (p.ovr >= 92 ? 1.25 : 1), 0) + PB.reduce((s, k) => s + pickVal(k), 0), need = give * [.98, 1.08, 1.22][G.diff == null ? 1 : G.diff] + .5;
 	return { get: AD_r1(get), need: AD_r1(need), short: AD_r1(Math.max(0, need - get)) };

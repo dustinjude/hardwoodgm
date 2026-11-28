@@ -3,7 +3,8 @@
 To be folded into NOTES.md as a stage entry. Part 1 of 2: R1, B5, R3, R2, R4, P1, R5, R6. Part 2 (R7, F9, B1, B3, B4,
 P4, P5) is still to do; see "For part 2" at the end.
 
-Commits: `ef4c91b` R1/B5/R3, `4991323` R2, `4685962` R4/P1, `96e52af` R5, `d5fa0cf` R6 (and the free-agent part of R3).
+Commits: `ef4c91b` R1/B5/R3, `4991323` R2, `4685962` R4/P1, `96e52af` R5, `d5fa0cf` R6 (and the free-agent part of R3),
+then a calibration commit that widens the age ranges (same means).
 
 ## R1, B5, R3: free agency (commit ef4c91b)
 
@@ -66,9 +67,13 @@ two postseasons of the last run).
 ## R4, P1: aging and retirement (commit 4685962)
 
 **Age curve** (`develop`): `AGE.c` = [up to age, range below potential (lo, hi), range otherwise (lo, hi)], by age in
-the season just played: ≤21 [1..7 | 0..3], 22-24 [-1..5 | -2..2], 25-27 [-2..3 | -3..2], 28-30 -3..2, 31-33 -4..1,
-34-36 -4..1, 37+ -6..0 (was 2..9|0..4, 0..7|-2..3, -2..5|-3..2, -4..2, -6..1, -8..-1, -10..-3). Sudden decline from 31:
-`AGE.sd` = 5% (was 9%). Events otherwise unchanged. Tuned in three 25-season variants (the flattest won).
+the season just played: ≤21 [0..8 | -1..4], 22-24 [-2..6 | -3..3], 25-27 [-3..4 | -4..3], 28-30 -4..3, 31-33 -5..2,
+34-36 -5..2, 37+ -7..1 (was 2..9|0..4, 0..7|-2..3, -2..5|-3..2, -4..2, -6..1, -8..-1, -10..-3). Sudden decline from 31:
+`AGE.sd` = 5% (was 9%). Events otherwise unchanged. Tuned in three 25-season variants (the flattest won), then each
+range widened by one at both ends with the same middle, to keep Stage 15's bigger swings (commit after the notes).
+`node tests/t25.mjs 4400 2005 6`: 19-22 +2.7, 23-25 +0.8, 26-28 −0.7, 29-31 −1.5, 32-34 −2.4, 35+ −2.9 (real +2.71,
++0.78, −0.46, −1.62, −2.19, −2.89; Stage 15: +3.8, +2.1, −0.3, −1.9, −3.5, −5.0); rms 3.5 (Stage 15: 3.7), change of
+5+ 16% (21%).
 
 **Retirement** (`endSeason`, `retireChance(p, a, S)`, a = game age = season − birth year): rated under 60 and
 (unsigned or 34+) → 1; under 34 → 0; 45+ → 1; else `RET_AGE[a − 34]` (.05 .1 .17 .26 .37 .5 .63 .75 .85 .92) ×
@@ -110,20 +115,20 @@ Harness (scratch, not in the repo): a 2024 league, 25 seasons, offseason played 
 
 | | real | old by hand | new by hand | old auto | new auto |
 |---|---|---|---|---|---|
-| best record, average | | 66.9 | 64.6 | 69.3 | 64.7 |
-| seasons with a 70+ win team | 2 of 37 | 6 of 25 | 1 of 25 | 11 of 20 | 4 of 20 |
-| best record ever | 73 | 75 | 73 | 76 | 72 |
-| best point differential ever | about +12 at most | +19.7 | +13.5 | +18.3 | +12.5 |
-| best roster gap (net) | 4.5-8.7 | not measured (review: 11-16) | 6.8 avg, max 9.7 | | 7.8 avg, max 9.7 |
-| players 90+ | 13-16 (14.6) | 25 | 15.9 | 25.5 | 16.1 |
-| 30th / 100th best | 85.9 / 77.9 | 88.7 / 80.3 | 86.7 / 79.7 | 88.8 / 80.5 | 86.5 / 79.5 |
-| players 35+ rated 65+ | 10-42 (22.1) | 2.4 | 17.7 | 2.6 | 19.1 |
-| top-30 average age | 26.3-29.9 (28.2) | 26.2 | 26.9 | 26.1 | 26.6 |
+| best record, average | | 66.9 | 63.5 | 69.3 | 65.6 |
+| seasons with a 70+ win team | 2 of 37 | 6 of 25 | 2 of 25 | 11 of 20 | 2 of 20 |
+| best record ever | 73 | 75 | 73 | 76 | 71 |
+| best point differential ever | about +12 at most | +19.7 | +13.2 | +18.3 | +14.6 |
+| best roster gap (net) | 4.5-8.7 | not measured (review: 11-16) | 7.2 avg, max 12.8 | | 7.7 avg, max 10.7 |
+| players 90+ | 13-16 (14.6) | 25 | 16.3 | 25.5 | 16.2 |
+| 30th / 100th best | 85.9 / 77.9 | 88.7 / 80.3 | 86.9 / 79.7 | 88.8 / 80.5 | 86.7 / 79.6 |
+| players 35+ rated 65+ | 10-42 (22.1) | 2.4 | 16.3 | 2.6 | 18.2 |
+| top-30 average age | 26.3-29.9 (28.2) | 26.2 | 26.6 | 26.1 | 26.8 |
 | free agents 85+ unsigned at season start | | 34.9 (up to 42) | 0 | 21.8 (up to 45) | 0 |
 | AI signings 80+ for the minimum, a season | | 2.3 | 0 | 8.7 | 0 |
 | AI players 80+ on ≤ $1.5M at season start | | 3.8 | 0.8 | 9.5 | 0.8 |
-| average payroll / teams over the $80M cap | | 88.1 / 23.1 | 85.7 / 19.5 | 88.5 / 22.8 | 84.9 / 18.9 |
-| over-the-cap signings used, per offseason | | – | 7.4 | – | 7.2 |
+| average payroll / teams over the $80M cap | | 88.1 / 23.1 | 85.5 / 20.0 | 88.5 / 22.8 | 85.2 / 18.5 |
+| over-the-cap signings used, per offseason | | – | 7.5 | – | 7.8 |
 
 With R1 + R3 but before the roster cuts, the hold rule and the free-agent rebalance (first try), free agents 85+
 unsigned at season start were still 31.7 on average (38-45 from 2038), as the build plan warned.
@@ -136,22 +141,28 @@ seasons, all / rated 75+):
 | real, all | +2.71 | +0.78 | −0.46 | −1.62 | −2.19 | −2.89 |
 | real, rated 75+ | +1.71 | −0.48 | −1.71 | −2.90 | −3.23 | −4.21 |
 | old game (NOTES Stage 15, t25) | +3.8 | +2.1 | −0.3 | −1.9 | −3.5 | −5.0 |
-| new, by hand | +1.75 | +0.13 | −1.39 | −2.38 | −3.12 | −3.44 |
-| new, auto | +1.72 | +0.20 | −1.32 | −2.26 | −3.11 | −3.64 |
+| new, t25 (2005, 6 seasons) | +2.7 | +0.8 | −0.7 | −1.5 | −2.4 | −2.9 |
+| new, 2024 by hand (25 seasons) | +1.87 | −0.07 | −1.43 | −2.45 | −3.19 | −3.48 |
+| new, 2024 auto (20 seasons) | +1.73 | +0.03 | −1.44 | −2.32 | −3.14 | −3.83 |
 
 The rank rebalance fixes the overall level, so only the slope from young to old is tunable; it is now close to the
-real one (young to 35+: new 5.2, real 5.6, old 8.8). The real figures count only players who stayed in the league.
+real one (19-22 to 35+: new 5.4-6.2, real 5.6, old 8.8). In long leagues every age is about a point lower than in
+the first seasons (more talent arrives through generated draft classes than through real ones). The real figures count
+only players who stayed in the league.
 
-Famous players, 2016 league on auto-play (ovr by season start; real in brackets): old: LeBron 89, 86, retired 2018 at 34
-(rated 86); Paul 80 (2018), 71, 64; Durant 79 by 2022. New: LeBron 93, 88, 87, 83, 82, 82, 78, 73 for 2017-24 (real
-96, 96, 93, 94, 91, 94, 89, 92); Durant 97 → 87 by 2022, 86-87 in 2023-24; Paul 89-84 through 2022; Harden 91-88
-through 2023; Curry 98-90 until a 1.5% retirement roll at 34 in 2022 (one run).
+Famous players, 2016 league on auto-play (ovr by season start, 2017 on; real in brackets): old: LeBron 89, 86, retired
+2018 at 34 (rated 86); Paul 93, 80, 71, 64; Durant 79 by 2022. New (final settings): LeBron 97, 93, 88, 84, 81, 81,
+retired 2022 at 38 rated 81 (real 96, 96, 93, 94, 91, 94); Durant 98, 94, 95, 95, 92, 86, 81, 81 (2017-24); Curry 95,
+94, 96, 95, 94, 91, 91, 87; Paul 89, 86, 83, 79, 74, 69, 60. One run each; single careers vary a lot. In other runs a
+star retired at 34 on a 1.5-3% roll (Curry 90, Wade 83): rare, not a bug (checked: 2.75% for Wade by the formula and
+by 20,000 draws).
 
-`node tests/test.mjs 2016 2` (new / old; real 2015-16, 2016-17): 2016 ppg 102.7 / 102.5 (102.7), FG% 45.2 / 45.1
-(45.2), 3P% 34.2 / 34.3 (35.4), FT% 76.0 / 75.7, 3PM 8.7 / 8.9 (8.5), FTA 24.0 / 24.0, TOV 14.6 / 14.5, win SD 11.9 /
-11.5, best 66 / 64; 2017 ppg 105.7 / 105.6 (105.6), 90+ players 14 / 19. Engine stats unchanged.
+`node tests/test.mjs 2016 2` (final / old; real 2015-16, 2016-17): 2016 ppg 102.6 / 102.5 (102.7), FG% 45.0 / 45.1
+(45.2), 3P% 34.1 / 34.3 (35.4), FT% 75.8 / 75.7, 3PM 8.7 / 8.9 (8.5), FTA 24.0 / 24.0, TOV 14.6 / 14.5, win SD 12.2 /
+11.5, best 64 / 64; 2017 ppg 105.7 / 105.6 (105.6), 90+ players 15 / 19, best 61 / 56. Engine stats unchanged.
 
-`node tests/mc.mjs 2024 1500` (margin per game vs default coaching, new / old): plain −0.6 / −0.2, threes −1.5 / −0.2,
+`node tests/mc.mjs 2024 1500` (margin per game vs default coaching, new (before the last range widening, which does not
+touch games) / old): plain −0.6 / −0.2, threes −1.5 / −0.2,
 inside −0.6 / +0.5, star −0.6 / −0.4, press −1.1 / +0.2, pack −0.9 / +0.2, slow −0.7 / +1.0, fast −0.5 / +0.9,
 ironman −1.7 / −1.0, hack −22.6 / −21.0, lateFoul −1.5 / −0.4, timeouts −0.5 / +0.4; coachDefault margin 3.22 / 2.15,
 plain sim 2.37 / 2.89. The new run's default-coaching game happened to come out +1.1 high, which shifts every delta

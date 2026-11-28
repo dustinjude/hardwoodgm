@@ -1049,7 +1049,7 @@ function aiFreeAgency() {
    stays where real seasons have it. */
 // The yearly change before the league rebalance, by age in the season just played: [up to age, range while below his
 // potential (lo, hi), range otherwise (lo, hi)]. sd = chance of a sudden decline from 31; top = the rank pull at the top.
-const AGE = { c: [[21, 1, 7, 0, 3], [24, -1, 5, -2, 2], [27, -2, 3, -3, 2], [30, -3, 2, -3, 2], [33, -4, 1, -4, 1], [36, -4, 1, -4, 1], [99, -6, 0, -6, 0]], sd: .05, top: .75 };
+const AGE = { c: [[21, 0, 8, -1, 4], [24, -2, 6, -3, 3], [27, -3, 4, -4, 3], [30, -4, 3, -4, 3], [33, -5, 2, -5, 2], [36, -5, 2, -5, 2], [99, -7, 1, -7, 1]], sd: .05, top: .75 };
 function develop() {
 	const S = G.season, fresh = (p) => p.fresh === S;
 	const before = new Map(G.players.filter((p) => p.tid >= -1 && !fresh(p)).map((p) => [p.id, [p.ovr, p.pot, p.r.slice(), age(p) + 1]]));

@@ -150,7 +150,7 @@ Open the site in Safari: the tip on Home shows the steps. Back up (Office › Yo
 open the new icon (full screen, the ball icon), import the file on the first screen. The bottom tabs sit just above
 the home bar.
 
-## H5: opens at once and plays offline
+## H5: opens at once and plays offline (commit e7dad32)
 
 ### Fonts
 - Archivo and Big Shoulders Display are now served from `fonts/` (variable weight, Latin and Latin Extended, woff2,
@@ -197,3 +197,31 @@ the home bar.
 Open the game from the Home Screen once with signal. Then turn on Airplane Mode and open it again: it opens with the
 league, same fonts. After the next push, a dark bar says a new version is ready; tap Update now (or just open the
 game again later).
+
+## B8: a test runner with nothing installed (macOS JavaScriptCore)
+
+- `tests/jsc/run.sh` (POSIX sh): runs the real app.js and every feature file named in index.html (not boot.js) headless
+  in `/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc`, with `tests/jsc/prelude.js` loaded
+  first. Without jsc it runs the same files with Node (`tests/jsc/node-jsc.mjs`, a stand-in for the jsc shell's
+  `print`, `readFile`, `load`, `arguments`, one shared global scope). `JSC=/path/to/jsc` picks another engine.
+  - `run.sh` (all, about 10 s with Node here), `run.sh seasons n=5 start=1990 seed=42`, `run.sh quota`, `run.sh old`.
+  - Each check ends with `ERRORS []` like the browser tests; run.sh ends "all passed" (exit 0) or "N failed".
+- `prelude.js` (all names `JSC_`): options after `--` as name=value (`root`, `game` e.g. old/v21, `seed` for a fixed
+  Math.random, `quota`, `n`, `start`); timers on a pretend clock (`JSC_drain`); localStorage with a size limit that
+  throws QuotaExceededError (default 2,621,440 characters, about 5 MB); a page with only `#app`; no IndexedDB (the
+  game's memory fallback); fetch never answers (data.json is read from disk); `console.error` (every feature failure)
+  is an error. It keeps the shell's `load` as `JSC_loadFile` because app.js defines its own `load()`.
+  `JSC_drawAll(where)` draws every tab, league and moves sub-tab, a player page, the play sheet and the last box score.
+- Checks: `seasons.js` (plays n seasons the auto-play way, draws everything in every phase, prints home games per
+  team and the save size per season), `quota.js` (storage full: refused saves counted, auto-play stops, the leagues list
+  matches what is stored, recovery), `old.js` (makes a save with old/v20 or old/v21, loads it here: migrates, gets a
+  lasting id, draws, plays, saves).
+- Measured here (Node fallback, 2016 start): home games per team 29 to 53 in both seasons (uneven: builder 1's B1),
+  save 312k then 353k characters; storage full: 5 refused saves, auto-play stopped after one season, list and stored
+  league both 2015–16.
+- `tests/phone-jsc.mjs` runs `run.sh` inside `run-all` so the harness cannot rot.
+- **Not verified:** jsc itself (there is no Mac here). Written for its documented shell functions (`load`, `readFile`,
+  `print`, `arguments` after `--`, `globalThis`); the review that proposed B8 ran app.js in that jsc with similar stubs.
+  If `arguments` is missing in some jsc build, run.sh still works with the defaults except `root`, which then falls back
+  to "." (run.sh already changes to the project folder).
+- Limits: no layout, no taps, no IndexedDB, no service worker: the Puppeteer tests stay the real check.

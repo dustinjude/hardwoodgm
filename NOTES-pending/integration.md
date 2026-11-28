@@ -240,3 +240,19 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   hurt for the play-in game (no row). Fix: the log read is that of the player with the most minutes in the play-in
   game.
 - Test: engine-playin passes 16 + 16 runs in a row.
+
+## Final regression
+
+`CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):
+two runs in a row, 93 of 93 passed, no retries (3.1 and 3.0 min). The two runs before the press-conference fix were
+also clean (3.1 min each). Phone screenshots looked at (scratchpad shots/integrate): the schedule sheet after a play-in
+(rows say "· play-in"), Home during the play-in (owner's goal "In the play-in", no "Season over" press card), the
+free-agent shopping list (odds and drop in the engine's words).
+
+Left for others or later:
+- A team with every rating set to 25 still beat a play-in opponent 2 times in 60 (engine-playin's lose-both setup).
+  The test now makes the opponent strong; whether ratings that low should ever win is an engine calibration question.
+- Young players' first contracts at league start are unrounded (`Math.min(fair(...), 5)` in `newGame`), which is why
+  payrolls have cents. Harmless now that computer teams decide with `aiPay`; rounding them at the source would also do.
+- `renderKeepTyping` keeps the field being typed in (focused). Words left in a field the player moved away from are
+  still redrawn from the feature's own memory, as before.

@@ -32,7 +32,7 @@ const kept = await ev(async () => (await window.HG.KEEP.list("career")).map((r) 
 console.log("notable retirees:", JSON.stringify(want.map((w) => w.n)), "kept:", kept.length);
 check(want.length >= 1, "the 2015–16 season has notable retirees", String(want.length));
 check(kept.length === Math.min(15, want.length) && want.slice(0, 15).every((w) => kept.some((k) => k.id === w.id && k.y === S)), "every notable retiree is kept with his season (the game's test)");
-// (the top scorer among retirees who played this season: a veteran who sat out the whole year has no league rows)
+// (the top scorer among retirees with a league row: one with no games for a team at the season's end has none)
 const k0 = kept.filter((k) => k.h.length).sort((a, b) => b.c[1] - a.c[1])[0];
 check(k0 && k0.h.length >= 1 && k0.h[k0.h.length - 1][0] === S && k0.real.length >= 3 && k0.c[1] >= 12000, "a kept record holds his league rows, his real rows and career totals", JSON.stringify({ n: k0.n, h: k0.h.length, real: k0.real.length }));
 check(await ev((id) => !window.HG.G.players.some((p) => p.id === id), k0.id), "...and he has left the league");

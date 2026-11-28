@@ -18,6 +18,10 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   `stList(kind)` – every value of a kind as a Map (key → value), the same way. `stPut` / `stDel` write through both.
   `stNeed([[kind, key], …])` – a promise that resolves once all are read (for actions that must not start without
   them). Everything is cleared on `load`, `leagueDelete`, a new league (`seasonStart` with first) and a fantasy draft.
+  Review: on `load`, a new league and a fantasy draft `stDropReplies()` also deletes this area's replies from `AI` (and
+  `AIO`), the press answers and any franchise run: the keys carry no league id, so the last league's yearbook, preview or
+  questions used to show in the next league opened in the same visit, and the pieces kept on their own were then saved
+  into it. (`ST_KINDS` = this area's kinds; the built-in kinds have the same problem, see "For the merge".)
 - `stRender()` – one full render on the next tick, keeping scroll and anything half typed in the assistant GM box;
   skipped while a live or coached game sheet is open.
 - `stFit(kind, facts, trims)` – trims the facts until `JSON.stringify({kind, facts})` is at most 15 000 characters
@@ -36,7 +40,11 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   line; `ST_SHOW[kind](piece)` draws a kept scrapbook piece; `ST_INFO[kind](key, r, text)` gives a piece's `title`,
   `about` and `data`. `ST_SEASONED` lists kinds whose key's second part is the season; `ST_LABEL` names kinds.
 - `window.STORIES` – test hooks (state, the helpers above, the facts builders, `ST_LOOKBACK`).
-- `stScan(line, known, full)` – the capitalised full names in a line that the game does not know (the scan `stLinker`
+- Names (review): a name may carry initials ("A.J. Green") and "Jr." / "Sr."; names are compared without full stops
+  (`stNk`, cached per known-names map in `ST_NKS`), and the linker matches with or without them. Before, "Gary Trent
+  Jr." read as an unknown "Gary Trent Jr" and "A.J. Green" as "J. Green", so every checked reply (radio, film, press,
+  mailbag, what really happened) dropped lines naming any of the 53 real players with Jr. or an initials name.
+- `stScan(line, known)` – the capitalised full names in a line that the game does not know (the scan `stLinker`
   logs with); `stChecker(names, only)` returns `(text) => [unknown names]`; with `only`, just the names passed and the
   teams count, so a structured reply's piece naming anyone a feature did not send can be dropped (C13, C16, C26).
 - **app.js** (part 1: not edited). Part 2 added two lines for the radio call (C16), both one-line extension points:
@@ -236,7 +244,8 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 - **Look-back** (`stLookFacts`, kind `draftlookback`, streamed, effort `low`): on a season's page in History once
   `ST_LOOKBACK.years` (5) more seasons have finished and `G.drafts` has that draft (top 14). Each pick: what he became
   in this league (team, overall, career games/points/rebounds/assists from `p.c`, big awards), or a Hall of Famer's
-  retirement line, or "out of the league; the game kept no record"; the draft-night grade and note when kept. The
+  retirement line, or (review) a notable retiree's career from the careers C12 keeps (KEEP `career`, matched by name and
+  draft year; counted in the redo), or "out of the league; the game kept no record"; the draft-night grade and note when kept. The
   game's redo of the top five by career value: points + 0.7 rebounds + 1.1 assists + 300 an MVP + 150 an All-League
   team (Hall of Famers: points + 300 an MVP). The prompt keeps the redo order and forbids real-life careers.
 - **Test**: `tests/stories-draft.mjs` (in run-all): ranks kept, no column before round one ends, grades and the rules
@@ -295,8 +304,8 @@ New KEEP kinds (all per league, all dropped with the league): `career` [`<season
 No save-shape change, no `migrate()` step, no MIGRATIONS entry: old saves load as before (`t26`, `t27` pass).
 
 New kinds, one file each (`kinds/index.mjs` sorted): `career`, `plaque`, `realseason` (schema), `franchise`, `radio`
-(schema), `pressq` (schema), `press`, `film` (schema), `mailbag` (schema), `voice`. All effort `low`, model the
-default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are in `tests/fn-claude.mjs` block 10.
+(schema), `pressq` (schema), `press`, `film` (schema), `mailbag` (schema), `voice`, and (review) `radiofast` (radio
+on the smaller, faster model, for late taps). All effort `low`; every other kind on the default model. Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are in `tests/fn-claude.mjs` block 10.
 
 ## C12 Career stories and Hall of Fame plaques
 
@@ -365,7 +374,9 @@ default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are 
   seasons joins the one before (the first joins the next), runs of the same kind are then joined, at most
   `ST_ERA_MAX` 6 (the shortest neighbours merged), none longer than `ST_ERA_LONG` 10 (split evenly), and a new era at
   the season you took over (last `G.owner.yrs` seasons) unless that is the first. A real-player league that started
-  after 1990 adds a first chapter "before this league" (the franchise's real seasons by `t.fr` in data.json).
+  after 1990 starts with the real years "before this league" (the franchise's real seasons by `t.fr` in data.json), cut
+  into chapters of at most ten seasons, three at most (`ST_BEFORE_MAX`: a 2016 league gets 9 + 8 + 9, a 2026 league
+  three of twelve). Chapters are numbered 1, 2, 3 in order; each one's "earlier chapters" are only those before it.
 - **One call a chapter** (kind `franchise`, streamed, 150 to 300 words, `maxChars` 3500, `timeoutMs` 55000), asked in
   turn: `ACTS.stfr` plans the chapters (`stFrPlan`), asks the first, and each finished one (`stWatch`, or the box's own
   Try again through `ST_DONE.franchise`) is kept and the next asked. This keeps every reply short, inside Netlify's 60 s
@@ -384,7 +395,8 @@ default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are 
 - **Test**: `tests/stories-franchise.mjs`: the era rules on made-up histories, the plan for a four-season league,
   a failed chapter stopping the run until Try again, one call a chapter, the facts (real years without records,
   t.hist records, earlier headings), size, reload, Finish the story, Add the latest chapter, another team's page.
-  (It reloads once first when the keep store fell back to memory: see "For the merge".)
+  (It reloads once first when the keep store fell back to memory: see "For the merge".) Review: the before years in
+  three chapters, the numbering, and Finish the story writing only the before chapters not kept.
 - **On the phone**: after three seasons, Roster › Franchise story › Tell the franchise story (about half a minute a
   chapter).
 
@@ -406,12 +418,18 @@ default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are 
   After the final, "Read the whole call" opens the box score, which shows every line under its play
   (`box-bottom`, only for the game whose plays this visit still has: `UI.lastEv`). A replay rebuilt from a box score
   (no recorded plays) gets no call.
-- **Not built**: the plan's switch to a faster model for late taps or a sped-up replay. The function always sends the
-  server-side fallback settings, which the API reference says Haiku 5.5 does not support, and this area does not own
-  the function; a late reply simply shows the lines already passed at once.
+- **A late tap asks the faster writer** (review, as both judges asked): when the tap comes less than `ST_RADIO_SOON`
+  (20 s) of replay before the stretch (plays left × 550 ms, or 110 ms sped up), or the replay is sped up, the call is
+  asked from kind `radiofast` (`kinds/radiofast.mjs`: radio's prompt, facts, schema and checks on the smaller, faster
+  model; `stRadioPick`, `ST.radioK` remembers which kind each game's call used, `stRadioKey` gives its key). That model
+  has no server-side fallback: the function's `fallbacks: "default"` is accepted there and a declined call stays
+  declined. The function sends adaptive thinking for every kind; at low effort that is as close to "thinking off" as
+  this area can get without editing the function. A reply that still lands late shows the lines already passed at once.
+- **Status line** says why a call did not come (`ST_RADIO_WHY`: declined, budget, sign-in, offline, cut).
 - **Test**: `tests/stories-radio.mjs`: the stretch rule, the facts, every check, nothing shown before its play (feed
   and box view) over 30 plays, each line right above its play, a full redraw, the whole call, a late reply, the box
-  score's call, Keep, an older game and a rebuilt replay with no call.
+  score's call, Keep, an older game and a rebuilt replay with no call; review: an early tap asks `radio`, a late one
+  `radiofast` (and `stories-review` checks the pick: early, sped up, late).
 - **On the phone**: Play › Watch your next game live › Radio call of the finish (any time before the end).
 
 ## C25 Press conference at big moments
@@ -420,7 +438,9 @@ default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are 
   other series of yours is live (playoffs and draft); a trade of yours involving an 80+ player within 7 days
   (`ST_PRESS_DAYS`) or the same offseason phase (kept in KEEP `pressmo` from the `trade` event, last 5); the trade
   deadline passed within 7 days (when the deadline rule is on); your season ended without the playoffs. Never after
-  ordinary games.
+  ordinary games. Review: the trade listener reads the season's kept trades before adding one (a trade right after a
+  reload used to replace them) and numbers on from the last trade (after five, numbers repeated and a new trade
+  reopened the last press conference).
 - **Subjects** (`stPressSubjects`, up to 3): the moment itself, then the star who came in a trade or the player of the
   series (C8's facts) or your leading scorer in it, contracts ending this summer (top 2), the owner's mood in words,
   else your record and payroll, else your best young player.
@@ -432,16 +452,19 @@ default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are 
 - **Shown**: Home card "Face the press" (one line and one button) only while a moment is fresh; `SHEETS.stpress`
   shows one question at a time with three full-width answer buttons (56 px), the answers already given above it, then
   "Read tomorrow's story" (Keep available). Nothing you say changes the league (the test compares players, owner and
-  finances before and after). Answers are remembered for this visit (`ST.press`).
+  finances before and after). Answers are remembered for this visit (`ST.press`). Each answer button carries the
+  question it answers (`data-q`), so a quick second tap cannot answer the next question too.
 - **Test**: `tests/stories-press.mjs`.
 - **On the phone**: make a trade for an 80+ player, or reach the trade deadline, or finish a playoff series: Home ›
   Face the press.
 
-## C26 Film room: why you won or lost (the plain version)
+## C26 Film room: why you won or lost
 
 - **Where**: your box score (slot `box-bottom`), for the games that keep their box rows (the last 12).
 - **The game's numbers first** (`stFilmFacts`): each team's totals against its season average a game (its players'
-  season lines over its games), and "What stood out" by fixed thresholds: 4+ threes more or fewer, 4+ more turnovers,
+  season lines over its games, scaled to the team's real points a game `t.pf`, because players traded away are missing
+  and players traded in bring games elsewhere; in the offseason last season's lines `p.ls`, `stSeasonLine`, since
+  endSeason empties `p.s`: before the review a box score opened in the draft compared the game with zeros), and "What stood out" by fixed thresholds: 4+ threes more or fewer, 4+ more turnovers,
   4+ more offensive rebounds, 8+ more free throws, field-goal percentage 6 points off, a player 10+ points off his
   average. The facts add every rotation player's line with his season average, the game plans, the opponent's scout
   ranks and your strategy now.
@@ -449,10 +472,24 @@ default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are 
   `note`); one game is mostly luck, no blaming players. **Checked** (`stFilmCheck`): 140 / 220 / 200 characters,
   reasons naming someone not in the game dropped, three at most, the plan only in known values. The plan is shown in
   the game's words, marked untested, with "Make it your team strategy" (sets only what it changes on `t.st`).
-- **Not built**: replaying a coached game with your calls and with the coach's. It needs a minute-by-minute log of
-  every call inside coach mode (`cset`, `cstar`, `csel`, `cauto`, `cto`) and the tip-off context, which are app.js
-  code this area does not own.
-- **Test**: `tests/stories-film.mjs`. **On the phone**: Home › Last games › a game › Film room › Why we won or lost.
+- **A coached game, replayed** (review: the part the builder left out). Your calls are logged without touching coach
+  mode: every change of tactics, lineup or timeout redraws the coach sheet, and the existing slot `coach-side` compares
+  `{ c, lock (player numbers), to }` with the last state and logs a change with its minute (`STCO.log`, `stCoSnap`),
+  from the rotations at tip-off (`dayCtx()` at the sheet's first draw; a log that starts after tip-off is not used).
+  `gameEnd` ties the log to the game's place in `G.log` once simGame plays it in. On that box score, "Check my calls in
+  practice games" (`ACTS.stcoach`, `stCoachRun`) plays `ST_CO_N` (200) games with your calls applied at their minutes
+  and 200 with the coach's (makeGame with coach on, pace as startCoach sets it, never finished, so nothing is recorded;
+  chunks of 10 with a progress line), and shows the difference in margin with its standard error ("Your 3 calls:
+  1.5 points a game worse than the coach's own calls over 400 practice games (200 each way; give or take 1.1, so it
+  could be luck)", `stCoachWords`; "could be luck" below two standard errors). That line goes to Claude as a fact
+  (`practice`), which the prompt says to quote as given and never recompute; the breakdown's key gains `:p` once the
+  replays are in, so a new one is offered. Only for a game coached in this visit (the log is memory). Measured: 400
+  coached practice games in about 2 s in headless Chrome here; standard error about 1.1 to 1.2 points.
+- **Test**: `tests/stories-film.mjs`; `tests/stories-coach.mjs` (the log from real taps: threes before tip-off, the
+  press and a timeout after the first quarter; the game tied to its box score; progress line; 200 + 200 games; a replay
+  with your calls ends on threes, the press and one timeout fewer, the coach's on his own; the league unchanged; the
+  fact sent equals the line shown; no replays for other games or after a reload). **On the phone**: Home › Last games ›
+  a game › Film room › Why we won or lost; after coaching a game: its box score › Check my calls in practice games.
 
 ## C29 Fan mailbag
 
@@ -519,6 +556,60 @@ default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are 
 - A franchise story across many decades: the test league has four seasons; the era rules were checked on made-up
   30-season histories.
 - C13 with builder 4's real table: only a one-season stand-in was used.
+
+## Review (independent check of all fifteen items)
+
+Every item was re-read against its entry in `items.json` (idea, evidence, both judges' `must_fix`) and the code, then
+tried in the browser: new leagues from 1990 (four seasons), 2026 (two) and made-up players (two), each through the
+regular season, playoffs, draft, re-signing and free agency with every story screen opened at 390 px and every story
+button tapped (stub replies for every kind); saves from `old/v20` and `old/v21`; rapid taps; a league change in the
+same visit. Nothing threw and nothing was wider than the phone; the problems found are below, each fixed and tested.
+
+**Fixed** (commits on `build/stories`):
+- `6ae80a9` Names with "Jr." or initials (all checked kinds: C13, C16, C25, C26, C29; links everywhere). See Shared.
+- `fdc16ca` A failed keep-store read redraws the screen instead of leaving "Looking for…".
+- `7a32739` C26 film room: last season's averages in the offseason (it compared with zeros), team averages scaled to
+  the team's real points a game.
+- `ac3a9b0`, `bd50e87`, `20f2296` C16 radio call: a late tap or a sped-up replay asks `radiofast`; the live sheet says
+  why a call did not come; no model named in comments.
+- `97e2626` C25 press conference: big trades kept across a reload and numbered uniquely; one answer a question.
+- `51d0ff6` C7 look-back: retirees from the careers C12 keeps.
+- `6256d6d` C26 film room: coached games replayed with your calls and the coach's (the part left out).
+- `230039b` C18 franchise story: the real years before the league in chapters of ten seasons or less; numbering.
+- `0c008c1` A new or other league in the same visit starts without the last league's story replies.
+- `458a193` `tests/stories-review.mjs`.
+
+**New tests** (end of `LIST`): `stories-review` (names, offseason film room, radio pick, trades across a reload and
+their numbering, one answer a question, look-back with a kept career, a league change dropping replies, v20 and v21
+saves opening every story screen with the thinner yearbook and no errors) and `stories-coach` (the coached replays).
+`fn-claude` block 10b checks `radiofast`. `stories-radio` and `stories-franchise` were updated for the new behaviour.
+
+**Verdicts**: C3, C1, C5, C6, C8, C9, C12, C13, C29, C30 done and checked. C7, C16, C18, C25, C26 fixed in review (C16
+and C26 are now complete: the faster writer for late taps, and the coached replays). Two judge notes are met only in
+spirit because the code they name belongs to other areas: C5 asked to share the development card's place on Home
+(that card is built into `vHome`; the preview is its own one-button card for the same two weeks), and C9 asked for one
+ladder function that endSeason also uses (endSeason is builder 1's; `stLadders` copies it and `stories-awards` fails if
+they disagree).
+
+**Screens looked at** (390x844, `scratchpad/shots/stories/review/`): the live radio call after a late tap, the press
+conference's second question, the film room in the draft phase, the coached game's replays, the draft look-back with a
+retiree, Home in the offseason and in the first days of a season.
+
+**For the merge (added in review)**:
+- **Claude replies are not per league (groundwork)**: `AI` keys carry no league id and are never cleared, so after
+  opening another league (or starting one) in the same visit a built-in reply with the same key (`recap:<season>:<i>`,
+  `news:…`, `scout:<season>:<id>`) shows in the new league and its Keep button saves it there. This area now drops its
+  own kinds' replies on `load` and on a new league; the plumbing should do the same for every kind (or put `G.id` in
+  the key).
+- **Home in the offseason** can carry four story cards above Last games (yearbook, series story, retirees up to six
+  rows, press conference): about 1,000 px on the phone after a title. All only after a real trigger, as the judges
+  asked; merging them into one "After the season" card would be a good tidy-up once every area's Home cards are in.
+- **New kind** `radiofast` (one line in `kinds/index.mjs`, a block in `fn-claude.mjs`); the only kind on a model other
+  than the default, for speed only.
+- **app.js**: no new lines in review. The coached-replay log uses the existing `coach-side` slot and the `gameEnd`
+  event; `liveTick` / `live-side` are still the only two lines this area added.
+- The commit message of `ac3a9b0` names the faster model; the rule against model names in commit messages was noticed
+  after it was made, and rewriting it would need a rebase, which this worktree must not do.
 
 ## Handoff written at the end of part 1 (kept for reference)
 

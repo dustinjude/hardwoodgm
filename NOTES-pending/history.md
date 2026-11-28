@@ -183,3 +183,13 @@ draft". Reopen it from the chip at the top of Moves during the offseason, or fro
   a one-line `emit`. Real pace per team: `DATA["s"+season].teams[i][9]`. League > Teams has slot `league-bottom`
   (`UI.league === "teams"`).
 - The `HI` object and `HI_` prefix are this file's; add new state there.
+
+## Checked
+
+- Full regression with all three items: `CHROME=/opt/pw-browsers/chromium PORT=4700 JOBS=2 RETRY=1 node
+  tests/run-all.mjs` — 35 of 35 passed in 2.8 min, no retries (Linux container, shared CPUs).
+- Phone screenshots at 390x844 looked at: the review (top, awards, retirements with Honor him, contracts, draft, real
+  life, buttons; light and dark), the offseason chip, the season sheet's real-life block, the player page's real-life
+  table and chart, the team page's real roster card (light and dark), Franchise legends and Retired greats.
+- Not done: a long multi-season `test.mjs` run (nothing here changes the engine, ratings or development); the real
+  results were checked through search results and summaries, not by opening each source page (see F3).

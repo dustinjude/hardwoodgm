@@ -226,9 +226,8 @@ function HI_legends(tid) {
 const HI_top = (all, i) => all.slice().sort((a, b) => b.v[i] - a.v[i]).slice(0, HI_LN);
 const HI_isGreat = (tid, id, all) => { all = all || HI_legends(tid); return HI_STATS.some(([, i]) => HI_top(all, i).some((r) => r.id === id)); };
 const HI_honored = (tid, id) => (HI_leg().hon[String(tid)] || []).some((h) => h[0] === id);
-// Honor him: for a player who has left the league and is one of your franchise's top five in any of the four stats.
-// A retired great: among the franchise's top five in a stat here, with about two full seasons for it in this league,
-// or five counting his real seasons with it before the league began.
+// Honor him: for a player who has left the league and is one of your franchise's top five in any of the four stats,
+// with about two full seasons for it in this league, or five counting his real seasons with it before the league began.
 const HI_HON_GP = 160, HI_HON_ALL = 400;
 function HI_canHonor(id, all) {
 	const tid = G.userTid, r = (HI_leg().ret[String(tid)] || []).find((x) => x[0] === id);

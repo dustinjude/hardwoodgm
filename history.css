@@ -9,3 +9,6 @@
 .hi-rt tr.hi-rl td { color: var(--mute); border-bottom-color: var(--rule-strong); }
 .hi-rt td { height: 38px; }
 .hi-rt td.hi-gap { text-align: left; white-space: normal; }
+/* Franchise legends (F7) */
+.hi-leg .list > div > span:first-child { min-width: 0; }
+.hi-hon { flex: none; width: auto !important; white-space: nowrap; }

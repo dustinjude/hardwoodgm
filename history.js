@@ -3,12 +3,17 @@
 /* League history and stats (builder 4).
    F3  Real life next to your league: REAL_SEASONS (real-seasons.js) on the season sheet, the player page ("What
        really happened"), and the team page (the real roster of this season and where they are now).
+   F7  Milestones, records and franchise legends: news lines for league records, career milestones and moves up this
+       league's career points list; franchise leaders on the team page (G.legends), and Honor him for retired greats.
    Private names start with HI_. NOTES-pending/history.md has the details. */
 
 const HI = {
 	realOn: false, rosterOn: false, gone: null,                 // F3: player-page toggle, team-page toggle, retirements read from KEEP
+	f7: null, recG: null, recS: null, cp: new Map(), top: null, // F7: whose caches these are, game / season records, careers, top 10
+	memo: new Map(), leave: null, leg: 1,                       // F7: season|ab -> tid, players who may leave the league, stat shown
 };
 const HI_dash = (r) => String(r == null ? "" : r).replace(/-/g, "–");
+const HI_off = (ph) => ph === "draft" || ph === "resign" || ph === "fa";
 
 /* ---------- F3: real results (window.REAL_SEASONS from real-seasons.js) ---------- */
 function HI_realRow(S) { if (!G || G.fake) return null; const R = window.REAL_SEASONS; return (R && R[S]) || null; }
@@ -86,3 +91,163 @@ function HI_realRoster(tid) {
 ACTS.hiroster = () => { HI.rosterOn = !HI.rosterOn; };
 addSlot("roster-mine", (tid) => HI_realRoster(tid));
 addSlot("roster-team", (tid) => HI_realRoster(tid));
+
+/* ---------- F7: records, milestones and the career list ---------- */
+const HI_GV = [["scores", "points"], ["grabs", "rebounds"], ["hands out", "assists"], ["has", "steals"], ["blocks", "shots"], ["makes", "threes"]];
+const HI_SV = ["points", "rebounds", "assists"];
+const HI_MS = [[0, "points", [20000, 30000, 40000]], [1, "rebounds", [10000, 15000]], [2, "assists", [10000, 15000]]];
+const HI_cp = (p) => [p.c[1] + (p.s[2] || 0), p.c[2] + (p.s[3] || 0), p.c[3] + (p.s[4] || 0)];
+// This league's career points list: active players (free agents included) and the Hall of Fame, as History shows it.
+// Runs every day, so it keeps the best ten in one pass instead of sorting everyone.
+function HI_list() {
+	const top = [], add = (k, v, n) => { if (top.length === 10 && v <= top[9][1]) return; let i = top.length; while (i > 0 && top[i - 1][1] < v) i--; top.splice(i, 0, [k, v, n]); if (top.length > 10) top.pop(); };
+	for (const p of G.players) if (p.tid >= -1) add("p" + p.id, p.c[1] + (p.s[2] || 0), p.n);
+	for (const h of G.hof || []) add("h" + h.n + "|" + h.y, h.pts, h.n);
+	return top;
+}
+// The caches belong to one league: built when it is opened or started (load, seasonStart), or else when first needed.
+function HI_f7Sync() {
+	if (HI.f7 === G.id && HI.recG) return;
+	HI.f7 = G.id; const r = G.rec || { g: [], s: [] };
+	HI.recG = [0, 1, 2, 3, 4, 5].map((k) => (r.g[k] ? r.g[k].slice() : null)); HI.recS = [0, 1, 2].map((k) => (r.s[k] ? r.s[k].slice() : null));
+	HI.cp = new Map(G.players.filter((p) => p.tid >= -1).map((p) => [p.id, HI_cp(p)])); HI.top = HI_list().map((e) => e[0]);
+}
+const HI_old = (o, n) => (o[1] === n ? `The old mark, ${o[0]}, was his own.` : `The old mark was ${o[0]}, by ${o[1]} in ${seasonName(o[3])}.`);
+on("gameEnd", () => {
+	if (!G || !G.rec) return; HI_f7Sync();
+	for (let k = 0; k < 6; k++) {
+		const r = G.rec.g[k], o = HI.recG[k]; if (!r || (o && r[0] <= o[0])) continue;
+		// Record news starts after the league's first season, so the early weeks don't fill the feed.
+		if (o && G.season > G.start) news(`League record: ${r[1]} (${r[2]}) ${HI_GV[k][0]} ${r[0]} ${HI_GV[k][1]}, the most in one game since this league began. ${HI_old(o, r[1])}`);
+		HI.recG[k] = r.slice();
+	}
+});
+on("dayEnd", (day, kind) => {
+	if (kind !== "regular" || !G) return; HI_f7Sync();
+	for (const p of G.players) {
+		if (p.tid < 0) continue; const c = HI_cp(p), o = HI.cp.get(p.id);
+		if (!o) { HI.cp.set(p.id, c); continue; }
+		for (const [i, l, ms] of HI_MS) { for (const m of ms) if (o[i] < m && c[i] >= m) news(`Milestone: ${p.n} (${team(p.tid).ab}) reaches ${m.toLocaleString()} career ${l}.`); o[i] = c[i]; }
+	}
+	const L = HI_list(), prev = HI.top || [];
+	L.forEach((e, i) => {
+		if (e[0][0] !== "p") return; const was = prev.indexOf(e[0]); if (was >= 0 && was <= i) return;
+		const passed = L.slice(i + 1).filter((f) => { const j = prev.indexOf(f[0]); return j >= 0 && (was < 0 || j < was); });
+		if (passed.length) news(`${e[2]} passes ${passed[0][2]} for ${ORD(i + 1)} on this league's career points list, with ${e[1].toLocaleString()}.`);
+	});
+	HI.top = L.map((e) => e[0]);
+});
+on("seasonEnd", (S) => {
+	if (!G.rec) return; HI_f7Sync();
+	for (let k = 0; k < 3; k++) {
+		const r = G.rec.s[k], o = HI.recS[k]; if (!r || (o && r[0] <= o[0])) continue;
+		if (o && S > G.start) news(`Season record: ${r[1]} (${r[2]}) averaged ${r[0]} ${HI_SV[k]} a game in ${seasonName(S)}, the best since this league began. ${HI_old(o, r[1])}`);
+		HI.recS[k] = r.slice();
+	}
+});
+
+/* ---------- F7: franchise legends (G.legends) ----------
+   G.legends = { v: 1, since, ab: { season: [ab by tid] }, ret: { tid: [[id, name, gp, pts, reb, ast, from, to, real games for it before the league]] }, hon: { tid: [[id, name, season]] } }
+   Active players' totals with a franchise come from their season rows (p.h) and this season; players who leave the
+   league (retire, or go unsigned) are kept in ret, pruned to each franchise's top five in every stat (plus anyone
+   honored). since: the first season whose departures are counted (null when the league had this from the start). */
+const HI_LN = 5, HI_STATS = [["Games", 0], ["Points", 1], ["Rebounds", 2], ["Assists", 3]];
+function HI_legInit(g) {
+	if (!g.legends || typeof g.legends !== "object") {
+		// In the offseason this season's retirements are already gone, so counting starts with next season's.
+		const h = g.history || [], since = HI_off(g.phase) && !(g.draft && g.draft.fantasy) && h.some((x) => x.s === g.season) ? g.season + 1 : h.some((x) => x.s < g.season) ? g.season : null;
+		g.legends = { v: 1, since, ab: {}, ret: {}, hon: {} };
+	}
+	const L = g.legends; for (const k of ["ab", "ret", "hon"]) if (!L[k] || typeof L[k] !== "object") L[k] = {}; if (L.v == null) L.v = 1;
+	return L;
+}
+MIGRATIONS.push((g) => { HI_legInit(g); });
+const HI_leg = () => HI_legInit(G);
+// Which team (tid) wore abbreviation ab in season S: what this league recorded, else the real league's franchise that
+// season (real leagues through 2026), else the team that wears it now.
+function HI_tidOf(S, ab) {
+	const key = S + "|" + ab; if (HI.memo.has(key)) return HI.memo.get(key);
+	let tid = null; const a = G.legends && G.legends.ab && G.legends.ab[S];
+	if (Array.isArray(a) && a.indexOf(ab) >= 0) tid = a.indexOf(ab);
+	if (tid == null && !G.fake && S <= 2026 && DATA["s" + S]) { const d = DATA["s" + S].teams.find((t) => t[0] === ab), t = d && G.teams.find((x) => x.fr === d[8]); if (t) tid = t.tid; }
+	if (tid == null) { const t = G.teams.find((x) => x.ab === ab); tid = t ? t.tid : null; }
+	HI.memo.set(key, tid); return tid;
+}
+// A player's totals with each team in this league: tid -> [gp, pts, reb, ast, from, to].
+function HI_frTotals(p, live) {
+	const m = new Map(), add = (tid, s, gp, pts, reb, ast) => { if (tid == null) return; const a = m.get(tid) || [0, 0, 0, 0, s, s]; a[0] += gp; a[1] += pts; a[2] += reb; a[3] += ast; a[4] = Math.min(a[4], s); a[5] = Math.max(a[5], s); m.set(tid, a); };
+	for (const x of p.h || []) if (x[0] >= G.start) add(HI_tidOf(x[0], x[1]), x[0], x[3], x[5], x[6], x[7]);
+	if (live && p.tid >= 0 && p.s && p.s[0] > 0 && (G.phase === "regular" || G.phase === "playoffs")) add(p.tid, G.season, p.s[0], p.s[2], p.s[3], p.s[4]);
+	return m;
+}
+// Games he played for this team in his real seasons before the league began (they count toward Honor him). hist.json
+// names each real team by a franchise code that stays the same through moves; six differ from data.json's.
+const HI_HFR = { BKN: "BRK", CHA: "CHO", GS: "GSW", NOL: "NOP", NYC: "NYK", SA: "SAS" };
+function HI_realGp(p, tid) { const t = team(tid); if (p.gen || !t || !HIST || !PIDX) return 0; const i = PIDX[p.n + "|" + p.born]; return i == null ? 0 : (HIST[i] || []).filter((x) => x[0] < G.start && (HI_HFR[x[1]] || x[1]) === t.fr).reduce((s, x) => s + (x[3] || 0), 0); }
+function HI_keep(L, tid, p, a) {
+	const k = String(tid), l = (L.ret[k] || []).filter((r) => r[0] !== p.id); l.push([p.id, p.n, a[0], a[1], a[2], a[3], a[4], a[5], HI_realGp(p, tid)]);
+	const keep = new Set((L.hon[k] || []).map((h) => h[0]));
+	for (const [, i] of HI_STATS) l.slice().sort((x, y) => y[2 + i] - x[2 + i]).slice(0, HI_LN).forEach((r) => keep.add(r[0]));
+	L.ret[k] = l.filter((r) => keep.has(r[0]));
+}
+function HI_depart(p) { const L = HI_leg(); for (const [tid, a] of HI_frTotals(p, false)) if (a[0] > 0) HI_keep(L, tid, p, a); }
+on("seasonEnd", (S, champ, gone) => {
+	const L = HI_leg(); L.ab[S] = G.teams.map((t) => t.ab); HI.memo.clear();
+	for (const id of gone || []) { const p = byId(id); if (p) HI_depart(p); }
+	HI_leaveCache(gone);
+});
+// Free agents nobody signs leave the league when the next season starts (startSeason), without retiring: remember
+// everyone during the offseason, then keep the totals of those who are gone once the season has started.
+function HI_leaveCache(skip) { HI.leave = { id: G.id, m: new Map(G.players.filter((p) => p.tid >= -1 && (p.h || []).length && !(skip && skip.has(p.id))).map((p) => [p.id, p])) }; }
+on("draftStart", () => { HI.memo.clear(); }); // the real league's moves and renames arrive just before the draft
+on("seasonStart", (season, first) => {
+	HI.memo.clear();
+	if (first) { HI.leave = null; HI.f7 = null; HI_legInit(G); HI_f7Sync(); return; }
+	const lv = HI.leave; HI.leave = null; if (!lv || lv.id !== G.id) return;
+	const here = new Set(G.players.map((p) => p.id)); for (const [id, p] of lv.m) if (!here.has(id)) HI_depart(p);
+});
+// A league was opened: start the caches from it now, so the first games played count against it.
+on("load", (g) => {
+	HI.f7 = null; HI.memo.clear(); HI.leave = null;
+	HI_f7Sync(); if (HI_off(g.phase)) HI_leaveCache(null);
+});
+// Everyone who has played for this franchise in this league: { id, n, v: [gp, pts, reb, ast], from, to, p } where p is
+// the player if he is still in the league, null if he has left it.
+function HI_legends(tid) {
+	const L = HI_leg(), out = new Map();
+	for (const r of L.ret[String(tid)] || []) out.set(r[0], { id: r[0], n: r[1], v: r.slice(2, 6), from: r[6], to: r[7], p: null });
+	for (const p of G.players) { const a = HI_frTotals(p, true).get(tid); if (a && a[0] > 0) out.set(p.id, { id: p.id, n: p.n, v: a.slice(0, 4), from: a[4], to: a[5], p }); }
+	return [...out.values()];
+}
+const HI_top = (all, i) => all.slice().sort((a, b) => b.v[i] - a.v[i]).slice(0, HI_LN);
+const HI_isGreat = (tid, id, all) => { all = all || HI_legends(tid); return HI_STATS.some(([, i]) => HI_top(all, i).some((r) => r.id === id)); };
+const HI_honored = (tid, id) => (HI_leg().hon[String(tid)] || []).some((h) => h[0] === id);
+// Honor him: for a player who has left the league and is one of your franchise's top five in any of the four stats.
+// A retired great: among the franchise's top five in a stat here, with about two full seasons for it in this league,
+// or five counting his real seasons with it before the league began.
+const HI_HON_GP = 160, HI_HON_ALL = 400;
+function HI_canHonor(id, all) {
+	const tid = G.userTid, r = (HI_leg().ret[String(tid)] || []).find((x) => x[0] === id);
+	return !!r && !byId(id) && !HI_honored(tid, id) && (r[2] >= HI_HON_GP || r[2] + (r[8] || 0) >= HI_HON_ALL) && HI_isGreat(tid, id, all);
+}
+const HI_honorBtn = (id, all) => (HI_canHonor(id, all) ? `<button class="btn alt hi-hon" data-a="hihonor" data-id="${id}">Honor him</button>` : "");
+ACTS.hihonor = (d) => {
+	const tid = G.userTid, id = +d.id, L = HI_leg(), r = (L.ret[String(tid)] || []).find((x) => x[0] === id); if (!r || !HI_canHonor(id)) return;
+	const t = team(tid); (L.hon[String(tid)] = L.hon[String(tid)] || []).push([id, r[1], G.season]);
+	news(`The ${t.region} ${t.name} honor ${r[1]}: his name goes up in their arena with the franchise's greats.`); save(); toast(`${r[1]} is honored.`); return false;
+};
+function HI_legendsHtml(tid) {
+	const all = HI_legends(tid); if (!all.length) return "";
+	const L = HI_leg(), k = HI.leg, i = HI_STATS[k][1], top = HI_top(all, i), hon = L.hon[String(tid)] || [];
+	const yrs = (r) => (r.from === r.to ? seasonName(r.from) : `${seasonName(r.from)} to ${seasonName(r.to)}`);
+	const status = (r) => (!r.p ? "retired" : r.p.tid === tid ? "with the team now" : r.p.tid >= 0 ? "now with " + esc(team(r.p.tid).ab) : r.p.tid === -1 ? "free agent" : "");
+	const can = tid === G.userTid ? (L.ret[String(tid)] || []).filter((r) => HI_canHonor(r[0], all)) : [];
+	return `<section class="hi-leg"><h2 class="d">Franchise legends <small>since ${seasonName(G.start)}</small></h2><div class="chips">${HI_STATS.map(([l], j) => `<button class="chip" aria-pressed="${j === k}" data-a="hileg" data-k="${j}">${l}</button>`).join("")}</div>
+	<div class="list">${top.map((r, j) => `<div ${r.p ? `data-a="player" data-id="${r.id}" style="cursor:pointer"` : ""}><span>${j + 1}. <b>${esc(r.n)}</b>${hon.some((h) => h[0] === r.id) ? ' <span class="tag ok">honored</span>' : ""}<span class="sub">${yrs(r)}${status(r) ? " · " + status(r) : ""}</span></span><b class="hi-r">${r.v[i].toLocaleString()}</b></div>`).join("")}</div>
+	<p class="note">${HI_STATS[k][0]} for this franchise, counting only seasons played in this league (this season included).${L.since ? ` Players who left before ${seasonName(L.since)} are not counted.` : ""}</p>
+	${hon.length ? `<p class="note"><b>Honored:</b> ${hon.map((h) => `${esc(h[1])} (${seasonName(h[2])})`).join(", ")}.</p>` : ""}
+	${can.length ? `<p class="note"><b>Retired greats.</b> Honor one and he is marked on this page for good.</p><div class="list">${can.map((r) => `<div><span><b>${esc(r[1])}</b><span class="sub">${yrs({ from: r[6], to: r[7] })} · ${r[3].toLocaleString()} points for the team</span></span>${HI_honorBtn(r[0], all)}</div>`).join("")}</div>` : ""}</section>`;
+}
+ACTS.hileg = (d) => { HI.leg = Math.max(0, Math.min(HI_STATS.length - 1, +d.k || 0)); };
+addSlot("roster-mine", (tid) => HI_legendsHtml(tid));
+addSlot("roster-team", (tid) => HI_legendsHtml(tid));

@@ -56,3 +56,68 @@ shows no real-life piece anywhere. In `run-all` (LIST end).
 **On the phone.** Start a real-player league (say 1997-98), play a season. League > History > the season: "In real
 life" at the bottom. Open a player who has played a season here, scroll to the bottom, tap "What really happened".
 Roster tab (yours or any team's): "The real 1998–99 …" card, tap "Show the real roster".
+
+## F7 Milestones, records and franchise legends
+
+**News lines** (all through `news()`, so they reach G.news, the KEEP news list and the snapshot):
+- League record, one game (`gameEnd`): when `G.rec.g[k]` beats the last value seen. "League record: Stephen Curry (GSW)
+  scores 68 points, the most in one game since this league began. The old mark was 61, by X in 2016–17." (or "The old
+  mark, 61, was his own."). Verbs per stat: scores points, grabs rebounds, hands out assists, has steals, blocks shots,
+  makes threes. Only when `G.season > G.start`: the league's first season sets the marks quietly.
+- Season record (`seasonEnd`, after endSeason updates `G.rec.s`): "Season record: … averaged 34.6 points a game in
+  2016–17, the best since this league began. The old mark …". Only when `S > G.start`.
+- Career milestones (`dayEnd`, regular season): 20,000 / 30,000 / 40,000 points, 10,000 / 15,000 rebounds and
+  assists. "Milestone: Devin Booker (PHO) reaches 20,000 career points." Career = `p.c` + this season (`p.s`), which
+  includes real totals from before the league began (as History's career list does).
+- Passing on this league's career points list (`dayEnd`): the top ten of active players (free agents included) and
+  the Hall of Fame, as League > History shows it. A player who moves up past someone who is still on the list:
+  "LeBron James passes Tim Duncan for 3rd on this league's career points list, with 26,538." Players dropping off
+  (retiring outside the Hall) do not count as being passed.
+- Caches (`HI.recG`, `HI.recS`, `HI.cp`, `HI.top`) are memory only, built on `load` and on a new league
+  (`seasonStart` with first = true) by `HI_f7Sync()`, so the first games after opening a league count.
+- Measured (10 auto-played seasons from 2016): about 5 to 8 such lines a season (records 1 to 4 a season after the
+  first, milestones 1 to 3, passes 1 to 4). Cost: the daily check 0.055 ms per day with 585 players (a day of games
+  is about 5.6 ms), the per-game check 0.0001 ms. Points records contain "scores N", so Home's "Big games" filter
+  shows them; the other lines are under "All" (the filter is app.js's regex, untouched).
+
+**Franchise legends** — save shape: `G.legends = { v: 1, since, ab: { "<season>": [ab by tid] }, ret: { "<tid>":
+[[id, name, gp, pts, reb, ast, from, to, realGp]] }, hon: { "<tid>": [[id, name, season]] } }`.
+- A franchise is a team id (tid): it survives moves and renames (applyTimeline changes `t.ab` on the same team).
+- Players still in the league: their totals with each team come from their season rows `p.h` (seasons since the league
+  began) plus this season's `p.s` for their current team. A row's abbreviation becomes a tid with `HI_tidOf(S, ab)`:
+  `G.legends.ab[S]` (written at every `seasonEnd`, before the timeline moves teams), else for real leagues up to 2026
+  the real franchise of that abbreviation in `DATA["s"+S]` matched on `t.fr`, else the team that wears it now.
+  Memoised (`HI.memo`, cleared on load, draftStart, seasonStart, seasonEnd).
+- Players who leave the league are kept in `ret`: retirees at `seasonEnd` (the `gone` set), and players dropped as
+  unsigned free agents by `startSeason` (everyone with season rows is remembered on `seasonEnd`, or on `load` during the
+  offseason, and whoever is missing at `seasonStart` is kept). `ret` per franchise is pruned to the union of the top 5
+  in games, points, rebounds and assists among those kept, plus anyone honored: at most 20 rows, usually 5 to 8.
+  Measured: 10.8 KB after 12 seasons from 2016 (save 556 KB).
+- `realGp` (index 8): his games for that franchise in real seasons before the league began, from hist.json. hist.json
+  names teams by franchise codes; six differ from data.json's (`HI_HFR`: BKN→BRK, CHA→CHO, GS→GSW, NOL→NOP, NYC→NYK,
+  SA→SAS).
+- Team page (slots `roster-mine` / `roster-team`): "Franchise legends since 1997–98", chips Games / Points / Rebounds /
+  Assists (`HI.leg`, memory), top five with seasons and status (with the team now / now with SEA / free agent /
+  retired), "honored" tag, a note that only seasons played in this league count (and "Players who left before X are
+  not counted" for saves that predate this), the honored list.
+- Honor him: on your own team page ("Retired greats") and in the season review's retirements (P2). Eligible
+  (`HI_canHonor`): left the league, in `ret` for your franchise, not honored, in the franchise's top five in any of the
+  four stats now, and either 160+ games for it in this league (`HI_HON_GP`, about two seasons) or 400+ counting his real
+  games for it before the league (`HI_HON_ALL`, so Michael Jordan retiring from a 1997-98 Bulls league qualifies).
+  Tapping adds `[id, name, season]` to `hon[tid]`, saves, and writes "The Chicago Bulls honor Michael Jordan: his name
+  goes up in their arena with the franchise's greats." Only your own team; computer teams honor nobody.
+- Migration: `MIGRATIONS.push(HI_legInit)`, idempotent. A save without `G.legends` gets an empty one; `since` = next
+  season if it is in an offseason (this season's retirees are already gone), this season if it has earlier seasons,
+  null for a league in its first season. New leagues get it at `seasonStart` (first).
+
+**Tests.** `tests/history-legends.mjs`: 1998 Bulls league; no record news in the first season; abbreviations kept;
+Jordan (rating dropped below 60 before the playoffs so he retires at 35) kept with 82 games and 800+ real Bulls games;
+`ret` pruned; Honor him from the team page (news, `hon`, the button goes, the "honored" tag and list); the points
+leaders equal an independent count from `p.h` and `ret`; the Rebounds chip; an unsigned player dropped at the start of
+next season keeps his totals; after a reload with lowered marks: a league record, a 20,000-point milestone (once), a
+pass on the career list, a season record; an old/v20 save made in the offseason: migration (since 2004-05), team page
+legends from season rows, plays on into 2005 and survives another reload. In `run-all` (LIST end).
+
+**On the phone.** Roster tab: "Franchise legends" under the real roster card; tap the chips. When a long-time player of
+yours retires, "Retired greats" appears there with "Honor him". Records, milestones and passes show up in Home > News
+during the second season on.

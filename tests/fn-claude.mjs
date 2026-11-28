@@ -323,7 +323,15 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	r = await call("offerwords", { words: "eight million for two years", n: "A Guard", lens: [{ y: 1, a: 8.4 }, { y: 2, a: 8 }], draft: { s: 8, y: 2 } });
 	check("offerwords: one JSON reply; the typed words cleaned into the prompt", r.json && r.json.data && r.json.data.salary === 8 && /What the GM typed: "eight million for two years"/.test(prompt()) && /Do nothing else with the words/.test(last().system), prompt());
 
-	check("advisor kinds registered (part 2)", ["agenttalk", "counter", "deadline", "draftboard", "fashop", "offerwords"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// C27 summer
+	schemaCheck("summer");
+	check("summer: low effort (one ordinary call), only the game's moves", fn.settings("summer").effort === "low" && fn.KINDS.summer.schema.properties.items.items.properties.step.enum.join() === "resign,let_go,draft,sign,trade,keep" && /no contract extensions and no sign-and-trades/.test(fn.KINDS.summer.system), fn.settings("summer").effort);
+	reply = { text: JSON.stringify({ summary: "Keep the core.", items: [{ step: "resign", id: 7, max_salary: 12, years: 3, position: null, budget: null, why: "Fits." }], outlook: ["a", "b", "c"] }) };
+	r = await call("summer", { mode: "summer", phase: "draft", when: "the draft", season: "2015-16", next: "2016-17", team: "Houston Rockets", w: 49, l: 33, res: "Lost in the first round", counts: { G: 5, F: 4, C: 3 }, n: 12, rmin: 12, rmax: 15, cap: 90, committed: [{ s: "2016-17", v: 68.4 }, { s: "2017-18", v: 27.1 }, { s: "2018-19", v: 3.4 }], owner: { total: 0.5, label: "Satisfied", yrs: 1 }, roster: [{ id: 7, n: "A Guard", pos: "G", age: 30, ovr: 76, pot: 76, sal: 5, exp: 2016, value: 4, up: true, price: 1.8, est: true, wants: null, mood: ["likes that you win -8%"], no: false, dev: "at 29, overall usually moves -4 to +2 next year" }], picks: ["#23 in this draft (round 1)"], fa: [{ id: 21, n: "B Big", pos: "C", age: 31, ovr: 80, pot: 80, sal: 11, exp: 2016, team: "DAL" }], faNote: "Most good ones re-sign." });
+	check("summer: one JSON reply with the plan", r.json && r.json.data && r.json.data.items[0].step === "resign" && !last().stream, r);
+	check("summer: contracts up with the game's estimate, three seasons owed, picks and the players whose deals end in the prompt", /Contract up: about \$1.8M a year, the game's estimate until the draft sets prices; likes that you win -8%/.test(prompt()) && /Already owed, by season: 2016-17 \$68.4M, 2017-18 \$27.1M, 2018-19 \$3.4M/.test(prompt()) && /#23 in this draft/.test(prompt()) && /Players on other teams whose contracts end:/.test(prompt()) && /\[id 21\] B Big \(C, 31 next season, 80\/80, DAL\)/.test(prompt()) && /never do cap sums/.test(last().system), prompt().slice(0, 1200));
+
+	check("advisor kinds registered (part 2)", ["agenttalk", "counter", "deadline", "draftboard", "fashop", "offerwords", "summer"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

@@ -525,3 +525,50 @@ made independent of the random parts of a new league (which goal has offers, the
 - `${slot("deal-box", p, re)}` in `dealBox()`, its own line right before `${agentHtml(p, re)}`.
 - `+ slot("trade-talk", c)` appended to `tradeTalkHtml()`'s return (after the GM's box); `c` is that function's
   `tradeCheck()` result.
+
+## C27 Plan my summer, and the cap outlook (kind `summer`)
+
+- Where: in the offseason (draft, re-signing, free agency; not a fantasy draft) inside the steps banner on Moves (slot
+  `offsteps`): "Plan my summer", then the checklist (Hide / Show folds it to "Summer plan: 3 of 7 done"). Home gets a
+  one-line copy while a plan exists ("Summer plan: 3 of 7 done, 1 can't happen now. Open it", slot `home-top`).
+  Outside the offseason the cap sheet (slot `cap-bottom`) gets "The next three seasons" with "Cap outlook" (same kind,
+  mode outlook).
+- One ordinary call at effort low with a short plan (at most eight steps, one sentence each), not a background job:
+  the build plan's binding note preferred that to parking replies in Netlify Blobs. Nothing is kept on Netlify. The
+  call can take up to about half a minute; the waiting line says so. Not timed against the live API.
+- Facts (`AIF.summer`, about 7 KB): mode, phase, team, result, rating, identity and Team strategy, position counts and
+  roster limits, cap, tax line, cap rules, what is already owed for the next three seasons (`committed`), the owner and
+  the job rule, cash, budget, debt; the roster with ids, next season's age, contract, trade value, style and the usual
+  development range (`AD_devText`); for contracts that are up (`AD_suUp`: during the draft everyone whose deal ends this
+  season, then the re-sign list): his price (`askFor`), or before the draft the game's own estimate (`AD_suPrice`:
+  `setAsk`'s `fair()` at next season's age times your mood multiplier, marked as an estimate), the length he wants, the
+  mood factors and whether he won't re-sign; your picks (the draft's slots, then tradable picks with values); the free
+  agents (re-signing and free agency: the best 15 with prices) or, during the draft, the best 12 other teams' players
+  whose contracts end, with the rule that most good ones re-sign (85% in `endDraft`).
+- Reply (schema): `{ summary, items: [{ step: resign | let_go | draft | sign | trade | keep, id | null, max_salary |
+  null, years | null, position | null, budget | null, why }], outlook: [three strings] }`. No extensions, no
+  sign-and-trades.
+- Game's checks (`AD_suPlan`) against what was planned for (`AD_SU.plans[key]`, kept with the plan): re-sign and let go
+  only contracts that were up; keep and trade only your players (or a position for a trade); sign a free agent from the
+  list sent, or a position / budget; draft only when you had a pick; at most ten; the rest counted.
+- Rows (`AD_suRow`), worked out again on every render, with a tick, a cross or a circle: Re-sign ("He asks $11.4M for 3
+  years. The plan's limit: $12M. Fits." / "… over it"; "Re-signed: …" ✓; "He became a free agent" / "Signed with DAL" /
+  "He will not re-sign" ✗); Let go ("keeps about $X a year free" → "Gone" ✓, or ✗ if re-signed); Draft ("A center with
+  your pick" + Open the draft → "Drafted A" ✓ / "The draft is over" ✗); Free agency (a position and budget + Open free
+  agents, or a named free agent with his price + See him → ✓ when you sign a free agent who fits, recorded by the
+  `sign` hook into the kept plan); Trades (See what teams would give / Find me a trade, the C19 actions → ✓ when he is
+  traded); Keep (✗ if he leaves). Sections fold (`adsufold`). "If you follow this plan you'll owe $X next season: $Y of
+  cap room" (`AD_suRoom`: `committed(capYear())` plus the kept re-signings at their price now, against the cap). Cap
+  outlook rows: each season's amount already owed (the game's) with Claude's note.
+- Kept: KEEP kind `adv-summer`, key = season, `{ key, data, m, signed, made }`. Read back on any screen that shows it
+  (`AD_suSeed`), so the checklist lasts through the draft, re-signing and free agency, across reloads, with no new call.
+  One plan per summer; "Plan again" (`adsuagain`) is a new key and a new call. The outlook is memory only.
+- Keys `summer:<league>:<season>:<n>` and `summer:<league>:<season>:out:<n>`.
+- Test: `tests/advisors-summer.mjs` (the outlook on the cap sheet in the season with three seasons owed; the plan box in
+  the steps banner in the draft; facts with estimates, picks and expiring players; two bad steps counted; the amount
+  owed matches the game's own sums; sections fold; kept after a reload with no new call; Home's line; the draft row
+  closes after the draft; the re-sign row compares the real price with the limit and ticks once he is re-signed; the
+  let-go row ticks when he leaves; a free-agent signing ticks the free-agency row; Plan again calls; 390 px).
+- On the phone: after the playoffs, Moves (Draft, Re-sign or Free agents) > Plan my summer > wait up to half a minute >
+  tap rows' buttons as you go; Home shows how much is done. During the season: Moves > Free agents > Your cap and
+  contracts > Cap outlook.

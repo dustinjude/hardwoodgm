@@ -52,3 +52,14 @@
 
 .adtkmore { padding-left: 10px; border-left: 3px solid var(--rule); }
 .adtk .linkbtn { min-height: 44px; }
+/* Summer plan: sections that fold, one row a step with a tick, a cross or a circle. */
+.adsusec { margin: 6px 0; }
+.adsuh { font-size: 16px; min-height: 44px; text-align: left; text-decoration: none; }
+.adsu { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.adsu > div { min-width: 0; flex: 1; }
+.adsumark { flex: none; width: 18px; font-weight: 700; }
+.adsu.done .adsumark { color: var(--good); }
+.adsu.bad .adsumark, .adsu.bad .sub { color: var(--bad); }
+.adsu .adwhy { display: block; font-size: 14px; margin-top: 2px; }
+.adsu .btn.adsubtn { display: block; width: 100%; margin: 6px 0 2px; }
+.adsuwrap { margin-top: 8px; }

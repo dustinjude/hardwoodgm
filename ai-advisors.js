@@ -1434,8 +1434,187 @@ addSlot("deal-box", (p, re) => {
 	${AD_TK.wkey && AD_TK.wkey.split(":")[1] === String(p.id) ? aiBox(AD_TK.wkey, { btn: "Read it again", wait: "Reading your offer…", by: "Claude read your words; nothing is sent until you tap Send offer.", show: AD_tkWordsShow(AD_TK.wkey, p, !!re) }) : ""}</div>`}`}</div>`;
 });
 
+/* ---------- C27 summer: plan my summer, and the cap outlook ----------
+   In the offseason (draft, re-signing, free agency; not a fantasy draft) the steps banner on Moves (slot offsteps) gets
+   "Plan my summer"; Home shows a one-line copy while a plan exists (slot home-top). Outside the offseason the cap sheet
+   (slot cap-bottom) gets "Cap outlook". One ordinary call at low effort with a short plan (no background job, nothing
+   kept on Netlify). The game sends the roster, contracts up, prices (askFor, or the game's own estimate before the
+   draft sets them), commitments for three seasons, picks, needs, development ranges, the owner and the money, and the
+   free agents (or, during the draft, other teams' contracts that are ending). Claude answers { summary, items: [{ step:
+   resign | let_go | draft | sign | trade | keep, id, max_salary, years, position, budget, why }], outlook: [{ season,
+   note }] } with only moves the game has (no extensions, no sign-and-trades). The game checks every item (ids exist and
+   are his, re-sign items are contracts that are up, free agents are free agents) and drops the rest; it works out every
+   money figure itself on each render (his price against the plan's limit, what letting him go frees, room after the
+   plan, commitments by season) and ticks rows off or marks them red as the league moves ("signed with DAL"). Kept in
+   KEEP (kind adv-summer, key = season) so the checklist lasts through the draft, re-signing and 30 days of free agency.
+   One plan per summer unless "Plan again". Keys: summer:<league>:<season>:<n> and summer:<league>:<season>:out:<n>. */
+const AD_SU = { n: {}, asked: new Set(), saved: new Set(), plans: {}, signed: [], fold: {}, hide: false };
+on("load", () => { AD_SU.n = {}; AD_SU.asked.clear(); AD_SU.saved.clear(); AD_SU.plans = {}; AD_SU.signed = []; AD_SU.fold = {}; AD_SU.hide = false; });
+const AD_suOff = () => !!G && off();
+const AD_suKey = (out) => { const k = `${G.season}${out ? ":out" : ""}`; return `summer:${G.id}:${G.season}:${out ? "out:" : ""}${AD_SU.n[k] || 0}`; };
+// Contracts that are up this summer: before re-signing, everyone whose deal ends with this season; then the re-sign list.
+const AD_suUp = () => { const me = AD_me(); return G.phase === "resign" ? G.resign.map(byId).filter((p) => p && p.tid === me && p.ask != null) : G.phase === "draft" ? roster(me).filter((p) => (p.exp || 0) <= G.season) : []; };
+// His price: the real one once the draft is over; before it, the game's own formula (endDraft's setAsk: fair() at next
+// season's age, with your mood multiplier).
+function AD_suPrice(p, y) {
+	if (p.ask != null) return { a: askFor(p, y || p.askY), est: false, y: y || p.askY };
+	const base = fair(p.ovr, age(p) + 1), a = clamp(Math.round(base * mood(p).k * 10) / 10, MINSAL, MAXSAL);
+	return { a: y ? clamp(Math.round(a * 1.05 * 10) / 10, MINSAL, MAXSAL) : a, est: true, y: y || null };
+}
+const AD_STEPS = [["resign", "Re-sign"], ["let_go", "Let go"], ["draft", "Draft"], ["sign", "Free agency"], ["trade", "Trades"], ["keep", "Keep"]];
+AIF.summer = (key) => {
+	const parts = key.split(":"), out = parts[3] === "out"; if (String(G.id) !== parts[1] || +parts[2] !== G.season || (!out && !AD_suOff()) || (out && AD_suOff())) return null;
+	const me = AD_me(), t = team(me), o = G.owner, tot = o.w + o.p + o.m, cy = capYear(), tax = TAXL(), last = (t.hist || [])[(t.hist || []).length - 1];
+	const stash = (m) => { AD_SU.plans[key] = m; };
+	let ident = "", plan = ""; try { ident = identity(me, dayCtx()); plan = stratSummary(); } catch (e) { ident = ident || ""; }
+	const up = new Set(AD_suUp().map((p) => p.id)), pos = (k) => roster(me).filter((p) => AD_fits(p, k)).length;
+	const d = G.phase === "draft" ? G.draft : null, faList = G.phase === "draft" ? G.players.filter((p) => p.tid >= 0 && p.tid !== me && (p.exp || 0) <= G.season && p.ovr >= 68).sort((a, b) => b.ovr - a.ovr).slice(0, 12) : G.players.filter((p) => p.tid === -1 && p.ask != null).sort((a, b) => b.ovr - a.ovr).slice(0, 15);
+	const picks = d && !d.fantasy ? d.order.map((x, i) => (x === me && i >= d.i ? `#${i + 1} in this draft (round ${i < d.n ? 1 : 2})` : null)).filter(Boolean) : [];
+	stash({ up: [...up], mine: roster(me).map((p) => p.id), fa: faList.map((p) => p.id), draft: picks.length > 0 });
+	return { mode: out ? "outlook" : "summer", phase: G.phase, when: nowText(), season: seasonName(G.season), next: seasonName(cy), team: tFull(t), w: t.w, l: t.l, res: G.ures || (last ? AD_RES[last[3]] || "" : ""),
+		rating: teamRating(me), ident, plan, counts: { G: pos("G"), F: pos("F"), C: pos("C") }, n: roster(me).length, rmin: RMIN, rmax: RMAX,
+		cap: opt("cap"), tax: tax < 1e8 ? tax : 0, rules: AD_rules(), committed: [0, 1, 2].map((i) => ({ s: seasonName(cy + i), v: AD_r1(committed(cy + i)) })),
+		owner: { total: AD_r1(tot), label: AD_owLabel(tot), yrs: o.yrs }, rule: AD_jobRule(), cash: AD_r1(G.fin.cash), budget: AD_r1(budget()), broke: broke(),
+		roster: sortRoster(me).map((p) => { const pr = up.has(p.id) ? AD_suPrice(p) : null, m = up.has(p.id) ? mood(p) : null; return { id: p.id, ...AD_pp(p.id), age: age(p) + 1, value: AD_r1(asset(p)), style: styleOf(p).map(([l]) => l).slice(0, 2), dev: AD_devText(p), up: up.has(p.id), ...(pr ? { price: pr.a, est: pr.est, wants: p.askY || null, mood: m.f.map(([w, x]) => `${w} ${x > 0 ? "+" : "-"}${Math.round(Math.abs(x) * 100)}%`), no: m.no } : {}) }; }),
+		picks: [...picks, ...tradablePicks(me).filter((k) => !(d && k.y === G.season)).map((k) => `${pkLabel(k)} (value ${AD_r1(pickVal(k))})`)].slice(0, 8),
+		fa: faList.map((p) => (G.phase === "draft" ? { id: p.id, ...AD_pp(p.id), age: age(p) + 1, team: team(p.tid).ab } : { id: p.id, n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, price: userAsk(p), wants: p.askY })),
+		faNote: G.phase === "draft" ? "These players' contracts end; most good ones re-sign with their teams after the draft (about 85% of those rated 70+, or 25 and under with potential 74+), and the rest become free agents." : G.phase === "fa" ? `Day ${G.faDay || 0} of ${FA_DAYS} of free agency.` : "Free agency opens after re-signing." };
+};
+// Claude's plan, checked against the league as it was planned for; every money figure is worked out again on display.
+function AD_suPlan(key, r) {
+	const d = (r && r.data) || {}, m = AD_SU.plans[key], items = []; let bad = 0; if (!m) return null;
+	const up = new Set(m.up), mine = new Set(m.mine), fa = new Set(m.fa);
+	for (const x of Array.isArray(d.items) ? d.items : []) {
+		const step = AD_STEPS.find((s) => s[0] === (x && x.step)), id = x && Number.isInteger(x.id) ? x.id : null, p = id != null ? byId(id) : null, pos = x && ["G", "F", "C"].includes(x.position) ? x.position : "";
+		const num = (v, lo, hi) => (typeof v === "number" && isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 10) / 10)) : null);
+		const it = { step: step && step[0], id, pos, max: num(x && x.max_salary, MINSAL, MAXSAL), years: x && Number.isInteger(x.years) && x.years >= 1 && x.years <= 4 ? x.years : null, budget: num(x && x.budget, 0, 200), why: AD_cut(x && x.why, 220) };
+		let ok = !!step;
+		if (ok && (it.step === "resign" || it.step === "let_go")) ok = !!p && up.has(id);
+		else if (ok && it.step === "keep") ok = !!p && mine.has(id);
+		else if (ok && it.step === "trade") ok = (!!p && mine.has(id)) || (id == null && !!pos);
+		else if (ok && it.step === "sign") ok = id == null ? !!pos || it.budget != null : !!p && fa.has(id);
+		else if (ok && it.step === "draft") ok = id == null && m.draft;
+		if (!ok) { bad++; continue; }
+		items.push(it); if (items.length === 10) break;
+	}
+	const outlook = AD_strs(d.outlook, 3, 260);
+	return { summary: AD_cut(d.summary, 400), items, outlook, bad };
+}
+// One row's state now, in the game's words: { st: "done" | "open" | "bad", t, btn }.
+function AD_suRow(it) {
+	const me = AD_me(), p = it.id != null ? byId(it.id) : null, yrs = (y) => `${y} year${y > 1 ? "s" : ""}`;
+	if (it.step === "resign") {
+		if (!p) return { st: "bad", t: "He is no longer in the league." };
+		if (p.tid === me && (p.exp || 0) >= capYear() && G.phase !== "draft" && p.ask == null) return { st: "done", t: `Re-signed: ${money(p.sal)} a year through ${seasonName(p.exp)}.` };
+		if (p.tid !== me) return { st: "bad", t: p.tid >= 0 ? `Signed with ${team(p.tid).ab}.` : "He became a free agent." };
+		if (mood(p).no) return { st: "bad", t: "He will not re-sign: he wants to play for a winner." };
+		const pr = AD_suPrice(p, it.years), lim = it.max != null ? it.max : null;
+		return { st: "open", t: `${pr.est ? "He should ask about" : "He asks"} ${money(pr.a)}${pr.y ? ` for ${yrs(pr.y)}` : ""}${pr.est ? " (prices are set after the draft)" : ""}.${lim != null ? ` The plan's limit: ${money(lim)}. ${pr.a <= lim + 1e-9 ? "Fits." : `${money(pr.a - lim)} over it.`}` : ""}`, btn: G.phase === "resign" ? ["player", p.id, "See his contract"] : null };
+	}
+	if (it.step === "let_go") {
+		if (!p) return { st: "done", t: "Gone." };
+		if (p.tid === me && (p.exp || 0) >= capYear() && p.ask == null && G.phase !== "draft") return { st: "bad", t: `You re-signed him: ${money(p.sal)} a year.` };
+		if (p.tid !== me) return { st: "done", t: p.tid >= 0 ? `Gone: signed with ${team(p.tid).ab}.` : "Gone: he is a free agent." };
+		return { st: "open", t: `Letting him go keeps about ${money(AD_suPrice(p).a)} a year free. He leaves when you finish re-signing.` };
+	}
+	if (it.step === "keep") return !p ? { st: "bad", t: "He is no longer in the league." } : p.tid === me ? { st: "open", t: "On your team." } : { st: "bad", t: p.tid >= 0 ? `Now with ${team(p.tid).ab}.` : "He left." };
+	if (it.step === "trade") {
+		if (p) return p.tid !== me ? { st: "done", t: p.tid >= 0 ? `Traded to ${team(p.tid).ab}.` : "Gone." } : { st: "open", t: tradeShut() ? "Trading is shut right now." : "Still on your team.", btn: tradeShut() ? null : ["addlshop", p.id, "See what teams would give"] };
+		return { st: "open", t: `A trade for ${AD_POSL.find((x) => x[0] === it.pos)[1].toLowerCase()}.`, btn: tradeShut() ? null : ["addlfind", it.pos, "Find me a trade"] };
+	}
+	if (it.step === "draft") {
+		const got = roster(me).filter((q) => q.mine && q.fresh === G.season && (!it.pos || AD_fits(q, it.pos)));
+		if (got.length) return { st: "done", t: `Drafted ${got.map((q) => q.n).join(", ")}.` };
+		if (G.phase !== "draft") return { st: "bad", t: "The draft is over." };
+		return { st: "open", t: `${it.pos ? `A ${AD_POSL.find((x) => x[0] === it.pos)[1].toLowerCase().replace(/s$/, "")}` : "The best player left"} with your pick.`, btn: UI.tab === "moves" && UI.moves === "draft" ? null : ["adsugo", "draft", "Open the draft"] };
+	}
+	// sign
+	const got = AD_SU.signed.map(byId).filter((q) => q && q.tid === me && (!it.pos || AD_fits(q, it.pos)) && (it.budget == null || q.sal <= it.budget + 1e-9));
+	if (p && p.tid === me) return { st: "done", t: `Signed: ${money(p.sal)} a year.` };
+	if (got.length && !p) return { st: "done", t: `Signed ${got.map((q) => q.n).join(", ")}.` };
+	if (p && p.tid >= 0 && (p.exp || 0) > G.season) return { st: "bad", t: `${p.tid === me ? "" : `He stayed with or signed with ${team(p.tid).ab}.`}` };
+	if (p && p.tid === -1) return { st: "open", t: `He asks ${money(userAsk(p))} for ${yrs(p.askY)}${it.budget != null ? `; the plan's budget is ${money(it.budget)}` : ""}.`, btn: ["player", p.id, "See him"] };
+	return { st: "open", t: `${it.pos ? AD_POSL.find((x) => x[0] === it.pos)[1] : "Anyone"}${it.budget != null ? ` for about ${money(it.budget)} a year` : ""}.${p ? ` ${p.n}'s contract ends; he may re-sign first.` : ""}`, btn: G.phase === "fa" ? ["adsugo", "fa", "Open free agents"] : null };
+}
+// Room after the plan: next season's commitments plus the re-signings it keeps (at their price now), against the cap.
+function AD_suRoom(pl) {
+	const me = AD_me(), keep = pl.items.filter((it) => it.step === "resign").map((it) => byId(it.id)).filter((p) => p && p.tid === me && !(p.ask == null && (p.exp || 0) >= capYear() && G.phase !== "draft"));
+	const owed = committed(capYear()) + keep.reduce((s, p) => s + AD_suPrice(p).a, 0);
+	return { owed: AD_r1(owed), room: AD_r1(opt("cap") - owed), est: keep.some((p) => p.ask == null) };
+}
+function AD_suShow(key, r) {
+	const pl = AD_suPlan(key, r), out = key.split(":")[3] === "out"; if (!pl) return AD_unusable(key, "This plan is out of date. Plan again.");
+	if (!pl.items.length && !pl.outlook.length) return AD_unusable(key, "Claude's plan didn't match your roster, so the game left it out.");
+	const rows = AD_STEPS.map(([k, l]) => {
+		const its = pl.items.filter((it) => it.step === k); if (!its.length) return "";
+		const body = its.map((it, i) => {
+			const p = it.id != null ? byId(it.id) : null, s = AD_suRow(it), who = p ? `<button class="linkbtn" data-a="player" data-id="${p.id}">${esc(p.n)}</button>` : "";
+			const b = s.btn ? `<button class="btn alt adsubtn" data-a="${s.btn[0]}" ${s.btn[0] === "player" || s.btn[0] === "addlshop" ? `data-id="${s.btn[1]}"` : `data-k="${esc(String(s.btn[1]))}"`}${s.btn[0] === "addlfind" ? ' data-g="now"' : ""}>${esc(s.btn[2])}</button>` : "";
+			return `<div class="adsu ${s.st}"><span class="adsumark">${s.st === "done" ? "✓" : s.st === "bad" ? "✗" : "○"}</span><div>${who ? `${who} ` : ""}<span class="sub" style="display:inline">${esc(s.t)}</span>${it.why ? `<span class="adwhy">${esc(it.why)}</span>` : ""}${s.st === "open" ? b : ""}</div></div>`;
+		}).join("");
+		const done = its.filter((it) => AD_suRow(it).st === "done").length, f = AD_SU.fold[k];
+		return `<div class="adsusec"><button class="linkbtn adsuh" data-a="adsufold" data-k="${k}">${esc(l)} <span class="sub" style="display:inline">${done} of ${its.length} done</span> ${f ? "▸" : "▾"}</button>${f ? "" : body}</div>`;
+	}).join("");
+	const room = AD_suRoom(pl), cy = capYear();
+	const outl = [0, 1, 2].map((i) => { const y = cy + i, o = pl.outlook[i]; return `<p><strong>${seasonName(y)}:</strong> ${money(committed(y))} already owed${o ? `. ${esc(o)}` : "."}</p>`; }).join("");
+	return `${pl.summary ? `<p><strong>${esc(pl.summary)}</strong></p>` : ""}${out ? "" : `<p class="note">If you follow this plan you'll owe ${money(room.owed)} next season${room.est ? " (prices for your own players are the game's estimate until the draft is over)" : ""}: ${room.room >= 0 ? `${money(room.room)} of cap room` : `${money(-room.room)} over the cap`}.</p>`}
+	${rows}<p class="note" style="margin-top:8px"><strong>Cap outlook</strong></p>${outl}
+	${pl.bad ? AD_note(`${pl.bad} of Claude's steps named players or moves the game couldn't use and ${pl.bad === 1 ? "was" : "were"} left out.`) : ""}
+	<button class="btn alt" data-a="adsuagain" data-k="${out ? "out" : ""}">Plan again</button>`;
+}
+function AD_suSeed() {
+	const tag = `${G.id}|${G.season}`; if (AD_SU.asked.has(tag)) return; AD_SU.asked.add(tag);
+	Promise.resolve(KEEP.get("adv-summer", String(G.season))).then((v) => {
+		if (!v || typeof v.key !== "string" || !v.data || !v.m || v.key.split(":")[1] !== String(G.id) || +v.key.split(":")[2] !== G.season) return;
+		AD_SU.signed = Array.isArray(v.signed) ? v.signed.filter(Number.isInteger) : [];
+		const n = +v.key.split(":").pop() || 0; if ((AD_SU.n[String(G.season)] || 0) > n) return;
+		AD_SU.n[String(G.season)] = n; AD_SU.saved.add(v.key); AD_SU.plans[v.key] = v.m; if (!AI[v.key]) AI[v.key] = { st: "done", data: v.data };
+		UI.keepScroll = true; render();
+	}).catch((e) => featureFailed("advisors summer keep", e));
+}
+const AD_suPut = (key, data) => Promise.resolve(KEEP.put("adv-summer", String(G.season), { key, data, m: AD_SU.plans[key] || null, signed: AD_SU.signed.slice(), made: Date.now() })).catch((e) => featureFailed("advisors summer keep", e));
+// Free agents you sign this summer, for the plan's free-agency rows (kept with the plan).
+on("sign", (p, tid, sal, years, prev) => {
+	if (!G || !p || tid !== AD_me() || prev !== -1 || !off()) return;
+	AD_SU.signed.push(p.id); const key = AD_suKey(false), r = AI[key];
+	if (r && r.st === "done" && r.data) AD_suPut(key, r.data);
+});
+on("seasonStart", () => { AD_SU.signed = []; });
+ACTS.adsuagain = (d) => { const k = `${G.season}${d.k === "out" ? ":out" : ""}`; AD_SU.n[k] = (AD_SU.n[k] || 0) + 1; aiFetch(AD_suKey(d.k === "out")); };
+ACTS.adsufold = (d) => { AD_SU.fold[d.k] = !AD_SU.fold[d.k]; };
+ACTS.adsuhide = () => { AD_SU.hide = !AD_SU.hide; };
+ACTS.adsugo = (d) => { UI.sheet = null; UI.tab = "moves"; UI.moves = d.k === "draft" ? "draft" : d.k === "fa" ? "fa" : "resign"; window.scrollTo(0, 0); };
+addSlot("ai-actions", (key, r) => {
+	if (!/^summer:[^:]+:\d+:\d+$/.test(key) || !r || !r.data || AD_SU.saved.has(key) || !AD_SU.plans[key]) return "";
+	AD_SU.saved.add(key); AD_suPut(key, r.data); return "";
+});
+const AD_suBox = (out) => {
+	const key = AD_suKey(out);
+	return aiBox(key, { btn: out ? "Cap outlook" : "Plan my summer", about: out ? "Sends your contracts and what you owe in the next three seasons to Claude, which writes a short outlook. The amounts are the game's." : "Sends your roster, the contracts that are up with the game's prices, what you owe for three seasons, your picks, the free agents and the owner's mood to Claude, which writes a short plan. The game checks every step, works out every amount and ticks the plan off as you go. Takes up to half a minute.", wait: out ? "Looking ahead…" : "Your front office is meeting. This can take up to half a minute.", by: "Claude's plan. Every amount and every tick is the game's, worked out again each time you look. Kept for this summer.", show: (x) => AD_suShow(key, x) });
+};
+addSlot("offsteps", (ph) => {
+	if (!AD_suOff() || (G.draft && G.draft.fantasy && ph === "draft")) return "";
+	AD_suSeed();
+	const key = AD_suKey(false), r = AI[key], done = r && r.st === "done";
+	if (done && AD_SU.hide && AD_suPlan(key, r)) { const pl = AD_suPlan(key, r), n = pl.items.filter((it) => AD_suRow(it).st === "done").length; return `<div class="adv adsuwrap"><p class="note"><strong>Summer plan:</strong> ${n} of ${pl.items.length} done. <button class="linkbtn" data-a="adsuhide">Show</button></p></div>`; }
+	return `<div class="adv adsuwrap">${done ? `<p class="note"><strong>Your summer plan</strong> <button class="linkbtn" data-a="adsuhide">Hide</button></p>` : ""}${AD_suBox(false)}</div>`;
+});
+addSlot("home-top", () => {
+	if (!AD_suOff()) return "";
+	AD_suSeed();
+	const key = AD_suKey(false), r = AI[key]; if (!r || r.st !== "done") return "";
+	const pl = AD_suPlan(key, r); if (!pl || !pl.items.length) return "";
+	const n = pl.items.filter((it) => AD_suRow(it).st === "done").length, bad = pl.items.filter((it) => AD_suRow(it).st === "bad").length;
+	return `<section class="adv"><p class="note"><strong>Summer plan:</strong> ${n} of ${pl.items.length} done${bad ? `, ${bad} can't happen now` : ""}. <button class="linkbtn" data-a="adsugo" data-k="${G.phase === "draft" ? "draft" : G.phase === "fa" ? "fa" : "resign"}">Open it</button></p></section>`;
+});
+addSlot("cap-bottom", () => {
+	if (!G || AD_suOff()) return "";
+	return `<section class="adv"><h2 class="d" style="font-size:22px">The next three seasons</h2>${AD_suBox(true)}</section>`;
+});
+
 /* ---------- test hooks ---------- */
 if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
 	AD_DB, AD_dbOn, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
 	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds,
-	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan };
+	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan,
+	AD_SU, AD_suKey, AD_suPlan, AD_suRow, AD_suRoom, AD_suPrice, AD_suUp };

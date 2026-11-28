@@ -672,7 +672,17 @@ function AD_lkFlags() {
 	const add = (p, trig, why) => { if (seen.has(p.id) || out.length >= 4) return; const c = AD_LK.cd[p.id + ":" + trig]; if (c && now - c.t < 21 && now >= c.t && c.wk !== wk) return; seen.add(p.id); out.push({ p, trig, why }); };
 	const ros = roster(me).sort((a, b) => b.ovr - a.ovr), reg = G.phase === "regular", half = reg && G.day >= G.sched.length / 2;
 	for (const p of ros) if ((G.phase === "resign" && p.ask != null) || (half && p.exp === G.season)) { if (mood(p).no) add(p, "wont", "won't re-sign: he wants to play for a winner"); }
-	for (const p of ros) if (mood(p).f.some(([w]) => /more minutes/.test(w))) { const st = p.ls && p.ls[0] ? p.ls : p.s; add(p, "minutes", `wants more minutes: ${f1(st[1] / Math.max(1, st[0]))} a game${st === p.ls && reg ? " last season" : ""}`); }
+	// mood() judges minutes on last season's line all year (that is what sets his price). During the season the locker
+	// room uses this season's line once he has 20 games, the same rule (75+, 20+ games, under 20 minutes), so a player
+	// who is getting his minutes now doesn't complain about last year.
+	const inSeason = reg || G.phase === "playoffs";
+	for (const p of ros) {
+		const cur = p.s && p.s[0] > 20 ? p.s : null, last = p.ls && p.ls[0] ? p.ls : null;
+		const st = inSeason && cur ? cur : last || p.s;
+		const wants = inSeason && cur ? p.ovr >= 75 && cur[1] / cur[0] < 20 : mood(p).f.some(([w]) => /more minutes/.test(w));
+		if (!wants || (inSeason && p.s && p.s[0] >= 5 && p.s[1] / p.s[0] >= 20)) continue;
+		add(p, "minutes", `wants more minutes: ${f1(st[1] / Math.max(1, st[0]))} a game${st === last && inSeason ? " last season" : ""}`);
+	}
 	if (reg || G.phase === "playoffs") for (const p of ros) if ((p.inj || 0) >= 5) add(p, "inj", `out about ${p.inj} games (${p.injN || "injured"})`);
 	if (G.prog && reg && G.season === G.prog.s && G.day < 14) for (const p of ros) { const r = progRow(p); if (r && Math.abs(r[2] - r[1]) >= 4) add(p, r[2] > r[1] ? "devup" : "devdown", `his overall went ${r[2] > r[1] ? "up" : "down"} from ${r[1]} to ${r[2]} in the development report${(r[8] || []).length ? ` (${r[8].join(", ")})` : ""}`); }
 	if (half) for (const p of ros) if (p.exp === G.season && p.ovr >= 70) add(p, "contract", `in the last year of his contract (${money(p.sal)} a year)`);

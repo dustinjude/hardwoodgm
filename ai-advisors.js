@@ -671,7 +671,7 @@ function AD_lkFlags() {
 	const me = AD_me(), out = [], seen = new Set(), wk = AD_lkWeek(), now = AD_lkT();
 	const add = (p, trig, why) => { if (seen.has(p.id) || out.length >= 4) return; const c = AD_LK.cd[p.id + ":" + trig]; if (c && now - c.t < 21 && now >= c.t && c.wk !== wk) return; seen.add(p.id); out.push({ p, trig, why }); };
 	const ros = roster(me).sort((a, b) => b.ovr - a.ovr), reg = G.phase === "regular", half = reg && G.day >= G.sched.length / 2;
-	for (const p of ros) if ((G.phase === "resign" && p.ask != null) || (half && p.exp === G.season)) { if (mood(p).no) add(p, "wont", "won't re-sign: he wants to play for a winner"); }
+	for (const p of ros) if ((G.phase === "resign" && p.ask != null) || (half && p.exp === G.season && !p.ext)) { if (mood(p).no) add(p, "wont", "won't re-sign: he wants to play for a winner"); }
 	// mood() judges minutes on last season's line all year (that is what sets his price). During the season the locker
 	// room uses this season's line once he has 20 games, the same rule (75+, 20+ games, under 20 minutes), so a player
 	// who is getting his minutes now doesn't complain about last year.
@@ -685,7 +685,7 @@ function AD_lkFlags() {
 	}
 	if (reg || G.phase === "playoffs") for (const p of ros) if ((p.inj || 0) >= 5) add(p, "inj", `out about ${p.inj} games (${p.injN || "injured"})`);
 	if (G.prog && reg && G.season === G.prog.s && G.day < 14) for (const p of ros) { const r = progRow(p); if (r && Math.abs(r[2] - r[1]) >= 4) add(p, r[2] > r[1] ? "devup" : "devdown", `his overall went ${r[2] > r[1] ? "up" : "down"} from ${r[1]} to ${r[2]} in the development report${(r[8] || []).length ? ` (${r[8].join(", ")})` : ""}`); }
-	if (half) for (const p of ros) if (p.exp === G.season && p.ovr >= 70) add(p, "contract", `in the last year of his contract (${money(p.sal)} a year)`);
+	if (half) for (const p of ros) if (p.exp === G.season && !p.ext && p.ovr >= 70) add(p, "contract", `in the last year of his contract (${money(p.sal)} a year)`);
 	if (off()) for (const p of ros) if (p.mine && p.fresh === G.season) add(p, "pick", "your new draft pick");
 	// At most two of the players you let go, the best of them, so free agency is not all goodbyes.
 	if (G.phase === "fa") for (const p of G.players.filter((x) => x.tid === -1 && x.prevTid === me && x.ovr >= 60).sort((a, b) => b.ovr - a.ovr).slice(0, 2)) add(p, "gone", "you let him go in free agency");
@@ -1033,7 +1033,7 @@ AIF.deadline = (key) => {
 		lottery: opt("lot") === "none" ? "no lottery: the worst record picks first" : opt("lot") === "flat" ? "a lottery with even odds for the top three picks" : "a lottery for the top three picks, worse records get better odds",
 		owner: { w: AD_r1(o.w), p: AD_r1(o.p), m: AD_r1(o.m), ...(o.g != null ? { g: AD_r1(o.g) } : {}), total: AD_r1(tot), label: AD_owLabel(tot), yrs: o.yrs }, rule: AD_jobRule(),
 		cash: AD_r1(G.fin.cash), broke: broke(), pay: AD_r1(payroll(me)), cap: opt("cap"), tax: tax < 1e8 ? tax : 0, rules: AD_rules(),
-		roster: mine.map((p) => ({ id: p.id, ...AD_pp(p.id), inj: p.inj ? `${p.inj} games (${p.injN || "injury"})` : "", value: AD_r1(asset(p)), expiring: p.exp === cy })),
+		roster: mine.map((p) => ({ id: p.id, ...AD_pp(p.id), inj: p.inj ? `${p.inj} games (${p.injN || "injury"})` : "", value: AD_r1(asset(p)), expiring: p.exp === cy && !p.ext })),
 		picks: tradablePicks(me).map((k) => ({ l: pkLabel(k), v: AD_r1(pickVal(k)) })),
 		targets: G.players.filter((p) => p.tid >= 0 && p.tid !== me && sellers.has(p.tid) && AD_live(p) && age(p) >= 24 && (p.inj || 0) <= 10 && p.ovr >= bar - 2).sort((a, b) => b.ovr - a.ovr).slice(0, 12)
 			.map((p) => ({ id: p.id, ...AD_pp(p.id), team: team(p.tid).ab, rec: `${team(p.tid).w}-${team(p.tid).l}`, value: AD_r1(asset(p)) })) };
@@ -1506,8 +1506,9 @@ const AD_SU = { n: {}, asked: new Set(), saved: new Set(), plans: {}, signed: []
 on("load", () => { AD_SU.n = {}; AD_SU.asked.clear(); AD_SU.saved.clear(); AD_SU.plans = {}; AD_SU.signed = []; AD_SU.fold = {}; AD_SU.hide = false; });
 const AD_suOff = () => !!G && off();
 const AD_suKey = (out) => { const k = `${G.season}${out ? ":out" : ""}`; return `summer:${G.id}:${G.season}:${out ? "out:" : ""}${AD_SU.n[k] || 0}`; };
-// Contracts that are up this summer: before re-signing, everyone whose deal ends with this season; then the re-sign list.
-const AD_suUp = () => { const me = AD_me(); return G.phase === "resign" ? G.resign.map(byId).filter((p) => p && p.tid === me && p.ask != null) : G.phase === "draft" ? roster(me).filter((p) => (p.exp || 0) <= G.season) : []; };
+// Contracts that are up this summer: before re-signing, everyone whose deal ends with this season (but a player the
+// front office's in-season extension already signed on, p.ext, when the build has them); then the re-sign list.
+const AD_suUp = () => { const me = AD_me(); return G.phase === "resign" ? G.resign.map(byId).filter((p) => p && p.tid === me && p.ask != null) : G.phase === "draft" ? roster(me).filter((p) => (p.exp || 0) <= G.season && !p.ext) : []; };
 // His price: the real one once the draft is over; before it, the game's own formula (endDraft's setAsk: fair() at next
 // season's age, with your mood multiplier).
 function AD_suPrice(p, y) {

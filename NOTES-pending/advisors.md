@@ -809,6 +809,13 @@ in talks). Against the other three unmerged branches `merge-tree` shows only lis
   rule kept whole (`txt(b.rule, 360)` in owner, deadline and summer); the summer plan's line in fashop (and none without
   a plan); `NO_REAL` in offerwords; compare's headline. 133 checks.
 - `tests/advisors-trade.mjs`: the verdict check reads the game's own verdict wherever the trade screen shows it.
+- `tests/advisors-summer.mjs`: the free-agency step frees enough roster spots for any roster size (it couldn't sign a
+  guard once on the trial merge, with a full roster). One other failure there, once in 29 runs on the trial merge and
+  never on this branch: "summer facts wrong" with "room after the plan missing", which both fit an expiring player who
+  already had a price before the draft (the plan then shows his real price, which is right; the test expects only
+  estimates). Not diagnosed further.
+- `tests/advisors-fashop.mjs`: one free agent's price is set above the room before asking, so the "$X short" check no
+  longer depends on the random market having a pricey free agent (it failed twice in a row in one full run).
 - Phone screenshots at 390×844, light and dark, looked at: contract talks after an agreed deal, the deadline card,
   the assistant GM's waiting line, the owner meeting (`review-*.png` in the session's shots folder).
 
@@ -819,8 +826,10 @@ in talks). Against the other three unmerged branches `merge-tree` shows only lis
   (`faDrop`, `DROPF`). The paper check and talks already use `ocFits` when it exists (`typeof`); still to follow:
   `AD_faOdds` (C20's odds line copies the old test and chances) and the "about 1.5% a day" wording in C20's odds lines,
   C22's "Who else wants him?", C24's facts (`drop`) and `kinds/fashop.mjs` / `kinds/agenttalk.mjs`.
-- Builder 3 (front office, merged): F10 adds contract extensions; the summer plan's prompt still says "There are no
-  contract extensions" and its steps have none. Adding an `extend` step would need the front office's extension price
-  and rule; until then the plan simply never suggests one.
+- Builder 3 (front office, merged): F10 adds in-season extensions (`p.ext`, from a player's page before the deadline).
+  A player already extended is no longer treated as a contract that ends: the summer plan's "contracts up", the
+  locker room's contract-year and won't-re-sign triggers and the deadline card's "contract ends this season" skip
+  `p.ext`. The summer plan's "no contract extensions" stays right (extensions can't be signed in the offseason); the
+  in-season cap outlook could one day suggest one, which would need the front office's `extend` rule.
 - The ask box: if `ai-advisors.js` ever fails to load, `askHtml()` falls back to its built-in box, which has no `show`
   for the `ask` kind's JSON reply (it would draw an empty answer). Only matters if the feature file breaks.

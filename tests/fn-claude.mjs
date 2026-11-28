@@ -296,6 +296,16 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "franchise", "radio", "pressq", "press", "film", "mailbag", "voice"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
+// 10b. stories review: the radio call for a late tap (radiofast) is the radio call on the faster model
+{
+	const f = { you: "Boston Celtics", them: "New York Knicks", home: "Boston Celtics", kind: "finish", start: "Q4 5:00, BOS 98, NYK 95", plays: [{ at: 401, clock: "Q4 4:41", team: "BOS", text: "Guard buries a three", score: "BOS 101, NYK 95" }] };
+	const a = fn.request("radiofast", f), b = fn.request("radio", f), K = fn.settings("radiofast");
+	check("radiofast: Haiku 5.5, low effort, the radio call's prompt, facts and schema", a.model === "claude-haiku-5-5" && a.output_config.effort === "low" && a.system === b.system && a.messages[0].content === b.messages[0].content && JSON.stringify(a.output_config.format) === JSON.stringify(b.output_config.format) && !K.stream, { model: a.model, effort: a.output_config.effort });
+	reply = { text: JSON.stringify({ lines: [{ at: 401, say: "From way downtown!" }] }) };
+	const r = await call("radiofast", f), q = seen[seen.length - 1];
+	check("radiofast: one JSON reply with the lines, sent to Haiku 5.5 with adaptive thinking", r.status === 200 && r.json && r.json.data && r.json.data.lines[0].at === 401 && q.body.model === "claude-haiku-5-5" && q.body.thinking.type === "adaptive", { status: r.status, model: q.body.model });
+}
+
 api.close();
 console.log("ERRORS", JSON.stringify(errors));
 process.exit(errors.length ? 1 : 0);

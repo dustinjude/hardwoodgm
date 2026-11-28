@@ -25,8 +25,8 @@
 
 /* ---------- shared ---------- */
 const ST = { cache: new Map(), pend: new Set(), lists: new Map(), unknown: [], odds: Object.create(null), ed: Object.create(null), pv: Object.create(null), soon: 0, del: "" };
-const ST_SEASONED = new Set(["recap", "news", "scout", "yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "radio", "pressq", "press", "film", "mailbag", "voice"]);
-const ST_LABEL = { recap: "Game recap", news: "Newsletter", scout: "Scouting report", agent: "Agent", trade: "Trade talk", ask: "Assistant GM", yearbook: "Yearbook", preseason: "Season preview", series: "Series preview", seriesstory: "Series story", draftdesk: "Draft night", draftlookback: "Draft look-back", awardrace: "Award race", career: "Career story", plaque: "Hall of Fame plaque", realseason: "What really happened", franchise: "Franchise story", radio: "Radio call", pressq: "Press conference", press: "Press conference", film: "Film room", mailbag: "Fan mailbag", voice: "In his words" };
+const ST_SEASONED = new Set(["recap", "news", "scout", "yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "radio", "radiofast", "pressq", "press", "film", "mailbag", "voice"]);
+const ST_LABEL = { recap: "Game recap", news: "Newsletter", scout: "Scouting report", agent: "Agent", trade: "Trade talk", ask: "Assistant GM", yearbook: "Yearbook", preseason: "Season preview", series: "Series preview", seriesstory: "Series story", draftdesk: "Draft night", draftlookback: "Draft look-back", awardrace: "Award race", career: "Career story", plaque: "Hall of Fame plaque", realseason: "What really happened", franchise: "Franchise story", radio: "Radio call", radiofast: "Radio call", pressq: "Press conference", press: "Press conference", film: "Film room", mailbag: "Fan mailbag", voice: "In his words" };
 const ST_SHOW = Object.create(null);   // kind -> (piece) => html: how a kept piece of that kind is drawn again
 const ST_INFO = Object.create(null);   // kind -> (key, r, text) => { title?, about? } for the scrapbook
 const ST_FACTS_MAX = 15000;            // the function refuses bodies over 16 000 characters
@@ -1187,7 +1187,17 @@ function stRadioStretch(ev, g) {
 	for (let i = 0; i < n; i++) { const base = i ? d[i - 1] : 0; for (let j = i; j < Math.min(n, i + ST_RADIO_RUN); j++) { const v = d[j] - base; if (Math.abs(v) > Math.abs(best.v) || (Math.abs(v) === Math.abs(best.v) && j - i < best.to - best.from)) best = { v, from: i, to: j }; } }
 	return { from: best.from, to: best.to, kind: "run", side: best.v >= 0 ? 0 : 1 };
 }
-const stRadioKey = (i) => `radio:${G.season}:${i}`;
+// A tap that comes late (less than ST_RADIO_SOON of replay before the stretch) or with the replay sped up asks the
+// faster writer (kind "radiofast", same prompt and checks), so the call is ready when its plays come up.
+const ST_RADIO_SOON = 20000, ST_RADIO_MS = [550, 110];   // ms; the replay's pace a play, normal and sped up (app.js livefast)
+ST.radioK = Object.create(null);   // "<league>:<season>:<game>" -> the kind asked for that game's call ("radio" by default)
+on("load", () => { ST.radioK = Object.create(null); });
+const stRadioKey = (i) => `${ST.radioK[`${G.id}:${G.season}:${i}`] || "radio"}:${G.season}:${i}`;
+function stRadioPick(i) {
+	const L = UI.live; if (!L || L.i !== i || L.done) return "radio";
+	const R = stRadioEv(i), g = G.log[i], st = R && g ? stRadioStretch(R.ev, g) : null; if (!st) return "radio";
+	return L.fast || (st.from - L.pos) * ST_RADIO_MS[L.fast ? 1 : 0] < ST_RADIO_SOON ? "radiofast" : "radio";
+}
 // The recorded plays of game i, when this visit has them.
 const stRadioEv = (i) => (UI.lastEv && UI.lastEv.i === i && UI.lastEv.names && UI.lastEv.ev && UI.lastEv.ev.length ? UI.lastEv : null);
 function stRadioFacts(i) {
@@ -1201,6 +1211,7 @@ function stRadioFacts(i) {
 	const plays = R.ev.slice(st.from, st.to + 1).map((e, k) => ({ at: st.from + k, clock: stClock(e.t), team: e.ab || "", text: e.txt, score: sc(e.s) }));
 	return { you: tFull(me), them: tFull(op), home: g.home ? tFull(me) : tFull(op), kind: st.kind, run: st.kind === "run" ? tFull(st.side ? op : me) : "", start: pre ? `${stClock(pre.t)}, ${sc(pre.s)}` : "tip-off", quarters, top: top.map((x, side) => `${abs[side]}: ${x.join(", ") || "nobody yet"}`), series, plays, from: st.from, to: st.to };
 }
+AIF.radiofast = (key) => AIF.radio(key);
 AIF.radio = (key) => { const f = stRadioFacts(+key.split(":")[2]); if (!f) return null; const { from, to, ...facts } = f; return stFit("radio", facts, [(x) => { x.plays = x.plays.slice(-45); }]); };
 // Claude's lines, checked: inside the stretch, in order, one a play, 180 characters, nobody who is not in the game.
 function stRadioCheck(data, i) {
@@ -1251,8 +1262,8 @@ addSlot("live-side", (L) => {
 	return `<div class="st-radiobox"><p class="note" id="st-radio-st" aria-live="polite">${esc(stRadioStatusText(L))}</p>${!aiBusy(r) && r.st !== "done" ? `<button class="btn alt" data-a="stradio" data-i="${L.i}">Try the radio call again</button>` : ""}${done && C && C.lines.length ? `<button class="btn alt" data-a="stradiocall" data-i="${L.i}">Read the whole call</button>` : ""}</div>`;
 });
 ACTS.stradio = (d) => {
-	const i = +d.i, key = stRadioKey(i); if (AI[key] && (aiBusy(AI[key]) || AI[key].st === "done")) return false;
-	delete AI[key]; stAsk(key); stWatch(key, () => { stRadioPaint(); }); setTimeout(stRadioStatus, 0);
+	const i = +d.i, was = stRadioKey(i); if (AI[was] && (aiBusy(AI[was]) || AI[was].st === "done")) return false;
+	delete AI[was]; ST.radioK[`${G.id}:${G.season}:${i}`] = stRadioPick(i); const key = stRadioKey(i); delete AI[key]; stAsk(key); stWatch(key, () => { stRadioPaint(); }); setTimeout(stRadioStatus, 0);
 	const w = setInterval(() => { const r = AI[key]; if (!r || !aiBusy(r)) { clearInterval(w); stRadioStatus(); if (UI.sheet && UI.sheet.k === "live") { UI.keepScroll = true; render(); } } }, 400);
 };
 ACTS.stradiocall = (d) => { UI.sheet = { k: "box", i: +d.i }; UI.keepScroll = false; setTimeout(() => { const el = $(".st-radiocall"); if (el) el.scrollIntoView(); }, 50); };
@@ -1267,6 +1278,7 @@ addSlot("box-bottom", (i, g) => {
 	const key = stRadioKey(i), st = stRadioStretch(UI.lastEv.ev, g);
 	return `<section><h2 class="d" style="font-size:22px">Radio call</h2>${aiBox(key, { btn: "Hear the call of the finish", about: `Sends the plays of ${st && st.kind === "run" ? "the biggest run of the game" : "the last five minutes"} to Claude, which calls them like a radio announcer.`, wait: "The announcer is getting ready…", by: "Claude as the radio announcer, calling the game's own plays.", show: (r) => stRadioWhole(r, i) })}</section>`;
 });
+ST_INFO.radiofast = (key) => ST_INFO.radio(key);
 ST_INFO.radio = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { title: `Radio call: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}`, about: `${g.home ? "home" : "away"}${g.d != null ? " · " + dayName(g.d) : ""}` } : {}; };
 
 /* ---------- press conference at big moments (C25) ----------
@@ -1522,4 +1534,4 @@ ST_PLAYER.push((p) => {
 });
 ST_INFO.voice = (key) => { const p = byId(+key.split(":")[2]); return p ? { title: "In his words: " + p.n } : {}; };
 
-window.STORIES = { ST, stMailPlan, stMailCheck, stMailKey, stVoiceKey, stFilmFacts, stFilmCheck, stTeamAvg, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+window.STORIES = { ST, stMailPlan, stMailCheck, stMailKey, stVoiceKey, stFilmFacts, stFilmCheck, stTeamAvg, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stRadioKey, stRadioPick, stNk, stLookFacts, stSeasonLine, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

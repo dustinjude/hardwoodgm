@@ -26,6 +26,7 @@ export { default as preseason } from './preseason.mjs';
 export { default as press } from './press.mjs';
 export { default as pressq } from './pressq.mjs';
 export { default as radio } from './radio.mjs';
+export { default as radiofast } from './radiofast.mjs';
 export { default as realseason } from './realseason.mjs';
 export { default as recap } from './recap.mjs';
 export { default as scout } from './scout.mjs';

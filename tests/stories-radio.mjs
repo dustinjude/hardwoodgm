@@ -18,7 +18,7 @@ const until = async (fn, ms = 15000, arg) => { const t0 = Date.now(); for (;;) {
 // The stand-in announcer: a line on every third play, plus lines the game must drop.
 const SAYS = [];
 const stub = await stubClaude(page, (c) => {
-	if (c.kind !== "radio") return null;
+	if (c.kind !== "radio" && c.kind !== "radiofast") return null;
 	const ps = c.facts.plays, base = [];
 	ps.forEach((p, k) => { if (k % 3 === 0) { const say = `Call ${p.at}: what a moment at ${p.clock}.`; SAYS.push(say); base.push({ at: p.at, say }); } });
 	const lines = [base[0], { at: base[0].at, say: "Same play twice." }, base[1], { at: ps[0].at, say: "Out of order: back to the first play." }, base[2], { at: base[2].at + 1, say: "Zebediah Thunderclap is in the building." }, base[3], { at: base[3].at + 1, say: "word ".repeat(80) }, ...base.slice(4), { at: ps[ps.length - 1].at + 50, say: "A play that does not exist." }];
@@ -38,11 +38,15 @@ check(G1.n > 200 && G1.st && (G1.margin <= 10 ? G1.st.kind === "finish" && G1.st
 check(await until(() => !!document.querySelector('.sheet [data-a="stradio"]')), "the live game offers 'Radio call of the finish'");
 await ev(() => { window.HG.UI.live.pos = 3; window.HG.render(); });
 await tap('.sheet [data-a="stradio"]');
-check(await until((k) => window.HG.AI[k] && window.HG.AI[k].st === "done", 15000, `radio:2016:${G1.i}`), "the call arrives (one JSON reply)");
+// (asked early at the normal pace this is the usual writer; a blowout whose biggest run comes in the first minutes would
+// already count as late and go to the faster one: either way the key says which)
+const K1 = await ev((i) => window.STORIES.stRadioKey(i), G1.i);
+check(K1 === `${G1.st.from - 3 < 37 ? "radiofast" : "radio"}:2016:${G1.i}`, "a tap well before the stretch at the normal pace asks the usual writer", K1);
+check(await until((k) => window.HG.AI[k] && window.HG.AI[k].st === "done", 15000, K1), "the call arrives (one JSON reply)");
 const f = stub.last().facts;
 check(f.plays.length === G1.st.to - G1.st.from + 1 && f.plays[0].at === G1.st.from && f.plays.every((p) => /^(Q[1-4]|OT\d*) \d+:\d\d$/.test(p.clock) && p.text && /^[A-Z]+ \d+, [A-Z]+ \d+$/.test(p.score)), "facts: each play of the stretch with its number, clock, team, text and score", JSON.stringify(f.plays[0]));
 check(!("us" in f) && !("final" in f) && /^(Q[1-4]|OT)/.test(f.start), "facts: the score before the stretch, no final score on its own", f.start);
-const C = await ev((i) => window.STORIES.stRadioCheck(window.HG.AI[`radio:2016:${i}`].data, i), G1.i);
+const C = await ev(([i, k]) => window.STORIES.stRadioCheck(window.HG.AI[k].data, i), [G1.i, K1]);
 console.log("kept lines:", C.lines.length, "dropped:", C.dropped);
 check(C.dropped === 4 && C.lines.every((l, k) => k === 0 || l.at > C.lines[k - 1].at) && C.lines.every((l) => l.at >= G1.st.from && l.at <= G1.st.to), "the game keeps lines inside the stretch, in order, one a play, and drops the rest");
 check(!C.lines.some((l) => /Thunderclap/.test(l.say)) && C.lines.every((l) => l.say.length <= 181), "a line naming someone not in the game is dropped; long lines are cut to 180 characters");
@@ -86,8 +90,9 @@ await page.screenshot({ path: SHOTS + "/stories-radio-box.png" });
 const G2 = await watch();
 await ev((p) => { const H = window.HG; H.UI.live.pos = p; H.render(); }, G2.st.from + 12);
 await tap('.sheet [data-a="stradio"]');
-check(await until((k) => window.HG.AI[k] && window.HG.AI[k].st === "done", 15000, `radio:2016:${G2.i}`), "a second game's call arrives");
-const late = await ev((i) => { const C = window.STORIES.stRadioCheck(window.HG.AI[`radio:2016:${i}`].data, i); return C.lines.filter((l) => l.at <= window.HG.UI.live.pos - 1).length; }, G2.i);
+check(await until((k) => window.HG.AI[k] && window.HG.AI[k].st === "done", 15000, `radiofast:2016:${G2.i}`), "a second game's call, asked after its stretch began, goes to the faster writer (radiofast) and arrives");
+check(stub.last().kind === "radiofast", "...the request was for radiofast", stub.kinds().join(","));
+const late = await ev((i) => { const C = window.STORIES.stRadioCheck(window.HG.AI[`radiofast:2016:${i}`].data, i); return C.lines.filter((l) => l.at <= window.HG.UI.live.pos - 1).length; }, G2.i);
 check(await until((n) => document.querySelectorAll("#lvfeed .st-radio").length === n, 15000, late) && late >= 1, "lines for plays already passed appear at once", String(late));
 
 // ---------- the box score of a watched game, and a game without recorded plays ----------

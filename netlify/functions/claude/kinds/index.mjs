@@ -14,6 +14,7 @@
 export { default as agent } from './agent.mjs';
 export { default as ask } from './ask.mjs';
 export { default as news } from './news.mjs';
+export { default as preseason } from './preseason.mjs';
 export { default as recap } from './recap.mjs';
 export { default as scout } from './scout.mjs';
 export { default as trade } from './trade.mjs';

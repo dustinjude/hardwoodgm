@@ -92,3 +92,37 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 - **On the phone**: finish a season (Play › Finish the playoffs). Home shows "The 2015–16 yearbook" › Write the
   yearbook; it opens the season and writes for about half a minute. Later: League › History › Yearbooks, or tap the
   season row.
+
+## C5 Preseason preview
+
+- **Kind** `preseason` (`kinds/preseason.mjs`): streamed prose, effort `low`, `maxChars` 9000. Prompt: a title, then
+  one paragraph per team in exactly the order given, each starting "<Team full name>:" (25 to 45 words), then "Your
+  team:" (50 to 90 words); never move a team out of its tier or pick a lower team over a higher one, no predicted
+  records or champions; the order is the game's projection; `NO_REAL`, `PLAIN`.
+- **The game ranks** (`stProjection`): `allRatings()`, ties broken by last season's wins; tiers `ST_TIERS` =
+  Contenders (top max(4, 20%) = 6 of 30), In the mix (next 40% = 12), Long shots (the rest). Frozen in `ST.pv[season]`
+  when the facts are built, so the drawing uses the same order the facts did.
+- **Facts** (`AIF.preseason`): per team in order: full name, rating, last season ("52-30, lost in the conference
+  finals" from `t.hist`), the summer's development (average rating change of its players from `G.prog`), best three
+  players; the summer's moves (`stSummer`: trades, signings, re-signings, your picks, retirements, the lottery,
+  expansion; last 40); your team (projected rank, rating, plan from `stratSummary`, payroll and cap, top 9 players).
+  Measured 9.1 KB in a 2017 preseason.
+- **Summer news** (`STSUM`, KEEP `summer` [the season it leads into]): from the title line ("… win the 2015–16
+  title.") every news line except injuries, the books and the development line is collected, saved on every `save`
+  (after reading back what an earlier visit kept, as the foundation's news collector does), stored at `seasonStart`
+  and the previous season's entry deleted. Fallback: the `G.news` lines after the last title line.
+- **Read back** (`stPvNotes`): each "Name: note" line is matched to a team by full name, nickname, abbreviation or a
+  region only one team has; "Your team:" is the user's block; a duplicate or a capitalised name that is not a team is
+  left out (with its continuation lines); other lines continue the note above. Drawn (`stPvHtml`) in the game's order:
+  the user's block first, then Contenders open, the other tiers folded with their counts; a team without a note says
+  "No note for this team."; the screen says "The order and tiers are the game's projection from its team ratings.
+  Claude wrote the notes."
+- **Where**: Home (slot `home-top`) while `G.phase === "regular" && G.day < 14`, section "Season preview". Kept
+  automatically when finished (`ST_DONE.preseason`, KEEP `preseason` [season] `{ v, s, tiers, ratings, last, notes,
+  yours, title, intro, text, made }`), so after a reload it is shown again without a call; it also has the Keep button
+  for the scrapbook (the piece carries the tiers so it is redrawn the same way). The season's sheet in History adds
+  "Read the preseason preview again" (`SHEETS.stpv`), which shows each team's final record next to its note. The
+  yearbook sends the tiers (C1).
+- **Test**: `tests/stories-preseason.mjs` (in run-all). `tests/fn-claude.mjs` case 10.
+- **On the phone**: start a league (or a new season): Home shows "Season preview" for the first two weeks › Read the
+  season preview. After the season: League › History › the season › Read the preseason preview again.

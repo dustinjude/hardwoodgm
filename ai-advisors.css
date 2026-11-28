@@ -1,3 +1,11 @@
 /* Claude advisor features (builder 6). Phone first: everything stacks at 390 px; long names wrap. */
 .adv { margin: 8px 0 12px; }
 .adv .recap p strong { font-weight: 700; }
+.adv .chips { margin: 4px 0 8px; }
+.adv h2 .linkbtn { float: right; margin-top: 6px; }
+/* Find me a trade: one card per deal, stacked. */
+.adcard { border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; margin: 0 0 12px; background: var(--card, transparent); }
+.recap .adcard p { margin: 4px 0; overflow-wrap: anywhere; }
+.recap .adcard p.adhead { font-size: 15px; }
+.adl { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.adcard .btn { margin-top: 8px; }

@@ -64,6 +64,55 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
 - On the phone: Roster > Player development (or the report that opens at the start of a season) > "Explain this for my
   team"; or a player's page > "Why did he change?".
 
+## C4 Find me a trade (kind `tradefind`)
+
+- Where: Moves > Trade, at the top (slot `trade-top`), hidden while trading is shut (`tradeShut()`). Closed it is one
+  button, "Find me a trade"; open it has goal chips (Upgrade a starter, Get younger, Win now, Clear cap room for next
+  summer, Move an expiring contract), position chips (Any, Guards, Forwards, Centers) and a fold-out list of your
+  players to mark "won't trade". State in `AD_TF` (memory; reset on `load`).
+- The game builds the offers (`AD_tfCands(key)`), never Claude:
+  - `AD_withTrade(d, fn)` sets `UI.tradeTid/A/B/PA/PB` to a deal and puts them back in a `finally`; `AD_ok(d)` is
+    `tradeCheck()` through it. Builder 3's functions are only called (`tradeCheck`, `asset`, `pickVal`,
+    `tradablePicks`, `pkKey/pkFind/pkLabel`), never changed.
+  - `AD_buy(d, allow, ex)`: our side, cheapest piece that makes it pass, else add the most valuable and go again (the
+    "What would it take?" search), at most four rounds; players and our tradable picks worth more than 0.5.
+    `AD_sell(d, allow, ex)`: their best pieces while they still say yes, at most three (the "Shop what I send" search).
+    `AD_sweeten(d)`: up to two of our cheapest picks.
+  - Goals. Upgrade: their players (fitting the position, healthy within 10 games) better than your worst healthy
+    starter at that position (top 24 by overall); we never send someone within 2 of the player coming back. Younger:
+    their players 23 and under with potential at least max(70, that bar), paid for with our players 26 and older. Win
+    now: their players 25 and older better than the bar, paid for with our players 24 and under or outside the top five,
+    always worse than him. Cap room: each of our five biggest contracts that run past next season (salary 2+) for one
+    of their expiring players (cheapest first), with a sweetener if needed. Expiring: each of our four biggest
+    expiring contracts (1.5+) sold to every team.
+  - Never offered: players you keep or left out (Not …), players whose contracts ran out (`exp < capYear()`), deals an
+    earlier round showed. At most two deals a team; the best 16 get the game's numbers (`AD_after`: payroll now, next
+    season's commitments `committed(capYear()+1)`, team rating before and after, with the players' `tid`s and
+    `G.order` changed for a moment and put back in a `finally`; incoming players slot into the order by overall), then
+    the best 10 are sent (by rating gain; cap room by next season's payroll; younger by youth and potential).
+  - Measured (2016 Houston, day 10, Chrome on Linux): 18-36 ms per goal; 4-10 offers per goal (Win now sometimes 0-1:
+    Houston has little youth). Every built offer passes `tradeCheck`; the trade screen, every player's team and the
+    lineup order are unchanged afterwards (test).
+- Nothing built: a plain line ("The game couldn't build an offer…") and no call.
+- Facts (`AIF.tradefind`, about 3-5 KB): goal, position, kept and left-out names, your team (record, rank, rating,
+  payroll, cap, tax line, next season's commitments, cap rules sentence, identity), your roster, the deals (team and
+  record, both sides with age, overall, potential, salary and years, picks by label, payroll / next season / rating
+  before and after), and what earlier rounds suggested.
+- Reply (schema): `{ picks: [{ deal, why }], note }`, effort medium. Claude chooses only by deal number.
+- Game's checks (`AD_tfPicks`, `AD_tfShow`): only numbers on the game's list, each once, three at most ("N of Claude's
+  picks were not on the game's list and were left out"). Each card is judged again when drawn (`AD_judge`: players
+  still on those teams, picks still tradable, nothing kept, contracts not run out, then `tradeCheck`) and shows only
+  the game's verdict, payroll, next season and team rating, then Claude's reason. A broken deal says "This deal no
+  longer works: …" and has no Load button.
+- Buttons: Load this trade (`adtfload`: fills the trade screen and scrolls to it; you still tap Make this trade), More
+  ideas (`adtfmore`, a new call that skips what was shown), Not <player> chips (`adtfnot`), Try again / Ask again.
+- Key `tradefind:<season>:<phase>:<day>:<fa day>:<goal>:<position>:<kept ids>:<left-out ids>:<round>`.
+- Merge note for builder 3: if `tradeCheck()` stops reading `UI.trade*` or changes its return shape (`{ ok, msg }`),
+  `AD_withTrade` / `AD_judge` need the same change. If B9 makes expired contracts untradable some other way, `AD_live`
+  already leaves them out.
+- Test: `tests/advisors-trade.mjs`.
+- On the phone: Moves > Trade > Find me a trade > pick a goal > Find trades > read the cards > Load this trade.
+
 ## Extension points added to app.js (one line each)
 
 - `slot("prog-top")` in `progHtml()`, right after the summary numbers (before the filter chips). No args.
@@ -73,4 +122,5 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
 Every advisor schema is checked against what structured outputs accept (no min/max/length limits, every object closed
 with all properties required). Per kind: effort, a line of the prompt, a reply. compare: medium, schema, data comes back,
 both players and hyphenated minus signs reach the prompt. progress: low, streamed, reasons and the rebalance reach the
-prompt, the one-player form.
+prompt, the one-player form. tradefind: medium, picks by deal number, the game's deals and numbers and the earlier
+rounds reach the prompt.

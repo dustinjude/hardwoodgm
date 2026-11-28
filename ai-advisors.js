@@ -8,6 +8,7 @@
      shared helpers
      C10 compare        "Which one helps us more?" under the side-by-side table on a player page
      C11 progress       "Explain this for my team" on the development report, and "Why did he change?" on a player page
+     C4  tradefind      "Find me a trade" at the top of Moves > Trade
    NOTES-pending/advisors.md has the details: facts, checks, slots, tests. */
 
 /* ---------- shared helpers ---------- */
@@ -148,5 +149,210 @@ addSlot("ai-actions", (key, r) => {
 // A league opened or loaded: forget which kept explanations were looked up, so the right league's are read.
 on("load", () => { AD_PK.asked.clear(); AD_PK.saved.clear(); });
 
+/* ---------- C4 tradefind: find me a trade ----------
+   A box at the top of Moves > Trade (slot trade-top), hidden while trading is shut. The player picks a goal and a
+   position and may mark players to keep. The game builds the offers itself, the way "What would it take?" and "Shop what
+   I send" do (cheapest piece that gets it done, their best pieces while they still say yes), always on a copy of the
+   trade state that is put back in a finally block, and keeps only deals its own trade check accepts. Claude picks up to
+   three of those for the goal and says why ({ picks: [{ deal, why }], note }). Before each card is drawn the game checks
+   the deal again (players still on those teams, picks still tradable, nothing kept, tradeCheck) and shows only its own
+   verdict, payroll and team rating. "Load this trade" fills the trade screen; the player still taps Make this trade.
+   Key: tradefind:<season>:<phase>:<day>:<fa day>:<goal>:<position>:<kept ids>:<left-out ids>:<round>. */
+const AD_GOALS = [["upgrade", "Upgrade a starter"], ["young", "Get younger"], ["now", "Win now"], ["cap", "Clear cap room for next summer"], ["expiring", "Move an expiring contract"]];
+const AD_POSL = [["", "Any position"], ["G", "Guards"], ["F", "Forwards"], ["C", "Centers"]];
+const AD_TF0 = () => ({ open: false, goal: "upgrade", pos: "", keep: new Set(), not: new Set(), round: 0, shown: new Set(), earlier: [], keepOpen: false, msg: "" });
+const AD_TF = AD_TF0();
+const AD_TFC = {};   // key -> { deals: [{ tid, A, B, PA, PB, after }], at }
+on("load", () => { Object.assign(AD_TF, AD_TF0()); for (const k in AD_TFC) delete AD_TFC[k]; });
+const AD_fits = (p, pos) => !pos || String(p.pos).includes(pos);
+// Runs fn with the trade screen's state set to the deal d, and always puts the player's own state back.
+function AD_withTrade(d, fn) {
+	const keep = [UI.tradeTid, UI.tradeA, UI.tradeB, UI.tradePA, UI.tradePB];
+	try { UI.tradeTid = d.tid; UI.tradeA = d.A.slice(); UI.tradeB = d.B.slice(); UI.tradePA = d.PA.slice(); UI.tradePB = d.PB.slice(); return fn(); }
+	finally { [UI.tradeTid, UI.tradeA, UI.tradeB, UI.tradePA, UI.tradePB] = keep; }
+}
+const AD_ok = (d) => !!AD_withTrade(d, tradeCheck).ok;
+const AD_sig = (d) => [d.tid, d.A.slice().sort().join("."), d.B.slice().sort().join("."), d.PA.slice().sort().join("."), d.PB.slice().sort().join(".")].join("|");
+// Players whose contracts have run out (re-signing) are not traded.
+const AD_live = (p) => !!p && (p.exp || 0) >= capYear();
+// What is wrong with a deal now, before the trade rules are even asked ("" when nothing).
+function AD_dealProblem(d) {
+	const me = AD_me();
+	if (d.A.some((id) => { const p = byId(id); return !p || p.tid !== me; })) return "one of your players in it has moved";
+	if (d.B.some((id) => { const p = byId(id); return !p || p.tid !== d.tid; })) return `a player in it is no longer with the ${team(d.tid).name}`;
+	const mk = tradablePicks(me).map(pkKey), tk = tradablePicks(d.tid).map(pkKey);
+	if (d.PA.some((k) => !mk.includes(k)) || d.PB.some((k) => !tk.includes(k))) return "a draft pick in it can't be traded now";
+	if (d.A.some((id) => AD_TF.keep.has(id))) return "it sends a player you chose to keep";
+	if (d.A.some((id) => !AD_live(byId(id))) || d.B.some((id) => !AD_live(byId(id)))) return "a contract in it has run out";
+	return "";
+}
+// The game's verdict on a deal today.
+function AD_judge(d) {
+	const why = AD_dealProblem(d); if (why) return { ok: false, gone: true, msg: `This deal no longer works: ${why}.` };
+	const c = AD_withTrade(d, tradeCheck); return { ok: !!c.ok, msg: c.msg };
+}
+// New players slot into the lineup order by overall (what the coach would do), for the team rating after a deal.
+function AD_order(order, incoming) {
+	const o = order.slice();
+	for (const p of incoming.slice().sort((a, b) => b.ovr - a.ovr)) { const i = o.findIndex((id) => { const q = byId(id); return q && q.ovr < p.ovr; }); if (i < 0) o.push(p.id); else o.splice(i, 0, p.id); }
+	return o;
+}
+// Payroll now, next season's commitments and the team rating, before and after: players are moved for a moment and
+// always moved back (finally).
+function AD_after(d, r0) {
+	const me = AD_me(), nextY = capYear() + 1, A = d.A.map(byId).filter(Boolean), B = d.B.map(byId).filter(Boolean);
+	const pay0 = payroll(me), nx0 = committed(nextY), was = r0 != null ? r0 : teamRating(me), tids = [...A, ...B].map((p) => [p, p.tid]), order = G.order;
+	let pay1, nx1, r1;
+	try {
+		for (const p of A) p.tid = d.tid; for (const p of B) p.tid = me;
+		if (!G.auto && Array.isArray(order)) G.order = AD_order(order.filter((id) => !d.A.includes(id)), B);
+		pay1 = payroll(me); nx1 = committed(nextY); r1 = allRatings()[me];
+	} finally { for (const [p, t] of tids) p.tid = t; G.order = order; }
+	return { pay: [AD_r1(pay0), AD_r1(pay1)], next: [AD_r1(nx0), AD_r1(nx1)], rating: [was, r1] };
+}
+// Our side, cheapest first, the way "What would it take?" tries it: at most four rounds of adding.
+function AD_buy(d, allow, ex) {
+	const me = AD_me();
+	for (let n = 0; n < 4; n++) {
+		if (AD_ok(d)) return d;
+		const c = [...roster(me).filter((p) => AD_live(p) && !d.A.includes(p.id) && !ex.has(p.id) && allow(p)).map((p) => ({ v: asset(p), l: "A", x: p.id })),
+			...tradablePicks(me).filter((k) => !d.PA.includes(pkKey(k))).map((k) => ({ v: pickVal(k), l: "PA", x: pkKey(k) }))].filter((x) => x.v > .5).sort((a, b) => a.v - b.v);
+		if (!c.length) return null;
+		let done = false;
+		for (const x of c) { d[x.l].push(x.x); if (AD_ok(d)) { done = true; break; } d[x.l].pop(); }
+		if (done) return d;
+		const x = c[c.length - 1]; d[x.l].push(x.x);
+	}
+	return AD_ok(d) ? d : null;
+}
+// Their side, best first, added while they would still say yes (like "Shop what I send"): at most three pieces.
+function AD_sell(d, allow, ex) {
+	const c = [...roster(d.tid).filter((p) => AD_live(p) && !ex.has(p.id) && allow(p)).map((p) => ({ v: asset(p), l: "B", x: p.id })),
+		...tradablePicks(d.tid).map((k) => ({ v: pickVal(k), l: "PB", x: pkKey(k) }))].filter((x) => x.v > 1).sort((a, b) => b.v - a.v);
+	for (const x of c) { if (d.B.length + d.PB.length >= 3) break; d[x.l].push(x.x); if (!AD_ok(d)) d[x.l].pop(); }
+	return d.B.length + d.PB.length && AD_ok(d) ? d : null;
+}
+// A small sweetener from our cheapest picks (at most two) when a deal is close.
+function AD_sweeten(d) {
+	for (const k of tradablePicks(AD_me()).sort((a, b) => pickVal(a) - pickVal(b)).slice(0, 4)) { if (d.PA.length >= 2) break; d.PA.push(pkKey(k)); if (AD_ok(d)) return true; }
+	d.PA = []; return false;
+}
+const AD_tfKey = () => `tradefind:${G.season}:${G.phase}:${G.day || 0}:${G.faDay || 0}:${AD_TF.goal}:${AD_TF.pos}:${[...AD_TF.keep].sort().join(".")}:${[...AD_TF.not].sort().join(".")}:${AD_TF.round}`;
+// The game's offers for one key (goal, position, kept and left-out players come from the key itself).
+function AD_tfCands(key) {
+	const [, , , , , goal, pos, keepS, notS] = key.split(":"), keep = new Set(keepS ? keepS.split(".").map(Number) : []), not = new Set(notS ? notS.split(".").map(Number) : []);
+	const me = AD_me(), mine = sortRoster(me), cy = capYear(), nextY = cy + 1, ex = new Set([...keep, ...not]);
+	const starters = mine.filter((p) => !p.inj).slice(0, 5), fitS = starters.filter((p) => AD_fits(p, pos)), bar = Math.min(...(fitS.length ? fitS : starters).map((p) => p.ovr));
+	const others = G.players.filter((p) => p.tid >= 0 && p.tid !== me && AD_live(p) && !not.has(p.id) && (p.inj || 0) <= 10 && AD_fits(p, pos));
+	// allow(q, p): may we send our player q to get their player p?
+	const raw = [], buy = (targets, allow) => { for (const p of targets) { const d = AD_buy({ tid: p.tid, A: [], B: [p.id], PA: [], PB: [] }, (q) => allow(q, p), ex); if (d) raw.push({ d, s: p.ovr + (goal === "young" ? p.pot - p.ovr + (30 - age(p)) : 0) }); } };
+	const byOvr = (a, b) => b.ovr - a.ovr;
+	// An upgrade never sends someone as good as the player coming back; win-now sends youth and bench players.
+	if (goal === "upgrade") buy(others.filter((p) => p.ovr > bar).sort(byOvr).slice(0, 24), (q, p) => q.ovr < p.ovr - 2);
+	else if (goal === "young") buy(others.filter((p) => age(p) <= 23 && p.pot >= Math.max(70, bar)).sort((a, b) => b.pot - a.pot).slice(0, 24), (q) => age(q) >= 26);
+	else if (goal === "now") buy(others.filter((p) => age(p) >= 25 && p.ovr > bar).sort(byOvr).slice(0, 24), (q, p) => (age(q) <= 24 || mine.indexOf(q) >= 5) && q.ovr < p.ovr);
+	else if (goal === "cap") {
+		for (const x of mine.filter((p) => AD_live(p) && p.exp >= nextY && p.sal >= 2 && !ex.has(p.id)).sort((a, b) => b.sal - a.sal).slice(0, 5)) {
+			for (const t of G.teams) {
+				if (t.tid === me) continue;
+				const exp = roster(t.tid).filter((q) => AD_live(q) && q.exp < nextY && !not.has(q.id) && AD_fits(q, pos)).sort((a, b) => asset(a) - asset(b)).slice(0, 5);
+				for (const q of exp) { const d = { tid: t.tid, A: [x.id], B: [q.id], PA: [], PB: [] }; if (AD_ok(d) || AD_sweeten(d)) { raw.push({ d, s: x.sal - d.PA.length }); break; } }
+			}
+		}
+	} else if (goal === "expiring") {
+		for (const x of mine.filter((p) => AD_live(p) && p.exp === cy && p.sal >= 1.5 && !ex.has(p.id)).sort((a, b) => b.sal - a.sal).slice(0, 4)) {
+			for (const t of G.teams) { if (t.tid === me) continue; const d = AD_sell({ tid: t.tid, A: [x.id], B: [], PA: [], PB: [] }, (q) => AD_fits(q, pos), not); if (d) raw.push({ d, s: d.B.reduce((s, id) => s + asset(byId(id)), 0) + d.PB.reduce((s, k) => s + pickVal(pkFind(k)), 0) }); }
+		}
+	}
+	// Dedupe, leave out what earlier rounds showed, at most two a team, then the game's numbers for the best 16.
+	const seen = new Set(), per = {}, pre = [];
+	for (const x of raw.sort((a, b) => b.s - a.s)) { const g = AD_sig(x.d); if (seen.has(g) || AD_TF.shown.has(g) || (per[x.d.tid] || 0) >= 2) continue; seen.add(g); per[x.d.tid] = (per[x.d.tid] || 0) + 1; pre.push(x); if (pre.length >= 16) break; }
+	const r0 = teamRating(me);
+	for (const x of pre) { x.d.after = AD_after(x.d, r0); x.gain = x.d.after.rating[1] - x.d.after.rating[0]; }
+	const order = goal === "cap" ? (a, b) => (a.d.after.next[1] - b.d.after.next[1]) || b.gain - a.gain : goal === "young" ? (a, b) => b.s - a.s : (a, b) => b.gain - a.gain || b.s - a.s;
+	return { deals: pre.sort(order).slice(0, 10).map((x) => x.d), at: Date.now() };
+}
+const AD_rules = () => (capFree() ? "There is no salary cap for you in this league." : hardCap() ? "Hard cap: no team may go over the cap, even to re-sign its own players." : "Soft cap: you may go over it to re-sign your own players, sign anyone at $1.5M or less, and take back up to 125% of outgoing salary in trades when over it.");
+const AD_pp = (id) => { const p = byId(id); return p ? { n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, sal: p.sal, exp: p.exp } : null; };
+const AD_pkL = (k) => { const x = pkFind(k); return x ? pkLabel(x) : ""; };
+AIF.tradefind = (key) => {
+	const c = AD_TFC[key] || (AD_TFC[key] = AD_tfCands(key)); if (!c.deals.length) return null;
+	const [, , , , , goal, pos] = key.split(":"), t = team(AD_me()), tax = TAXL(), names = (s) => [...s].map((id) => (byId(id) || {}).n).filter(Boolean);
+	let ident = ""; try { ident = identity(t.tid, dayCtx()); } catch (e) { ident = ""; }
+	return { goal: (AD_GOALS.find((g) => g[0] === goal) || AD_GOALS[0])[1], pos: pos ? (AD_POSL.find((x) => x[0] === pos) || ["", ""])[1] : "", keep: names(AD_TF.keep), not: names(AD_TF.not),
+		...AD_teamFacts(), rating: teamRating(t.tid), pay: AD_r1(payroll(t.tid)), cap: opt("cap"), tax: tax < 1e8 ? tax : 0, next: AD_r1(committed(capYear() + 1)), rules: AD_rules(), ident,
+		roster: sortRoster(t.tid).map((p) => AD_pp(p.id)),
+		deals: c.deals.map((d, i) => ({ deal: i + 1, team: tFull(team(d.tid)), w: team(d.tid).w, l: team(d.tid).l, send: d.A.map(AD_pp).filter(Boolean), sendPicks: d.PA.map(AD_pkL).filter(Boolean), get: d.B.map(AD_pp).filter(Boolean), getPicks: d.PB.map(AD_pkL).filter(Boolean), pay: d.after.pay, next: d.after.next, rating: d.after.rating })),
+		earlier: AD_TF.earlier.slice(-6) };
+};
+const AD_side = (ids, ks) => [...ids.map((id) => { const p = byId(id); return p ? `${esc(p.n)} <span class="sub" style="display:inline">${esc(p.pos)} · ${p.ovr} · ${money(p.sal)} to ${p.exp}</span>` : ""; }), ...ks.map((k) => esc(AD_pkL(k)))].filter(Boolean).join(", ") || "nothing";
+// Claude's picks, checked: only deal numbers from the game's own list, each once, three at most.
+function AD_tfPicks(key, r) {
+	const c = AD_TFC[key], d = (r && r.data) || {}, raw = Array.isArray(d.picks) ? d.picks : [], seen = new Set(), out = [];
+	if (!c) return { out, bad: raw.length, note: "" };
+	for (const x of raw) { const k = Number(x && x.deal); if (!Number.isInteger(k) || k < 1 || k > c.deals.length || seen.has(k)) continue; seen.add(k); out.push({ i: k - 1, d: c.deals[k - 1], why: AD_cut(x && x.why, 320) }); if (out.length === 3) break; }
+	return { out, bad: Math.max(0, Math.min(raw.length, 3) - out.length), note: AD_cut(d.note, 240) };
+}
+// The cards: every deal judged again now, with the game's own numbers.
+function AD_tfShow(key, r) {
+	if (!AD_TFC[key]) return AD_unusable(key, "These ideas are out of date. Tap Find trades again.");
+	const { out, bad, note } = AD_tfPicks(key, r);
+	if (!out.length) return AD_unusable(key, "Claude's picks didn't match the offers the game built, so nothing is shown.");
+	let gone = 0;
+	const cards = out.map(({ i, d, why }) => {
+		const j = AD_judge(d); if (j.gone) gone++;
+		const a = j.gone ? null : AD_after(d), t = team(d.tid);
+		return `<div class="adcard"><p class="adhead">With the <strong>${esc(t.region)} ${esc(t.name)}</strong> <span class="sub" style="display:inline">${t.w}–${t.l}</span></p>
+		<p><span class="adl">You send</span>${AD_side(d.A, d.PA)}</p><p><span class="adl">You get</span>${AD_side(d.B, d.PB)}</p>
+		<p class="${j.ok ? "good" : "bad"}"><strong>The game says: ${esc(j.msg)}</strong></p>
+		${a ? `<p class="note">Payroll ${money(a.pay[0])} → ${money(a.pay[1])} · next season ${money(a.next[0])} → ${money(a.next[1])} · team rating ${a.rating[0]} → ${a.rating[1]}</p>` : ""}
+		${why ? `<p>${esc(why)}</p>` : ""}${j.gone ? "" : `<button class="btn ${j.ok ? "go" : "alt"}" data-a="adtfload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>`}</div>`;
+	}).join("");
+	const gets = [...new Set(out.flatMap(({ d }) => d.B))].map(byId).filter(Boolean);
+	return `${cards}${bad ? AD_note(`${bad} of Claude's picks ${bad === 1 ? "was" : "were"} not on the game's list and ${bad === 1 ? "was" : "were"} left out.`) : ""}${gone ? AD_note(`${gone} of these no longer ${gone === 1 ? "works" : "work"} because rosters changed.`) : ""}${note ? `<p>${esc(note)}</p>` : ""}
+	<div class="row"><button class="btn alt" data-a="adtfmore" data-k="${esc(key)}">More ideas</button></div>${gets.length ? `<p class="note">Or look again without:</p><div class="chips">${gets.map((p) => `<button class="chip" data-a="adtfnot" data-id="${p.id}">Not ${esc(p.n)}</button>`).join("")}</div>` : ""}`;
+}
+// Build the offers and, when there are any, ask Claude. One tap is one call.
+function AD_tfGo() {
+	AD_TF.msg = ""; const key = AD_tfKey(); if (AI[key] && (AI[key].st === "done" || aiBusy(AI[key]))) return;
+	let c; try { c = AD_TFC[key] = AD_tfCands(key); } catch (e) { featureFailed("advisors find a trade", e); c = { deals: [] }; }
+	if (!c.deals.length) { AD_TF.msg = "The game couldn't build an offer another team would take for that right now. Try another goal or position, or keep fewer players."; return; }
+	delete AI[key]; aiFetch(key);
+}
+// Remember what this round showed, so More ideas and Not … look further.
+function AD_tfRemember(key) {
+	const r = AI[key]; if (!r || r.st !== "done") return;
+	const nm = (ids, ks) => [...ids.map((id) => (byId(id) || {}).n), ...ks.map(AD_pkL)].filter(Boolean).join(", ");
+	for (const { d } of AD_tfPicks(key, r).out) { AD_TF.shown.add(AD_sig(d)); AD_TF.earlier.push(`with the ${team(d.tid).name}: send ${nm(d.A, d.PA)} for ${nm(d.B, d.PB)}`); }
+}
+ACTS.adtfopen = () => { AD_TF.open = !AD_TF.open; };
+ACTS.adtfgoal = (d) => { AD_TF.goal = d.k; AD_TF.msg = ""; };
+ACTS.adtfpos = (d) => { AD_TF.pos = d.k; AD_TF.msg = ""; };
+ACTS.adtfkeepopen = () => { AD_TF.keepOpen = !AD_TF.keepOpen; };
+ACTS.adtfkeep = (d) => { const id = +d.id; if (AD_TF.keep.has(id)) AD_TF.keep.delete(id); else AD_TF.keep.add(id); AD_TF.msg = ""; };
+ACTS.adtfgo = () => { AD_tfGo(); };
+ACTS.adtfmore = (d) => { AD_tfRemember(d.k); AD_TF.round++; AD_tfGo(); };
+ACTS.adtfnot = (d) => { AD_tfRemember(AD_tfKey()); AD_TF.not.add(+d.id); AD_tfGo(); };
+ACTS.adtfload = (d) => {
+	const c = AD_TFC[d.k], deal = c && c.deals[+d.i]; if (!deal) return;
+	const j = AD_judge(deal); if (j.gone) { toast(j.msg); return false; }
+	UI.tradeTid = deal.tid; UI.tradeA = deal.A.slice(); UI.tradeB = deal.B.slice(); UI.tradePA = deal.PA.slice(); UI.tradePB = deal.PB.slice(); UI.block = null; UI.tab = "moves"; UI.moves = "trade";
+	toast(`Loaded the deal with the ${team(deal.tid).name}. Check it, then tap Make this trade.`);
+	const sel = document.getElementById("tradeteam"); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "start" });
+	return false;
+};
+addSlot("trade-top", () => {
+	if (!G || tradeShut()) return "";
+	if (!AD_TF.open) return `<section class="adv"><button class="btn alt" data-a="adtfopen">Find me a trade</button></section>`;
+	const key = AD_tfKey(), r = AI[key], mine = sortRoster(AD_me()), ch = (a, k, l, on) => `<button class="chip" aria-pressed="${on}" data-a="${a}" data-k="${k}">${esc(l)}</button>`;
+	return `<section class="adv"><h2 class="d">Find me a trade <button class="linkbtn" style="font-size:14px" data-a="adtfopen">Close</button></h2>
+	<p class="note">Pick what you're after. The game builds offers other teams would accept, then Claude picks up to three for your goal and says why. Nothing happens until you load one and tap Make this trade.</p>
+	<p class="note"><b>Goal</b></p><div class="chips">${AD_GOALS.map(([k, l]) => ch("adtfgoal", k, l, AD_TF.goal === k)).join("")}</div>
+	<p class="note"><b>Position</b></p><div class="chips">${AD_POSL.map(([k, l]) => ch("adtfpos", k, l, AD_TF.pos === k)).join("")}</div>
+	<p class="note"><button class="linkbtn" data-a="adtfkeepopen">${AD_TF.keepOpen ? "Done choosing" : "Choose players you won't trade"}</button>${AD_TF.keep.size ? ` · ${AD_TF.keep.size} kept` : ""}${AD_TF.not.size ? ` · leaving out ${esc([...AD_TF.not].map((id) => (byId(id) || {}).n).filter(Boolean).join(", "))}` : ""}</p>
+	${AD_TF.keepOpen ? `<div class="chips">${mine.map((p) => `<button class="chip" aria-pressed="${AD_TF.keep.has(p.id)}" data-a="adtfkeep" data-id="${p.id}">${esc(p.n)}</button>`).join("")}</div>` : ""}
+	${r ? aiBox(key, { btn: "Try again", wait: "Your front office is working the phones…", by: "Claude picked these from offers the game built. The verdict, payroll and rating are the game's.", show: (x) => AD_tfShow(key, x) }) : `<button class="btn go" data-a="adtfgo">Find trades</button>${AD_TF.msg ? AD_note(esc(AD_TF.msg)) : ""}`}</section>`;
+});
+
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK };
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade };

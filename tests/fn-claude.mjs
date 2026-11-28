@@ -225,7 +225,7 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 		for (const x of s.anyOf || []) bad.push(...schemaOk(x, path + "|"));
 		return bad;
 	};
-	for (const k of ["compare"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
+	for (const k of ["compare", "tradefind"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
 
 	check("compare: medium effort, pick is first / second / even", fn.settings("compare").effort === "medium" && fn.KINDS.compare.schema.properties.pick.enum.join() === "first,second,even", fn.settings("compare").effort);
 	reply = { text: JSON.stringify({ pick: "even", headline: "Close.", reasons: ["One.", "Two.", "Three."] }) };
@@ -239,6 +239,12 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("progress: streams, the reasons and the rebalance in the prompt", r.status === 200 && r.joined === reply.text && /breakout year/.test(last().messages[0].content) && /league rebalance -1/.test(last().messages[0].content) && /never as the player's fault/.test(last().system) && /Never invent offseason stories/.test(last().system), last().messages[0].content.slice(0, 400));
 	r = await call("progress", { season: "2016-17", team: "Houston Rockets", one: { n: "B Center", age: 31, from: 80, to: 74, why: [] } });
 	check("progress: one player alone", /Explain this one player/.test(last().messages[0].content) && /none \(the normal pull of his age\)/.test(last().messages[0].content), last().messages[0].content.slice(-300));
+
+	check("tradefind: medium effort, picks by deal number", fn.settings("tradefind").effort === "medium" && fn.KINDS.tradefind.schema.properties.picks.items.properties.deal.type === "integer", fn.settings("tradefind").effort);
+	reply = { text: JSON.stringify({ picks: [{ deal: 2, why: "Fits." }], note: "One good one." }) };
+	r = await call("tradefind", { goal: "Upgrade a starter", team: "Houston Rockets", deals: [{ deal: 1, team: "Chicago Bulls", send: [{ n: "A Guard", pos: "G", sal: 7.4, exp: 2019 }], get: [{ n: "B Center", pos: "C", sal: 13.2, exp: 2016 }], pay: [72.5, 78.3], next: [43.9, 36.5], rating: [51, 66] }, { deal: 2, team: "Toronto Raptors", sendPicks: ["2017 1st-round pick"], get: [{ n: "C Wing" }] }], earlier: ["with the Kings: send X for Y"] });
+	check("tradefind: one JSON reply with picks", r.json && r.json.data && r.json.data.picks[0].deal === 2 && !last().stream, r);
+	check("tradefind: the game's deals and numbers in the prompt, picks only from the list", /Deal 1, with the Chicago Bulls/.test(last().messages[0].content) && /team rating 51 to 66/.test(last().messages[0].content) && /Already suggested earlier/.test(last().messages[0].content) && /Pick only deal numbers from the list/.test(last().system), last().messages[0].content.slice(0, 500));
 }
 
 api.close();

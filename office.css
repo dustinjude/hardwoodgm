@@ -35,3 +35,6 @@
 /* contracts that ran out (re-sign phase): not tradable */
 .of-off { opacity: .55; }
 .of-off .sub { color: var(--bad); }
+
+/* contracts with consequences: the second tap to release */
+.btn.of-danger { color: var(--bad); border-color: var(--bad); border-width: 2px; }

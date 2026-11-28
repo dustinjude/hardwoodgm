@@ -1,7 +1,7 @@
-# Front office (builder 3): part 1 of 2
+# Front office (builder 3)
 
-To be folded into NOTES.md as a stage entry. Items in part 1: F2, H11, R9 + F6, F4, B9. Part 2 (F10 + R8, P6, F5, F11)
-is built after this in the same worktree (`/home/user/wt/office`, branch `build/office`).
+To be folded into NOTES.md as a stage entry. Part 1: F2, H11, R9 + F6, F4, B9. Part 2: F10 + R8, P6, F5, F11 (sections
+after "Checking it on the phone" for part 1). Worktree `/home/user/wt/office`, branch `build/office`.
 
 ## F2 Trade screen: how close you are and what it does to your cap
 
@@ -240,3 +240,64 @@ All in code I own; nothing added to other builders' regions of app.js.
 - Only Chromium at 390x844 (no Safari / real iPhone). `position: sticky` and `:has()` are supported by iOS Safari 15.4+.
 - Dark mode was checked by screenshot for the trade screen (meter, summary, bar); the other new boxes use only the
   shared tokens and classes.
+
+# Part 2
+
+## F10 + R8 Contracts with consequences (released players still paid, extensions)
+
+**For the player.**
+- Release takes two taps: the first turns the button into "Tap again to release X" (red outline) with a line saying what
+  it costs; the second, within 10 seconds, releases him. A tap after that only asks again.
+- League settings > Money > "Released players are still paid" (Off / On, off unless chosen; older leagues are off):
+  "When on, releasing one of your players does not free his salary: it stays on your payroll, against the cap and in the
+  luxury tax, until his contract would have ended." The Release button then reads "Release (you still owe him $7.4M a
+  year through 2017–18)"; with the rule off "Release (his contract comes off your books)" as before. The release message
+  repeats what is owed. Cap and contracts: a "Released players · still paid" list (name, through when, amount, and "On
+  this season's payroll"), the rule in the rules paragraph, and each future season says "$3.4M to released players".
+- Extensions: during the regular season until the trade deadline, your player in the last season of his contract has an
+  "Extend his contract" box on his page (where the contract box goes): his price a year, the length he wants, market
+  value ("what he could get next summer"), his mood factors, his price to you, payroll next season with him, and buttons
+  "1 more yr · $9.7M" … "4 more yrs" (2 at 32+). A star on a losing team: "He will not talk about an extension: he wants
+  to play for a winner." After signing: "Contract extension: $6.8M a year from 2016–17 through 2017–18. It takes over
+  from his current deal when this season's draft is over." News: "You extend X: $6.8M a year for 2 more seasons, through
+  2017–18." The cap sheet: "through 2015–16, then extended at $6.8M through 2017–18".
+
+**Code (app.js, contracts).**
+- `payroll(tid)` (top of app.js) now adds `deadPay(tid)`; `committed(y, tid)` counts extensions (`p.ext.sal` for seasons
+  after `p.exp` through `p.ext.exp`) and `deadFor(y, tid)`. So finances (per-game salary, luxury tax), signing room, the
+  AI re-sign check, trades (`tradePay`) and the cap sheet all see dead money and extensions with no other change.
+- `G.dead = [{ id, n, tid, sal, y0, y1 }]` (absent in older saves = nothing). `deadFor(y, tid)`: sum of entries for that
+  team covering season y, 0 while `opt("dead")` is off. `deadPay(tid) = deadFor(capYear(), tid)` (this season in the
+  season, next season in the offseason, so a contract that just ended never counts). `deadCost(p)` → `[[sal, y0, y1], …]`
+  (his contract from `capYear()` and any extension), `deadWords(parts)`.
+- `release(p)`: records dead money when the rule is on and he is yours, drops `p.ext`, `tid = -1`, `setAsk`, out of the
+  lineup order, emits `release` as before. The `release` act: `relArmed(p)` (UI.relId / UI.relT, 10 s) else arm and
+  re-render. `releaseBtn(p)`. Only your releases are recorded: computer teams cut only when a roster is over 15 (their
+  lowest-rated, usually minimum deals), and the check on R8 warned that charging them adds to the payroll squeeze. A team
+  you leave keeps paying what it owes (the entry keeps its `tid`).
+- With the rule off nothing counts; `on("seasonStart")` (app.js) clears the list then, and otherwise drops entries that
+  have ended. No set-off: if he signs elsewhere you still pay all of it.
+- Extensions: `extOpen(p)` (yours, regular season, `p.exp === season`, no extension yet, `G.day < DL()`), `extY(p)` (the
+  length he wants, fixed per player: 1–4, 1–2 at 32+ next season), `extAsk(p, y)` = fair(ovr, age + 1) × `mood(p).k`,
+  +5% per year away from `extY`, `canExtendAt` (hard cap only: next season's committed + price ≤ cap; soft cap allows going
+  over as for re-signing), `extend(p, y)` → "" or the reason, sets `p.ext = { sal, exp }`, news, emits `extend` (p, sal,
+  years). `applyExt()` on `draftEnd` (not fantasy): `p.sal / p.exp` take the new deal before the expiring-contract loop, so
+  he never reaches re-signing; `seasonStart` applies any left over. `extBox(p)` on the player sheet (the contract-box line:
+  `mine ? extBox(p)`); slot `extend-box` (p) inside it, before the buttons (mine, for builder 6's contract features).
+- `assetParts(p)`: the contract cost also counts extension years over his fair salary.
+
+**Code (office.js).** `SDEF.dead = 0`; the settings row pushed onto `SOPT`'s Money group; a `MIGRATIONS` step that keeps
+`G.dead` an array of well-formed entries (when present) and drops a malformed `p.ext`. `.btn.of-danger` in office.css.
+
+**Tests.** `tests/office-contracts.mjs` (in run-all): two taps (and a stale first tap asks again), rule off frees the
+salary, the settings row off by default with its description, rule on keeps this and future payrolls, the entry, cap
+sheet list and future-season line, per-game salary cost includes him, release message, signing him back costs both,
+extension box and lengths, stored deal and commitments, page and cap sheet, news, a star on a losing team says no, none
+from the deadline on, the deal takes over after the draft (not on the re-sign list), next season keeps only what is
+owed, rule off stops it counting, an overpaid extension lowers trade value; old/v21 and old/v20 saves: rule off, nothing
+owed, two-tap release frees salary, extensions work, migration idempotent. `tests/t31.mjs` now taps Release twice.
+
+**Phone check.** Roster > a player > Release: the button asks again in red; tap again. Office > League settings > Money:
+turn on "Released players are still paid", release someone with years left, then Office > Cap and contracts (or the cap
+button on a contract box): Released players. During the season, open a player whose contract ends this season: Extend
+his contract.

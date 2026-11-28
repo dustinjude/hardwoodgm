@@ -22,7 +22,7 @@ const ORD = (n) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 
 const off = () => (G.phase === "draft" && !(G.draft && G.draft.fantasy)) || G.phase === "resign" || G.phase === "fa";
 const team = (tid) => G.teams[tid];
 const roster = (tid) => G.players.filter((p) => p.tid === tid);
-const payroll = (tid) => roster(tid).reduce((s, p) => s + p.sal, 0);
+const payroll = (tid) => roster(tid).reduce((s, p) => s + p.sal, 0) + deadPay(tid);
 const byId = (id) => G.players.find((p) => p.id === id);
 const imp = (o) => (o <= 50 ? 0 : Math.pow((o - 50) / 10, 1.6));
 const lg = () => DATA.lg[Math.min(G.season, 2026)];
@@ -803,7 +803,51 @@ const canSign = (tid, p) => { const ask = tid === G.userTid ? userAsk(p) : p.ask
 const askFor = (p, y) => clamp(Math.round(userAsk(p) * (1 + .05 * Math.abs((y || p.askY) - p.askY)) * 10) / 10, MINSAL, MAXSAL);
 const capYear = () => (off() ? G.season + 1 : G.season);
 // Salary the user's team owes in season y: everyone whose contract runs through y.
-const committed = (y, tid = G.userTid) => roster(tid).filter((p) => (p.exp || 0) >= y).reduce((s, p) => s + p.sal, 0);
+// Salary a team owes in season y: everyone whose contract (or extension, p.ext) runs through y, and released players it
+// still pays under the "Released players are still paid" rule.
+const committed = (y, tid = G.userTid) => roster(tid).reduce((s, p) => s + ((p.exp || 0) >= y ? p.sal : p.ext && p.ext.exp >= y ? p.ext.sal : 0), 0) + deadFor(y, tid);
+/* Released players who are still paid (F10, R8): a league rule, "Released players are still paid" (opt("dead"), off
+   unless chosen; old saves have it off). G.dead = [{ id, n, tid, sal, y0, y1 }]: the team still pays sal a season from
+   y0 through y1, on its payroll, against the cap and in the luxury tax, until his contract would have ended. Only your
+   releases are recorded (computer teams cut only minimum-type players when a roster runs over 15). With the rule off
+   nothing counts, and the list is cleared when the next season starts. */
+const deadFor = (y, tid = G.userTid) => { if (!G.dead || !G.dead.length || !opt("dead")) return 0; let s = 0; for (const d of G.dead) if (d.tid === tid && d.y0 <= y && y <= d.y1) s += d.sal; return s; };
+const deadPay = (tid) => deadFor(capYear(), tid);
+// What releasing a player would cost under the rule: [salary a season, first season, last season] ([] = nothing owed).
+const deadCost = (p) => { const y0 = capYear(), parts = []; if ((p.exp || 0) >= y0) parts.push([p.sal, y0, p.exp]); if (p.ext && p.ext.exp >= Math.max(y0, (p.exp || 0) + 1)) parts.push([p.ext.sal, Math.max(y0, (p.exp || 0) + 1), p.ext.exp]); return parts; };
+const deadWords = (parts) => parts.map(([sal, a, b]) => (a === b ? `${money(sal)} for ${a === capYear() ? (off() ? "next season" : "this season") : seasonName(a)}` : `${money(sal)} a year through ${seasonName(b)}`)).join(", then ");
+function release(p) {
+	const was = p.tid, parts = opt("dead") && was === G.userTid ? deadCost(p) : [];
+	if (parts.length) { G.dead = G.dead || []; for (const [sal, y0, y1] of parts) G.dead.push({ id: p.id, n: p.n, tid: was, sal, y0, y1 }); }
+	delete p.ext; p.tid = -1; setAsk(p); G.order = G.order.filter((x) => x !== p.id); emit("release", p, was);
+	return parts;
+}
+/* In-season extensions (F10): a player of yours in the last season of his contract can sign on for more seasons, from
+   his page, any day of the regular season before the trade deadline, instead of waiting for the summer. The price is
+   what he would ask next summer (fair at next season's age) times his mood today, plus 5% for each year away from the
+   length he wants (extY, fixed per player). A star on a losing team can still say no (mood().no). The new deal is kept in
+   p.ext = { sal, exp } and starts next season: committed() counts it from then, and it takes over p.sal / p.exp when the
+   draft ends, so he never reaches the re-sign list. */
+const extOpen = (p) => !!p && p.tid === G.userTid && G.phase === "regular" && (p.exp || 0) === G.season && !p.ext && G.day < DL();
+const extY = (p) => (age(p) + 1 >= 32 ? 1 + (p.id % 2) : 1 + (p.id % 4));
+const extAsk = (p, y) => { const base = clamp(Math.round(fair(p.ovr, age(p) + 1) * mood(p).k * 10) / 10, MINSAL, MAXSAL); return clamp(Math.round(base * (1 + .05 * Math.abs((y || extY(p)) - extY(p))) * 10) / 10, MINSAL, MAXSAL); };
+const canExtendAt = (p, y) => !(hardCap() && !G.noCap && committed(G.season + 1) + extAsk(p, y) > opt("cap") + 1e-9);
+function extend(p, y) {
+	if (!extOpen(p)) return "He can't be extended now: only in the last season of his contract, before the trade deadline.";
+	if (mood(p).no) return "He will not talk about an extension: he wants to play for a winner.";
+	if (!(y >= 1 && y <= (age(p) + 1 >= 32 ? 2 : 4))) return "That length isn't on offer.";
+	if (!canExtendAt(p, y)) return `That would take you over the hard cap of ${money(opt("cap"))} next season.`;
+	const sal = extAsk(p, y); p.ext = { sal, exp: G.season + y };
+	news(`You extend ${p.n}: ${money(sal)} a year for ${y} more season${y > 1 ? "s" : ""}, through ${seasonName(G.season + y)}.`); emit("extend", p, sal, y);
+	return "";
+}
+// The extension takes over his contract when the draft ends (before contracts that ran out go to re-signing).
+function applyExt() { for (const p of G.players) if (p.ext) { if (p.tid >= 0 && (p.exp || 0) <= G.season) { p.sal = p.ext.sal; p.exp = p.ext.exp; } if ((p.exp || 0) >= p.ext.exp || p.tid < 0) delete p.ext; } }
+on("draftEnd", () => { if (!G.draft || !G.draft.fantasy) applyExt(); });
+on("seasonStart", () => {
+	for (const p of G.players) if (p.ext && p.tid >= 0 && (p.exp || 0) < G.season) { p.sal = p.ext.sal; p.exp = p.ext.exp; delete p.ext; }
+	if (G.dead) G.dead = opt("dead") ? G.dead.filter((d) => d.y1 >= G.season) : [];
+});
 const canSignAt = (p, y) => { const a = askFor(p, y), n = roster(G.userTid).length; return G.phase !== "resign" && n < RMAX && ((a <= 1.5 && (!hardCap() || n < 13)) || capFree() || (payroll(G.userTid) + a <= opt("cap") + 1e-9 && !broke())); };
 const canResignAt = (p, y) => !(hardCap() && !G.noCap && committed(capYear()) + askFor(p, y) > opt("cap") + 1e-9);
 // The contract box on a player's page: what he wants, why, what it does to your cap, and the lengths you can offer.
@@ -819,7 +863,7 @@ function dealBox(p, re) {
 	else if (ask <= 1.5) fit = `He asks ${money(1.5)} or less, so you can sign him even over the cap.`;
 	else if (broke()) fit = "You are too deep in debt, so the owner will only approve minimum deals.";
 	else if (ask <= room + 1e-9) fit = `You have ${money(room)} of cap room. Signing him at ${money(ask)} leaves ${money(room - ask)}.`;
-	else fit = `You have ${room > .05 ? money(room) + " of" : "no"} cap room and he wants ${money(ask)}, so you are ${money(ask - Math.max(0, room))} short. Make room by trading or releasing players with salary, or wait for his price to drop.`;
+	else fit = `You have ${room > .05 ? money(room) + " of" : "no"} cap room and he wants ${money(ask)}, so you are ${money(ask - Math.max(0, room))} short. Make room by trading${opt("dead") ? "" : " or releasing"} players with salary, or wait for his price to drop.`;
 	const btn = (y) => { const a = askFor(p, y), ok = re ? canResignAt(p, y) : canSignAt(p, y); return `<button class="btn ${y === y0 ? "go" : "alt"}" style="flex:1 1 40%" data-a="${re ? "resign" : "sign"}" data-id="${p.id}" data-y="${y}" ${ok ? "" : "disabled"}>${y} yr${y > 1 ? "s" : ""} · ${money(a)}</button>`; };
 	return `<section><h2 class="d">${re ? "His contract is up" : "What he wants"}</h2>
 	<div class="kv"><div><b>${money(ask)}</b><span>a year</span></div><div><b>${y0} yr${y0 > 1 ? "s" : ""}</b><span>wanted</span></div><div><b>${money(ask * y0)}</b><span>in total</span></div></div>
@@ -830,20 +874,42 @@ function dealBox(p, re) {
 	${agentHtml(p, re)}
 	<div class="row"><button class="btn alt" style="flex:1" data-a="cap">Your cap and contracts</button></div></section>`;
 }
+// Release takes two taps, a few seconds apart at most, so a slip of the finger can't cost a player (F10).
+const relArmed = (p) => UI.relId === p.id && Date.now() - (UI.relT || 0) < 10000;
+function releaseBtn(p) {
+	const parts = opt("dead") ? deadCost(p) : [], cost = parts.length ? `you still owe him ${deadWords(parts)}` : opt("dead") ? "nothing left to pay him" : "his contract comes off your books";
+	return relArmed(p) ? `<button class="btn alt of-danger" data-a="release" data-id="${p.id}">Tap again to release ${esc(p.n)}</button><p class="note">Releasing him: ${esc(cost)}.${parts.length ? " This league's rule: released players are still paid." : ""}</p>` : `<button class="btn alt" data-a="release" data-id="${p.id}">Release (${esc(cost)})</button>`;
+}
+// The extension box on your player's page during the season (F10), or the extension he has signed.
+function extBox(p) {
+	if (p.ext) return `<section><h2 class="d">Contract extension</h2><p class="note"><b>${money(p.ext.sal)} a year from ${seasonName((p.exp || G.season) + 1)} through ${seasonName(p.ext.exp)}.</b> It takes over from his current deal (${money(p.sal)} through ${seasonName(p.exp)}) when this season's draft is over.</p></section>`;
+	if (!extOpen(p)) return "";
+	const m = mood(p), y0 = extY(p), yMax = age(p) + 1 >= 32 ? 2 : 4, ny = G.season + 1, ask = extAsk(p, y0), pay = committed(ny), after = pay + ask, cap = opt("cap"), tax = TAXL(), left = DL() - G.day;
+	if (m.no) return `<section><h2 class="d">Extend his contract?</h2><p class="bad"><b>He will not talk about an extension: he wants to play for a winner.</b></p><p class="note">His contract ends after this season.</p></section>`;
+	const pctx = (d) => (d > 0 ? "+" : "−") + Math.round(Math.abs(d) * 100) + "%", mk = fair(p.ovr, age(p) + 1);
+	const fit = capFree() ? "There is no salary cap for you in this league." : `With him, your payroll for ${seasonName(ny)} would be ${money(after)}: ${after <= cap ? `${money(cap - after)} under the cap` : `${money(after - cap)} over the cap${hardCap() && !G.noCap ? ", which this league's hard cap does not allow" : ""}`}.${tax < 1e8 && after > tax ? ` That is above the luxury tax line of ${money(tax)}.` : ""}`;
+	const btn = (y) => `<button class="btn ${y === y0 ? "go" : "alt"}" style="flex:1 1 40%" data-a="extend" data-id="${p.id}" data-y="${y}" ${canExtendAt(p, y) ? "" : "disabled"}>${y} more yr${y > 1 ? "s" : ""} · ${money(extAsk(p, y))}</button>`;
+	return `<section><h2 class="d">Extend his contract</h2><p class="note">His contract ends after this season. You can extend it now, until the trade deadline (${left} day${left === 1 ? "" : "s"} left), instead of waiting for the summer. The new deal starts in ${seasonName(ny)}.</p>
+	<div class="kv"><div><b>${money(ask)}</b><span>a year</span></div><div><b>${y0} yr${y0 > 1 ? "s" : ""}</b><span>wanted</span></div><div><b>${money(ask * y0)}</b><span>in total</span></div></div>
+	<div class="list"><div><span>Market value <span class="sub">what he could get next summer</span></span><b>${money(mk)}</b></div>${m.f.map(([t, d]) => `<div><span>He ${esc(t)}</span><b class="${d > 0 ? "bad" : "good"}">${pctx(d)}</b></div>`).join("")}<div><span><b>His price to you</b></span><b>${money(ask)}</b></div></div>
+	<p class="note">${esc(fit)} Other lengths cost 5% more for each year of difference.</p>${slot("extend-box", p)}
+	<div class="row" style="flex-wrap:wrap">${[1, 2, 3, 4].slice(0, yMax).map(btn).join("")}</div></section>`;
+}
 // The user's cap sheet: payroll against the cap and tax line, the rules, every contract and future commitments.
 function capHtml() {
-	const cap = opt("cap"), cy = capYear(), ps = roster(G.userTid), cur = ps.filter((p) => (p.exp || 0) >= cy).sort((a, b) => b.sal - a.sal), up = ps.filter((p) => (p.exp || 0) < cy).sort((a, b) => b.ovr - a.ovr), pay = cur.reduce((s, p) => s + p.sal, 0), room = cap - pay, tax = TAXL(), hasTax = tax < 1e8;
+	const cap = opt("cap"), cy = capYear(), ps = roster(G.userTid), cur = ps.filter((p) => (p.exp || 0) >= cy).sort((a, b) => b.sal - a.sal), up = ps.filter((p) => (p.exp || 0) < cy).sort((a, b) => b.ovr - a.ovr), dead = opt("dead") ? (G.dead || []).filter((d) => d.tid === G.userTid && d.y1 >= cy) : [], deadNow = deadFor(cy), pay = cur.reduce((s, p) => s + p.sal, 0) + deadNow, room = cap - pay, tax = TAXL(), hasTax = tax < 1e8;
 	const scale = Math.max(hasTax ? tax * 1.08 : cap * 1.25, pay * 1.05), at = (x) => (x / scale * 100).toFixed(1) + "%";
 	const rules = capFree() && !G.noCap ? "There is no salary cap in this league: you can sign anyone. Other teams still keep to a budget." : hardCap() ? `Hard cap: no team may go over ${money(cap)}, even to re-sign its own players. Minimum deals (${money(1.5)} or less) are allowed only to fill a roster to 13, and trades over the cap may not add salary.` : `You can sign any free agent whose yearly price fits in your cap room, and anyone asking ${money(1.5)} or less at any time. You may go over the cap to re-sign your own players. In a trade while over the cap, you can take back up to 125% of the salary you send out.`;
 	return `<h2 class="d">Cap and payroll <small>${seasonName(cy)}</small></h2>
 	<div class="kv"><div><b>${money(pay)}</b><span>payroll</span></div><div><b>${money(cap)}</b><span>salary cap</span></div><div><b class="${room < 0 ? "bad" : "good"}">${money(Math.abs(room))}</b><span>${room < 0 ? "over the cap" : "cap room"}</span></div></div>
 	<div class="capbar" role="img" aria-label="Payroll ${money(pay)} against a ${money(cap)} cap${hasTax ? ` and a ${money(tax)} tax line` : ""}"><i style="width:${at(pay)}"></i><b style="left:${at(cap)}"><span>cap</span></b>${hasTax ? `<b style="left:${at(tax)}"><span>tax</span></b>` : ""}</div>
-	<p class="note">${esc(rules)} ${hasTax ? `Luxury tax: payroll above ${money(tax)} costs $1.50 for every dollar over, paid after the season${pay > tax ? `; you are ${money(pay - tax)} over, about ${money(1.5 * (pay - tax))} in tax` : `; you are ${money(tax - pay)} below it`}.` : "There is no luxury tax in this league."} Roster: ${cur.length} player${cur.length === 1 ? "" : "s"} under contract, ${RMIN} to ${RMAX} allowed.</p>
+	<p class="note">${esc(rules)}${opt("dead") ? " Released players are still paid in this league: their salaries stay on your payroll until their contracts would have ended." : ""} ${hasTax ? `Luxury tax: payroll above ${money(tax)} costs $1.50 for every dollar over, paid after the season${pay > tax ? `; you are ${money(pay - tax)} over, about ${money(1.5 * (pay - tax))} in tax` : `; you are ${money(tax - pay)} below it`}.` : "There is no luxury tax in this league."} Roster: ${cur.length} player${cur.length === 1 ? "" : "s"} under contract, ${RMIN} to ${RMAX} allowed.</p>
 	<h2 class="d" style="font-size:22px">Contracts for ${seasonName(cy)}</h2>
-	<div class="list">${cur.map((p) => `<div data-a="player" data-id="${p.id}" style="cursor:pointer"><span><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · ${p.ovr} overall · through ${seasonName(p.exp)}</span></span><b>${money(p.sal)}</b></div>`).join("") || '<div class="mute">Nobody is under contract.</div>'}</div>
+	<div class="list">${cur.map((p) => `<div data-a="player" data-id="${p.id}" style="cursor:pointer"><span><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · ${p.ovr} overall · through ${seasonName(p.exp)}${p.ext ? `, then extended at ${money(p.ext.sal)} through ${seasonName(p.ext.exp)}` : ""}</span></span><b>${money(p.sal)}</b></div>`).join("") || '<div class="mute">Nobody is under contract.</div>'}</div>
+	${dead.length ? `<h2 class="d" style="font-size:22px">Released players <small>still paid</small></h2><div class="list">${dead.slice().sort((a, b) => a.y0 - b.y0 || b.sal - a.sal).map((d) => `<div><span><b>${esc(d.n)}</b><span class="sub">${d.y0 > cy ? `from ${seasonName(d.y0)} ` : ""}through ${seasonName(d.y1)}</span></span><b>${d.y0 <= cy ? money(d.sal) : `<span class="mute">${money(d.sal)}</span>`}</b></div>`).join("")}<div><span><b>On this season's payroll</b></span><b>${money(deadNow)}</b></div></div>` : ""}
 	${up.length ? `<h2 class="d" style="font-size:22px">Contracts up</h2><div class="list">${up.map((p) => `<div data-a="player" data-id="${p.id}" style="cursor:pointer"><span><b>${esc(p.n)}</b><span class="sub">${p.ask != null ? (mood(p).no ? "will not re-sign" : `wants ${money(userAsk(p))} a year for ${p.askY} yr${p.askY > 1 ? "s" : ""}`) : "contract ending"}</span></span><b class="mute">${money(p.sal)}</b></div>`).join("")}</div>` : ""}
 	<h2 class="d" style="font-size:22px">Future seasons</h2>
-	<div class="list">${[cy + 1, cy + 2, cy + 3].map((y) => { const c = committed(y), k = ps.filter((p) => (p.exp || 0) >= y).length; return `<div><span>${seasonName(y)} <span class="sub">${k} player${k === 1 ? "" : "s"} signed</span></span><span style="text-align:right"><b>${money(c)}</b><span class="sub">${money(Math.max(0, cap - c))} room</span></span></div>`; }).join("")}</div>${slot("cap-bottom")}`;
+	<div class="list">${[cy + 1, cy + 2, cy + 3].map((y) => { const c = committed(y), k = ps.filter((p) => (p.exp || 0) >= y || (p.ext && p.ext.exp >= y)).length, dy = deadFor(y); return `<div><span>${seasonName(y)} <span class="sub">${k} player${k === 1 ? "" : "s"} signed${dy ? ` · ${money(dy)} to released players` : ""}</span></span><span style="text-align:right"><b>${money(c)}</b><span class="sub">${money(Math.max(0, cap - c))} room</span></span></div>`; }).join("")}</div>${slot("cap-bottom")}`;
 }
 // The development report: what changed for every player when ratings were updated after the last playoffs.
 const progRow = (p) => (G.prog && p.dvS === G.prog.s ? G.prog.rows.find((r) => r[0] === p.id) : null);
@@ -1057,7 +1123,7 @@ function startSeason() {
 // What a player is worth in a trade. Value climbs steeply at the top: one 95 is worth far more than three 80s.
 // assetParts = [what his play is worth, what his contract costs beyond a fair salary]; asset = the difference, the same
 // for every team (expansion keepers, sorting). assetFor(p, tid) is what one computer team would pay (F4).
-function assetParts(p) { const a = age(p) + (off() ? 1 : 0), e = p.ovr + (a <= 24 ? .6 * (p.pot - p.ovr) : a <= 26 ? .3 * (p.pot - p.ovr) : 0) - Math.max(0, a - 29) * 1.6, yrs = Math.max(1, p.exp - G.season + (off() ? 0 : 1)); return [Math.pow(Math.max(0, e - 58), 3) / 350, Math.max(0, p.sal - fair(Math.round(e), a)) * yrs * .35]; }
+function assetParts(p) { const a = age(p) + (off() ? 1 : 0), e = p.ovr + (a <= 24 ? .6 * (p.pot - p.ovr) : a <= 26 ? .3 * (p.pot - p.ovr) : 0) - Math.max(0, a - 29) * 1.6, yrs = Math.max(1, p.exp - G.season + (off() ? 0 : 1)); const fe = fair(Math.round(e), a); return [Math.pow(Math.max(0, e - 58), 3) / 350, (Math.max(0, p.sal - fe) * yrs + (p.ext ? Math.max(0, p.ext.sal - fe) * Math.max(0, p.ext.exp - p.exp) : 0)) * .35]; }
 function asset(p) { const [v, c] = assetParts(p); return v - c; }
 /* Where each computer team is headed: "win" (chasing a title), "build" (building for later) or "mid" (in between).
    Teams are ranked by team rating, with this season's record mixed in as the season goes on (as for the pick order):
@@ -1871,13 +1937,13 @@ function vSheet() {
 		if (mine && !G.auto) acts.push(`<div class="row"><button class="btn alt" style="flex:1" data-a="move" data-id="${p.id}" data-k="-1" ${idx <= 0 ? "disabled" : ""}>Move up</button><button class="btn alt" style="flex:1" data-a="move" data-id="${p.id}" data-k="1" ${idx < 0 || idx >= G.order.length - 1 ? "disabled" : ""}>Move down</button></div>`);
 		acts.push(`<div class="row"><button class="btn alt" style="flex:1" data-a="watch" data-id="${p.id}">${p.w ? "Stop watching" : "Add to watch list"}</button><button class="btn alt" style="flex:1" data-a="cmp" data-id="${p.id}">${UI.cmp === p.id ? "Stop comparing" : "Compare with…"}</button></div>`);
 		if (G.god) acts.push(`<p class="note">Commissioner edits</p>${[["Overall", "ovr", p.ovr], ["Potential", "pot", p.pot], ["Age", "age", age(p) + (off() ? 1 : 0)], ["Salary", "sal", money(p.sal)], ["Contract ends", "exp", p.exp || "–"]].map(([l, k, v]) => `<div class="row"><span style="flex:1">${l}: <b>${v}</b></span><button class="btn alt" style="width:auto" data-a="god" data-id="${p.id}" data-k="${k}" data-v="-1" aria-label="Lower ${l}">−</button><button class="btn alt" style="width:auto" data-a="god" data-id="${p.id}" data-k="${k}" data-v="1" aria-label="Raise ${l}">+</button></div>`).join("")}<div class="row">${p.inj ? `<button class="btn alt" style="flex:1" data-a="god" data-id="${p.id}" data-k="heal" data-v="0">Heal him</button>` : ""}${p.tid !== G.userTid ? `<button class="btn alt" style="flex:1" data-a="god" data-id="${p.id}" data-k="take" data-v="0">Move to my team</button>` : ""}</div>`);
-		if (mine && G.phase !== "playoffs") acts.push(`<button class="btn alt" data-a="release" data-id="${p.id}">Release (his contract comes off your books)</button>`);
+		if (mine && G.phase !== "playoffs") acts.push(releaseBtn(p));
 		h = `${cmpBlock(p)}<h2 class="d">${esc(p.n)} <small>${p.tid >= 0 ? esc(team(p.tid).region) : p.tid === -1 ? "Free agent" : "Draft prospect"}</small></h2>
 		<p class="note">${esc(p.pos)} · age ${age(p) + (off() ? 1 : 0)} · ${Math.floor(p.hgt / 12)}'${p.hgt % 12}"${p.dy ? ` · entered ${p.dy}` : ""}${p.slot && p.slot < 61 && !p.gen ? ` · pick ${p.slot} in real life` : ""}${p.tid >= 0 ? ` · ${money(p.sal)} a year through ${seasonName(p.exp)}` : ""}${p.aw ? ` · ${p.aw}× MVP` : ""}${p.inj ? ` · out ${p.inj} games${p.injN ? " (" + p.injN + ")" : ""}` : ""}</p>
 		${(() => { const r = progRow(p); return r ? `<p class="note"><b>Before ${seasonName(G.prog.s)}:</b> overall ${r[1]} → ${r[2]} (${r[2] >= r[1] ? "+" : "−"}${Math.abs(r[2] - r[1])}${progSplit(r) ? ": " + progSplit(r) : ""}), potential ${r[3]} → ${r[4]}.${(r[8] || []).length ? " " + esc(r[8].join(", ").replace(/^./, (c) => c.toUpperCase())) + "." : ""}${progBits(r) ? " Biggest changes: " + esc(progBits(r)) + "." : ""}</p>` : ""; })()}
 		${slot("player-top", p)}
 		${p.tid === -2 ? prospectBox(p) : ""}
-		${p.tid === -1 ? dealBox(p, false) : mine && G.phase === "resign" && p.ask != null ? dealBox(p, true) : ""}
+		${p.tid === -1 ? dealBox(p, false) : mine && G.phase === "resign" && p.ask != null ? dealBox(p, true) : mine ? extBox(p) : ""}
 		<div class="kv"><div><b>${p.ovr}</b><span>Overall</span></div><div><b>${p.pot}</b><span>Potential</span></div><div><b>${st[0] ? f1(st[2] / st[0]) : "–"}</b><span>Points</span></div><div><b>${st[0] ? f1(st[3] / st[0]) : "–"}</b><span>Rebounds</span></div><div><b>${st[0] ? f1(st[4] / st[0]) : "–"}</b><span>Assists</span></div><div><b>${st[0] ? f1(st[1] / st[0]) : "–"}</b><span>Minutes</span></div></div>
 		${[["Shot creation", 0], ["Inside scoring", 7], ["Three-point shot", 8], ["Three-point volume", 1], ["Free throws", 9], ["Passing", 2], ["Ball security", 10], ["Offensive rebounding", 11], ["Defensive rebounding", 12], ["Defense", 4], ["Rim protection", 13], ["Steals", 14], ["Stamina", 5]].filter((x) => p.r[x[1]] != null).map(([l, k]) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${p.r[k]}%"></i></div><b>${p.r[k]}</b></div>`).join("")}
 		${p.r.length >= 17 ? `<h2 class="d" style="font-size:22px">How he plays</h2>${(() => { const sy = styleOf(p); return sy.length ? sy.map(([l, w]) => `<p class="note"><b>${esc(l)}:</b> ${esc(w)}.</p>`).join("") : '<p class="note">A role player with no strong tendencies: takes the shots that come to him.</p>'; })()}${[["Shot volume", 16], ["Getting to the line", 15]].map(([l, k]) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${p.r[k]}%"></i></div><b>${p.r[k]}</b></div>`).join("")}<p class="note">Shot volume is how many of his team's plays he uses (shots, trips to the line and turnovers); getting to the line is how often he draws fouls. Both come from his real stats and decide what he does in games.</p>` : ""}
@@ -2033,7 +2099,8 @@ function act(a, d, el) {
 	else if (a === "trade") return doTrade();
 	else if (a === "auto") { G.auto = !G.auto; if (!G.auto) G.order = roster(G.userTid).sort((x, y2) => y2.ovr - x.ovr).map((p) => p.id); save(); }
 	else if (a === "move") { const i = G.order.indexOf(+d.id), j = i + (+d.k); if (i >= 0 && j >= 0 && j < G.order.length) { [G.order[i], G.order[j]] = [G.order[j], G.order[i]]; save(); } }
-	else if (a === "release") { const p = byId(+d.id), was = p.tid; p.tid = -1; setAsk(p); G.order = G.order.filter((x) => x !== p.id); emit("release", p, was); UI.sheet = null; save(); return toast(`${p.n} released.`); }
+	else if (a === "release") { const p = byId(+d.id); if (!p || p.tid !== G.userTid) return; if (!relArmed(p)) { UI.relId = p.id; UI.relT = Date.now(); UI.keepScroll = true; } else { UI.relId = null; const parts = release(p); UI.sheet = null; save(); return toast(`${p.n} released.${parts.length ? ` You still owe him ${deadWords(parts)}.` : ""}`); } }
+	else if (a === "extend") { const p = byId(+d.id), why = p ? extend(p, +d.y) : "He is not on your team."; UI.keepScroll = true; save(); if (why) return toast(why); toast(`${p.n} is extended through ${seasonName(p.ext.exp)}.`); return; }
 	else if (a === "sign") { const p = byId(+d.id), y = +d.y || p.askY; if (!canSignAt(p, y)) return; sign(p, G.userTid, askFor(p, y), y); if (!G.auto) G.order.push(p.id); news(`You sign ${p.n} for ${money(p.sal)} a year.`); UI.sheet = null; save(); return toast(`${p.n} signed.`); }
 	else if (a === "resign") { const p = byId(+d.id), y = +d.y || p.askY; if (mood(p).no) return toast(`${p.n} will not re-sign.`); if (!canResignAt(p, y)) return toast("The hard cap leaves no room to re-sign him."); const amt = askFor(p, y); sign(p, G.userTid, amt, y); news(`You re-sign ${p.n} for ${money(amt)} a year for ${y} year${y > 1 ? "s" : ""}.`); UI.sheet = null; save(); return toast(`${p.n} re-signed: ${money(amt)} a year through ${seasonName(p.exp)}.`); }
 	else if (a === "tpick") { const l = d.side === "A" ? UI.tradePA : UI.tradePB, i = l.indexOf(d.k); if (i < 0) l.push(d.k); else l.splice(i, 1); }

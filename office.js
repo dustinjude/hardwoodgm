@@ -117,3 +117,17 @@ MIGRATIONS.push((g) => {
 		if (after ? p.exp <= g.season : p.exp < g.season) { p.exp = g.season + (after ? 1 : 0); delete p.ask; delete p.askY; }
 	}
 });
+
+/* ---------- contracts with consequences (F10, R8) ----------
+   app.js (contracts): release() and the two-tap Release button, G.dead and deadFor() inside payroll() / committed(), the
+   cap sheet's "Released players" list, in-season extensions (extOpen, extAsk, extend, extBox, p.ext). Here: the league
+   rule in League settings > Money. Off unless chosen, so older leagues keep their balance. */
+SDEF.dead = 0;
+{ const g = SOPT.find((x) => x[0] === "Money"); if (g) g[1].push(["dead", "Released players are still paid", [[0, "Off"], [1, "On"]], "When on, releasing one of your players does not free his salary: it stays on your payroll, against the cap and in the luxury tax, until his contract would have ended. Off: his contract comes off your books at once."]); }
+// Saves from before this change have no G.dead and no p.ext (nothing owed, no extensions): keep it that way, and tidy a
+// malformed list or extension so payroll() never reads one. Idempotent.
+MIGRATIONS.push((g) => {
+	if (!g || !Array.isArray(g.players)) return;
+	if (g.dead != null) g.dead = Array.isArray(g.dead) ? g.dead.filter((d) => d && typeof d.tid === "number" && typeof d.sal === "number" && typeof d.y0 === "number" && typeof d.y1 === "number") : [];
+	for (const p of g.players) if (p && p.ext != null && !(typeof p.ext === "object" && typeof p.ext.sal === "number" && typeof p.ext.exp === "number")) delete p.ext;
+});

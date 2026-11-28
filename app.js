@@ -1543,8 +1543,9 @@ function roomLine(all) {
 // League files. One league's file is its save (the JSON of G), so every version of the game can import it; this version
 // adds the league's kept pieces (KEEP) as "hgKeep" and puts them back on import. "Back up all leagues" wraps several:
 // { hgm: "leagues", v: 1, made, leagues: [league file, …] }. Box scores stay out (one season's, and too big). The file
-// goes where the player chooses: inside the Claude app, Claude's own download; on the website, the share sheet (Save to
-// Files, AirDrop), or a plain download where sharing a file is not offered. Safari opens the share sheet only straight
+// goes where the player chooses: inside the Claude app, Claude's own download; on a phone or tablet, the share sheet
+// (Save to Files, AirDrop); on a computer, or where sharing a file is not offered, a plain download (a computer's share
+// menu has no way to just keep the file). Safari opens the share sheet only straight
 // from a tap, so the file is built and handed over before anything waits. Kept pieces not read from IndexedDB yet make
 // the tap wait instead: the box says "Getting the file ready", then offers a Save the file button (UI.file).
 const leagueWhere = (g) => (g.phase === "regular" ? `${seasonName(g.season)}, day ${g.day + 1}` : g.phase === "playoffs" ? `${seasonName(g.season)} playoffs` : `${g.season} offseason`);
@@ -1588,7 +1589,7 @@ function giveFile(f) {
 		return;
 	}
 	let file = null, can = false;
-	try { file = new File([f.text], f.name, { type: "application/json" }); can = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { can = false; }
+	try { file = new File([f.text], f.name, { type: "application/json" }); can = touchFirst() && !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { can = false; }
 	if (can) {
 		navigator.share({ files: [file] }).then(() => done("share"), (e) => {
 			const n = e && e.name;
@@ -1600,6 +1601,8 @@ function giveFile(f) {
 	}
 	download(f, done);
 }
+// A phone or tablet (a finger is the main pointer; iPadOS says it is a Mac with a touch screen).
+const touchFirst = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) || !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
 function download(f, done) {
 	try { const url = URL.createObjectURL(new Blob([f.text], { type: "application/json" })), a = document.createElement("a"); a.href = url; a.download = f.name; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); done("dl"); }
 	catch (e) { toast("The file could not be saved. Try again, or try another browser."); }

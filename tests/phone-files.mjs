@@ -24,7 +24,7 @@ const txt = (sel) => ev((sel) => (document.querySelector(sel)?.innerText || "").
 const shot = async (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
 const upload = async (sel, ...files) => { const inp = await page.$(sel); await inp.uploadFile(...files); await sleep(900); };
 
-await page.evaluateOnNewDocument(() => {
+const stubs = () => {
 	window.__share = { mode: "ok", calls: 0, files: [] };
 	Object.defineProperty(navigator, "canShare", { configurable: true, value: (d) => window.__share.mode !== "none" && !!(d && d.files && d.files.length) });
 	Object.defineProperty(navigator, "share", { configurable: true, value: (d) => {
@@ -36,7 +36,8 @@ await page.evaluateOnNewDocument(() => {
 	window.__dl = [];
 	const real = HTMLAnchorElement.prototype.click;
 	HTMLAnchorElement.prototype.click = function () { if (this.download) { const name = this.download; fetch(this.href).then((r) => r.text()).then((t) => window.__dl.push({ name, text: t })); return; } return real.call(this); };
-});
+};
+await page.evaluateOnNewDocument(stubs);
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(500);
 
 // ---------- a league with kept pieces ----------
@@ -133,6 +134,15 @@ check(res.n === 2 && (res.box.match(/Imported Boston Celtics/g) || []).length ==
 await shot("import-results");
 await click('.ph-imp [data-a="openleague"]', 0);
 check(await ev(() => !!window.HG.G && window.HG.G.teams[window.HG.G.userTid].ab === "BOS"), "Play opens an imported league");
+
+// ---------- a computer: a download, even where the browser could share a file ----------
+// (a computer's share menu offers Mail or AirDrop but no way to just keep the file)
+const desk = await browser.newPage(); watchErrors(desk, errors, { prefix: "desktop " }); await desk.setViewport({ width: 1200, height: 800 });
+await desk.evaluateOnNewDocument(stubs); await desk.goto(GAME, { waitUntil: "networkidle2" }); await sleep(400);
+await desk.evaluate(() => { const H = window.HG; H.UI.tab = "more"; H.render(); document.querySelector('[data-a="export"]').click(); }); await sleep(400);
+const dsk = await desk.evaluate(() => ({ shares: window.__share.calls, dl: window.__dl.map((d) => d.name), toast: document.querySelector(".toast")?.innerText || "" }));
+check(dsk.shares === 0 && dsk.dl.length === 1 && /\.json$/.test(dsk.dl[0]) && /Backup file downloaded/.test(dsk.toast), "on a computer Back up now downloads the file instead of opening a share menu", JSON.stringify(dsk));
+await desk.close();
 
 // ---------- a file from an older version ----------
 const old = await browser.newPage();

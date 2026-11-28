@@ -18,14 +18,16 @@ await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(600);
 // ---------- a coached game with three calls ----------
 await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); H.playDays(3); while (!(H.G.sched[H.G.day] || []).some((x) => x.includes(H.G.userTid))) H.playDays(1); H.UI.sheet = null; H.startCoach(false); });
 check(await until(() => !!document.querySelector('.sheet [data-a="cset"][data-k="off"][data-v="three"]')), "coach mode is open");
-await tap('.sheet [data-a="cset"][data-k="off"][data-v="three"]');   // before tip-off
+// (calls that differ from the coach's own plan, which picks its offense and defense by the matchup)
+const [OFF, DEF] = await ev(() => { const C = window.HG.UI.coach, c = C.game.T[C.side].c; return [c.off === "three" ? "in" : "three", c.def === "press" ? "pack" : "press"]; });
+await tap(`.sheet [data-a="cset"][data-k="off"][data-v="${OFF}"]`);   // before tip-off
 await ev(() => { const C = window.HG.UI.coach; C.started = true; while (C.game.slice < 12) C.game.step(); C.shown = C.game.ev.length; window.HG.render(); });
-await tap('.sheet [data-a="cset"][data-k="def"][data-v="press"]');   // after the first quarter
+await tap(`.sheet [data-a="cset"][data-k="def"][data-v="${DEF}"]`);   // after the first quarter
 await tap('.sheet [data-a="cto"]');                                  // a timeout
 const log = await ev(() => { const X = window.STORIES.STCO; return X && { bad: !!X.bad, start: X.start.c.off, log: X.log.map((l) => ({ slice: l.slice, off: l.c.off, def: l.c.def, to: l.to })) }; });
 console.log("log:", JSON.stringify(log));
 check(log && !log.bad && log.log.length === 3, "the calls are logged from the coach sheet's redraws", JSON.stringify(log));
-check(log.log[0].slice === 0 && log.log[0].off === "three" && log.log[1].slice === 12 && log.log[1].def === "press" && log.log[2].slice === 12 && log.log[2].to === log.log[1].to - 1, "...each with its minute: threes before tip-off, the press and a timeout after the first quarter");
+check(log.log[0].slice === 0 && log.log[0].off === OFF && log.log[1].slice === 12 && log.log[1].def === DEF && log.log[2].slice === 12 && log.log[2].to === log.log[1].to - 1, `...each with its minute: ${OFF} before tip-off, ${DEF} and a timeout after the first quarter`);
 await ev(() => window.HG.coachSim()); await sleep(300);
 const fin = await ev(() => { const H = window.HG, C = H.UI.coach, X = window.STORIES.STCO; return { final: C && C.final, i: X.i, n: H.G.log.length }; });
 check(fin.final != null && fin.i === fin.final, "the finished game is tied to its place in the game log", JSON.stringify(fin));
@@ -41,7 +43,7 @@ check(await until(() => /better than|worse than|level with/.test(document.queryS
 const R = await ev(() => { const S = window.STORIES, X = S.STCO, R = S.stCoachRes(X.i), peek = {}; S.stCoachGame(X, true, (us) => { peek.mine = [us.c.off, us.c.def, us.to]; }); S.stCoachGame(X, false, (us) => { peek.coach = [us.c.off, us.c.def, us.to]; }); return { mine: R.mine.length, coach: R.coach.length, d: R.d, se: R.se, words: S.stCoachWords(R), peek }; });
 console.log("replays:", JSON.stringify(R));
 check(R.mine === 200 && R.coach === 200 && R.se > 0 && R.se < 3, "200 practice games each way, with the uncertainty of the difference", JSON.stringify({ d: R.d, se: R.se }));
-check(R.peek.mine[0] === "three" && R.peek.mine[1] === "press" && R.peek.mine[2] === R.peek.coach[2] - 1 && R.peek.coach[1] !== "press", "a replay with your calls plays threes, the press and the timeout; the coach's plays his own", JSON.stringify(R.peek));
+check(R.peek.mine[0] === OFF && R.peek.mine[1] === DEF && R.peek.mine[2] === R.peek.coach[2] - 1 && R.peek.coach[1] !== DEF && R.peek.coach[0] !== OFF, "a replay with your calls plays them and the timeout; the coach's plays his own plan", JSON.stringify(R.peek));
 check(/^Your 3 calls: (\d+(\.\d)? points a game (better|worse) than|level with) the coach's own calls over 400 practice games \(200 each way; give or take [\d.]+/.test(R.words), "the line in plain words", R.words);
 const after = await ev(() => { const G = window.HG.G; return JSON.stringify([G.players.map((p) => p.s.slice(0, 4).join()).join("|"), G.log.length, G.teams.map((t) => t.w + "-" + t.l).join(), Object.keys(G.sc).length]); });
 check(after === before, "the practice games change nothing in the league");

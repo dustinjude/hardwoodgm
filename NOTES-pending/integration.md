@@ -56,9 +56,9 @@ cause, fix, test.
 - Cause, two ways, both from random retirements (the engine's new retirement odds: a veteran under contract may play on):
   1. 2 runs in 12: no one retiring after 2015–16 met the Hall of Fame bar (17,000 points, an MVP or 4 All-League),
      so History had no plaques and the plaque checks failed, then a throw.
-  2. 1 run in 12: the top-scoring retiree (Paul Pierce) had sat out the whole season, so his kept record rightly had
-     no league rows.
-- Fix: the record checked is the top scorer among retirees who played this season; and if nobody entered the Hall of
+  2. 1 run in 12: the top-scoring retiree (Paul Pierce) had no league row for the season (a row is written only for
+     a player with games who is on a team when the season ends), so his kept record rightly had none.
+- Fix: the record checked is the top scorer among retirees with a league row; and if nobody entered the Hall of
   Fame, the test plays on the way auto-play does (`autoSeason`) until someone does (a new check says so). The checks
   are unchanged.
 - Test: 10 runs in a row pass; a copy that empties the Hall of Fame first plays one more season and passes.

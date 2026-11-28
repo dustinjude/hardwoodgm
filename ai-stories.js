@@ -18,8 +18,8 @@
 
 /* ---------- shared ---------- */
 const ST = { cache: new Map(), pend: new Set(), lists: new Map(), unknown: [], odds: Object.create(null), ed: Object.create(null), pv: Object.create(null), soon: 0, del: "" };
-const ST_SEASONED = new Set(["recap", "news", "scout", "yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace"]);
-const ST_LABEL = { recap: "Game recap", news: "Newsletter", scout: "Scouting report", agent: "Agent", trade: "Trade talk", ask: "Assistant GM", yearbook: "Yearbook", preseason: "Season preview", series: "Series preview", seriesstory: "Series story", draftdesk: "Draft night", draftlookback: "Draft look-back", awardrace: "Award race" };
+const ST_SEASONED = new Set(["recap", "news", "scout", "yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "radio", "pressq", "press", "film", "mailbag", "voice"]);
+const ST_LABEL = { recap: "Game recap", news: "Newsletter", scout: "Scouting report", agent: "Agent", trade: "Trade talk", ask: "Assistant GM", yearbook: "Yearbook", preseason: "Season preview", series: "Series preview", seriesstory: "Series story", draftdesk: "Draft night", draftlookback: "Draft look-back", awardrace: "Award race", career: "Career story", plaque: "Hall of Fame plaque", realseason: "What really happened", franchise: "Franchise story", radio: "Radio call", pressq: "Press conference", press: "Press conference", film: "Film room", mailbag: "Fan mailbag", voice: "In his words" };
 const ST_SHOW = Object.create(null);   // kind -> (piece) => html: how a kept piece of that kind is drawn again
 const ST_INFO = Object.create(null);   // kind -> (key, r, text) => { title?, about? } for the scrapbook
 const ST_FACTS_MAX = 15000;            // the function refuses bodies over 16 000 characters
@@ -113,6 +113,28 @@ function stNames(extra) {
 	for (const n of extra || []) if (n && !known.has(String(n).toLowerCase())) known.set(String(n).toLowerCase(), {});
 	return known;
 }
+// The capitalised full names in a line that the game does not know (known: stNames(); full: its names with a space).
+function stScan(s, known, full) {
+	const out = [];
+	for (const m of String(s || "").matchAll(ST_NAME_RX)) {
+		const runs = [[]];
+		for (const x of m[0].split(/\s+/)) { const y = x.replace(/['’]s$/, ""); if (ST_STOP.has(y) || (!/\p{Ll}/u.test(y) && !/^\p{Lu}\.$/u.test(y))) runs.push([]); else runs[runs.length - 1].push(y); }
+		for (const parts of runs) {
+			if (parts.length < 2) continue;
+			const w = parts.join(" "), lw = w.toLowerCase(); if (known.has(lw) || full.some((n) => n.startsWith(lw + " ") || n.endsWith(" " + lw))) continue;
+			if (!out.includes(w)) out.push(w);
+		}
+	}
+	return out;
+}
+// A checker for replies the game shows piece by piece: (text) => the full names in it that the game does not know.
+// With only, just the names passed (the ones a feature sent) and the teams count, so any other person is caught.
+function stChecker(extra, only) {
+	let known; try { known = only ? new Map() : stNames(extra); } catch (e) { stErr("names", e); known = new Map(); }
+	if (only) for (const n of [...(extra || []), ...G.teams.flatMap((t) => [t.region + " " + t.name, t.name, t.region])]) if (n) known.set(String(n).toLowerCase(), {});
+	const full = [...known.keys()].filter((n) => n.includes(" "));
+	return (text) => { try { return stScan(text, known, full); } catch (e) { stErr("name check", e); return []; } };
+}
 // A function that escapes one line of a reply and links the names in it. key labels the unknown-name log.
 function stLinker(key, extra) {
 	let known; try { known = stNames(extra); } catch (e) { stErr("names", e); return esc; }
@@ -122,15 +144,7 @@ function stLinker(key, extra) {
 	return (line) => {
 		const s = String(line || "");
 		try {
-			for (const m of s.matchAll(ST_NAME_RX)) {
-				const runs = [[]];
-				for (const x of m[0].split(/\s+/)) { const y = x.replace(/['’]s$/, ""); if (ST_STOP.has(y) || (!/\p{Ll}/u.test(y) && !/^\p{Lu}\.$/u.test(y))) runs.push([]); else runs[runs.length - 1].push(y); }
-				for (const parts of runs) {
-					if (parts.length < 2) continue;
-					const w = parts.join(" "), lw = w.toLowerCase(); if (known.has(lw) || full.some((n) => n.startsWith(lw + " ") || n.endsWith(" " + lw))) continue;
-					if (!ST.unknown.some((u) => u.key === key && u.name === w)) { ST.unknown.push({ key, name: w }); if (ST.unknown.length > 200) ST.unknown.shift(); try { console.info("Hardwood GM stories: a name the game doesn't know in " + key + ": " + w); } catch (e) { /* ignore */ } }
-				}
-			}
+			for (const w of stScan(s, known, full)) if (!ST.unknown.some((u) => u.key === key && u.name === w)) { ST.unknown.push({ key, name: w }); if (ST.unknown.length > 200) ST.unknown.shift(); try { console.info("Hardwood GM stories: a name the game doesn't know in " + key + ": " + w); } catch (e) { /* ignore */ } }
 		} catch (e) { stErr("name check", e); }
 		if (!rx) return esc(s);
 		let out = "", last = 0; rx.lastIndex = 0;
@@ -227,7 +241,7 @@ function stScrapSection() {
 	return `<section><h2 class="d">Scrapbook <small>${all.length} piece${all.length === 1 ? "" : "s"}</small></h2><p class="note">Claude pieces you kept with the Keep button, newest season first. They are saved on this phone, in this browser.</p>
 	${[...by.entries()].map(([s, ps], i) => `<details class="st-fold st-season"${i === 0 ? " open" : ""}><summary>${seasonName(s)} · ${ps.length} piece${ps.length === 1 ? "" : "s"}</summary><div class="list">${ps.map(row).join("")}</div></details>`).join("")}</section>`;
 }
-addSlot("league-bottom", (tab) => (tab === "history" ? stYearList() + stScrapSection() : ""));
+addSlot("league-bottom", (tab) => (tab === "history" ? stYearList() + stHofSection() + stScrapSection() : ""));
 
 /* ---------- season yearbook (C1) ----------
    One tap on a season's sheet (League > History > a season), or on the Home card after the Finals, and Claude writes
@@ -774,4 +788,130 @@ addSlot("awards-bottom", () => {
 	return stRaceList("Sixth Man", L["Sixth Man"]) + stRaceList("Most Improved", L["Most Improved"]) + `<section><h2 class="d">The race column <small>week ${Math.floor(G.day / 7) + 1}</small></h2><p class="note">The ladders on this page are the game's own award scoring, the same it uses to hand out the awards when the regular season ends.</p>${col}</section>`;
 });
 
-window.STORIES = { ST, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+/* ---------- career stories and Hall of Fame plaques (C12) ----------
+   Any player with three or more seasons (in this league, plus his real seasons before it) can have his career told on
+   his page, in the third person. When a notable player retires, the game keeps a small record of his career before
+   endSeason removes him (KEEP "career", key "<season>:<id>"): notable is the game's own test, the Hall of Fame's
+   (17,000 points, an MVP or 4 All-League teams) or the retirement news line's (more than 12,000 points or an MVP).
+   Home lists that offseason's retirees; League > History lists the Hall of Fame with a short plaque for each, kept on
+   its own once written (KEEP "plaque"). Facts are his league rows and the real stats from hist.json: no real awards,
+   titles or anything off the court. Players the game made up have no real seasons. */
+const ST_HOF_PTS = 17000, ST_NEWS_PTS = 12000, ST_CAREER_MAX = 15;
+const stAllLeague = (aws) => (aws || []).filter((x) => x[1] === "All-League").length;
+const stNotable = (p) => p.c[1] > ST_NEWS_PTS || p.c[1] >= ST_HOF_PTS || (p.aw || 0) > 0 || stAllLeague(p.aws) >= 4;
+const stSlug = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
+// A career as the game knows it: from a player still in the league, or kept when he retired (y = that season).
+function stCareerRec(p, y) {
+	let real = []; try { real = realRows(p).map((x) => x.slice(0, 8)); } catch (e) { real = []; }
+	return { v: 1, id: p.id, n: p.n, pos: p.pos, born: p.born, gen: !!p.gen, age: age(p) + (y == null && off() ? 1 : 0), y: y == null ? null : y, dy: p.dy || 0, slot: p.slot && p.slot < 61 && !p.gen ? p.slot : 0, mine: !!p.mine, aw: p.aw || 0, aws: (p.aws || []).map((x) => [x[0], x[1]]), c: (p.c || [0, 0, 0, 0]).slice(0, 4), h: (p.h || []).map((x) => x.slice(0, 14)), hp: (p.hp || []).map((x) => x.slice(0, 13)), tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "", hof: false, real };
+}
+// Real seasons for a kept record whose real rows could not be read when he retired (hist.json was still loading).
+const stRealOf = (r) => { if (r.real && r.real.length) return r.real; try { return realRows({ n: r.n, born: r.born, gen: r.gen, h: r.h }).map((x) => x.slice(0, 8)); } catch (e) { return []; } };
+const stSeasons = (r) => (r.h || []).length + stRealOf(r).length;
+on("seasonEnd", (S, champ, gone) => {
+	const ps = [...(gone || [])].map(byId).filter((p) => p && p.tid !== -2 && stNotable(p)).sort((a, b) => b.c[1] - a.c[1]).slice(0, ST_CAREER_MAX);
+	for (const p of ps) { const r = stCareerRec(p, S); r.hof = (G.hof || []).some((h) => h.y === S && h.n === p.n); stPut("career", S + ":" + p.id, r); }
+});
+const stPg3 = (gp, pts, reb, ast) => `${f1(pts / (gp || 1))} pts, ${f1(reb / (gp || 1))} reb, ${f1(ast / (gp || 1))} ast`;
+// The game's own summary of a career: teams by run of seasons, titles, awards, best season.
+function stCareerSum(r) {
+	const h = r.h || [], teams = [];
+	for (const x of h) { const t = teams[teams.length - 1]; if (t && t.ab === x[1] && t.to === x[0] - 1) { t.to = x[0]; t.n++; } else teams.push({ ab: x[1], from: x[0], to: x[0], n: 1 }); }
+	const champOf = (s) => { const hh = G.history.find((y) => y.s === s); return hh ? hh.champ : ""; };
+	const titles = h.filter((x) => champOf(x[0]) === x[1]).map((x) => ({ s: x[0], ab: x[1] }));
+	const by = {}; for (const [s, l] of r.aws || []) (by[l] = by[l] || []).push(s);
+	const awards = Object.entries(by).map(([l, ys]) => `${l} (${ys.map((y) => seasonName(y)).join(", ")})`);
+	const best = h.filter((x) => x[3] >= 20).sort((a, b) => b[5] / b[3] - a[5] / a[3])[0] || null;
+	return { teams, titles, awards, best };
+}
+function stCareerFacts(r, plaque) {
+	const real = stRealOf(r), S = stCareerSum(r), row = (x) => ({ s: seasonName(x[0]), t: x[1], ovr: x[2], gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) });
+	const f = { n: r.n, pos: r.pos, age: r.age, gen: !!r.gen, status: r.y != null ? `retired after the ${seasonName(r.y)} season, at ${r.age}` : r.tid >= 0 ? `still playing, age ${r.age}, for the ${stFull(r.tid)}` : `still playing, age ${r.age}, a free agent`,
+		entered: r.dy || 0, slot: r.slot || 0, mine: !!r.mine, real: real.slice(-12).map((x) => ({ s: seasonName(x[0]), t: x[1], gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) })), realN: real.length,
+		league: (r.h || []).slice(-22).map(row), playoffs: (r.hp || []).slice(-22).map((x) => ({ s: seasonName(x[0]), t: x[1], gp: x[2], line: stPg3(x[2], x[4], x[5], x[6]) })),
+		teams: S.teams.map((t) => `${t.ab} ${t.from === t.to ? seasonName(t.from) : seasonName(t.from) + " to " + seasonName(t.to)} (${t.n} season${t.n > 1 ? "s" : ""})`),
+		titles: S.titles.map((t) => `${seasonName(t.s)} with ${t.ab}`), awards: S.awards, mvp: r.aw || 0,
+		best: S.best ? `${seasonName(S.best[0])} with ${S.best[1]}: ${stPg3(S.best[3], S.best[5], S.best[6], S.best[7])}, overall ${S.best[2]}` : "",
+		career: { gp: r.c[0], pts: r.c[1], reb: r.c[2], ast: r.c[3], withReal: real.length > 0 }, hof: !!r.hof, plaque: !!plaque };
+	return stFit(plaque ? "plaque" : "career", f, [(x) => { x.playoffs = x.playoffs.slice(-8); }, (x) => { x.league = x.league.slice(-12); }, (x) => { x.real = x.real.slice(-5); }]);
+}
+const stCareerKept = (y, id) => stKept("career", y + ":" + id);
+AIF.career = (key) => {
+	const [, s, id, k] = key.split(":");
+	if (k === "r") { const r = stCareerKept(+s, +id); return r ? stCareerFacts(r) : null; }
+	const p = byId(+id); if (!p || +s !== G.season) return null; const r = stCareerRec(p, null); return stSeasons(r) >= 3 ? stCareerFacts(r) : null;
+};
+// The Hall of Fame entry behind a plaque key, and its kept career record when there is one.
+function stHofOf(y, slug) { return (G.hof || []).find((h) => h.y === y && stSlug(h.n) === slug) || null; }
+function stHofRec(h) { const L = stList("career"); if (!L) return L; for (const r of L.values()) if (r.y === h.y && r.n === h.n) return r; return null; }
+AIF.plaque = (key) => {
+	const [, y, slug] = key.split(":"), h = stHofOf(+y, slug); if (!h) return null;
+	const r = stHofRec(h);
+	if (r) return stCareerFacts({ ...r, hof: true }, true);
+	return { n: h.n, thin: true, hofLine: `retired after the ${seasonName(h.y)} season with ${h.gp} games and ${h.pts} points${h.mvp ? ", " + h.mvp + " MVP award" + (h.mvp > 1 ? "s" : "") : ""}`, plaque: true };
+};
+const stCareerBy = (r) => (r.gen || !stRealOf(r).length ? "Written by Claude from his stats in this league." : "Written by Claude from his league and real stats. His real seasons are stats only: no real awards or titles.");
+const stCareerOpts = (r, key) => ({ btn: "Tell his career story", about: `Sends his seasons${r.gen ? "" : " (real ones before this league too)"}, awards, titles and teams to Claude, which writes the story of his career.`, wait: "Writing his career story…", by: stCareerBy(r), head: true, show: (x) => stFolded(x.text, stLinker(key, [r.n]), true) });
+ST_INFO.career = (key) => { const [, s, id, k] = key.split(":"), r = k === "r" ? stCareerKept(+s, +id) : byId(+id); return r ? { title: "Career story: " + r.n, about: k === "r" ? "Retired after " + seasonName(+s) : "Through " + seasonName(+s) } : {}; };
+ST_SHOW.career = (piece) => stFolded(piece.text, stLinker(piece.key), true);
+// The plaque: kept on its own as soon as it is finished.
+const stPlaqueKey = (h) => `plaque:${h.y}:${stSlug(h.n)}`;
+function stPlaqueKeep(key, r) {
+	const [, y, slug] = key.split(":"), h = stHofOf(+y, slug), kept = stKept("plaque", y + ":" + slug);
+	if (!h || !r || r.st !== "done" || !r.text || (kept && kept.text === r.text)) return;
+	stPut("plaque", y + ":" + slug, { v: 1, y: +y, n: h.n, text: r.text, made: Date.now() });
+}
+ST_AUTO.plaque = (key, r) => { stPlaqueKeep(key, r); return '<p class="note">Kept with his Hall of Fame entry on this phone.</p>'; };
+ST_INFO.plaque = (key) => { const [, y, slug] = key.split(":"), h = stHofOf(+y, slug); return h ? { title: "Plaque: " + h.n } : {}; };
+const stHofLine = (h) => `Retired after ${seasonName(h.y)} · ${Number(h.gp).toLocaleString()} games · ${Number(h.pts).toLocaleString()} points${h.mvp ? ` · ${h.mvp} MVP${h.mvp > 1 ? "s" : ""}` : ""}`;
+function stPlaqueBox(h) {
+	const key = stPlaqueKey(h), kept = stKept("plaque", h.y + ":" + stSlug(h.n)), rec = stHofRec(h);
+	if (kept === undefined || rec === undefined) return '<p class="note">Looking for his plaque…</p>';
+	if (kept && !AI[key]) return `<div class="recap st-plaque">${aiText(kept.text, true)}<p class="note">Written by Claude from his ${rec && !rec.gen && stRealOf(rec).length ? "league and real stats" : "stats in this league"}. Kept on this phone.</p></div>`;
+	return aiBox(key, { btn: "Write his plaque", about: rec ? "Sends his career to Claude, which writes a short Hall of Fame plaque. It is kept on this phone." : "He retired before the game kept career records, so the plaque is written from his Hall of Fame line only.", wait: "Writing the plaque…", by: rec ? stCareerBy(rec) : "Written by Claude from his Hall of Fame line.", head: true, show: (x) => `<div class="st-plaque">${aiText(x.text, true)}</div>` });
+}
+// The game's facts box for a career: seasons, teams, titles, awards, totals.
+function stCareerBox(r) {
+	const S = stCareerSum(r), real = stRealOf(r);
+	return `<div class="st-facts"><span><b>Career:</b> ${Number(r.c[0]).toLocaleString()} games, ${Number(r.c[1]).toLocaleString()} points (${stPg3(r.c[0], r.c[1], r.c[2], r.c[3])})${real.length ? ", his real seasons before this league included" : ""}.</span>${S.teams.length ? `<span><b>Teams here:</b> ${esc(S.teams.map((t) => `${t.ab} ${seasonName(t.from)}${t.n > 1 ? " to " + seasonName(t.to) : ""}`).join(", "))}</span>` : ""}${S.titles.length ? `<span><b>Titles:</b> ${esc(S.titles.map((t) => seasonName(t.s) + " " + t.ab).join(", "))}</span>` : ""}${S.awards.length ? `<span><b>Awards:</b> ${esc(S.awards.filter((a) => !/^All-Star/.test(a)).join("; ") || "All-Star selections")}</span>` : ""}${real.length ? `<span class="note">${real.length} real season${real.length > 1 ? "s" : ""} before this league (stats from the game's real data).</span>` : r.gen ? '<span class="note">A player the game created: no real seasons.</span>' : ""}</div>`;
+}
+SHEETS.stcareer = (s) => {
+	const r = stCareerKept(s.y, s.id); if (r === undefined) return '<p class="note">Opening his career…</p>';
+	if (!r) return '<h2 class="d">Career story</h2><p class="note">This career is no longer kept on this phone.</p>';
+	const key = `career:${s.y}:${s.id}:r`, h = r.hof ? (G.hof || []).find((x) => x.y === r.y && x.n === r.n) : null;
+	return `<h2 class="d">${esc(r.n)} <small>${esc(r.pos)} · retired at ${r.age}</small></h2><p class="note">Retired after the ${seasonName(r.y)} season${r.ab ? `, last with ${esc(r.ab)}` : ""}${r.hof ? " · Hall of Fame" : ""}${r.mine ? " · drafted by you" : ""}.</p>${stCareerBox(r)}
+	${aiBox(key, stCareerOpts(r, key))}${h ? `<h2 class="d" style="font-size:22px">Hall of Fame plaque</h2>${stPlaqueBox(h)}` : ""}`;
+};
+SHEETS.stplaque = (s) => {
+	const h = stHofOf(s.y, s.slug); if (!h) return '<h2 class="d">Hall of Fame</h2><p class="note">This entry is no longer in the Hall of Fame.</p>';
+	const rec = stHofRec(h);
+	return `<h2 class="d">${esc(h.n)} <small>Hall of Fame</small></h2><p class="note">${esc(stHofLine(h))}</p>${rec ? stCareerBox(rec) : ""}${stPlaqueBox(h)}${rec ? `<button class="btn alt" data-a="stcareer" data-y="${rec.y}" data-id="${rec.id}">Read his career story</button>` : ""}`;
+};
+ACTS.stcareer = (d) => { UI.sheet = { k: "stcareer", y: +d.y, id: +d.id, i: "car" + d.y + "-" + d.id }; stNeed([["career", d.y + ":" + d.id]]).then(stRender); };
+ACTS.stplaque = (d) => { UI.sheet = { k: "stplaque", y: +d.y, slug: d.slug, i: "hof" + d.y + d.slug }; stList("career"); stKept("plaque", d.y + ":" + d.slug); };
+function stHofSection() {
+	const hof = (G.hof || []).slice(0, 40); if (!hof.length) return "";
+	const P = stList("plaque");
+	return `<section><h2 class="d">Hall of Fame plaques</h2><p class="note">Tap a Hall of Famer for his plaque, written by Claude the first time and then kept on this phone.</p><div class="list">${hof.map((h) => `<button class="st-row" data-a="stplaque" data-y="${h.y}" data-slug="${esc(stSlug(h.n))}"><span><b>${esc(h.n)}</b><span class="sub">${esc(stHofLine(h))}</span></span><span class="mute">${P && P.has(h.y + ":" + stSlug(h.n)) ? "Plaque ›" : "›"}</span></button>`).join("")}</div></section>`;
+}
+// Home, in the offseason: this year's notable retirees.
+addSlot("home-top", () => {
+	if (!off() || !G.history[0] || G.history[0].s !== G.season) return "";
+	const L = stList("career"); if (!L) return "";
+	const rs = [...L.values()].filter((r) => r.y === G.season).sort((a, b) => b.c[1] - a.c[1]); if (!rs.length) return "";
+	return `<section><h2 class="d">Retiring this year</h2><p class="note">The game's notable retirees: a Hall of Fame career, more than 12,000 points or an MVP. Tap one for the story of his career.</p><div class="list">${rs.slice(0, 6).map((r) => `<button class="st-row${r.mine ? " me" : ""}" data-a="stcareer" data-y="${r.y}" data-id="${r.id}"><span><b>${esc(r.n)}</b><span class="sub">${r.hof ? "Hall of Fame · " : ""}${Number(r.c[1]).toLocaleString()} points${r.aw ? ` · ${r.aw} MVP${r.aw > 1 ? "s" : ""}` : ""}${r.ab ? " · last with " + esc(r.ab) : ""}</span></span><span class="mute">›</span></button>`).join("")}</div></section>`;
+});
+// The player page: pieces from this file in one section (the career story here; "In his words" adds to it).
+const ST_PLAYER = [];
+ST_PLAYER.push((p) => {
+	if (p.tid === -2) return "";
+	const r = stCareerRec(p, null); if (stSeasons(r) < 3) return "";
+	const key = `career:${G.season}:${p.id}:${(p.h || []).length}`;
+	return `<p class="note"><b>His career story</b></p>${aiBox(key, stCareerOpts(r, key))}`;
+});
+addSlot("player-stats", (p) => {
+	const parts = []; for (const f of ST_PLAYER) { try { const h = f(p); if (h) parts.push(h); } catch (e) { stErr("player page", e); } }
+	return parts.length ? `<section class="st-player"><h2 class="d" style="font-size:22px">Stories</h2>${parts.join("")}</section>` : "";
+});
+
+window.STORIES = { ST, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

@@ -1360,8 +1360,10 @@ const BX = {
 // Values must survive structured cloning (plain objects, arrays, numbers, strings). All calls return promises.
 //   KEEP.put(kind, key, value, id?)  KEEP.get(kind, key, id?)  KEEP.list(kind, id?) -> [{ key, value }] sorted by key
 //   KEEP.del(kind, key, id?)  KEEP.dropLeague(id)      id defaults to the current league (G.id)
+//   KEEP.all(id) reads a whole league into memory; KEEP.now(id) then gives its records at once, as [kind|key, value]
+//   pairs (league files carry them; a tap that saves a file must not wait); KEEP.restore(id, pairs) puts them back.
 const KEEP = {
-	db: null, opening: null, mem: new Map(),
+	db: null, opening: null, mem: new Map(), ready: new Set(), gone: new Set(),
 	lid: (id) => String(id != null ? id : (G && G.id) || "1"),
 	k: (id, kind, key) => `${KEEP.lid(id)}|${kind}|${key}`,
 	copy: (v) => { try { return typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v)); } catch (e) { return JSON.parse(JSON.stringify(v)); } },
@@ -1374,19 +1376,29 @@ const KEEP = {
 	},
 	// Runs fn(store) in a transaction once the database is open; resolves with fn's request result, or fb without IndexedDB.
 	tx(mode, fn, fb) { return KEEP.open().then((ok) => new Promise((res) => { if (!ok || !KEEP.db) return res(fb); try { const t = KEEP.db.transaction("keep", mode), rq = fn(t.objectStore("keep")); t.oncomplete = () => res(rq && "result" in rq ? rq.result : fb); t.onerror = t.onabort = () => res(fb); } catch (e) { res(fb); } })); },
-	put(kind, key, value, id) { const k = KEEP.k(id, kind, key), v = KEEP.copy(value); KEEP.mem.set(k, v); return KEEP.tx("readwrite", (st) => st.put(v, k), undefined).then(() => true); },
+	put(kind, key, value, id) { const k = KEEP.k(id, kind, key), v = KEEP.copy(value); KEEP.mem.set(k, v); KEEP.gone.delete(k); return KEEP.tx("readwrite", (st) => st.put(v, k), undefined).then(() => true); },
 	get(kind, key, id) { const k = KEEP.k(id, kind, key); if (KEEP.mem.has(k)) return Promise.resolve(KEEP.copy(KEEP.mem.get(k))); return KEEP.tx("readonly", (st) => st.get(k), undefined).then((v) => { if (v === undefined) return undefined; if (!KEEP.mem.has(k)) KEEP.mem.set(k, v); return KEEP.copy(KEEP.mem.get(k)); }); },
 	list(kind, id) {
-		const pre = KEEP.k(id, kind, ""), rg = () => IDBKeyRange.bound(pre, pre + "￿");
-		return Promise.all([KEEP.tx("readonly", (st) => st.getAllKeys(rg()), []), KEEP.tx("readonly", (st) => st.getAll(rg()), [])]).then(([ks, vs]) => {
-			(ks || []).forEach((k, i) => { if (!KEEP.mem.has(k)) KEEP.mem.set(k, vs[i]); });
-			return [...KEEP.mem.keys()].filter((k) => k.startsWith(pre)).sort().map((k) => ({ key: k.slice(pre.length), value: KEEP.copy(KEEP.mem.get(k)) }));
-		});
+		const pre = KEEP.k(id, kind, "");
+		return KEEP.range(pre).then(() => [...KEEP.mem.keys()].filter((k) => k.startsWith(pre)).sort().map((k) => ({ key: k.slice(pre.length), value: KEEP.copy(KEEP.mem.get(k)) })));
 	},
-	del(kind, key, id) { const k = KEEP.k(id, kind, key); KEEP.mem.delete(k); return KEEP.tx("readwrite", (st) => st.delete(k), undefined).then(() => true); },
+	// Reads every stored record whose key starts with pre into memory (keys and values in one transaction; what memory
+	// already holds is newer, and a key deleted in this visit stays deleted).
+	range(pre) {
+		return KEEP.tx("readonly", (st) => { const r = IDBKeyRange.bound(pre, pre + "￿"), ks = st.getAllKeys(r), vs = st.getAll(r); return { get result() { return [ks.result || [], vs.result || []]; } }; }, null)
+			.then((kv) => { if (kv) kv[0].forEach((k, i) => { if (!KEEP.mem.has(k) && !KEEP.gone.has(k)) KEEP.mem.set(k, kv[1][i]); }); });
+	},
+	all(id) { const lid = KEEP.lid(id); return KEEP.range(lid + "|").then(() => { KEEP.ready.add(lid); return KEEP.now(lid); }); },
+	now(id) { const pre = KEEP.lid(id) + "|"; return [...KEEP.mem.keys()].filter((k) => k.startsWith(pre)).sort().map((k) => [k.slice(pre.length), KEEP.mem.get(k)]); },
+	restore(id, pairs) {
+		const pre = KEEP.lid(id) + "|", ok = (Array.isArray(pairs) ? pairs : []).filter((x) => Array.isArray(x) && typeof x[0] === "string" && x[0].indexOf("|") > 0 && x[1] !== undefined).map(([rk, v]) => [pre + rk, KEEP.copy(v)]);
+		for (const [k, v] of ok) { KEEP.mem.set(k, v); KEEP.gone.delete(k); }
+		return KEEP.tx("readwrite", (st) => { let rq = null; for (const [k, v] of ok) rq = st.put(v, k); return rq; }, undefined).then(() => ok.length);
+	},
+	del(kind, key, id) { const k = KEEP.k(id, kind, key); KEEP.mem.delete(k); KEEP.gone.add(k); return KEEP.tx("readwrite", (st) => st.delete(k), undefined).then(() => true); },
 	// Forget everything kept for a league (when it is deleted, or when a new league reuses its id).
 	dropLeague(id) {
-		const pre = KEEP.lid(id) + "|"; for (const k of [...KEEP.mem.keys()]) if (k.startsWith(pre)) KEEP.mem.delete(k);
+		const pre = KEEP.lid(id) + "|"; for (const k of [...KEEP.mem.keys()]) if (k.startsWith(pre)) { KEEP.mem.delete(k); KEEP.gone.add(k); }
 		return KEEP.tx("readwrite", (st) => st.delete(IDBKeyRange.bound(pre, pre + "￿")), undefined).then(() => true);
 	} };
 /* ---------- season snapshot ---------- */
@@ -1473,7 +1485,7 @@ function save(now) {
 	if (!G) return false; G.id = G.id || "1"; if (!G.uid) G.uid = newUid(); BX.flush();
 	const s = JSON.stringify(G), t = team(G.userTid);
 	let ok = store.set(keyOf(G.id), s);
-	if (ok) { const a = leagues().filter((x) => x.id !== G.id); a.unshift({ id: G.id, name: t.region + " " + t.name, season: G.season, t: Date.now(), size: s.length, uid: G.uid }); ok = store.set(IDX, JSON.stringify(a)) && store.set(CUR, G.id); }
+	if (ok) { const a = leagues(), was = a.find((x) => x.id === G.id), rest = a.filter((x) => x !== was); rest.unshift({ id: G.id, name: t.region + " " + t.name, season: G.season, t: Date.now(), size: s.length, uid: G.uid, ...(was && was.src ? { src: was.src } : {}) }); ok = store.set(IDX, JSON.stringify(rest)) && store.set(CUR, G.id); }
 	ROOM.used = null; saved(ok);
 	emit("save", G, ok);
 	if (now && ok) cloudSave();
@@ -1515,6 +1527,137 @@ function roomLine(all) {
 	const ls = leagues(), used = all ? roomUsed() : ls.reduce((a, l) => a + leagueBytes(l), 0), big = ls.slice().sort((a, b) => leagueBytes(b) - leagueBytes(a))[0];
 	const full = used >= ROOM.warn * ROOM.cap;
 	return (all ? `<p class="note">Using ${mb(used)} of about ${mb(ROOM.cap)} in this browser.</p>` : "") + (full ? `<p class="bad"><b>Storage is almost full (${mb(used)} of about ${mb(ROOM.cap)}).</b> ${big && ls.length > 1 ? `Your biggest league is ${esc(big.name)} (${mb(leagueBytes(big))}). ` : ""}Back up a league you no longer play and delete it, before saves start failing.</p>` : "");
+}
+// League files. One league's file is its save (the JSON of G), so every version of the game can import it; this version
+// adds the league's kept pieces (KEEP) as "hgKeep" and puts them back on import. "Back up all leagues" wraps several:
+// { hgm: "leagues", v: 1, made, leagues: [league file, …] }. Box scores stay out (one season's, and too big). The file
+// goes where the player chooses: inside the Claude app, Claude's own download; on the website, the share sheet (Save to
+// Files, AirDrop), or a plain download where sharing a file is not offered. Safari opens the share sheet only straight
+// from a tap, so the file is built and handed over before anything waits. Kept pieces not read from IndexedDB yet make
+// the tap wait instead: the box says "Getting the file ready", then offers a Save the file button (UI.file).
+const leagueWhere = (g) => (g.phase === "regular" ? `${seasonName(g.season)}, day ${g.day + 1}` : g.phase === "playoffs" ? `${seasonName(g.season)} playoffs` : `${g.season} offseason`);
+function leagueText(id) {
+	const s = G && G.id === id ? JSON.stringify(G) : store.get(keyOf(id)); if (!s) return null;
+	const keep = KEEP.now(id);
+	return keep.length ? s.slice(0, s.lastIndexOf("}")) + `,"hgKeep":${JSON.stringify({ v: 1, recs: keep })}}` : s;
+}
+function leagueFile(all) {
+	const ids = all ? leagues().map((l) => l.id) : [G.id], parts = [], got = [];
+	for (const id of ids) { const t = leagueText(id); if (t) { parts.push(t); got.push(id); } }
+	const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+	if (got.length > 1) return { all: true, ids: got, name: `hardwood-gm-all-leagues-${day}.json`, text: `{"hgm":"leagues","v":1,"made":${Date.now()},"leagues":[${parts.join(",")}]}` };
+	const l = G && G.id === got[0] ? { name: team(G.userTid).region + " " + team(G.userTid).name, season: G.season } : leagues().find((x) => x.id === got[0]) || { name: "league", season: 0 };
+	return { ids: got, name: `hardwood-gm-${l.name.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "league"}-${l.season ? seasonName(l.season).replace("–", "-") + "-" : ""}${day}.json`, text: parts[0] };
+}
+// Reads every league's kept pieces into memory once a visit, so a backup tap finds them ready.
+function warmKeep() { if (KEEP.warmed) return; KEEP.warmed = true; for (const l of leagues()) KEEP.all(l.id); }
+function exportLeague(all) {
+	if (G) save();
+	if (!all && !G) return;
+	const ids = all ? leagues().map((l) => l.id) : [G.id], wait = ids.filter((id) => !KEEP.ready.has(KEEP.lid(id)));
+	if (!ids.length) return toast("There is no league to back up yet.");
+	if (wait.length) {
+		UI.file = { st: "wait", all: !!all }; render();
+		Promise.all(wait.map((id) => KEEP.all(id))).then(() => { if (UI.file && UI.file.st === "wait") { UI.file = Object.assign(leagueFile(all), { st: "ready" }); UI.keepScroll = true; render(); } });
+		return;
+	}
+	giveFile(leagueFile(all));
+}
+function giveFile(f) {
+	if (!f || !f.text) return toast("There was nothing to save.");
+	const done = (how) => {
+		const now = Date.now();
+		for (const id of f.ids) { const g = G && G.id === id ? G : null, l = leagues().find((x) => x.id === id); setBackup(id, { t: now, s: g ? g.season : l ? l.season : null, ph: g ? g.phase : null, d: g ? g.day : null, imp: 0 }); }
+		UI.file = null; emit("backup", f.ids.slice(), how);
+		toast(how === "dl" ? `Backup file downloaded${/iPhone|iPad/.test(navigator.userAgent) ? ". It is in the Files app, under Downloads" : ""}.` : how === "claude" ? "League exported." : "Backup file saved.");
+	};
+	if (window.claude && window.claude.use) {
+		(async () => { try { const d = await window.claude.use("downloads"); if (!d) throw new Error("unavailable"); try { await d.save({ filename: f.name, data: f.text }); } catch (e) { await d.save({ filename: f.name, data: new Blob([f.text], { type: "application/json" }) }); } done("claude"); } catch (e) { toast("The file could not be saved from this view. Open the game on its own page and try again."); } })();
+		return;
+	}
+	let file = null, can = false;
+	try { file = new File([f.text], f.name, { type: "application/json" }); can = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { can = false; }
+	if (can) {
+		navigator.share({ files: [file] }).then(() => done("share"), (e) => {
+			const n = e && e.name;
+			if (n === "AbortError") { UI.file = null; toast("No file was saved."); }
+			else if (n === "NotAllowedError") { UI.file = Object.assign(f, { st: "ready" }); UI.keepScroll = true; render(); } // the tap no longer counts: ask for one more
+			else download(f, done);
+		});
+		return;
+	}
+	download(f, done);
+}
+function download(f, done) {
+	try { const url = URL.createObjectURL(new Blob([f.text], { type: "application/json" })), a = document.createElement("a"); a.href = url; a.download = f.name; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); done("dl"); }
+	catch (e) { toast("The file could not be saved. Try again, or try another browser."); }
+}
+// The leagues in a file, as [{ g, keep }]: a league file from any version, or an all-leagues file. Throws if none.
+function readLeagueFile(text) {
+	const o = JSON.parse(text), ok = (g) => !!g && typeof g === "object" && g.v === 1 && Array.isArray(g.teams) && Array.isArray(g.players) && !!g.teams[g.userTid];
+	const out = (o && o.hgm === "leagues" && Array.isArray(o.leagues) ? o.leagues : [o]).filter(ok).map((g) => { const k = g.hgKeep; delete g.hgKeep; return { g, keep: k && Array.isArray(k.recs) ? k.recs : [] }; });
+	if (!out.length) throw new Error("not a league");
+	return out;
+}
+// A league already here that g is a copy of: the same lasting id, or, for a file from before lasting ids, the same state
+// (as stored, or as the file it was imported from was: src in its leagues-list entry).
+const leagueSig = (g) => [g.start, g.userTid, g.season, g.phase, g.day, g.faDay || 0, g.players.length, g.nextId, g.teams.map((t) => t.w + "-" + t.l).join(",")].join("|");
+function twinOf(g) {
+	for (const l of leagues()) {
+		let uid = l.uid, x = null;
+		if (!g.uid && l.src && l.src === leagueSig(g)) return l;
+		if (!uid || !g.uid) { try { x = JSON.parse(store.get(keyOf(l.id)) || "null"); } catch (e) { x = null; } if (!x || !Array.isArray(x.teams)) continue; uid = x.uid; }
+		if (g.uid ? g.uid === uid : leagueSig(x) === leagueSig(g)) return l;
+	}
+	return null;
+}
+// Stores an imported league: as a new league, as a second copy (copy: a new lasting id), or in place of replaceId.
+// Returns { id, name, where }, or null when the browser has no room for it.
+function addLeague(g, keep, replaceId, copy) {
+	const src = g.uid ? null : leagueSig(g);
+	if (copy || !g.uid) g.uid = newUid();
+	let id = replaceId; if (!id) { id = String(Date.now()); while (store.get(keyOf(id)) != null || leagues().some((l) => l.id === id)) id = String(+id + 1); }
+	g.id = id; migrate(g);
+	const s = JSON.stringify(g); if (!store.set(keyOf(id), s)) return null;
+	ROOM.used = null;
+	if (replaceId) { BX.prune(id, null); KEEP.dropLeague(id); }
+	if (keep && keep.length) KEEP.restore(id, keep);
+	KEEP.ready.add(KEEP.lid(id));
+	const t = g.teams[g.userTid], a = leagues().filter((x) => x.id !== id); a.unshift({ id, name: t.region + " " + t.name, season: g.season, t: Date.now(), size: s.length, uid: g.uid, ...(src && !copy ? { src } : {}) }); store.set(IDX, JSON.stringify(a));
+	setBackup(id, { t: Date.now(), s: g.season, ph: g.phase, d: g.day, imp: 1 });
+	return { id, name: t.region + " " + t.name, where: leagueWhere(g) };
+}
+// Import from the leagues list: any number of files. One league that is new here opens at once; otherwise the list
+// shows what came in (UI.imp) and asks about each league that is already here.
+async function importFiles(files) {
+	const r = { done: [], bad: [], ask: [], full: [], confirm: null };
+	for (const f of files) {
+		let list; try { list = readLeagueFile(await f.text()); } catch (e) { r.bad.push(f.name || "A file"); continue; }
+		for (const x of list) {
+			const t = x.g.teams[x.g.userTid], name = t.region + " " + t.name, twin = twinOf(x.g);
+			if (twin) r.ask.push(Object.assign(x, { name, where: leagueWhere(x.g), twin }));
+			else { const a = addLeague(x.g, x.keep); if (a) r.done.push(a); else r.full.push(name); }
+		}
+	}
+	if (r.done.length === 1 && !r.bad.length && !r.ask.length && !r.full.length) return openImported(r.done[0]);
+	if (r.bad.length === 1 && files.length === 1) return toast("That file is not a Hardwood GM league.");
+	UI.imp = r; UI.newLeague = false; UI.keepScroll = false; render(); window.scrollTo(0, 0);
+}
+function openImported(a) {
+	const g = load(a.id); if (!g) return toast("That league could not be opened.");
+	G = g; SAVE.fail = 0; loaded(); UI.tab = "home"; UI.sheet = null; UI.imp = null; UI.newLeague = false; save(true); render(); toast(`Imported ${a.name}, ${a.where}.`);
+}
+// Office > Your league: when this league was last saved to a file, and the buttons to do it.
+function backupWhen(b) {
+	const d = new Date(b.t), now = new Date(), day = d.toLocaleDateString([], d.getFullYear() === now.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+	const at = b.s == null ? "" : b.ph === "regular" ? (b.d ? `${seasonName(b.s)}, day ${b.d + 1}` : `before the ${seasonName(b.s)} season`) : b.ph === "playoffs" ? `${seasonName(b.s)} playoffs` : b.ph ? `${b.s} offseason` : seasonName(b.s);
+	return day + (at ? ", " + at : "") + (b.imp ? " (the file it was imported from)" : "");
+}
+function fileBox() { const f = UI.file; if (!f) return ""; return f.st === "wait" ? '<p class="note">Getting the file ready…</p>' : `<div class="ph-ready"><p><b>Your ${f.all ? "backup of all leagues" : "league file"} is ready.</b></p><button class="btn go" data-a="filego">Save the file</button></div>`; }
+function backupBox() {
+	const b = backupOf(G.id), n = leagues().length; warmKeep();
+	return `<p class="note"><b>${b && b.t ? `Last backup: ${backupWhen(b)}.` : "Not backed up yet."}</b> A backup is a league file you keep, in Files, iCloud Drive or on your computer. If this browser ever loses the league, import the file under All leagues.</p>
+	${fileBox()}<button class="btn go" data-a="export">Back up now</button>${n > 1 ? `<button class="btn alt" data-a="export" data-k="all">Back up all ${n} leagues in one file</button>` : ""}`;
 }
 function cloudSave() { if (!cloud || !G) return; try { const s = JSON.stringify(G); if (s.length < 900000) Promise.resolve(cloud.set({ t: Date.now(), season: G.season, s })).catch(() => {}); } catch (e) { /* ignore */ } }
 function migrate(g) {
@@ -1702,7 +1845,7 @@ function vMore() {
 	return `${leaguesBox()}${slot("office-top")}<section><h2 class="d">The owner <small>${o.yrs} season${o.yrs === 1 ? "" : "s"} together</small></h2><p><b class="${tot < -1.5 ? "bad" : tot > 1 ? "good" : ""}">${tot < -2.5 ? "Furious." : tot < -1.5 ? "Losing patience. Your job is at risk." : tot < 0 ? "Wants to see more." : tot < 1.5 ? "Satisfied." : "Thrilled."}</b> The owner judges you on three things, and recent seasons count most. You cannot be fired in your first three seasons.</p>${bar("Winning", o.w)}${bar("Playoffs", o.p)}${bar("Money", o.m)}</section>
 	${vFin()}<section><h2 class="d">Auto-play</h2><p class="note">Hand everything to the coach and front office and let seasons run. Your lineup, draft picks, re-signings and free agents are all decided for you.</p><div class="row"><button class="btn alt" data-a="autoplay" data-k="1">1 season</button><button class="btn alt" data-a="autoplay" data-k="5">5 seasons</button><button class="btn alt" data-a="autoplay" data-k="10">10 seasons</button></div></section>
 	<section><h2 class="d">How it works</h2><p>Every roster, from ${seasonName(1990)} to ${seasonName(2026)}, is the real one for that season. Ratings come from each player's real production that year. Real draft classes arrive on schedule through 2026; after that the prospects are invented.</p><p>Once you start, the future is yours: players develop and decline on their own, and nothing follows real history.</p><p class="note">This is an original game with its own simulation. Every game is played out possession by possession, so the box score and the play-by-play are the game itself. In real-player leagues, expansion teams, moves and renames happen on their real dates through 2026.</p></section>
-	<section><h2 class="d">Your league</h2><p class="note">Started in ${seasonName(G.start)}. The game saves in this browser after every move${cloud ? " and backs up to your Claude account at the start of each season" : ""}.</p><div class="row"><button class="btn alt" style="flex:1" data-a="settings">League settings</button></div><p class="note">Season length, playoff format, salary cap, injuries, lottery and more.</p><p class="note">Trade difficulty</p><div class="chips">${["Easy", "Normal", "Hard"].map((l, i) => `<button class="chip" aria-pressed="${(G.diff == null ? 1 : G.diff) === i}" data-a="setdiff" data-k="${i}">${l}</button>`).join("")}</div><button class="btn alt" data-a="export">Export this league to a file</button></section>
+	<section><h2 class="d">Your league</h2><p class="note">Started in ${seasonName(G.start)}. The game saves in this browser after every move${cloud ? " and backs up to your Claude account at the start of each season" : ""}.</p><div class="row"><button class="btn alt" style="flex:1" data-a="settings">League settings</button></div><p class="note">Season length, playoff format, salary cap, injuries, lottery and more.</p><p class="note">Trade difficulty</p><div class="chips">${["Easy", "Normal", "Hard"].map((l, i) => `<button class="chip" aria-pressed="${(G.diff == null ? 1 : G.diff) === i}" data-a="setdiff" data-k="${i}">${l}</button>`).join("")}</div>${backupBox()}</section>
 	<section><h2 class="d">Achievements <small>${Object.keys(G.ach || {}).length} of ${ACH.length}</small></h2>${G.godUsed ? '<p class="note">Achievements stopped counting in this league when commissioner mode, or a no-injuries or no-cap rule, was first used.</p>' : ""}<div class="list">${ACH.map((a) => `<div><span><b class="${(G.ach || {})[a[0]] ? "good" : "mute"}">${a[1]}</b><span class="sub">${a[2]}</span></span><span class="mute">${(G.ach || {})[a[0]] ? seasonName(G.ach[a[0]]) : ""}</span></div>`).join("")}</div></section>
 	<section><h2 class="d">Commissioner mode</h2><p class="note">Edit any player, force any trade and switch off the rules. The owner cannot fire you while it is on, and achievements stop counting in this league for good.</p><div class="chips"><button class="chip" aria-pressed="${!!G.god}" data-a="godtoggle" data-k="god">Commissioner mode</button>${G.god ? `<button class="chip" aria-pressed="${!!G.noInj}" data-a="godtoggle" data-k="noInj">No injuries</button><button class="chip" aria-pressed="${!!G.noCap}" data-a="godtoggle" data-k="noCap">No salary cap for me</button>` : ""}</div>${G.god ? `<p class="note">Your team's name, short name and colors</p><div class="row"><input type="text" id="te-region" data-a="teamedit" data-k="region" value="${esc(team(G.userTid).region)}" aria-label="City"><input type="text" id="te-name" data-a="teamedit" data-k="name" value="${esc(team(G.userTid).name)}" aria-label="Team name"></div><div class="row"><input type="text" id="te-ab" data-a="teamedit" data-k="ab" value="${esc(team(G.userTid).ab)}" maxlength="4" style="flex:0 0 90px" aria-label="Short name"><input type="color" id="te-c1" data-a="teamedit" data-k="c1" value="${esc(team(G.userTid).c1)}" aria-label="Main color"><input type="color" id="te-c2" data-a="teamedit" data-k="c2" value="${esc(team(G.userTid).c2)}" aria-label="Second color"></div><p class="note">Run a different team</p><select id="switchteam" data-a="switchteam" aria-label="Run a different team">${G.teams.map((t) => `<option value="${t.tid}" ${t.tid === G.userTid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select>` : ""}</section>${slot("office-bottom")}`;
 }
@@ -1717,10 +1860,10 @@ function vStart() {
 	const t = ts[UI.team], top = snap.rows.filter((r) => r[1] === UI.team).sort((a, b) => b[2] - a[2]).slice(0, 5), mine = leagues(), setup = UI.newLeague || !mine.length; setAccent(t.c1);
 	let n = 0; const step = (title) => `<h2 class="d"><span><span class="stepn">${++n}</span>${title}</span></h2>`;
 	const head = UI.newLeague
-		? `<section><h1 class="d">New league</h1><p>Choose the players, the season, your team and the difficulty, then tap Start at the bottom. Your other leagues stay saved.</p>${UI.back ? `<button class="btn alt" data-a="openleague" data-id="${esc(UI.back.id)}">Back to ${esc(UI.back.name)}</button>` : mine.length ? '<button class="btn alt" data-a="leaguesback">Back to your leagues</button>' : ""}</section>`
-		: `<section><h1 class="d">Hardwood GM</h1><p>Run a pro basketball team from any season since 1990. Real rosters, real draft classes, your decisions.</p></section>
-	${mine.length ? `<section><h2 class="d">Your leagues</h2><div class="list">${mine.map((l) => `<div><span><b>${esc(l.name)}</b> <span class="sub">${seasonName(l.season)} · ${mb(leagueBytes(l))}</span></span><span class="row" style="flex-wrap:nowrap"><button class="btn alt" data-a="delleague" data-id="${esc(l.id)}">${UI.delId === l.id ? "Tap again to delete" : "Delete"}</button><button class="btn go" data-a="openleague" data-id="${esc(l.id)}">Play</button></span></div>`).join("")}</div>${roomLine(true)}<button class="btn go" data-a="newleaguestart">Start a new league</button></section>` : `<section><p class="note"><b>Set up your first league below: four quick choices, then Start.</b></p></section>`}`;
-	if (!setup) return `<main>${head}<section><h2 class="d">Bring a league back</h2><label class="btn alt" for="imp" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Import a league file</label><input type="file" id="imp" accept=".json,application/json" data-a="import" hidden><p class="note">Use a file made with Export in the Office tab.</p></section></main>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}`;
+		? `<section><h1 class="d">New league</h1><p>Choose the players, the season, your team and the difficulty, then tap Start at the bottom. Your other leagues stay saved.</p>${slot("start-top")}${UI.back ? `<button class="btn alt" data-a="openleague" data-id="${esc(UI.back.id)}">Back to ${esc(UI.back.name)}</button>` : mine.length ? '<button class="btn alt" data-a="leaguesback">Back to your leagues</button>' : ""}</section>`
+		: `<section><h1 class="d">Hardwood GM</h1><p>Run a pro basketball team from any season since 1990. Real rosters, real draft classes, your decisions.</p></section>${slot("start-top")}
+	${mine.length ? `<section><h2 class="d">Your leagues</h2><div class="list">${mine.map((l) => `<div><span><b>${esc(l.name)}</b> <span class="sub">${seasonName(l.season)} · ${mb(leagueBytes(l))}</span></span><span class="row" style="flex-wrap:nowrap"><button class="btn alt" data-a="delleague" data-id="${esc(l.id)}">${UI.delId === l.id ? "Tap again to delete" : "Delete"}</button><button class="btn go" data-a="openleague" data-id="${esc(l.id)}">Play</button></span></div>`).join("")}</div>${roomLine(true)}<button class="btn go" data-a="newleaguestart">Start a new league</button><button class="btn alt" data-a="export" data-k="all">Back up ${mine.length > 1 ? `all ${mine.length} leagues in one file` : "this league to a file"}</button>${fileBox()}${(warmKeep(), "")}</section>` : `<section><p class="note"><b>Set up your first league below: four quick choices, then Start.</b></p></section>`}`;
+	if (!setup) return `<main>${head}<section><h2 class="d">Bring a league back</h2><label class="btn alt" for="imp" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Import a league file</label><input type="file" id="imp" accept=".json,application/json" data-a="import" multiple hidden><p class="note">Use a file made with Back up now (Export in older versions) in the Office tab. You can pick several files at once.</p></section></main>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}`;
 	return `<main>${head}
 	<section>${step("Players")}<div class="chips"><button class="chip" aria-pressed="${!fake}" data-a="mode" data-k="real">Real players</button><button class="chip" aria-pressed="${fake}" data-a="mode" data-k="fake">Invented players</button></div><p class="note">${fake ? "Today's 30 teams, stocked with invented players. Nothing follows real history." : "Every roster is the real one for the season you pick, and the league changes on its real schedule."}</p><div class="chips"><button class="chip" aria-pressed="${!!UI.fantasy}" data-a="fantasy">Start with a fantasy draft</button></div>${UI.fantasy ? '<p class="note">Every player goes into one pool and all the teams draft thirteen rounds before the season.</p>' : ""}</section>
 	${fake ? "" : `<section>${step("Season")}<select id="season" data-a="season" aria-label="Starting season">${Object.keys(DATA).filter((k) => /^s\d/.test(k)).map((k) => +k.slice(1)).sort((a, b) => b - a).map((y) => `<option value="${y}" ${y === UI.season ? "selected" : ""}>${seasonName(y)}</option>`).join("")}</select><p class="note">The league starts on opening day of this season.</p></section>`}
@@ -1729,7 +1872,7 @@ function vStart() {
 	<section><h2 class="d">${esc(t.region)} ${esc(t.name)} <small>${fake ? "invented players" : seasonName(season)}</small></h2>${fake ? "" : `<div class="list">${top.map((r) => `<div><span><b>${esc(DATA.players[r[0]][0])}</b> <span class="sub">${esc(DATA.players[r[0]][2])} · ${season - DATA.players[r[0]][1]}</span></span><span class="ovr">${r[2]}</span></div>`).join("")}</div>`}
 	<p class="note"><b>${fake ? "Invented players" : "Real players"} · ${fake ? "today's teams" : seasonName(season) + " season"}${UI.fantasy ? " · fantasy draft" : ""} · ${["Easy", "Normal", "Hard"][UI.diff == null ? 1 : UI.diff]} trades</b></p>
 	<button class="btn go" data-a="start">Start: take over the ${esc(t.name)}</button>${UI.newLeague && UI.back ? `<button class="btn alt" data-a="openleague" data-id="${esc(UI.back.id)}">Cancel and go back to ${esc(UI.back.name)}</button>` : ""}</section>
-	${`<section><h2 class="d">Bring a league back</h2><label class="btn alt" for="imp" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Import a league file</label><input type="file" id="imp" accept=".json,application/json" data-a="import" hidden><p class="note">${UI.newLeague ? "Or load a league from a file instead: one" : "Use a file"} made with Export in the Office tab.</p></section>`}</main>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}`;
+	${`<section><h2 class="d">Bring a league back</h2><label class="btn alt" for="imp" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Import a league file</label><input type="file" id="imp" accept=".json,application/json" data-a="import" multiple hidden><p class="note">${UI.newLeague ? "Or load a league from a file instead: one" : "Use a file"} made with Back up now (Export in older versions) in the Office tab.</p></section>`}</main>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}`;
 }
 
 const RLAB = [["Shot creation", 0], ["Inside scoring", 7], ["Three-point shot", 8], ["Three-point volume", 1], ["Free throws", 9], ["Passing", 2], ["Ball security", 10], ["Offensive rebounding", 11], ["Defensive rebounding", 12], ["Defense", 4], ["Rim protection", 13], ["Steals", 14], ["Stamina", 5], ["Shot volume", 16], ["Getting to the line", 15]];
@@ -1737,11 +1880,6 @@ function cmpBlock(p) {
 	const o = UI.cmp != null && UI.cmp !== p.id ? byId(UI.cmp) : null; if (!o) return "";
 	const st = (x) => (off() && x.ls ? x.ls : x.s), pgv = (x, k) => (st(x)[0] ? st(x)[k] / st(x)[0] : 0), rows = [["Overall", o.ovr, p.ovr], ["Potential", o.pot, p.pot], ["Age", age(o), age(p), 1], ["Points", pgv(o, 2), pgv(p, 2), 0, 1], ["Rebounds", pgv(o, 3), pgv(p, 3), 0, 1], ["Assists", pgv(o, 4), pgv(p, 4), 0, 1], ...RLAB.map(([l, k]) => [l, o.r[k], p.r[k]])];
 	return `<h2 class="d">Side by side</h2><div class="scroll"><table><tr><th></th><th>${esc(o.n)}</th><th>${esc(p.n)}</th></tr>${rows.map(([l, a, b, low, dec]) => { const wa = low ? a < b : a > b, wb = low ? b < a : b > a, f = (v) => (dec ? f1(v) : v); return `<tr><td>${l}</td><td>${wa ? "<b>" : ""}${f(a)}${wa ? "</b>" : ""}</td><td>${wb ? "<b>" : ""}${f(b)}${wb ? "</b>" : ""}</td></tr>`; }).join("")}</table></div>${slot("compare-bottom", o, p)}`;
-}
-async function exportLeague() {
-	const filename = `hardwood-gm-${team(G.userTid).ab}-${G.season}.json`, data = JSON.stringify(G);
-	try { const d = window.claude && window.claude.use ? await window.claude.use("downloads") : null; if (!d) throw new Error("unavailable"); try { await d.save({ filename, data }); } catch (e) { await d.save({ filename, data: new Blob([data], { type: "application/json" }) }); } toast("League exported."); }
-	catch (e) { toast("The file could not be saved from this view. Open the game on its own page and try again."); }
 }
 // Real seasons from before this league began, for players who were already in the league then.
 function realRows(p) { if (!HIST || !PIDX || p.gen) return []; const i = PIDX[p.n + "|" + p.born]; return i == null ? [] : (HIST[i] || []).filter((x) => x[0] < G.start && !(p.h || []).some((h) => h[0] === x[0])); }
@@ -1884,7 +2022,7 @@ function act(a, d, el) {
 	else if (a === "newleague") { UI.toast = ""; save(true); stopLive(); stopCoach(); UI.back = { id: G.id, name: team(G.userTid).region + " " + team(G.userTid).name }; G = null; SAVE.fail = 0; UI.sheet = null; UI.delId = null; UI.newLeague = true; UI.keepScroll = false; window.scrollTo(0, 0); }
 	else if (a === "openleague") { if (G) save(true); stopLive(); stopCoach(); UI.newLeague = false; const g = load(d.id); if (g) { G = g; SAVE.fail = 0; loaded(); UI.tab = "home"; UI.sheet = null; store.set(CUR, G.id); UI.keepScroll = false; } else toast("That league could not be opened."); }
 	else if (a === "delleague") { if (UI.delId !== d.id) UI.delId = d.id; else { deleteLeague(d.id); UI.delId = null; } }
-	else if (a === "leagues") { save(true); stopLive(); stopCoach(); G = null; SAVE.fail = 0; UI.sheet = null; UI.delId = null; UI.newLeague = false; UI.toast = ""; UI.keepScroll = false; window.scrollTo(0, 0); }
+	else if (a === "leagues") { save(true); stopLive(); stopCoach(); G = null; SAVE.fail = 0; UI.imp = null; UI.file = null; UI.sheet = null; UI.delId = null; UI.newLeague = false; UI.toast = ""; UI.keepScroll = false; window.scrollTo(0, 0); }
 	else if (a === "godtoggle") { G[d.k] = !G[d.k]; if (G[d.k]) G.godUsed = true; if (d.k === "god" && !G.god) { G.noInj = false; G.noCap = false; } save(); }
 	else if (a === "forcetrade") { if (!(UI.tradeA.length + UI.tradePA.length + UI.tradeB.length + UI.tradePB.length)) return; G.godUsed = true; return doTrade(true); }
 	else if (a === "god") { const p = byId(+d.id), v = +d.v; G.godUsed = true; if (d.k === "ovr") { p.ovr = clamp(p.ovr + v, 40, 99); p.pot = Math.max(p.pot, p.ovr); for (const i of [0, 2, 3, 4]) p.r[i] = clamp(p.r[i] + v, 25, 99); } else if (d.k === "pot") p.pot = clamp(p.pot + v, p.ovr, 99); else if (d.k === "age") p.born -= v; else if (d.k === "sal") p.sal = clamp(Math.round(p.sal + v), MINSAL, 60); else if (d.k === "exp") p.exp = Math.max(G.season, (p.exp || G.season) + v); else if (d.k === "heal") p.inj = 0; else if (d.k === "take") { if (p.tid < 0) { p.sal = p.sal || MINSAL; p.exp = Math.max(p.exp || 0, G.season + 1); delete p.ask; delete p.askY; G.resign = G.resign.filter((x) => x !== p.id); } p.tid = G.userTid; } save(); }
@@ -1936,8 +2074,9 @@ function act(a, d, el) {
 	else if (a === "switchteam") { const tid = +el.value; if (tid !== G.userTid && team(tid)) { G.godUsed = true; takeJob(tid); } }
 	else if (a === "setdiff") { G.diff = +d.k; save(); }
 	else if (a === "fantasy") UI.fantasy = !UI.fantasy;
-	else if (a === "export") return exportLeague();
-	else if (a === "import") { const f = el.files && el.files[0]; if (!f) return; f.text().then((t) => { const g = JSON.parse(t); if (!g || g.v !== 1 || !Array.isArray(g.teams) || !Array.isArray(g.players)) throw new Error("bad"); g.id = String(Date.now()); G = migrate(g); loaded(); UI.tab = "home"; UI.sheet = null; save(true); render(); }).catch(() => toast("That file is not a Hardwood GM league.")); return; }
+	else if (a === "export") return exportLeague(d.k === "all");
+	else if (a === "filego") { if (UI.file && UI.file.st === "ready") giveFile(UI.file); return; }
+	else if (a === "import") { const fs = el.files ? [...el.files] : []; el.value = ""; if (fs.length) importFiles(fs).catch(() => toast("Those files could not be read.")); return; }
 	else if (a === "pt") { byId(+d.id).pt = +d.k; save(); }
 	else if (a === "tab") { UI.tab = d.k; UI.viewTid = null; UI.keepScroll = false; }
 	else if (a === "league") UI.league = d.k;

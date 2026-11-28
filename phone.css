@@ -16,3 +16,9 @@
 
 /* A league row in a pop-up: name and size on the left, a normal-width button on the right. */
 .sheet .ph-list .btn { width: auto; flex: none; }
+
+/* A notice on a screen: the season's backup reminder, an import question, a file ready to save. */
+.ph-card, .ph-ready { border: 2px solid var(--accent); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--card); }
+.ph-card .row .btn { flex: 1; }
+.ph-btns { display: flex; flex-direction: column; gap: 6px; }
+.ph-imp .list > div > span { min-width: 0; }

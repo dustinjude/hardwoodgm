@@ -198,7 +198,7 @@ Open the game from the Home Screen once with signal. Then turn on Airplane Mode 
 league, same fonts. After the next push, a dark bar says a new version is ready; tap Update now (or just open the
 game again later).
 
-## B8: a test runner with nothing installed (macOS JavaScriptCore)
+## B8: a test runner with nothing installed (macOS JavaScriptCore, commit a46254d)
 
 - `tests/jsc/run.sh` (POSIX sh): runs the real app.js and every feature file named in index.html (not boot.js) headless
   in `/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc`, with `tests/jsc/prelude.js` loaded
@@ -225,3 +225,44 @@ game again later).
   If `arguments` is missing in some jsc build, run.sh still works with the defaults except `root`, which then falls back
   to "." (run.sh already changes to the project folder).
 - Limits: no layout, no taps, no IndexedDB, no service worker: the Puppeteer tests stay the real check.
+
+## Extension points and shared files changed (for the merge)
+
+- app.js, outside the saving section: `render()` header gets `${slot("top-bar")}` (new slot, no arguments: a full-width
+  line inside the sticky header; `.top` wraps in phone.css). `vMore` "Your league": the Export button is replaced by
+  `${backupBox()}`. `vStart`: `${slot("start-top")}` after the first section (new slot, no arguments), `multiple` on
+  `#imp`, sizes and `roomLine()`, a Back up button and `fileBox()`. `leaguesBox`: sizes and `roomLine(false)`. act():
+  the leave guard for `leagues` / `openleague` / `newleague`, `SAVE.fail = 0` and `UI.imp/UI.file = null` on leaving,
+  `delleague` → `deleteLeague`, `export` (data-k="all"), `filego`, `import` (several files).
+- New events: **`saveFail`** `(count)`, **`backup`** `(ids, how)`; `save` now passes `(G, ok)` and fires for a refused
+  save too. `save()` returns a boolean.
+- Builder 1 (auto-play, B3): a refused save stops auto-play by setting `UI.autoN = null` inside `saved(false)`
+  (app.js saving section). If B3 replaces `UI.autoN`, keep that stop working (listen to `saveFail`, or keep the field).
+- Save shape: `G.uid` (lasting league id; MIGRATIONS step in phone.js; save() also sets it). Leagues index entries:
+  `size`, `uid`, `src` (optional). Outside the save: `hardwoodgm:backup:<id>`, `hardwoodgm:tip:install`,
+  `hardwoodgm:tip:move`, and for tests only `hardwoodgm:sw`.
+- index.html head: viewport-fit=cover, manifest, icons, Home Screen and theme-color tags, font preloads; the Google
+  Fonts links are removed (the fonts are in `fonts/`, declared in phone.css). New files: `manifest.json`, `icons/`,
+  `fonts/`, `sw.js`, `tools/icons.mjs`, `tests/jsc/`.
+- **Anything new the page needs at start must be reachable offline:** scripts and stylesheets named in index.html are
+  picked up by sw.js automatically; any other file the game fetches (a new data file, an image) must be added to
+  `FIXED` in sw.js, or it only works online.
+- KEEP: `list()` now reads keys and values in one transaction (`KEEP.range`); `KEEP.all/now/restore`, `KEEP.ready`,
+  `KEEP.gone`. Export and import carry every KEEP kind of a league (scrapbook, yearbooks, snapshots…): builders 4–6
+  need do nothing for their kept pieces to be backed up.
+- Tests added to the end of `LIST`: phone-saves, phone-files, phone-app, phone-offline (its own server at PORT+7),
+  phone-jsc. Full regression on this branch: 37 of 37 passed in 3.2 min (JOBS=2, PORT=4500).
+
+## For part 2 (H6, H7, H8, H9, H10, H12, P11, B7, P10, P3, P7, P8, P9)
+
+- The `top-bar` slot is the place for anything that must stay visible at the top (B7/P10 progress could use it); it
+  holds the Not saved line (B2) and the update / sign-in bar (H5), in that order, and the update bar hides while
+  `PH_inGame()` (coach, live game, auto-play).
+- H10 (keep the screen on) can reuse `PH_inGame()` in phone.js.
+- H7 (Close and Back at the top of pop-ups): the sheets added here (`room`, `leave`) rely on the Close button vSheet
+  adds; `.sheet .ph-list .btn` keeps list buttons narrow inside sheets.
+- H9 (no zoom into fields): the new file inputs are hidden behind labels; no new text fields were added.
+- B7/P10 (long sims): auto-play already stops on a refused save; a progress display should not hide the Not saved line.
+- Screens changed in part 1 were checked at 390 × 844 (light and dark): Not saved line, room and leave sheets, leagues
+  list with sizes and warning, Office backup box, Home backup card, import question and results, iPhone install tip
+  (start and Home), moving-day box, update and sign-in bars, offline Home.

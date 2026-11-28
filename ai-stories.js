@@ -730,12 +730,17 @@ addSlot("draft-bottom", (live) => (live ? stDeskSection() : ""));
 function stLookFacts(S) {
 	const dr = (G.drafts || []).find((x) => x.s === S); if (!dr) return null;
 	const kept = stKept("draftdesk", S); if (kept === undefined) return null;
-	const last = G.history[0] ? G.history[0].s : G.season - 1, after = last - S;
+	const last = G.history[0] ? G.history[0].s : G.season - 1, after = last - S, CL = stList("career");
+	if (CL === undefined) return null;   // (read first: retirees' careers are kept there)
 	const now = (n, ab, name) => {
 		const p = G.players.find((q) => q.n === name && q.dy === S) || null, h = !p && (G.hof || []).find((x) => x.n === name);
 		if (p) { const aw = {}; for (const a of p.aws || []) aw[a[1]] = (aw[a[1]] || 0) + 1; const big = ["MVP", "Finals MVP", "All-League", "All-League 2nd team", "All-League 3rd team", "Defensive Player of the Year", "Rookie of the Year", "All-Defensive"].filter((k) => aw[k]).map((k) => (aw[k] > 1 ? `${aw[k]}× ` : "") + k);
 			return { p, v: p.c[1] + .7 * p.c[2] + 1.1 * p.c[3] + 300 * (aw.MVP || 0) + 150 * ((aw["All-League"] || 0) + (aw["All-League 2nd team"] || 0) + (aw["All-League 3rd team"] || 0)), now: `${p.tid >= 0 ? "now with " + team(p.tid).ab : "a free agent"}, overall ${p.ovr}; career ${p.c[0]} games, ${p.c[1]} points, ${p.c[2]} rebounds, ${p.c[3]} assists${big.length ? "; " + big.join(", ") : ""}` }; }
 		if (h) return { v: h.pts + 300 * (h.mvp || 0), now: `retired in ${h.y} after ${h.gp} games and ${h.pts} points${h.mvp ? `, ${h.mvp}× MVP` : ""}; Hall of Fame` };
+		// a notable retiree whose career the game kept when he left (C12)
+		const r = CL ? [...CL.values()].find((x) => x.n === name && x.dy === S) : null;
+		if (r) { const aw = {}; for (const a of r.aws || []) aw[a[1]] = (aw[a[1]] || 0) + 1; const al = (aw["All-League"] || 0) + (aw["All-League 2nd team"] || 0) + (aw["All-League 3rd team"] || 0);
+			return { v: r.c[1] + .7 * r.c[2] + 1.1 * r.c[3] + 300 * (aw.MVP || 0) + 150 * al, now: `retired after the ${seasonName(r.y)} season; career ${r.c[0]} games, ${r.c[1]} points, ${r.c[2]} rebounds, ${r.c[3]} assists${aw.MVP ? `, ${aw.MVP}× MVP` : ""}${al ? `, ${al}× All-League` : ""}` }; }
 		return { v: 0, now: "out of the league; the game kept no record of his career" };
 	};
 	const D = kept && kept.desk, C = kept && kept.col, rows = dr.p.map(([n, ab, name]) => { const x = now(n, ab, name), g = D && D.picks.find((y) => y.n === n); return { n, t: ab, name, now: x.now, v: x.v, id: x.p ? x.p.id : null, grade: g ? g.grade : "", note: g && C ? C.notes[n] || "" : "", mine: !!(G.teams.find((t) => t.ab === ab) && G.teams.find((t) => t.ab === ab).tid === G.userTid) }; });

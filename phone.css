@@ -1,1 +1,18 @@
 /* Phone, saving and everyday screens (builder 2). */
+
+/* A line under the record and Play button, inside the sticky header (slot "top-bar"): "Not saved", a new version. */
+.top { flex-wrap: wrap; }
+.ph-bar { flex: 1 0 100%; display: flex; flex-direction: column; gap: 6px; margin: 2px 0 0; padding: 8px 10px; border-radius: 4px; background: #b3261e; color: #fff; font-size: 13.5px; line-height: 1.3; }
+.ph-bar p { max-width: none; }
+.ph-bar .row { flex-wrap: nowrap; }
+.ph-bar .btn { flex: 1; min-height: 42px; padding: 0 10px; font-size: 14px; background: #fff; color: #8f1d12; }
+.ph-bar .btn.alt { background: none; color: #fff; border-color: #fff; }
+.ph-bar.info { background: var(--ink); color: var(--paper); }
+.ph-bar.info .btn { background: var(--paper); color: var(--ink); }
+.ph-bar.info .btn.alt { background: none; color: var(--paper); border-color: var(--paper); }
+
+/* Numbered steps in plain sentences. */
+.ph-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; max-width: 65ch; }
+
+/* A league row in a pop-up: name and size on the left, a normal-width button on the right. */
+.sheet .ph-list .btn { width: auto; flex: none; }

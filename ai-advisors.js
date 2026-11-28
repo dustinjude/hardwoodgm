@@ -656,7 +656,8 @@ function AD_lkFlags() {
 	if (G.prog && reg && G.season === G.prog.s && G.day < 14) for (const p of ros) { const r = progRow(p); if (r && Math.abs(r[2] - r[1]) >= 4) add(p, r[2] > r[1] ? "devup" : "devdown", `his overall went ${r[2] > r[1] ? "up" : "down"} from ${r[1]} to ${r[2]} in the development report${(r[8] || []).length ? ` (${r[8].join(", ")})` : ""}`); }
 	if (half) for (const p of ros) if (p.exp === G.season && p.ovr >= 70) add(p, "contract", `in the last year of his contract (${money(p.sal)} a year)`);
 	if (off()) for (const p of ros) if (p.mine && p.fresh === G.season) add(p, "pick", "your new draft pick");
-	if (G.phase === "fa") for (const p of G.players.filter((x) => x.tid === -1 && x.prevTid === me && x.ovr >= 60).sort((a, b) => b.ovr - a.ovr)) add(p, "gone", "you let him go in free agency");
+	// At most two of the players you let go, the best of them, so free agency is not all goodbyes.
+	if (G.phase === "fa") for (const p of G.players.filter((x) => x.tid === -1 && x.prevTid === me && x.ovr >= 60).sort((a, b) => b.ovr - a.ovr).slice(0, 2)) add(p, "gone", "you let him go in free agency");
 	return out;
 }
 const AD_lkKey = (fl) => `locker:${G.season}:${AD_lkWeek()}:${fl.map((f) => f.p.id + f.trig).join(".")}`;

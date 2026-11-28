@@ -195,7 +195,7 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
   contract year), wanted more minutes (`mood(p).f`; the same stats `mood` uses: last season's while it has them),
   injured 5+ games (season and playoffs), a development swing of 4+ (first 14 days of the season), contract year (70+
   overall, `exp === season`, second half of the season), your new draft pick (`p.mine && p.fresh === season`, offseason),
-  a player you let go (`prevTid` = you, 60+, free agency).
+  a player you let go (`prevTid` = you, 60+, free agency; the best two at most).
 - Cooldown: a player writes about the same thing at most once every 21 days. Day count `AD_lkT()` runs on through the
   season (regular days, playoffs from 200, draft 260, re-sign 270, free agency 280+, +400 a season). A pair is put on
   cooldown when his message arrives or when you answer; the batch stays on screen for the rest of that week
@@ -249,6 +249,14 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
 - Test: `tests/advisors-owner.mjs` (placement, check-in facts, the bold closing line, answers change nothing, the tax,
   debt and star-trade meetings, the season review in the offseason, builder 3's goals used when present, 390 px).
 - On the phone: Office > Meet the owner (or when a red line says he wants to talk) > tap > read > pick an answer.
+
+## Old saves
+
+No save-shape change, so no migration. `tests/advisors-oldsave.mjs` loads a league saved by old/v20 (free agency) and
+one saved by old/v21 (mid-season), draws Home, Office, the trade screen with Find me a trade open, the development
+report and a player page with a comparison, and runs every facts builder, counting console errors (a feature that
+throws logs one). Measured facts sizes there: compare 2.7-3.3 KB, progress 3.2 KB, tradefind 4.5-4.9 KB (10 offers for
+both goals tried), pregame 3.6 KB, locker 0.4-1.1 KB, owner 0.7-0.9 KB, all well under the function's 16 KB limit.
 
 ## Extension points added to app.js (one line each)
 

@@ -99,7 +99,7 @@ for (const [what, setup] of [["your roster", () => { window.HG.UI.tab = "roster"
 	const m = await ev(() => { const t = document.querySelector("main table"), td = t.querySelector('tr[data-a="player"] td'), hs = [...t.querySelectorAll("tr:first-child th")].map((h) => [h.innerText.replace(/[^A-Za-z]/g, ""), Math.round(h.getBoundingClientRect().right)]); return { first: Math.max(...[...t.querySelectorAll('tr[data-a="player"] td:first-child')].map((c) => c.getBoundingClientRect().width)), hs, commas: [...t.querySelectorAll(".sub")].filter((s) => /,.*·/.test(s.innerText.split("·")[2] || "")).length, page: document.documentElement.scrollWidth }; });
 	const inView = m.hs.filter(([, r]) => r <= 390).map(([h]) => h);
 	check(m.first < 195 && m.page <= 390, `${what}: the name column is under half the screen`, `${Math.round(m.first)}px, page ${m.page}px, in view: ${inView.join(" ")}`);
-	if (what !== "free agents") check(["OVR", "POT", "PTS", "REB", "AST"].every((h) => inView.some((x) => x.toUpperCase().startsWith(h))), `${what}: Ovr, Pot, Pts, Reb and Ast in view without sliding`, inView.join(" "));
+	check(["OVR", "POT", "PTS", "REB", "AST"].every((h) => inView.some((x) => x.toUpperCase().startsWith(h))), `${what}: Ovr, Pot, Pts, Reb and Ast in view without sliding`, inView.join(" "));
 }
 await ev(() => { window.HG.UI.tab = "roster"; window.HG.UI.viewTid = null; window.HG.render(); }); await shot("h6-roster");
 const tagLine = await ev(() => [...document.querySelectorAll('main tr[data-a="player"] .sub')].map((s) => s.innerText).find((t) => t.split(" · ").length >= 4));

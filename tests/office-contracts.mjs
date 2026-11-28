@@ -79,7 +79,9 @@ check(!c.back || Math.abs(c.pay1 - c.pay0 - c.sal) < 1e-6, "signing him back add
 // ---------- extension ----------
 const e = await page.evaluate(() => {
 	const H = window.HG, G = H.G, UI = H.UI;
-	const p = G.players.filter((x) => x.tid === G.userTid && x.exp === G.season && x.ovr < 86).sort((x, y) => y.ovr - x.ovr)[0];
+	// (contract lengths are random: if nobody of yours is in his last season, the best player under 86 is put there)
+	let p = G.players.filter((x) => x.tid === G.userTid && x.exp === G.season && x.ovr < 86).sort((x, y) => y.ovr - x.ovr)[0];
+	if (!p) { p = G.players.filter((x) => x.tid === G.userTid && x.ovr < 86 && !x.ext).sort((x, y) => y.ovr - x.ovr)[0]; p.exp = G.season; }
 	UI.sheet = { k: "player", id: p.id }; H.render();
 	const box = [...document.querySelectorAll(".sheet section")].find((x) => /Extend his contract/.test(x.textContent)), btns = box ? [...box.querySelectorAll('[data-a="extend"]')].map((x) => x.textContent) : [];
 	const c1 = H.committed(G.season + 1), ask2 = extAsk(p, 2);
@@ -104,11 +106,13 @@ await shot(page, "ext-done", "~Contracts for");
 // refusal and deadline
 const r = await page.evaluate(() => {
 	const H = window.HG, G = H.G, UI = H.UI, t = G.teams[G.userTid];
-	const p = G.players.filter((x) => x.tid === G.userTid && x.exp === G.season && !x.ext && x.id % 3 !== 0).sort((x, y) => y.ovr - x.ovr)[0];
-	const keep = [p.ovr, t.w, t.l]; p.ovr = 90; t.w = 3; t.l = 20;
+	// A second player in his last season (not the one just extended). Contract lengths are random and the team can have
+	// only one: then another player of his is put in his last season for this check, and back afterwards.
+	const mine = G.players.filter((x) => x.tid === G.userTid && !x.ext && x.id % 3 !== 0).sort((x, y) => y.ovr - x.ovr), p = mine.find((x) => x.exp === G.season) || mine[0];
+	const keep = [p.ovr, t.w, t.l, p.exp]; p.ovr = 90; t.w = 3; t.l = 20; p.exp = G.season;
 	UI.sheet = { k: "player", id: p.id }; H.render(); const txt = document.querySelector(".sheet").innerText; const why = extend(p, 2);
 	p.ovr = keep[0]; t.w = keep[1]; t.l = keep[2];
-	const d0 = G.day; G.day = DL(); const shut = extOpen(p); G.day = d0;
+	const d0 = G.day; G.day = DL(); const shut = extOpen(p); G.day = d0; p.exp = keep[3];
 	return { no: /He will not talk about an extension/.test(txt), why, shut };
 });
 check(r.no && /will not talk/.test(r.why), "a star on a losing team can say no");
@@ -152,7 +156,8 @@ for (const [url, label] of [[OLD21, "v21"], [OLD20, "v20"]]) {
 		const H = window.HG, G = H.G, sum = G.players.filter((p) => p.tid === G.userTid).reduce((s, p) => s + p.sal, 0), r = { rule: H.opt("dead"), pay: payroll(G.userTid), sum, dead: G.dead, user: G.userTid, day: G.day };
 		const p = G.players.filter((q) => q.tid === G.userTid && q.exp > G.season).sort((q, w) => w.sal - q.sal)[0]; H.act("release", { id: String(p.id) }, null); r.armed = p.tid === G.userTid; H.UI.relT -= 1000; H.act("release", { id: String(p.id) }, null);
 		r.freed = Math.abs(sum - p.sal - payroll(G.userTid)) < 1e-6; r.deadAfter = (G.dead || []).length;
-		const ext = G.players.find((q) => q.tid === G.userTid && q.exp === G.season); r.canExt = !!ext && extOpen(ext);
+		// (a player in his last season; contract lengths are random, so with none, one is put there)
+		const ext = G.players.find((q) => q.tid === G.userTid && q.exp === G.season) || G.players.find((q) => q.tid === G.userTid && q.exp > G.season); if (ext) ext.exp = G.season; r.canExt = !!ext && extOpen(ext);
 		const json = JSON.stringify(G); H.migrate(G); r.same = json === JSON.stringify(G);
 		return r;
 	});

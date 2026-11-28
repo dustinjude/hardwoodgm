@@ -156,13 +156,16 @@ for (const rule of [1, 0]) {
 		for (const p of add) { p.tid = G.userTid; p.sal = 2; p.exp = G.season + 2; delete p.ask; delete p.askY; G.order.push(p.id); }
 		const low = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr).slice(0, 2); low[0].ext = { sal: 3, exp: G.season + 3 };
 		const ids = low.map((p) => p.id), pay0 = payroll(G.userTid);
-		H.autoSeason();
-		const gone = ids.map((id) => G.players.find((p) => p.id === id)).filter(Boolean);
-		return { n: G.players.filter((p) => p.tid === G.userTid).length, left: gone.every((p) => p.tid !== G.userTid || false), ext: gone.some((p) => p.tid === -1 && p.ext), dead: (G.dead || []).filter((d) => ids.includes(d.id)).map((d) => [d.sal, d.y0, d.y1]), news: G.news.map((x) => x.t).filter((t) => / is released to keep your roster at 15\. You still owe him /.test(t)).length, order: G.order.filter((id) => ids.includes(id)).length, season: G.season, pay0 };
+		// the trim auto-play makes before it plays (autoSeason starts with fillRosters(true)), then the season itself
+		fillRosters(true);
+		const gone = ids.map((id) => G.players.find((p) => p.id === id));
+		const out = { n: G.players.filter((p) => p.tid === G.userTid).length, left: gone.every((p) => p.tid === -1), ext: gone.some((p) => p.ext), dead: (G.dead || []).filter((d) => ids.includes(d.id)).map((d) => [d.sal, d.y0, d.y1]), news: G.news.map((x) => x.t).filter((t) => / is released to keep your roster at 15\. You still owe him /.test(t)).length, order: G.order.filter((id) => ids.includes(id)).length, pay0, pay1: payroll(G.userTid) };
+		H.autoSeason(); out.season = G.season; out.after = G.players.filter((p) => p.tid === G.userTid).length; out.deadAfter = (G.dead || []).filter((d) => ids.includes(d.id)).length;
+		return out;
 	}, rule);
 	console.log(`auto-play trim, rule ${rule ? "on" : "off"}:`, JSON.stringify(at));
-	check(at.n <= 15 && at.left && !at.ext && at.order === 0, `auto-play trims the roster to 15 through a release (rule ${rule ? "on" : "off"})`, JSON.stringify(at));
-	if (rule) check(at.dead.length >= 2 && at.dead.some((d) => d[0] === 2) && at.dead.some((d) => d[0] === 3) && at.news >= 2, "with the rule on, what they are owed stays on the books, with a news line", JSON.stringify(at.dead));
+	check(at.n === 15 && at.left && !at.ext && at.order === 0 && at.after <= 15 && at.season === 2017, `auto-play trims the roster to 15 through a release (rule ${rule ? "on" : "off"})`, JSON.stringify(at));
+	if (rule) check(at.dead.length === 3 && at.dead.some((d) => d[0] === 2) && at.dead.some((d) => d[0] === 3) && at.news === 2 && Math.abs(at.pay1 - at.pay0) < 1e-6 && at.deadAfter === 3, "with the rule on, what they are owed stays on the books, with a news line", JSON.stringify(at));
 	else check(at.dead.length === 0 && at.news === 0, "with the rule off, nothing is owed", JSON.stringify(at.dead));
 }
 await ap.close();

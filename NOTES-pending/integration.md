@@ -167,11 +167,12 @@ series) were already right. Fixed:
   the `release` event), with a news line when money is owed: "<name> is released to keep your roster at 15. You
   still owe him $2.0M a year through 2017–18." Computer teams' trims are unchanged. With the rule off (every new
   league starts with it off) nothing is owed, as before.
-- Test: office-contracts plays an auto-play season with 17 players, the lowest-rated one carrying an extension, with
-  the rule on (both owed: salary and extension rows, two news lines) and off (nothing owed); both times the roster is
-  15, the trimmed players are gone from the lineup order and no free agent keeps an extension. With the old trim the
-  checks fail. engine-auto, engine-fa, t31, office-chal, office-teams, t24, phone-sims, engine-speed, t26, t27,
-  advisors-oldsave pass.
+- Test: office-contracts trims a 17-man roster the way auto-play does (`fillRosters(true)`), the lowest-rated player
+  carrying an extension, then plays the auto-play season; with the rule on (salary and extension rows owed, payroll
+  unchanged, two news lines, still owed after the season) and off (nothing owed); both times the roster is 15, the
+  trimmed players are gone from the lineup order and keep no extension. With the old trim all three checks fail
+  (extension kept, still in the lineup order, nothing owed). engine-auto, engine-fa, t31, office-chal, office-teams,
+  t24, phone-sims, engine-speed, t26, t27, advisors-oldsave pass.
 
 ### 9b. Found on the way: engine-fa flaked three ways (one a real rounding bug)
 

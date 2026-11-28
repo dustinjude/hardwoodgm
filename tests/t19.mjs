@@ -10,7 +10,8 @@ const txt = (sel, n = 400) => page.evaluate((sel, n) => { const el = document.qu
 const st = () => page.evaluate(() => { const G = window.HG.G, mine = G.players.filter((p) => p.tid === G.userTid); return { phase: G.phase, faDay: G.faDay, roster: mine.length, pay: Math.round(mine.reduce((a, p) => a + p.sal, 0) * 10) / 10, fa: G.players.filter((p) => p.tid === -1).length }; });
 await page.evaluate(() => { const HG = window.HG; HG.newGame(2003, HG.DATA.s2003.teams.findIndex((t) => t[0] === "ORL")); HG.playDays(999); HG.playPlayoffs("all"); HG.UI.toast = ""; HG.render(); });
 console.log("draft steps:", await txt("main section", 160));
-await page.evaluate(() => { const HG = window.HG; HG.simDraft(false); HG.UI.toast = ""; HG.render(); });
+// (contract lengths are random: if nobody's contract is up, one player's is, so the re-sign step has someone)
+await page.evaluate(() => { const HG = window.HG, G = HG.G, mine = G.players.filter((p) => p.tid === G.userTid); if (!mine.some((p) => p.exp <= G.season && !(p.ext && p.ext.exp > G.season))) { const p = mine.filter((q) => !q.ext).sort((a, b) => b.ovr - a.ovr)[0]; p.exp = G.season; } HG.simDraft(false); HG.UI.toast = ""; HG.render(); });
 console.log("resign:", JSON.stringify(await st())); console.log("  screen:", await txt("main", 700)); await page.screenshot({ path: "tests/shots/t19-resign.png" });
 await tap('[data-a="moves"][data-k="fa"]'); console.log("FA during resign: tags", await page.evaluate(() => [...document.querySelectorAll(".sub.good")].filter((x) => /You can sign/.test(x.innerText)).length), "|", await txt("main section:nth-of-type(2) p.note", 140));
 // re-sign the best one, let the rest go

@@ -128,8 +128,10 @@ await look("free agency", marks);
 // release a player and sign one, then finish free agency
 const mv = await ev(() => {
 	const H = window.HG, G = H.G, mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr);
+	const rel = (p) => { H.act("release", { id: String(p.id) }, null); H.UI.relT -= 1000; H.act("release", { id: String(p.id) }, null); }; // a second tap confirms (F10)
+	while (mine.length > RMAX) rel(mine.shift()); // after the draft the roster can be over the limit: one release must leave room to sign
 	window.__n.release = 0; window.__n.sign = 0;
-	H.act("release", { id: String(mine[0].id) }, null); H.UI.relT -= 1000; H.act("release", { id: String(mine[0].id) }, null); // a second tap confirms (F10)
+	rel(mine[0]);
 	// a free agent can turn you down, so try the cheapest few until one signs
 	for (const fa of G.players.filter((p) => p.tid === -1).sort((a, b) => a.ovr - b.ovr).slice(0, 10)) { if (window.__n.sign) break; H.act("sign", { id: String(fa.id), y: "1" }, null); }
 	return { rel: window.__n.release, sign: window.__n.sign, args: window.__args.sign };

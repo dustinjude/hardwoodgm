@@ -62,3 +62,26 @@ cause, fix, test.
   Fame, the test plays on the way auto-play does (`autoSeason`) until someone does (a new check says so). The checks
   are unchanged.
 - Test: 10 runs in a row pass; a copy that empties the Hall of Fame first plays one more season and passes.
+
+### 5. Known flakes: t17, t19, t31, advisors-summer
+
+All four were tests assuming something random always happens; the game is right in each case.
+
+- **t17** (coach mode): it coached ORL's game on day 4 of a 1996 league; with 29 teams ORL has a day off now and then
+  (about 1 schedule in 20 on that day), so there was no game to coach. Fix: after the three days, play on (up to 5
+  more days) until ORL has a game today (`coachMatch(false)`).
+- **t19** (re-sign and free agency, 2003 Magic): line 17 took the best player on the re-sign list, and with random
+  contract lengths the list can be empty. Fix: if nobody's contract is up, the best player's contract is made to end
+  this season before the draft, so the re-sign step has someone.
+- **t31** ("release and sign events"): after the draft the user's team can hold 16, so one release left 15 and the
+  signing was refused. Fix: the test first releases (through the game's own two-tap release) down to the roster
+  limit `RMAX`, then resets the counters, releases one and signs one; the check is the same (exactly one release
+  event, at least one sign event with the same argument types).
+- **advisors-summer** ("summer facts wrong", once in 29 runs on the trial merge): the review guessed a player who had
+  a price before the draft. Measured over 40 Rockets leagues played to the draft: no expiring player ever had a
+  price (`p.ask`) before the draft, but one league in 40 had no contract ending at all, so the facts had no `up`
+  players and the check failed. Fix: with fewer than two contracts ending, the next ones are made to end now (after
+  the playoffs, before the draft screen), so there is someone to re-sign and someone to let go.
+- Test: each of the four passed 8 runs in a row (run together, 4 at a time), and a copy of each with its rare case
+  forced (ORL's game removed from that day; every expiring contract pushed a year; a 16-man roster; no contract
+  ending) passes.

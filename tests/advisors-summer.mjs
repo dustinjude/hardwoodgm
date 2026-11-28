@@ -30,7 +30,12 @@ if (f.mode !== "outlook" || f.committed.length !== 3 || !/already owed\. Room is
 await page.evaluate(() => { const b = document.querySelector('[data-aikey^="summer:"]'); if (b) b.scrollIntoView({ block: "center" }); }); await sleep(120);
 await page.screenshot({ path: SHOTS + "/advisors-summer-outlook.png" });
 // the draft
-await page.evaluate(() => { const H = window.HG; H.UI.sheet = null; H.playDays(999); H.playPlayoffs("all"); H.UI.tab = "moves"; H.UI.moves = "draft"; H.render(); });
+// (contract lengths are random: about one league in 40 has no contract of yours ending this summer. With fewer than
+// two ending, the next ones are made to end now, so the plan has someone to re-sign and someone to let go)
+await page.evaluate(() => { const H = window.HG, G = H.G; H.UI.sheet = null; H.playDays(999); H.playPlayoffs("all");
+	const mine = G.players.filter((p) => p.tid === G.userTid && !p.ext).sort((a, b) => a.exp - b.exp || a.ovr - b.ovr), n = mine.filter((p) => p.exp <= G.season).length;
+	for (const p of mine.filter((q) => q.exp > G.season).slice(0, Math.max(0, 2 - n))) p.exp = G.season;
+	H.UI.tab = "moves"; H.UI.moves = "draft"; H.render(); });
 const inBanner = await page.evaluate(() => { const b = document.querySelector('.steps'); const s = b && b.closest("section"); return !!(s && s.querySelector('[data-a="ai"][data-k^="summer:"]')); });
 console.log("phase:", await page.evaluate(() => window.HG.G.phase), "plan button in the steps banner:", inBanner);
 if (!inBanner) fail("plan button not in the steps banner");

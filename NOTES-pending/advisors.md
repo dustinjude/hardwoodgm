@@ -833,3 +833,15 @@ in talks). Against the other three unmerged branches `merge-tree` shows only lis
   in-season cap outlook could one day suggest one, which would need the front office's `extend` rule.
 - The ask box: if `ai-advisors.js` ever fails to load, `askHtml()` falls back to its built-in box, which has no `show`
   for the `ask` kind's JSON reply (it would draw an empty answer). Only matters if the feature file breaks.
+
+## Results (review)
+
+- Full regression on this branch, `CHROME=/opt/pw-browsers/chromium PORT=4900 JOBS=2 RETRY=1 node tests/run-all.mjs`:
+  47 of 47 passed (3.3 min) after the last change; `t17` (coach mode, not an advisor test) passed on its retry once in
+  that run, and two earlier full runs during the review passed 47 of 47 with no retries.
+- `node tests/fn-claude.mjs`: 133 checks pass.
+- Trial merge (base with the front office and history, plus this branch): all 15 advisor tests, `fn-claude`, `t29`,
+  `t30` and `t31` pass (`advisors-summer` on its retry once, see above).
+- On the phone: the same paths as each item's "On the phone" line; for the review's changes, a free agent's page >
+  Make him an offer > offer the minimum: the counter is a little under his price, not his lowest; Home > Ask your
+  assistant GM > type a name without its accents or with "'s": the waiting line lists what the game looked up.

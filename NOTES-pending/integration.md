@@ -40,3 +40,25 @@ cause, fix, test.
   person is not affected.
 - Fix: the test's `ask()` waits for `settle(page)` before typing.
 - Test: advisors-gm passes 8 runs in a row.
+
+### 4a. office-contracts flaky (a throw at office-contracts.mjs:105)
+
+- Cause: the test needs two of the Lakers' players in their last season (one to extend, a second for "a star on a
+  losing team can say no"), and the old saves one more. Contract lengths are random: over 40 new 2016 Lakers leagues
+  the team had 1 to 9 expiring players (one league in 40 had a single one), and the refusal check also needs an id
+  that is not a multiple of 3. With none left, `p` was undefined and the page script threw. The game is right.
+- Fix: when nobody fits, the test puts a player of the team in his last season for that check (and back afterwards);
+  the same for the first extension and the old-save "extensions work" check. The checks themselves are unchanged.
+- Test: 8 runs in a row pass, and a copy of the test with every expiring contract pushed a year out passes.
+
+### 4b. stories-career flaky ("a kept record holds his league rows…", or a throw at the plaque)
+
+- Cause, two ways, both from random retirements (the engine's new retirement odds: a veteran under contract may play on):
+  1. 2 runs in 12: no one retiring after 2015–16 met the Hall of Fame bar (17,000 points, an MVP or 4 All-League),
+     so History had no plaques and the plaque checks failed, then a throw.
+  2. 1 run in 12: the top-scoring retiree (Paul Pierce) had sat out the whole season, so his kept record rightly had
+     no league rows.
+- Fix: the record checked is the top scorer among retirees who played this season; and if nobody entered the Hall of
+  Fame, the test plays on the way auto-play does (`autoSeason`) until someone does (a new check says so). The checks
+  are unchanged.
+- Test: 10 runs in a row pass; a copy that empties the Hall of Fame first plays one more season and passes.

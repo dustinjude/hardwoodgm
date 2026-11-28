@@ -1325,6 +1325,7 @@ function tradeTalkHtml() {
 	return aiBox(`trade:${sig}`, { btn: `Ask the ${team(UI.tradeTid).name} GM`, about: "Sends this offer and the game's answer to Claude, which explains it as their general manager. Their answer does not change.", wait: "Waiting on their GM…", by: "Claude speaking as their GM. The decision is the game's." }) + slot("trade-talk", c);
 }
 function askHtml() {
+	const alt = slot("ask-box"); if (alt) return alt;   // a feature may draw the whole box (ai-advisors.js: lookups and checked ideas)
 	return `<section><h2 class="d">Ask your assistant GM</h2><p class="note">Ask about your roster, the cap, free agents or trade targets. Your question and your team's facts go to Claude.</p>
 	<div class="row"><input type="text" id="askq" maxlength="300" placeholder="Who could fix our defense under $10M?" value="${esc(UI.askQ || "")}" aria-label="Your question"><button class="btn go" style="width:auto" data-a="askgm">Ask</button></div>
 	${(UI.asks || []).slice().reverse().map((a) => `<p class="note" style="margin-top:12px"><b>You asked:</b> ${esc(a.q)}</p>${aiBox(a.key, { btn: "Try again", about: "", wait: "Thinking it over…", by: "Claude, from your league's facts." })}`).join("")}</section>`;

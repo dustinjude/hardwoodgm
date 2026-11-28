@@ -331,6 +331,16 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("summer: one JSON reply with the plan", r.json && r.json.data && r.json.data.items[0].step === "resign" && !last().stream, r);
 	check("summer: contracts up with the game's estimate, three seasons owed, picks and the players whose deals end in the prompt", /Contract up: about \$1.8M a year, the game's estimate until the draft sets prices; likes that you win -8%/.test(prompt()) && /Already owed, by season: 2016-17 \$68.4M, 2017-18 \$27.1M, 2018-19 \$3.4M/.test(prompt()) && /#23 in this draft/.test(prompt()) && /Players on other teams whose contracts end:/.test(prompt()) && /\[id 21\] B Big \(C, 31 next season, 80\/80, DAL\)/.test(prompt()) && /never do cap sums/.test(last().system), prompt().slice(0, 1200));
 
+	// C28 ask: lookups, the conversation and checked ideas
+	schemaCheck("ask");
+	check("ask: medium effort, ideas as ids the game checks", fn.settings("ask").effort === "medium" && fn.KINDS.ask.schema.properties.ideas.items.properties.kind.enum.join() === "trade,sign,player" && /The game checks every idea/.test(fn.KINDS.ask.system), fn.settings("ask").effort);
+	reply = { text: JSON.stringify({ answer: "Trade for him.", ideas: [{ kind: "trade", send: [7], get: [21], send_picks: [], get_picks: [], id: null, years: null }] }) };
+	r = await call("ask", { q: "Could we get Koufos from the Kings?", team: "Houston Rockets", roster: [{ id: 7, n: "A Guard", pos: "G", age: 27, ovr: 69, pot: 72, sal: 1.7, exp: 2019, value: 3.1 }], myPicks: [{ k: "2017-1-10", l: "2017 1st-round pick" }], fa: [], targets: [], standings: [],
+		history: [{ q: "Who should we sign?", a: "Sign B.", checks: ["signing B: 2 years at $2.3M: your roster would be full (15)."] }],
+		looked: ["the Kings' roster", "B Big"], look: { teams: [{ name: "Sacramento Kings", w: 4, l: 6, rank: "12th in the West", pay: 80, roster: [{ id: 21, n: "B Big", pos: "C", age: 26, ovr: 70, pot: 70, sal: 2.4, exp: 2016, value: 5 }], picks: [{ k: "2017-1-25", l: "2017 1st-round pick" }] }], fa: [{ id: 31, n: "C Guard", pos: "G", age: 28, ovr: 70, pot: 70, wants: 2, prices: [{ y: 1, a: 2.4, ok: false }, { y: 2, a: 2.3, ok: true }] }], prices: [{ get: { id: 21, n: "B Big", pos: "C", age: 26, ovr: 70, pot: 70 }, team: "SAC", send: [{ id: 7, n: "A Guard", pos: "G", age: 27, ovr: 69, pot: 72 }], sendPicks: [] }] } });
+	check("ask: one JSON reply with ideas", r.json && r.json.data && r.json.data.ideas[0].kind === "trade" && !last().stream, r);
+	check("ask: the conversation with the game's checks, ids, pick keys, the looked-up roster, prices and the game's trade price in the prompt", /The GM asked: "Who should we sign\?"/.test(prompt()) && /The game checked: signing B: 2 years at \$2.3M: your roster would be full/.test(prompt()) && /\[id 7\] A Guard/.test(prompt()) && /\[pick 2017-1-10\] 2017 1st-round pick/.test(prompt()) && /The Sacramento Kings \(4-6/.test(prompt()) && /\[id 31\] C Guard[^\n]*1 yr \$2.4M, 2 yr \$2.3M now/.test(prompt()) && /\[id 21\] B Big[^\n]*SAC: send \[id 7\] A Guard/.test(prompt()) && /Question: Could we get Koufos/.test(prompt()), prompt().slice(0, 1500));
+
 	check("advisor kinds registered (part 2)", ["agenttalk", "counter", "deadline", "draftboard", "fashop", "offerwords", "summer"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 

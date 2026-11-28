@@ -1612,9 +1612,146 @@ addSlot("cap-bottom", () => {
 	return `<section class="adv"><h2 class="d" style="font-size:22px">The next three seasons</h2>${AD_suBox(true)}</section>`;
 });
 
+/* ---------- C28 ask: the assistant GM looks things up and checks its ideas ----------
+   The "Ask your assistant GM" box on Home, drawn here through the new slot ask-box (askHtml uses it when a feature
+   draws the box; the question field #askq and the Ask button, the built-in askgm action and the ask: keys stay as they
+   are). Before the call the game does the lookups itself (AD_gmLook): the rosters and contracts of teams named in the
+   question, the details of players named, the free agents' prices for every length and whether you could sign each now
+   (askFor, canSignAt), and the game's own price (the "What would it take?" search on a copy) for up to four trade
+   targets named or fitting the position asked about. Follow-ups carry the last three exchanges of the conversation as
+   plain text, with the game's checks of the earlier ideas; "Start a new conversation" clears them. Claude answers
+   { answer, ideas: [{ kind: trade | sign | player, send, get, send_picks, get_picks, id, years }] } (the ask kind now has
+   a schema). The game checks every idea before it becomes a button: a trade with tradeCheck (and, when they want more,
+   its own price to get it done), a signing with askFor and canSignAt, a player by id; anything that fails says why.
+   "Ask again with the game's checks" sends those checks back as a follow-up. Nothing changes the league from here. */
+const AD_GM = { since: 0, look: {}, checks: {} };
+on("load", () => { AD_GM.since = 0; AD_GM.look = {}; AD_GM.checks = {}; });
+const AD_gmT = (key) => +String(key).split(":")[1] || 0;
+const AD_gmP = (p) => ({ id: p.id, ...pInfo(p, p.tid === -1 && p.ask != null ? userAsk(p) : null) });
+const AD_gmPk = (k) => ({ k: pkKey(k), l: pkLabel(k) });
+// The game's lookups for a question: teams and players it names, the position and topic it asks about.
+function AD_gmLook(q) {
+	const me = AD_me(), s = ` ${String(q || "").toLowerCase()} `, words = s.replace(/[^\p{L}\p{N}' ]/gu, " "), has = (w) => new RegExp(`\\b${w}`, "i").test(words);
+	const teams = G.teams.filter((t) => t.tid !== me && (words.includes(` ${t.name.toLowerCase()} `) || words.includes(` ${t.name.toLowerCase()}s `) || words.includes(` ${t.region.toLowerCase()} `) || new RegExp(`\\b${t.ab}\\b`).test(q))).slice(0, 2);
+	const last = (p) => p.n.split(" ").slice(-1)[0].toLowerCase(), pool = G.players.filter((p) => p.tid >= -1);
+	const byLast = new Map(); for (const p of pool) { const l = last(p); byLast.set(l, byLast.has(l) ? null : p); }
+	const players = pool.filter((p) => words.includes(` ${p.n.toLowerCase()} `) || (last(p).length >= 4 && byLast.get(last(p)) === p && words.includes(` ${last(p)} `))).slice(0, 4);
+	const pos = has("guard|point|ball.?handler|shooter") ? "G" : has("center|big|rim|post|rebound") ? "C" : has("forward|wing") ? "F" : "";
+	const tradeQ = has("trade|deal|acquire|target|get |swap|upgrade") || players.some((p) => p.tid >= 0 && p.tid !== me) || teams.length > 0, signQ = has("sign|free.?agent|cap|room|afford|money|budget|contract");
+	const look = [], out = {};
+	if (teams.length) { out.teams = teams.map((t) => ({ name: tFull(t), w: t.w, l: t.l, rank: confRank(t), pay: AD_r1(payroll(t.tid)), roster: sortRoster(t.tid).map((p) => ({ ...AD_gmP(p), value: AD_r1(asset(p)) })), picks: tradablePicks(t.tid).map(AD_gmPk) })); look.push(...teams.map((t) => `the ${t.name}' roster`)); }
+	if (players.length) { out.players = players.map((p) => ({ ...AD_gmP(p), where: AD_where(p), value: p.tid >= 0 ? AD_r1(asset(p)) : null, r: RLAB.filter(([, k]) => p.r[k] != null).map(([l, k]) => [l, p.r[k]]), style: styleOf(p).map(([l]) => l), inj: p.inj ? `${p.inj} games (${p.injN || "injury"})` : "" })); look.push(...players.map((p) => p.n)); }
+	if (signQ || pos || !tradeQ) {
+		const fa = G.players.filter((p) => p.tid === -1 && p.ask != null && AD_fits(p, pos)).sort((a, b) => b.ovr - a.ovr).slice(0, 10);
+		out.fa = fa.map((p) => { const ys = []; for (let y = 1; y <= AD_yMax(p); y++) ys.push({ y, a: askFor(p, y), ok: canSignAt(p, y) }); return { id: p.id, n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, wants: p.askY, prices: ys }; });
+		if (fa.length) look.push(`free agents' prices${pos ? ` (${AD_POSL.find((x) => x[0] === pos)[1].toLowerCase()})` : ""}`);
+	}
+	if (tradeQ && !tradeShut()) {
+		const mine = sortRoster(me), st = mine.filter((p) => !p.inj).slice(0, 5), fitS = st.filter((p) => AD_fits(p, pos)), bar = Math.min(...(fitS.length ? fitS : st).map((p) => p.ovr));
+		const named = players.filter((p) => p.tid >= 0 && p.tid !== me && AD_live(p)), inTeams = teams.length ? new Set(teams.map((t) => t.tid)) : null;
+		const more = G.players.filter((p) => p.tid >= 0 && p.tid !== me && AD_live(p) && (p.inj || 0) <= 10 && AD_fits(p, pos) && p.ovr >= bar + 2 && p.ovr <= bar + 12 && (!inTeams || inTeams.has(p.tid)) && !named.includes(p)).sort((a, b) => asset(a) - asset(b));
+		out.prices = [];
+		for (const p of [...named, ...more].slice(0, 6)) {
+			const d = AD_buy({ tid: p.tid, A: [], B: [p.id], PA: [], PB: [] }, (q) => q.ovr < p.ovr, new Set(AD_TF.keep));
+			out.prices.push(d ? { get: AD_gmP(p), team: team(p.tid).ab, send: d.A.map((id) => AD_gmP(byId(id))), sendPicks: d.PA.map((k) => ({ k, l: AD_pkL(k) })) } : { get: AD_gmP(p), team: team(p.tid).ab, none: true });
+			if (out.prices.length >= 4) break;
+		}
+		if (out.prices.length) look.push(`${out.prices.length} trade price${out.prices.length === 1 ? "" : "s"} worked out by the game`);
+	}
+	return { out, look };
+}
+// The game's check of one idea, with what to show and how to act on it.
+function AD_gmCheck(x) {
+	const me = AD_me(), ids = (a) => (Array.isArray(a) ? a.filter(Number.isInteger).slice(0, 5) : []), ks = (a) => (Array.isArray(a) ? a.filter((k) => typeof k === "string").slice(0, 4) : []);
+	if (!x || typeof x !== "object") return null;
+	if (x.kind === "player") { const p = Number.isInteger(x.id) ? byId(x.id) : null; return p ? { kind: "player", p, ok: true, t: AD_where(p) } : null; }
+	if (x.kind === "sign") {
+		const p = Number.isInteger(x.id) ? byId(x.id) : null; if (!p) return null;
+		if (p.tid !== -1 || p.ask == null) return { kind: "sign", p, ok: false, t: p.tid >= 0 ? `He is with ${team(p.tid).ab}, not a free agent.` : "He isn't a free agent." };
+		const y = Number.isInteger(x.years) && x.years >= 1 && x.years <= AD_yMax(p) ? x.years : p.askY, a = askFor(p, y), can = canSignAt(p, y);
+		return { kind: "sign", p, y, a, ok: can, t: can ? `${y} year${y > 1 ? "s" : ""} at ${money(a)}: you can sign him now.` : `${y} year${y > 1 ? "s" : ""} at ${money(a)}: ${G.phase === "resign" ? "signing opens after re-signing" : AD_faWhyNot(a, roster(me).length, payroll(me)) || "not possible now"}.` };
+	}
+	if (x.kind === "trade") {
+		const A = ids(x.send), B = ids(x.get), PA = ks(x.send_picks), PB = ks(x.get_picks), them = B.map(byId).filter(Boolean);
+		const tid = them.length ? them[0].tid : PB.length && pkFind(PB[0]) ? pkFind(PB[0]).t : null;
+		if (tid == null || tid < 0 || tid === me || them.some((p) => p.tid !== tid) || !(A.length + PA.length) || !(B.length + PB.length)) return { kind: "trade", ok: false, bad: true, t: "That trade didn't name players and picks the game could put together." };
+		const d = { tid, A, B, PA, PB }, j = AD_judge(d);
+		if (j.ok) return { kind: "trade", d, ok: true, t: j.msg };
+		let fix = null;
+		if (!j.gone && /want more|not interested/.test(j.msg)) { const top = Math.max(0, ...them.map((p) => p.ovr)); fix = AD_buy({ tid, A: A.slice(), B: B.slice(), PA: PA.slice(), PB: PB.slice() }, (q) => !top || q.ovr < top, new Set(AD_TF.keep)); }
+		return { kind: "trade", d, ok: false, t: j.msg, fix };
+	}
+	return null;
+}
+const AD_gmChecks = (key, r) => (AD_GM.checks[key] = (Array.isArray(r && r.data && r.data.ideas) ? r.data.ideas : []).slice(0, 3).map(AD_gmCheck).filter(Boolean));
+// The checks in words, for the next question's facts.
+const AD_gmCheckText = (c) => c.kind === "trade" ? (c.bad ? c.t : `a trade with the ${team(c.d.tid).name} (send ${[...c.d.A.map((id) => (byId(id) || {}).n), ...c.d.PA.map(AD_pkL)].join(", ")}; get ${[...c.d.B.map((id) => (byId(id) || {}).n), ...c.d.PB.map(AD_pkL)].join(", ")}): the game says ${c.t}${c.fix ? ` What it would take: add ${[...c.fix.A.filter((id) => !c.d.A.includes(id)).map((id) => (byId(id) || {}).n), ...c.fix.PA.filter((k) => !c.d.PA.includes(k)).map(AD_pkL)].join(", ")}.` : ""}`)
+	: c.kind === "sign" ? `signing ${c.p.n}: ${c.t}` : `${c.p.n}: ${c.t}`;
+// The conversation so far: the last three exchanges since it started, oldest first.
+function AD_gmHistory(key) {
+	const t = AD_gmT(key);
+	return (UI.asks || []).filter((a) => AD_gmT(a.key) < t && AD_gmT(a.key) >= AD_GM.since).slice(-3).map((a) => {
+		const r = AI[a.key], ans = r && r.st === "done" ? (r.data && typeof r.data.answer === "string" ? r.data.answer : r.text || "") : "";
+		const ch = r && r.st === "done" && r.data ? (AD_GM.checks[a.key] || AD_gmChecks(a.key, r)) : [];
+		return { q: AD_cut(a.q, 300), a: AD_cut(ans, 600), checks: ch.map(AD_gmCheckText).slice(0, 3).map((x) => AD_cut(x, 260)) };
+	}).filter((x) => x.a);
+}
+// Facts: the built-in ones, with ids on every player, plus the game's lookups and the conversation.
+const AD_ask0 = AIF.ask;
+AIF.ask = (key) => {
+	const b = AD_ask0(key); if (!b) return b;
+	const me = AD_me(), a = (UI.asks || []).find((x) => x.key === key), L = AD_gmLook(a ? a.q : "");
+	AD_GM.look[key] = L.look;
+	const f = { ...b, roster: sortRoster(me).map((p) => ({ ...AD_gmP(p), value: AD_r1(asset(p)) })), myPicks: tradablePicks(me).map(AD_gmPk),
+		fa: G.players.filter((p) => p.tid === -1).sort((x, y) => y.ovr - x.ovr).slice(0, 10).map(AD_gmP),
+		targets: G.players.filter((p) => p.tid >= 0 && p.tid !== me).sort((x, y) => y.ovr - x.ovr).slice(0, 15).map((p) => ({ ...AD_gmP(p), n: p.n + ", " + team(p.tid).ab })),
+		look: L.out, looked: L.look, history: AD_gmHistory(key), tradeOpen: !tradeShut(), signOpen: G.phase !== "resign" };
+	// keep under the function's 16 KB: the conversation goes first, then the lookups
+	const size = () => JSON.stringify({ kind: "ask", facts: f }).length;
+	while (size() > 15000 && f.history.length) f.history.shift();
+	for (const k of ["players", "fa", "prices", "teams"]) if (size() > 15000) delete f.look[k];
+	return f;
+};
+function AD_gmShow(key) {
+	return (r) => {
+		const d = r && r.data;
+		if (!d) return aiText(r && r.text, false);
+		const cs = AD_GM.checks[key] || AD_gmChecks(key, r), look = AD_GM.look[key] || [];
+		const cards = cs.map((c, i) => {
+			if (c.kind === "player") return `<div class="adcard"><p><strong>${esc(c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${c.p.ovr}/${c.p.pot} · ${esc(c.t)}</span></p><button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button></div>`;
+			if (c.kind === "sign") return `<div class="adcard"><p><strong>Sign ${esc(c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${c.p.ovr}</span></p><p class="${c.ok ? "good" : "bad"}"><strong>The game says: ${esc(c.t)}</strong></p>${c.ok ? `<button class="btn go" data-a="sign" data-id="${c.p.id}" data-y="${c.y}">Sign him: ${c.y} yr${c.y > 1 ? "s" : ""} · ${money(c.a)}</button>` : `<button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button>`}</div>`;
+			if (c.bad) return `<div class="adcard">${AD_note(esc(c.t))}</div>`;
+			const t = team(c.d.tid);
+			return `<div class="adcard"><p class="adhead"><strong>Trade with the ${esc(t.region)} ${esc(t.name)}</strong></p><p><span class="adl">You send</span>${AD_side(c.d.A, c.d.PA)}</p><p><span class="adl">You get</span>${AD_side(c.d.B, c.d.PB)}</p>
+			<p class="${c.ok ? "good" : "bad"}"><strong>The game says: ${esc(c.t)}</strong></p>
+			${c.ok ? `<button class="btn go" data-a="adgmload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>` : c.fix ? `<p><span class="adl">What it would take, by the game</span>${AD_side(c.fix.A, c.fix.PA)}</p><button class="btn alt" data-a="adgmload" data-k="${esc(key)}" data-i="${i}" data-fix="1">Load the game's version</button>` : ""}</div>`;
+		}).join("");
+		const failed = cs.some((c) => !c.ok && c.kind !== "player");
+		return `${aiText(d.answer, false)}${look.length ? `<p class="note">The game looked up: ${esc(look.join(", "))}.</p>` : ""}${cards ? `<p class="note"><strong>Checked by the game</strong></p>${cards}` : ""}
+		${failed ? `<button class="btn alt" data-a="adgmfix" data-k="${esc(key)}">Ask again with the game's checks</button>` : ""}`;
+	};
+}
+ACTS.adgmload = (d) => {
+	const c = (AD_GM.checks[d.k] || [])[+d.i], deal = c && (d.fix ? c.fix : c.d); if (!deal) return;
+	const j = AD_judge(deal); if (j.gone || tradeShut()) { toast(j.gone ? j.msg : "Trading is shut right now."); return false; }
+	UI.tradeTid = deal.tid; UI.tradeA = deal.A.slice(); UI.tradeB = deal.B.slice(); UI.tradePA = deal.PA.slice(); UI.tradePB = deal.PB.slice(); UI.block = null; UI.tab = "moves"; UI.moves = "trade";
+	toast(`Loaded the trade. ${j.ok ? "Check it, then tap Make this trade." : j.msg}`); window.scrollTo(0, 0);
+};
+ACTS.adgmfix = () => { const q = "The game checked your ideas (see above). Adjust them so they work, or say plainly if nothing does."; const key = "ask:" + Date.now(); UI.asks = [...(UI.asks || []), { q, key }].slice(-4); aiFetch(key); };
+ACTS.adgmnew = () => { AD_GM.since = Date.now(); UI.asks = []; };
+addSlot("ask-box", () => {
+	if (!G) return "";
+	const asks = (UI.asks || []).slice().reverse(), conv = (UI.asks || []).filter((a) => AD_gmT(a.key) >= AD_GM.since).length;
+	return `<section><h2 class="d">Ask your assistant GM</h2><p class="note">Ask about your roster, the cap, free agents or trade targets. The game looks up the teams and players you name, and checks every trade or signing suggested before it becomes a button. Your question and your team's facts go to Claude.</p>
+	<div class="row"><input type="text" id="askq" maxlength="300" placeholder="Who could fix our defense under $10M?" value="${esc(UI.askQ || "")}" aria-label="Your question"><button class="btn go" style="width:auto" data-a="askgm">Ask</button></div>
+	${conv ? `<p class="note">Follow-up questions include your last three exchanges. <button class="linkbtn" data-a="adgmnew">Start a new conversation</button></p>` : ""}
+	${asks.map((a) => `<p class="note" style="margin-top:12px"><b>You asked:</b> ${esc(a.q)}</p>${aiBox(a.key, { btn: "Try again", about: "", wait: "Looking things up and thinking it over…", by: "Claude, from your league's facts and the game's lookups. Every button was checked by the game.", show: AD_gmShow(a.key) })}`).join("")}</section>`;
+});
+
 /* ---------- test hooks ---------- */
 if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
 	AD_DB, AD_dbOn, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
 	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds,
 	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan,
-	AD_SU, AD_suKey, AD_suPlan, AD_suRow, AD_suRoom, AD_suPrice, AD_suUp };
+	AD_SU, AD_suKey, AD_suPlan, AD_suRow, AD_suRoom, AD_suPrice, AD_suUp,
+	AD_GM, AD_gmLook, AD_gmCheck, AD_gmHistory };

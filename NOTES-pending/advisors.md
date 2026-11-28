@@ -572,3 +572,48 @@ made independent of the random parts of a new league (which goal has offers, the
 - On the phone: after the playoffs, Moves (Draft, Re-sign or Free agents) > Plan my summer > wait up to half a minute >
   tap rows' buttons as you go; Home shows how much is done. During the season: Moves > Free agents > Your cap and
   contracts > Cap outlook.
+
+## C28 The assistant GM looks things up and checks its ideas (kind `ask`, now with a schema)
+
+- Design choice: the lookups are done by the game before the call, not by a tool loop. Every lookup worth making needs
+  the game's own functions (`tradeCheck`, `askFor`, `canSignAt`, rosters), which the function can't run; a tool loop in
+  the function could only page through facts the game had already sent, under the same 16 KB body limit, at the cost
+  of more round trips inside 50 s. One call with the game's lookups, then the game's checks of every idea, then
+  follow-ups that carry the conversation, does the same job with no change to `claude.mjs`.
+- Where: Home, "Ask your assistant GM", drawn by the feature through the new slot `ask-box` (see below). The question
+  field `#askq`, the Ask button (the built-in `askgm` action, `UI.asks`, keys `ask:<time>`) are unchanged, so typing
+  while an answer arrives still survives (`aiEnd`), and t30 passes unchanged.
+- Lookups (`AD_gmLook(question)`), all the game's: teams named (name, city or abbreviation; two at most): record, rank,
+  payroll, roster with ids and trade values, tradable picks with keys; players named (full name, or a last name of 4+
+  letters that only one player has; four at most): contract, where he is, trade value, every rating, style, injury;
+  when the question is about signing, the cap, money, a position, or isn't about trades: the best 10 free agents (at
+  that position) with the game's price for every length and whether you could sign him at it now; when it is about a
+  trade, a team or a player elsewhere (and trading is open): the game's own price (`AD_buy`, never sending anyone as
+  good as him, nor a player marked "won't trade") for the named players and the cheapest targets 2-12 better than your
+  worst healthy starter at that position (four at most), or "nothing you have gets this done". The answer says what
+  was looked up ("The game looked up: the Kings' roster, Kosta Koufos, free agents' prices, 4 trade prices").
+- Facts (`AIF.ask` wrapped: the built-in facts with ids on every player, your picks with keys, the lookups, the
+  conversation, whether trading and signing are open), kept under 15 000 bytes by dropping the oldest exchange, then
+  the lookups (measured 12.5 KB with a team, a player, 10 free agents and 4 prices).
+- Conversation: every question after the first carries the last three exchanges since "Start a new conversation"
+  (question, the answer cut to 600 characters, and the game's checks of that answer's ideas), as plain text in the
+  facts. Each call is a fresh request, so no earlier model turn or thinking is replayed.
+- Reply (schema): `{ answer, ideas: [{ kind: trade | sign | player, send, get, send_picks, get_picks, id, years }] }`,
+  effort medium. An old-style text reply still shows.
+- Game's checks (`AD_gmCheck`, three ideas at most): a trade must get players from one other team (or its picks) and
+  send something; `AD_judge` (players still there, picks tradable, contracts live, kept players, then `tradeCheck`):
+  passing → "The game says: They would accept this" + Load this trade; turned down for value → the game's version
+  (`AD_buy` on top of it) + "Load the game's version"; stopped by a rule → the rule's message; malformed → "That trade
+  didn't name players and picks the game could put together". A signing: a free agent now, years he'd take (else the
+  years he wants), `askFor` and `canSignAt` → the game's Sign button at that price, or why not (`AD_faWhyNot`) + See
+  him. A player: See him. "Ask again with the game's checks" (`adgmfix`) asks a follow-up that carries them.
+- Test: `tests/advisors-gm.mjs` (the feature's box with the same field and button; a question naming the Kings and one
+  of their players looks up the team, the player, free agents' prices and four trade prices, all with ids, each price
+  passing the trade check, 12.5 KB; three checked cards with the nonsense one called out and the fourth idea over the
+  limit; a turned-down trade shows the game's verdict; Load this trade passes; the signing card is the game's Sign
+  button at `askFor`'s price with bad years replaced; See him for a player; the follow-up carries the conversation and
+  the checks; Ask again with the game's checks; a new conversation sends none; a text reply shows; nothing moves; 390
+  px). `t30` (the built-in streamed check) passes unchanged.
+- On the phone: Home > Ask your assistant GM > type a question (naming a team or player helps) > read the answer and
+  the checked cards > Load this trade / Sign him / See him, or ask a follow-up.
+- Extension point: `const alt = slot("ask-box"); if (alt) return alt;` as the first line of `askHtml()`.

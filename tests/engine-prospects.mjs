@@ -78,6 +78,25 @@ if (r6.r !== r5.r || r6.maxSame >= 3) fail("reloading changed the reshaped prosp
 const r7 = await page.evaluate(() => { const HG = window.HG; HG.playDays(999, true); if (HG.G.phase === "playoffs") HG.playPlayoffs("all"); HG.simDraft(false); return { phase: HG.G.phase, est: HG.G.players.filter((p) => p.est && p.tid >= 0).length }; });
 console.log("drafted:", JSON.stringify(r7));
 if (r7.est < 30) fail("estimated prospects did not make it into the league through the draft");
+// 6. A lone stand-in in an earlier class (JamesOn Curry, 2009) is reshaped too, and the stand-in never serves as a
+// model for anyone.
+const r8 = await page.evaluate(() => {
+	const HG = window.HG; HG.newGame(2009, 0); const T = "45,42,46,52,45,35,55,50,68,62,42,48,38,55,46", G = HG.G;
+	const ps = G.players.filter((p) => p.tid === -2), jc = ps.find((p) => p.n === "JamesOn Curry");
+	return { n: ps.length, stand: ps.filter((p) => p.r.slice(1, 16).join(",") === T).length, jc: jc ? { est: !!jc.est, same: jc.r.slice(1, 16).join(",") === T } : null, pool: estPool().filter((x) => x.r.slice(1, 16).join(",") === T).length };
+});
+console.log("2009 class:", JSON.stringify(r8));
+if (!r8.jc || !r8.jc.est || r8.jc.same || r8.stand) fail("a lone stand-in prospect kept the shared skills: " + JSON.stringify(r8));
+if (r8.pool) fail(`${r8.pool} stand-in rows are models for estimated prospects`);
+// 7. A fantasy draft is left alone when it is saved and loaded again: every player waits to be picked there, so the
+// prospect step must not touch real players' potential or skills.
+const r9 = await page.evaluate(() => {
+	const HG = window.HG; HG.newGame(2026, 2); HG.startFantasy(); const G = HG.G, before = new Map(G.players.map((p) => [p.id, p.pot + "|" + p.r.join(",")]));
+	const g = JSON.parse(JSON.stringify(G)); HG.migrate(g);
+	return { n: g.players.length, changed: g.players.filter((p) => before.get(p.id) !== p.pot + "|" + p.r.join(",")).map((p) => p.n).slice(0, 5) };
+});
+console.log("fantasy draft reload:", JSON.stringify(r9));
+if (r9.changed.length) fail("loading a fantasy draft changed players: " + r9.changed.join(", "));
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));
 await browser.close();
 process.exit(errors.length ? 1 : 0);

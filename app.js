@@ -271,10 +271,12 @@ function addClass() {
    potential is capped at his overall plus the most a normal year adds while below potential (AGE.c) for each season
    left. */
 const EST_SAME = 3; // this many prospects in one class with exactly the same skills means the skills are a stand-in
+// The stand-in itself (skills 1-15 that the data builder gives a prospect with no stats), so a lone one is caught too.
+const EST_T = "45,42,46,52,45,35,55,50,68,62,42,48,38,55,46";
 const posKey = (pos, ht) => (GPOS[pos] ? pos : pos === "G" ? (ht <= 75 ? "PG" : "SG") : pos === "GF" ? (ht <= 78 ? "SG" : "SF") : pos === "F" ? (ht <= 80 ? "SF" : "PF") : pos === "FC" ? (ht <= 82 ? "PF" : "C") : "SF");
 function estClass(ps, season) {
 	const sig = (p) => p.r.slice(1, 16).join(","), n = new Map(); for (const p of ps) if (p.r.length >= 17) n.set(sig(p), (n.get(sig(p)) || 0) + 1);
-	for (const p of ps) { if (p.r.length >= 17 && n.get(sig(p)) >= EST_SAME) estShape(p); potCap(p, season); }
+	for (const p of ps) { if (p.r.length >= 17 && (n.get(sig(p)) >= EST_SAME || sig(p) === EST_T)) estShape(p); potCap(p, season); }
 }
 // Real prospects with their own skills, from every draft class in data.json: { g: position, h: height, o: overall, r }.
 let EPOOL = null;
@@ -284,7 +286,7 @@ function estPool() {
 		if (!/^c\d{4}$/.test(k)) continue; const rows = DATA[k], n = new Map(), sig = (c) => c.slice(5, 20).join(",");
 		for (const c of rows) n.set(sig(c), (n.get(sig(c)) || 0) + 1);
 		// Rim share 0 marks a player without real NBA stats (his skills are stand-ins too); leave those out.
-		for (const c of rows) { const b = DATA.players[c[0]]; if (b && c.length >= 21 && c[10] > 0 && n.get(sig(c)) < EST_SAME) EPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: c[2], r: c.slice(4, 21) }); }
+		for (const c of rows) { const b = DATA.players[c[0]]; if (b && c.length >= 21 && c[10] > 0 && n.get(sig(c)) < EST_SAME && sig(c) !== EST_T) EPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: c[2], r: c.slice(4, 21) }); }
 	}
 	return EPOOL;
 }
@@ -305,9 +307,10 @@ function potCap(p, season) {
 	if (season - p.born + 1 >= 24 && p.pot > cap) p.pot = Math.max(p.ovr, cap);
 }
 // Saves made before this: prospects still waiting for the draft with a shared set of skills are reshaped, and older ones
-// get the potential cap. Players who already played are left alone. Runs on every load; reshaped skills are no longer
-// shared, so it does nothing the second time.
-MIGRATIONS.push((g) => { if (!Array.isArray(g.players) || !g.season) return; estClass(g.players.filter((p) => p.tid === -2 && Array.isArray(p.r) && !(p.c && p.c[0])), g.season); });
+// get the potential cap. Players who already played are left alone, and so is a fantasy draft (every player is waiting
+// to be picked there, real veterans and rookies included). Runs on every load; reshaped skills are no longer shared,
+// so it does nothing the second time.
+MIGRATIONS.push((g) => { if (!Array.isArray(g.players) || !g.season || (g.draft && g.draft.fantasy)) return; estClass(g.players.filter((p) => p.tid === -2 && Array.isArray(p.r) && !(p.c && p.c[0])), g.season); });
 // prev in the sign event is where he was: -1 a free agent, -2 a draft prospect, the same team for a re-signing.
 function sign(p, tid, sal, years) { const prev = p.tid; if (prev === -1 && ocUses(tid, sal)) team(tid).oc = G.season; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; rcDrop(); emit("sign", p, tid, sal, years, prev); rcDrop(); }
 // Teams short of 13 players take the best free agents who really ask for the minimum (the user's team: at their price
@@ -1465,7 +1468,9 @@ function autoPlay(n) {
 		if (G.fired) return end("Stopped: you were fired.");
 		if (run.stop) return end(`Auto-play stopped after ${run.i} season${run.i === 1 ? "" : "s"}.`);
 		if (run.i >= run.n) return end("");
-		autoSeason(); run.i++; UI.tab = "more";
+		// A season that throws must not leave auto-play looking busy for good (no new run, a Stop button that does nothing).
+		try { autoSeason(); } catch (e) { UI.autoN = null; console.error("Hardwood GM: auto-play stopped: " + (e && e.stack || e)); return toast("Auto-play stopped: something went wrong during this season. You can carry on from here."); }
+		run.i++; UI.tab = "more";
 		toast(G.fired ? "Stopped: you were fired." : `Simulated ${run.i} of ${run.n} season${run.n > 1 ? "s" : ""}.`); setTimeout(step, 40);
 	};
 	step();

@@ -57,6 +57,16 @@ await waitDone();
 const s4 = await page.evaluate(() => window.HG.G.season);
 console.log("two taps:", s0, "->", s4);
 if (s4 - s0 !== 2) fail(`two auto-play taps played ${s4 - s0} seasons (want 2)`);
+// 5. A season that throws ends auto-play cleanly: no endless "Auto-playing" card, and a new run can start.
+const r5 = await page.evaluate(() => new Promise((ok) => {
+	const HG = window.HG, orig = window.develop; let n = 0; window.develop = function () { if (++n === 1) throw new Error("test: a season fails"); return orig.apply(this, arguments); };
+	const err = console.error, logged = []; console.error = (...a) => logged.push(a.join(" "));
+	HG.autoPlay(3);
+	setTimeout(() => { console.error = err; window.develop = orig; const out = { running: !!HG.UI.autoN, toast: HG.UI.toast, logged: logged.some((x) => /auto-play stopped/.test(x)) }; const s = HG.G.season; HG.autoPlay(1); setTimeout(() => { out.again = HG.G.season - s; out.running2 = !!HG.UI.autoN; ok(out); }, 300); }, 300);
+}));
+console.log("a season that throws:", JSON.stringify(r5));
+if (r5.running || !/Auto-play stopped: something went wrong/.test(r5.toast) || !r5.logged) fail("a throwing season left auto-play running: " + JSON.stringify(r5));
+if (r5.again !== 1 || r5.running2) fail("auto-play could not start again after a failed season: " + JSON.stringify(r5));
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));
 await browser.close();
 process.exit(errors.length ? 1 : 0);

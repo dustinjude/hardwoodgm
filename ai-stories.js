@@ -927,17 +927,19 @@ const ST_REAL_ITEMS = 8;
 const stRealRow = (S) => { try { return (window.REAL_SEASONS && window.REAL_SEASONS[S]) || null; } catch (e) { return null; } };
 on("seasonEnd", (S) => {
 	if (G.fake || !DATA["s" + S]) return;
-	const rows = []; for (const p of G.players) { if (p.gen || p.tid < 0) continue; const x = (p.h || []).find((y) => y[0] === S); if (x && x[3] > 0) rows.push([p.n, p.born, x[1], x[3], x[4], x[5], x[6], x[7], x[2]]); }
+	const rows = []; for (const p of G.players) { if (p.gen || p.tid < 0) continue; const x = (p.h || []).find((y) => y[0] === S); if (x && x[3] > 0) rows.push([p.n, p.born, x[1], x[3], x[5], x[6], x[7]]); }   // name, born, team, games, points, rebounds, assists
 	stPut("realline", S, { v: 1, s: S, rows });
 });
 // The real side of season S: per player (name|born) his real line and real team (data.json's team of that season).
 function stRealSide(S) {
 	const D = DATA["s" + S]; if (!HIST || !D) return null;
+	if (ST.realSide && ST.realSide.S === S && ST.realSide.H === HIST) return ST.realSide.m;   // real data never changes: worked out once a season
 	const byKey = new Map(), vote = new Map();
 	// hist.json names teams by franchise; map its codes onto data.json's teams of that season by who played where
 	for (const r of D.rows) { const b = DATA.players[r[0]], i = PIDX ? PIDX[b[0] + "|" + b[1]] : null, x = i != null && HIST[i] ? HIST[i].find((y) => y[0] === S) : null; if (!x) continue; const v = vote.get(x[1]) || new Map(); v.set(r[1], (v.get(r[1]) || 0) + 1); vote.set(x[1], v); }
 	const teamOf = new Map([...vote].map(([ab, v]) => [ab, [...v].sort((a, b) => b[1] - a[1])[0][0]]));
 	DATA.players.forEach((b, i) => { const x = HIST[i] && HIST[i].find((y) => y[0] === S); if (!x || !(x[3] > 0)) return; const ti = teamOf.get(x[1]), t = ti != null ? D.teams[ti] : null; byKey.set(b[0] + "|" + b[1], { n: b[0], born: b[1], gp: x[3], min: x[4], pts: x[5], reb: x[6], ast: x[7], team: t ? t[1] + " " + t[2] : x[1], fr: t ? t[8] : x[1] }); });
+	ST.realSide = { S, H: HIST, m: byKey };
 	return byKey;
 }
 // The league side: kept lines (every real player that season), else the rows of players still in the league.
@@ -945,9 +947,9 @@ function stLeagueSide(S) {
 	const kept = stKept("realline", S); if (kept === undefined) return undefined;
 	const snap = stKept("season", S) || null, T = snap ? new Map(snap.teams.map((t) => [t.ab, t])) : null, out = new Map();
 	const teamName = (ab) => { const t = T && T.get(ab); if (t) return { n: t.region + " " + t.name, fr: (team(t.tid) || {}).fr || ab }; const g = G.teams.find((y) => y.ab === ab); if (g) return { n: stFull(g.tid), fr: g.fr }; const d = DATA["s" + S] && DATA["s" + S].teams.find((y) => y[0] === ab); return d ? { n: d[1] + " " + d[2], fr: d[8] } : { n: ab, fr: ab }; };
-	const add = (n, born, ab, gp, min, pts, reb, ast, ovr) => { const tn = teamName(ab); out.set(n + "|" + born, { n, gp, min, pts, reb, ast, ovr, ab, team: tn.n, fr: tn.fr }); };
+	const add = (n, born, ab, gp, pts, reb, ast) => { const tn = teamName(ab); out.set(n + "|" + born, { n, gp, pts, reb, ast, ab, team: tn.n, fr: tn.fr }); };
 	if (kept) for (const r of kept.rows) add(...r);
-	else for (const p of G.players) { if (p.gen) continue; const x = (p.h || []).find((y) => y[0] === S); if (x && x[3] > 0) add(p.n, p.born, x[1], x[3], x[4], x[5], x[6], x[7], x[2]); }
+	else for (const p of G.players) { if (p.gen) continue; const x = (p.h || []).find((y) => y[0] === S); if (x && x[3] > 0) add(p.n, p.born, x[1], x[3], x[5], x[6], x[7]); }
 	return { rows: out, kept: !!kept };
 }
 const stPpg = (x) => f1(x.pts / (x.gp || 1));

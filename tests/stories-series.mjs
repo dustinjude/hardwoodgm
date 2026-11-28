@@ -82,7 +82,8 @@ check(done && (done.wa === 4 || done.wb === 4), "your first-round series is over
 check(await until(() => !!document.querySelector('[data-a="ststory"]')), "Home offers the story of the series");
 await tap('[data-a="ststory"]');
 check(await until(() => !!document.querySelector('.sheet [data-a="ai"][data-k^="seriesstory:"]')), "the story sheet opens with the games and the game's facts");
-const sh = await ev(() => { const s = document.querySelector(".sheet"); return { games: s.querySelectorAll('[data-a="gbox"]').length, text: s.querySelector(".st-facts").innerText }; });
+await until(() => !!document.querySelector(".sheet .st-facts"));
+const sh = await ev(() => { const s = document.querySelector(".sheet"), f = s && s.querySelector(".st-facts"); return { games: s ? s.querySelectorAll('[data-a="gbox"]').length : 0, text: f ? f.innerText : "" }; });
 console.log("story facts box:", JSON.stringify(sh));
 check(sh.games === done.wa + done.wb && /Player of the series/i.test(sh.text) && /Turning point/i.test(sh.text), "every game is listed, with the player of the series and the turning point");
 await tap('.sheet [data-a="ai"][data-k^="seriesstory:"]');

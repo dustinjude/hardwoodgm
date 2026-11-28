@@ -32,3 +32,7 @@
 .recap p s { opacity: .7; }
 /* Buy, sell or hold: the stance stands out. */
 .recap p.adstance { font-size: 18px; margin: 0 0 6px; }
+/* Shopping lists: one block per signing, the Sign button full width. */
+.adsign { border-top: 1px solid var(--rule); padding: 6px 0; }
+.adsign .btn { display: block; width: 100%; margin: 6px 0 4px; }
+.recap .adsign p { margin: 4px 0; }

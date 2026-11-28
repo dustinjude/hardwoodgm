@@ -1057,6 +1057,121 @@ addSlot("home-top", () => {
 	return `<section class="adv"><h2 class="d">Trade deadline <small>${when}</small></h2>${aiBox(key, { btn: "Ask your front office", about: "Sends the standings race, your schedule, injuries, contracts, picks and the owner's mood, all worked out by the game, to Claude, which says whether to buy, sell or stand pat and suggests up to three moves. Each move opens the game's own trade tools; nothing is traded from here.", wait: "Looking at the standings…", by: "Claude's call, from the game's numbers. Every move is checked by the game; prices and verdicts are the game's.", show: (x) => AD_dlShow(key, x) })}</section>`;
 });
 
+/* ---------- C20 fashop: spend my cap room ----------
+   Moves > Free agents (slot fa-top), in free agency and during the season (signing is shut while re-signing). The game
+   prices the market: the best 30 free agents (and the best few at each position) with his price for every length he
+   would take (askFor), whether you could sign him at that length now (canSignAt), how many other teams have room for him
+   and the game's chance another team signs him today (aiFreeAgencyDay's rule). Claude builds up to three shopping lists
+   and names who can wait ({ lists: [{ name, signings: [{ id, years }], why }], wait: [{ id, why }], note }). The game
+   prices every list with askFor and signs it on paper in order with canSignAt's rules (room shrinks after each
+   signing, minimum deals allowed over the cap, the roster limit, the debt and hard-cap rules), shows only its own
+   totals, room left and team rating after, marks what doesn't fit ("$2.1M short"), and re-checks every name on every
+   render ("signed with MIA"). Signing is the game's own Sign button. Key: fashop:<season>:<phase>:<day>. */
+const AD_FA_N = 30;
+const AD_FA = { pools: {} };   // key -> the ids of the free agents the game sent
+on("load", () => { AD_FA.pools = {}; });
+const AD_faOn = () => !!G && (G.phase === "fa" || G.phase === "regular") && G.players.some((p) => p.tid === -1 && p.ask != null);
+const AD_faKey = () => `fashop:${G.season}:${G.phase}:${G.phase === "fa" ? G.faDay || 0 : G.day}`;
+const AD_yMax = (p) => (age(p) + (off() ? 1 : 0) >= 32 ? 2 : 4);
+// The game's chance another team signs him today (aiFreeAgencyDay: a chance by overall, if some team has room, a spot
+// and a use for him). During the season other teams only sign to fill a roster.
+function AD_faOdds(p) {
+	if (G.phase !== "fa") return { pct: 0, teams: 0 };
+	const c = G.teams.filter((t) => { if (t.tid === AD_me() || !canSign(t.tid, p)) return false; const ps = roster(t.tid); return ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3; });
+	return { pct: c.length ? (p.ovr >= 85 ? 35 : p.ovr >= 78 ? 22 : p.ovr >= 70 ? 12 : 5) : 0, teams: c.length };
+}
+const AD_oddsText = (o) => (G.phase !== "fa" ? "During the season other teams only sign players to fill their rosters." : o.pct >= 20 ? `Sign today: about a ${o.pct}% chance another team signs him tonight (${o.teams} team${o.teams === 1 ? " has" : "s have"} room and a use for him).` : o.pct > 0 ? `Can wait a little: about a ${o.pct}% chance another team signs him tonight, and his price drops about 1.5% a day.` : "Can wait: no other team has room and a use for him right now, and his price drops about 1.5% a day.");
+// The free agents the game puts in front of Claude: the best 30, plus the best two at each position not already in.
+function AD_faPool() {
+	const fa = G.players.filter((p) => p.tid === -1 && p.ask != null).sort((a, b) => b.ovr - a.ovr), pool = fa.slice(0, AD_FA_N);
+	for (const pos of ["G", "F", "C"]) for (const p of fa.filter((q) => AD_fits(q, pos) && !pool.includes(q)).slice(0, 2)) pool.push(p);
+	return pool;
+}
+// Why a signing can't happen on paper, in the order canSignAt checks, or "" when it can.
+function AD_faWhyNot(a, n, pay) {
+	if (n >= RMAX) return `your roster would be full (${RMAX})`;
+	if (a <= 1.5 && (!hardCap() || n < 13)) return "";
+	if (capFree()) return "";
+	if (a <= 1.5) return "under the hard cap, minimum deals only fill a roster to 13";
+	if (broke()) return "in debt, the owner allows only minimum deals";
+	if (pay + a <= opt("cap") + 1e-9) return "";
+	return `${money(pay + a - opt("cap"))} short`;
+}
+// One list signed on paper, in order. Returns the rows (with the game's price and whether it fits), totals and the
+// team rating after (the fitting signings join for a moment and are always put back).
+function AD_faPaper(signings) {
+	const me = AD_me(), rows = []; let pay = payroll(me), n = roster(me).length;
+	for (const s of signings) {
+		const p = byId(s.id), y = s.years;
+		if (!p || p.tid !== -1 || p.ask == null) { rows.push({ p, y, gone: true, why: p && p.tid >= 0 ? (p.tid === me ? "you signed him" : `signed with ${team(p.tid).ab}`) : "no longer a free agent" }); continue; }
+		const a = askFor(p, y), why = G.phase === "resign" ? "signing opens after re-signing" : AD_faWhyNot(a, n, pay);
+		rows.push({ p, y, a, ok: !why, why });
+		if (!why) { pay += a; n++; }
+	}
+	const ok = rows.filter((x) => x.ok), was = teamRating(me), order = G.order, keep = ok.map((x) => [x.p, x.p.tid]);
+	let after = was;
+	if (ok.length) {
+		try { for (const x of ok) x.p.tid = me; if (!G.auto && Array.isArray(order)) G.order = AD_order(order, ok.map((x) => x.p)); after = allRatings()[me]; }
+		finally { for (const [p, t] of keep) p.tid = t; G.order = order; }
+	}
+	return { rows, total: AD_r1(ok.reduce((s, x) => s + x.a, 0)), room: AD_r1(opt("cap") - pay), n, rating: [was, after], fits: rows.length > 0 && rows.every((x) => x.ok) };
+}
+AIF.fashop = (key) => {
+	if (key !== AD_faKey() || !AD_faOn()) return null;
+	const me = AD_me(), t = team(me), pay = payroll(me), n = roster(me).length, tax = TAXL();
+	let ident = ""; try { ident = identity(me, dayCtx()); } catch (e) { ident = ""; }
+	return { season: seasonName(G.season), when: nowText(), fa: G.phase === "fa", daysLeft: G.phase === "fa" ? FA_DAYS - (G.faDay || 0) : null, team: tFull(t), w: t.w, l: t.l, rating: teamRating(me), ident,
+		pay: AD_r1(pay), cap: opt("cap"), room: AD_r1(Math.max(0, opt("cap") - pay)), tax: tax < 1e8 ? tax : 0, n, rmin: RMIN, rmax: RMAX, problem: rosterProblem() || "",
+		rules: capFree() ? "There is no salary cap for you in this league: you can sign anyone while you have a roster spot." : hardCap() ? `Hard cap: a signing must fit under the cap; minimum deals (${money(1.5)} or less) are allowed over it only to fill a roster to 13.` : `Soft cap: a signing must fit in your cap room, except minimum deals (${money(1.5)} or less), which are allowed even over the cap. Room shrinks with each signing.`,
+		broke: broke() ? "The team is more than $25M in debt, so the owner allows only minimum deals." : "",
+		roster: sortRoster(me).map((p) => ({ ...AD_pp(p.id), style: styleOf(p).map(([l]) => l).slice(0, 3) })),
+		pool: (AD_FA.pools[key] = AD_faPool()).map((p) => { const o = AD_faOdds(p), ys = []; for (let y = 1; y <= AD_yMax(p); y++) ys.push({ y, a: askFor(p, y), ok: canSignAt(p, y) }); return { id: p.id, n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, style: styleOf(p).map(([l]) => l).slice(0, 3), wants: p.askY, prices: ys, others: G.teams.filter((x) => x.tid !== me && canSign(x.tid, p)).length, today: o.pct }; }) };
+};
+// Claude's lists, checked: free agents in the pool only, lengths he would take, each player once a list, four signings
+// and three lists at most; the wait list only names pool players.
+function AD_faPlan(key, r) {
+	const d = (r && r.data) || {}, sent = AD_FA.pools[key], lists = []; let bad = 0; if (!sent) return null;
+	const pool = new Set(sent.map((p) => p.id));
+	for (const l of Array.isArray(d.lists) ? d.lists : []) {
+		const seen = new Set(), ss = [];
+		for (const s of Array.isArray(l && l.signings) ? l.signings : []) {
+			const id = s && Number.isInteger(s.id) ? s.id : null, p = id != null ? byId(id) : null, y = s && Number.isInteger(s.years) ? s.years : 0;
+			if (!p || seen.has(id) || !pool.has(id) || y < 1 || y > AD_yMax(p)) { bad++; continue; }
+			seen.add(id); ss.push({ id, years: y }); if (ss.length === 4) break;
+		}
+		if (!ss.length) { bad++; continue; }
+		lists.push({ name: AD_cut(l.name, 60) || "A list", why: AD_cut(l.why, 320), ss }); if (lists.length === 3) break;
+	}
+	const wait = [];
+	for (const w of Array.isArray(d.wait) ? d.wait : []) { const id = w && Number.isInteger(w.id) ? w.id : null; if (id == null || !pool.has(id) || !byId(id) || wait.some((x) => x.id === id)) { bad++; continue; } wait.push({ id, why: AD_cut(w.why, 200) }); if (wait.length === 4) break; }
+	return { lists, wait, bad, note: AD_cut(d.note, 240) };
+}
+function AD_faShow(key, r) {
+	const pl = AD_faPlan(key, r); if (!pl) return AD_unusable(key, "These lists are out of date. Ask for a new one.");
+	if (!pl.lists.length) return AD_unusable(key, "Claude's lists didn't match the game's free agents, so nothing is shown.");
+	const nm = (p) => `<button class="linkbtn" data-a="player" data-id="${p.id}">${esc(p.n)}</button>`;
+	const cards = pl.lists.map((l) => {
+		const pp = AD_faPaper(l.ss);
+		const rows = pp.rows.map((x) => {
+			if (x.gone) return `<p><s>${x.p ? esc(x.p.n) : "A player"}</s> <span class="sub" style="display:inline">(${esc(x.why)})</span></p>`;
+			const can = canSignAt(x.p, x.y);
+			return `<div class="adsign"><p>${nm(x.p)} <span class="sub" style="display:inline">${esc(x.p.pos)} · ${x.p.ovr} · ${age(x.p) + (off() ? 1 : 0)}</span><br><strong>${x.y} year${x.y > 1 ? "s" : ""} at ${money(x.a)}</strong>${x.ok ? "" : ` <span class="bad">· doesn't fit: ${esc(x.why)}</span>`}</p>
+			<p class="note">${esc(AD_oddsText(AD_faOdds(x.p)))}</p>${x.ok && can ? `<button class="btn alt" data-a="sign" data-id="${x.p.id}" data-y="${x.y}">Sign him: ${x.y} yr${x.y > 1 ? "s" : ""} · ${money(x.a)}</button>` : ""}</div>`;
+		}).join("");
+		return `<div class="adcard"><p class="adhead"><strong>${esc(l.name)}</strong></p>${rows}
+		<p class="${pp.fits ? "good" : "bad"}"><strong>${!pp.rows.some((x) => x.ok) ? "Doesn't fit: none of these can be signed right now." : `${pp.fits ? `Fits: ${money(pp.total)} a year` : `Doesn't all fit: the ones that fit cost ${money(pp.total)} a year`}. Room left ${money(Math.max(0, pp.room))}${pp.room < 0 ? ` (${money(-pp.room)} over the cap)` : ""}. ${pp.n} players. Team rating ${pp.rating[0]} → ${pp.rating[1]}.`}</strong></p>
+		${l.why ? `<p>${esc(l.why)}</p>` : ""}</div>`;
+	}).join("");
+	const wait = pl.wait.map((w) => { const p = byId(w.id); return p.tid === -1 ? `<p>${nm(p)}: ${esc(w.why)} <span class="sub">${esc(AD_oddsText(AD_faOdds(p)))}</span></p>` : `<p><s>${esc(p.n)}</s> <span class="sub" style="display:inline">(${p.tid === AD_me() ? "you signed him" : p.tid >= 0 ? `signed with ${team(p.tid).ab}` : "gone"})</span></p>`; }).join("");
+	return `${cards}${wait ? `<p class="note" style="margin-top:8px"><strong>Can wait</strong></p>${wait}` : ""}${pl.note ? `<p>${esc(pl.note)}</p>` : ""}${pl.bad ? AD_note(`${pl.bad} of Claude's entries named players or lengths the game couldn't use and ${pl.bad === 1 ? "was" : "were"} left out.`) : ""}`;
+}
+addSlot("fa-top", () => {
+	if (!AD_faOn()) return "";
+	const key = AD_faKey();
+	return `<section class="adv"><h2 class="d">Spend my cap room</h2>${aiBox(key, { btn: "Make me a shopping list", about: `Sends your cap room, roster and the free agents with the game's prices for every length to Claude, which builds up to three lists and says who can wait. The game prices every list and signs it on paper with its own rules before you see it.${G.phase === "fa" ? " A new day of free agency brings a fresh list." : ""}`, wait: "Your front office is shopping…", by: "Claude built these lists from the game's prices. Totals, room, fits and odds are the game's, checked again each time you look.", show: (x) => AD_faShow(key, x) })}</section>`;
+});
+
 /* ---------- test hooks ---------- */
 if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
-	AD_DB, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice };
+	AD_DB, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
+	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds };

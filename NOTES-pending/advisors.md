@@ -398,3 +398,38 @@ made independent of the random parts of a new league (which goal has offers, the
   again; a league with no deadline uses the stand-in; no card after the deadline; no player moves; 390 px).
 - On the phone: Home > Trade deadline (in the three weeks before it) > Buy, sell or hold? > Ask your front office > tap
   a move's button.
+
+## C20 Spend my cap room (kind `fashop`)
+
+- Where: Moves > Free agents (slot `fa-top`), in free agency and during the season while there are free agents with an
+  asking price (`AD_faOn`); hidden while re-signing (signing is shut then). Button "Make me a shopping list".
+- Key `fashop:<season>:<phase>:<free-agency day | day>`: a new day of free agency is a new list. The reply is kept for
+  the day and checked again on every render.
+- The game's market (`AD_faPool`): the best 30 free agents by overall plus the best two at each position (G, F, C) not
+  already in, remembered per key (`AD_FA.pools`). For each: his price for every length he would take (`askFor`; 1-2
+  years at 32 and older, else 1-4, `AD_yMax`), whether you could sign him at that length now (`canSignAt`), how many
+  other teams have room (`canSign`) and the chance another team signs him today (`AD_faOdds`: `aiFreeAgencyDay`'s rule,
+  35 / 22 / 12 / 5% by overall 85 / 78 / 70 when some team has room, a spot and a use for him; 0 during the season).
+- Facts (`AIF.fashop`, about 9.7 KB with 36 free agents): days left, team, rating, identity, payroll, cap, room, tax line,
+  roster count and limits, `rosterProblem()`, the cap rules in words (soft / hard / no cap, minimum deals), the debt
+  rule when `broke()`, your roster, the market.
+- Reply (schema): `{ lists: [{ name, signings: [{ id, years }], why }], wait: [{ id, why }], note }`, effort medium.
+- Game's checks (`AD_faPlan`): ids only from the market sent, lengths he would take, each player once a list, four
+  signings and three lists at most, a list with nothing usable dropped; wait only market ids, four at most; the rest
+  counted ("N of Claude's entries … left out").
+- On paper (`AD_faPaper`), every render: in order, priced with `askFor`, with `canSignAt`'s rules (`AD_faWhyNot`: roster
+  full; a minimum deal ($1.5M or less) always fits unless a hard cap and 13+ players; no cap; debt allows only minimum
+  deals; otherwise payroll + price must fit under the cap, room shrinking after each signing). A player no longer a
+  free agent shows "you signed him" / "signed with MIA". Totals, room left, roster count and team rating after (the
+  fitting signings join for a moment, put back in a `finally`) are the game's. "Fits: …" / "Doesn't all fit: the ones
+  that fit cost …" / "Doesn't fit: none of these can be signed right now", and per signing "doesn't fit: $2.1M short".
+- Each signing: his name (his page), length and the game's price, the game's odds line ("Sign today: about a 22% chance
+  another team signs him tonight (7 teams have room and a use for him)" / "Can wait a little …" / "Can wait: no other
+  team has room …"), and when it fits and `canSignAt` says yes, "Sign him: 2 yrs · $9.6M", which is the game's own
+  `sign` action at that length (it signs at `askFor`, the price shown).
+- Test: `tests/advisors-fashop.mjs` (hidden while re-signing; prices in the facts are `askFor`'s; under 16 KB; the
+  nonsense list dropped and counted; the first list fits with the game's totals and rating; a list that runs out of room
+  is marked short; the paper check matches the game's rules signing by signing; nothing moves without a tap; the Sign
+  button signs at the shown price; "you signed him" and "signed with BOS" on re-render; debt → only minimum deals; a new
+  day offers a new list; 390 px).
+- On the phone: Moves > Free agents > Make me a shopping list > read the lists > tap a name or Sign him.

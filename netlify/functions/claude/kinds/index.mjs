@@ -16,6 +16,7 @@ export { default as ask } from './ask.mjs';
 export { default as compare } from './compare.mjs';
 export { default as deadline } from './deadline.mjs';
 export { default as draftboard } from './draftboard.mjs';
+export { default as fashop } from './fashop.mjs';
 export { default as locker } from './locker.mjs';
 export { default as news } from './news.mjs';
 export { default as owner } from './owner.mjs';

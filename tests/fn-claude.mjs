@@ -298,7 +298,15 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("deadline: one JSON reply with the stance", r.json && r.json.data && r.json.data.stance === "sell" && !last().stream, r);
 	check("deadline: the game's race, schedule, owner and ids in the prompt; never count standings", /4 games behind 8th/.test(prompt()) && /teams rated 52 on average/.test(prompt()) && /total -0.2 \(Wants to see more\)/.test(prompt()) && /\[id 7\] A Wing/.test(prompt()) && /contract ends this season, out 4 games/.test(prompt()) && /\[id 21\] B Big[^\n]*DAL 19-29/.test(prompt()) && /never count standings/.test(last().system) && /owner's patience/.test(last().system), prompt().slice(0, 900));
 
-	check("advisor kinds registered (part 2)", ["deadline", "draftboard"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// C20 fashop
+	schemaCheck("fashop");
+	check("fashop: medium effort, lists of ids and lengths", fn.settings("fashop").effort === "medium" && fn.KINDS.fashop.schema.properties.lists.items.properties.signings.items.properties.years.type === "integer", fn.settings("fashop").effort);
+	reply = { text: JSON.stringify({ lists: [{ name: "One starter", signings: [{ id: 385, years: 2 }], why: "Fits." }], wait: [{ id: 12, why: "Nobody has room." }], note: "One." }) };
+	r = await call("fashop", { season: "2016-17", fa: true, daysLeft: 28, team: "Houston Rockets", w: 30, l: 52, pay: 70.1, cap: 90, room: 19.9, n: 10, rmin: 12, rmax: 15, rules: "Soft cap: a signing must fit in your cap room, except minimum deals.", broke: "The team is more than $25M in debt, so the owner allows only minimum deals.", roster: [{ n: "A Guard", pos: "G", age: 27, ovr: 93, pot: 97, sal: 27.6, exp: 2019 }], pool: [{ id: 385, n: "B Shooter", pos: "G", age: 33, ovr: 82, pot: 82, wants: 2, prices: [{ y: 1, a: 10.1, ok: true }, { y: 2, a: 9.6, ok: false }], others: 7, today: 22 }] });
+	check("fashop: one JSON reply with lists", r.json && r.json.data && r.json.data.lists[0].signings[0].id === 385 && !last().stream, r);
+	check("fashop: prices for every length, what's allowed now, the odds, room and the debt rule in the prompt", /\[id 385\] B Shooter[^\n]*wants 2 years; 1 yr \$10.1M now, 2 yr \$9.6M; 7 other teams have room; 22% chance/.test(prompt()) && /cap room \$19.9M/.test(prompt()) && /only minimum deals/.test(prompt()) && /28 days of free agency left/.test(prompt()) && /room shrinks after each signing/.test(last().system), prompt().slice(0, 900));
+
+	check("advisor kinds registered (part 2)", ["deadline", "draftboard", "fashop"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

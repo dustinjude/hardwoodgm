@@ -13,7 +13,9 @@ const page = await phonePage(browser);
 const errors = watchErrors(page, []), fails = [];
 const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${extra ? ": " + extra : ""}`); if (!ok) fails.push(what); };
 const ev = (fn, ...a) => page.evaluate(fn, ...a);
-const until = async (fn, ms = 6000) => { const t0 = Date.now(); for (;;) { const v = await ev(fn); if (v || Date.now() - t0 > ms) return v; await sleep(100); } };
+// Tap an element once it is there (the machine may be busy: other test runs share it).
+const tap = async (sel, ms = 15000) => { const t0 = Date.now(); for (;;) { const ok = await ev((sel) => { const e = document.querySelector(sel); if (e) e.click(); return !!e; }, sel); if (ok || Date.now() - t0 > ms) return ok; await sleep(100); } };
+const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await ev(fn); if (v || Date.now() - t0 > ms) return v; await sleep(100); } };
 const LONG = "This note runs on and on well past the limit the game allows for a single pick, so the game must cut it short at a word boundary and mark the cut.";
 const stub = await stubClaude(page, (c) => {
 	if (c.kind === "draftdesk") {
@@ -47,7 +49,7 @@ check(D.picks.every((x) => (x.av === 1) === /^A/.test(x.grade)), "an A goes only
 await page.screenshot({ path: SHOTS + "/stories-draft-grades.png", fullPage: true });
 
 // ---------- the column ----------
-await ev(() => document.querySelector('[data-a="ai"][data-k^="draftdesk:"]').click());
+await tap('[data-a="ai"][data-k^="draftdesk:"]');
 check(await until(() => !!document.querySelector('[data-aikey^="draftdesk:"] .st-pick p')), "the column arrives");
 const f = stub.last().facts;
 check(f.picks.length === 30 && f.ranks === true && f.picks.every((p) => p.grade && p.rk) && f.picks.filter((p) => p.mine).length >= 0 && JSON.stringify(stub.last().body).length < 15000, "facts: every pick with its rank and the game's grade; fits", String(JSON.stringify(stub.last().body).length));
@@ -82,7 +84,7 @@ check(await until(() => !!document.querySelector('.sheet [data-a="ai"][data-k="d
 const redo = await ev(() => [...document.querySelectorAll(".sheet .st-yb ~ section .list > div, .sheet section .list > div")].map((d) => d.innerText).filter((t) => /went #/.test(t)));
 console.log("redo:", JSON.stringify(redo));
 check(redo.length === 5, "the game's redo of the top five is shown");
-await ev(() => document.querySelector('.sheet [data-a="ai"][data-k="draftlookback:2016"]').click());
+await tap('.sheet [data-a="ai"][data-k="draftlookback:2016"]');
 check(await until(() => !!document.querySelector('.sheet [data-aikey="draftlookback:2016"] .recap')), "the look-back arrives");
 const lf = stub.last().facts;
 console.log("look-back facts:", JSON.stringify({ ...lf, picks: lf.picks.slice(0, 2) }).slice(0, 600));

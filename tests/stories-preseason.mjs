@@ -13,7 +13,9 @@ const page = await phonePage(browser);
 const errors = watchErrors(page, []), fails = [];
 const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${extra ? ": " + extra : ""}`); if (!ok) fails.push(what); };
 const ev = (fn, ...a) => page.evaluate(fn, ...a);
-const until = async (fn, ms = 5000) => { const t0 = Date.now(); for (;;) { const v = await ev(fn); if (v || Date.now() - t0 > ms) return v; await sleep(100); } };
+// Tap an element once it is there (the machine may be busy: other test runs share it).
+const tap = async (sel, ms = 15000) => { const t0 = Date.now(); for (;;) { const ok = await ev((sel) => { const e = document.querySelector(sel); if (e) e.click(); return !!e; }, sel); if (ok || Date.now() - t0 > ms) return ok; await sleep(100); } };
+const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await ev(fn); if (v || Date.now() - t0 > ms) return v; await sleep(100); } };
 // The reply: every team but the skipped one, in reverse order, one twice, a team the game doesn't know, and yours.
 let skip = "", reply = "";
 const make = (f) => {
@@ -30,7 +32,7 @@ await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA
 // ---------- the first season's preview ----------
 check(await until(() => !!document.querySelector('[data-a="stpv"]')), "Home offers the season preview in the first two weeks");
 await page.screenshot({ path: SHOTS + "/stories-preseason-button.png" });
-await ev(() => document.querySelector('[data-a="stpv"]').click());
+await tap('[data-a="stpv"]');
 check(await until(() => !!document.querySelector('[data-aikey^="preseason:"] .st-tier')), "the preview arrives and is drawn in tiers");
 const f = stub.last().facts;
 const want = await ev(() => { const rt = window.HG.allRatings(); return { top: rt.indexOf(Math.max(...rt)), n: rt.length }; });
@@ -69,7 +71,7 @@ console.log("summer lines:", sum && sum.length, JSON.stringify((sum || []).slice
 check(S2 === 2017 && Array.isArray(sum) && sum.length >= 5 && / win the 2015–16 title\./.test(sum[0]) && sum.some((t) => /draft|signs|Trade/.test(t)) && !sum.some((t) => /will miss about/.test(t)), "the summer's news is collected after the title line");
 await ev(() => { const H = window.HG; H.UI.tab = "home"; H.UI.sheet = null; H.render(); });
 await until(() => !!document.querySelector('[data-a="stpv"]'));
-await ev(() => document.querySelector('[data-a="stpv"]').click());
+await tap('[data-a="stpv"]');
 await until(() => !!document.querySelector('[data-aikey^="preseason:2017"] .st-tier'));
 const g = stub.last().facts, o2 = g.tiers.flatMap((t) => t.teams);
 check(g.season === "2016–17" && g.moves.length >= 3 && !g.moves.some((t) => / title\.|will miss/.test(t)), "the next preview sends the summer's moves", g.moves.length + " " + JSON.stringify(g.moves.slice(0, 2)));
@@ -79,7 +81,7 @@ check(JSON.stringify(g).length < 15000, "the request fits", String(JSON.stringif
 // ---------- the season's page in History ----------
 await ev(() => { const H = window.HG; H.UI.tab = "league"; H.UI.league = "history"; H.UI.sheet = { k: "season", s: 2016 }; H.render(); });
 check(await until(() => !!document.querySelector('.sheet [data-a="stpvopen"]')), "the 2015–16 season page offers the preview again");
-await ev(() => document.querySelector('.sheet [data-a="stpvopen"]').click());
+await tap('.sheet [data-a="stpvopen"]');
 check(await until(() => /finished \d+-\d+/.test((document.querySelector(".sheet") || {}).innerText || "")), "the preview sheet shows how each team finished");
 await page.screenshot({ path: SHOTS + "/stories-preseason-again.png" });
 

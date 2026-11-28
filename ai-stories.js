@@ -45,7 +45,8 @@ function stKept(kind, key) {
 	if (ST.cache.has(k)) return ST.cache.get(k);
 	if (!ST.pend.has(k)) {
 		ST.pend.add(k);
-		KEEP.get(kind, key, id).then((v) => { ST.pend.delete(k); ST.cache.set(k, v === undefined ? null : v); if (G && G.id === id) stRender(); }, (e) => { ST.pend.delete(k); ST.cache.set(k, null); stErr("read " + kind, e); });
+		// (a value put while the read was on its way is newer: keep it)
+		KEEP.get(kind, key, id).then((v) => { ST.pend.delete(k); if (!ST.cache.has(k)) ST.cache.set(k, v === undefined ? null : v); if (G && G.id === id) stRender(); }, (e) => { ST.pend.delete(k); if (!ST.cache.has(k)) ST.cache.set(k, null); stErr("read " + kind, e); });
 	}
 	return undefined;
 }
@@ -724,4 +725,53 @@ addSlot("history-season", (S) => {
 	return `<section><h2 class="d">The ${S} draft, looked back on</h2><p class="note">The game's redo of the top of the draft, by what each player has done since:</p><div class="list">${L.redo.map((r, i) => `<div><span>${i + 1}. ${r.id != null ? `<button class="linkbtn" data-a="player" data-id="${r.id}">${esc(r.name)}</button>` : `<b>${esc(r.name)}</b>`} <span class="sub" style="display:inline">went #${r.n} to ${esc(r.t)}${r.grade ? ", graded " + esc(r.grade) : ""}</span></span></div>`).join("")}</div>${aiBox(key, { btn: "Look back at this draft", about: "Sends the top picks, what each became in this league and the game's redo to Claude, which writes the look-back.", wait: "Writing the look-back…", by: "Written by Claude; the redo is the game's.", head: true })}</section>`;
 });
 
-window.STORIES = { ST, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; } };
+/* ---------- the award race column (C9) ----------
+   League > Awards gains the Sixth Man and Most Improved ladders, and from week 3 a column every two weeks (key
+   awardrace:<season>:<two-week period>). The ladders (stLadders) copy endSeason's award formulas exactly: eligibility
+   (60% of team games; rookies 40%; sixth men 50% and outside their team's top five in minutes a game; most improved
+   27 or younger with 30+ games last season and not the MVP leader), the same scores and the same stable sort, so the
+   column's leader is the player who would win today. The test checks every leader against the real winners at the end
+   of two seasons. endSeason keeps its own copy (builder 1's code): if its formulas change, change these with them.
+   Each column's top three per award is kept (KEEP "awardrace") so the next column can say who moved, and the yearbook
+   can say how the race looked late in the season. */
+const ST_AWARDS = ["MVP", "Defensive Player of the Year", "Rookie of the Year", "Sixth Man", "Most Improved"];
+function stLadders(n) {
+	n = n || 5;
+	const S = G.season, el = (f) => G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= f * (team(p.tid).w + team(p.tid).l));
+	const val = (p) => (p.s[2] + .7 * p.s[3] + 1.1 * p.s[4] + 1.5 * (p.s[5] + p.s[6])) / p.s[0], mv = (p) => val(p) * (.6 + pct(team(p.tid))) * (p.ovr / 90);
+	const top = (ps, f) => ps.slice().sort((a, b) => f(b) - f(a)), rank = top(el(.6), mv), mvp = rank[0];
+	const dS = (p) => (p.s[5] + 1.3 * p.s[6]) / p.s[0] * (p.r[4] / 70) * (.8 + .4 * pct(team(p.tid)));
+	const bench = new Set(G.teams.flatMap((t) => roster(t.tid).sort((a, b) => b.s[1] / (b.s[0] || 1) - a.s[1] / (a.s[0] || 1)).slice(5).map((p) => p.id)));
+	const lastRow = (p) => (p.h && p.h.length ? p.h[p.h.length - 1] : null), mip = (p) => { const x = lastRow(p); return p.s[2] / p.s[0] - x[5] / x[3] + (p.ovr - x[2]) * .5; };
+	return { MVP: rank.slice(0, n), "Defensive Player of the Year": top(el(.6), dS).slice(0, n), "Rookie of the Year": top(el(.4).filter((p) => p.dy === S - 1), val).slice(0, n),
+		"Sixth Man": top(el(.5).filter((p) => bench.has(p.id)), val).slice(0, n), "Most Improved": top(el(.6).filter((p) => { const x = lastRow(p); return age(p) <= 27 && x && x[3] >= 30 && p !== mvp; }), mip).slice(0, n) };
+}
+const stPg = (p, k) => f1(p.s[k] / (p.s[0] || 1));
+function stLine(a, p) {
+	const base = `${stPg(p, 2)} pts, ${stPg(p, 3)} reb, ${stPg(p, 4)} ast`, x = p.h && p.h.length ? p.h[p.h.length - 1] : null;
+	if (a === "Defensive Player of the Year") return `${stPg(p, 5)} stl, ${stPg(p, 6)} blk, defense rating ${p.r[4]}`;
+	if (a === "Sixth Man") return `${base} off the bench, ${f1(p.s[1] / (p.s[0] || 1))} minutes`;
+	if (a === "Most Improved" && x) return `${base}; last season ${f1(x[5] / x[3])} pts, overall ${x[2]} then and ${p.ovr} now`;
+	return base;
+}
+const stRacePeriod = () => Math.floor(G.day / 14);
+function stRaceFacts(S, period) {
+	const L = stLadders(5), race = stKept("awardrace", S) || { cols: [] }, prev = (race.cols || []).filter((c) => c.period < period).pop();
+	const cols = (race.cols || []).filter((c) => c.period !== period); cols.push({ period, day: G.day, top: Object.fromEntries(ST_AWARDS.map((a) => [a, L[a].slice(0, 3).map((p) => p.n)])) });
+	stPut("awardrace", S, { v: 1, s: S, cols: cols.slice(-6) });
+	return { season: seasonName(S), when: `week ${Math.floor(G.day / 7) + 1} of the regular season`, awards: ST_AWARDS.map((a) => ({ a, rows: L[a].map((p) => ({ n: p.n, t: stFull(p.tid), me: p.tid === G.userTid, rec: `${team(p.tid).w}-${team(p.tid).l}`, line: stLine(a, p) })) })),
+		prev: prev ? { when: `week ${Math.floor(prev.day / 7) + 1}`, top: Object.entries(prev.top).map(([a, top]) => ({ a, top })) } : null };
+}
+AIF.awardrace = (key) => { const [, s, per] = key.split(":"); if (+s !== G.season || G.phase !== "regular" || +per !== stRacePeriod() || G.day < 14) return null; return stFit("awardrace", stRaceFacts(+s, +per)); };
+ST_INFO.awardrace = (key) => ({ about: `Week ${+key.split(":")[2] * 2 + 1}` });
+ST_SHOW.awardrace = (piece) => stFolded(piece.text, stLinker(piece.key));
+const stRaceList = (a, ps) => `<section><h2 class="d">${a === "Sixth Man" ? "Sixth Man race" : "Most Improved race"}</h2><div class="list">${ps.map((p, i) => `<div data-a="player" data-id="${p.id}" style="cursor:pointer"><span>${i + 1}. <b>${esc(p.n)}</b> <span class="sub">${esc(team(p.tid).ab)} · ${esc(stLine(a, p))}</span></span><span class="ovr">${p.ovr}</span></div>`).join("") || `<div class="mute">${a === "Most Improved" && G.season === G.start ? "Nobody yet: Most Improved compares players with their last season in this league, so it starts in your second season." : "Too early to say."}</div>`}</div></section>`;
+addSlot("awards-bottom", () => {
+	if (off() || G.phase !== "regular") return "";
+	const L = stLadders(5), S = G.season, per = stRacePeriod(), key = `awardrace:${S}:${per}`; stKept("awardrace", S);
+	const col = G.day < 14 ? '<p class="note">The race column starts in week 3, once the races have had time to settle. A new one comes every two weeks.</p>'
+		: aiBox(key, { btn: "Read the race column", about: "Sends the game's five award ladders (and the last column's, to say who moved) to Claude, which writes a column on the races. The order is the game's own award scoring.", wait: "Writing the column…", by: "Written by Claude around the game's own award ladders.", head: true, show: (r) => stFolded(r.text, stLinker(key)) });
+	return stRaceList("Sixth Man", L["Sixth Man"]) + stRaceList("Most Improved", L["Most Improved"]) + `<section><h2 class="d">The race column <small>week ${Math.floor(G.day / 7) + 1}</small></h2><p class="note">The ladders on this page are the game's own award scoring, the same it uses to hand out the awards when the regular season ends.</p>${col}</section>`;
+});
+
+window.STORIES = { ST, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

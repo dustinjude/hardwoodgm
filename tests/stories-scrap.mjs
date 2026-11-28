@@ -11,6 +11,8 @@ const page = await phonePage(browser);
 const errors = watchErrors(page, []), fails = [];
 const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${extra ? ": " + extra : ""}`); if (!ok) fails.push(what); };
 const ev = (fn, ...a) => page.evaluate(fn, ...a);
+// Tap an element once it is there (the machine may be busy: other test runs share it).
+const tap = async (sel, ms = 15000) => { const t0 = Date.now(); for (;;) { const ok = await ev((sel) => { const e = document.querySelector(sel); if (e) e.click(); return !!e; }, sel); if (ok || Date.now() - t0 > ms) return ok; await sleep(100); } };
 const RECAP = "Rockets edge the visitors\nA stand-in first paragraph about the game.\nA stand-in second paragraph.";
 const NEWS = "Around the League: week two\nThe top\nA stand-in paragraph about the top of the standings.";
 const stub = await stubClaude(page, (c) => c.kind === "recap" ? { stream: RECAP } : c.kind === "news" ? { stream: NEWS } : c.kind === "stx" ? { stop: "end_turn", data: { v: 7 } } : null);
@@ -22,34 +24,34 @@ await ev(() => {
 	H.addSlot("home-bottom", () => `<section id="stx">${H.aiBox("stx:2016:1", { btn: "Stand-in", by: "Stand-in.", show: (r) => `<p>Line ${r.data.v}</p><p>Second line</p>` })}</section>`);
 });
 const lid = await ev(() => window.HG.G.id);
-const until = async (fn, ms = 4000) => { const t0 = Date.now(); for (;;) { const v = await ev(fn); if (v || Date.now() - t0 > ms) return v; await sleep(80); } };
+const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await ev(fn); if (v || Date.now() - t0 > ms) return v; await sleep(80); } };
 
 // ---------- a recap, kept ----------
 const i = await ev(() => { const H = window.HG; const i = H.G.log.length - 1; H.UI.sheet = { k: "box", i }; H.render(); return i; });
-await ev(() => document.querySelector('.sheet [data-a="ai"][data-k^="recap:"]').click());
+await tap('.sheet [data-a="ai"][data-k^="recap:"]');
 const keepBtn = await until(() => !!document.querySelector('.sheet [data-a="stkeep"]'));
 check(keepBtn, "a finished recap has a Keep button");
 const btnBox = await ev(() => { const b = document.querySelector('.sheet [data-a="stkeep"]'); const r = b.getBoundingClientRect(); return { w: r.width, h: r.height }; });
 check(btnBox.h >= 44 && btnBox.w >= 60, "Keep is a finger-size button", JSON.stringify(btnBox));
 await page.screenshot({ path: SHOTS + "/stories-keep.png" });
-await ev(() => document.querySelector('.sheet [data-a="stkeep"]').click()); await sleep(200);
+await tap('.sheet [data-a="stkeep"]'); await sleep(200);
 const key = await ev(() => document.querySelector('.sheet [data-aikey^="recap:"]').dataset.aikey);
 const kept = await ev(async (key) => window.HG.KEEP.get("scrap", key), key);
 console.log("kept:", JSON.stringify(kept).slice(0, 300));
 check(kept && kept.kind === "recap" && kept.text.startsWith("Rockets edge") && kept.title === "Rockets edge the visitors" && kept.s === 2016, "the recap is kept with its text and title");
 check(kept && /^HOU \d+, [A-Z]{2,3} \d+ · (home|away) · Day \d+$/.test(kept.about), "a kept recap keeps its final score line", kept && kept.about);
 check(await ev(() => /Kept in your scrapbook/.test(document.querySelector(".sheet").innerText) && !!document.querySelector('.sheet [data-a="stunkeep"]')), "after Keep the box says it is kept, with Undo");
-await ev(() => document.querySelector('.sheet [data-a="stunkeep"]').click()); await sleep(150);
+await tap('.sheet [data-a="stunkeep"]'); await sleep(150);
 check((await ev(async (key) => window.HG.KEEP.get("scrap", key), key)) === undefined && await ev(() => !!document.querySelector('.sheet [data-a="stkeep"]')), "Undo takes it out again");
-await ev(() => document.querySelector('.sheet [data-a="stkeep"]').click()); await sleep(150);
+await tap('.sheet [data-a="stkeep"]'); await sleep(150);
 
 // ---------- the newsletter and a reply drawn from data ----------
 await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "home"; H.render(); document.querySelector('[data-a="ai"][data-k^="news:"]').click(); });
 check(await until(() => !!document.querySelector('[data-aikey^="news:"] [data-a="stkeep"]')), "the newsletter has a Keep button");
-await ev(() => document.querySelector('[data-aikey^="news:"] [data-a="stkeep"]').click()); await sleep(150);
-await ev(() => document.querySelector('#stx [data-a="ai"]').click());
+await tap('[data-aikey^="news:"] [data-a="stkeep"]'); await sleep(150);
+await tap('#stx [data-a="ai"]');
 check(await until(() => !!document.querySelector('#stx [data-a="stkeep"]')), "a reply drawn from data has a Keep button");
-await ev(() => document.querySelector('#stx [data-a="stkeep"]').click()); await sleep(150);
+await tap('#stx [data-a="stkeep"]'); await sleep(150);
 const sx = await ev(async () => window.HG.KEEP.get("scrap", "stx:2016:1"));
 check(sx && sx.text === "Line 7\nSecond line" && sx.data && sx.data.v === 7, "a data reply is kept with its data and the text shown", JSON.stringify(sx && { t: sx.text, d: sx.data }));
 
@@ -72,10 +74,10 @@ rows = await hist();
 check(rows.length === 3, "after a reload the scrapbook comes back from IndexedDB", rows.join(", "));
 
 // ---------- remove (two taps) ----------
-await ev(() => document.querySelector('[data-a="stscrap"][data-k^="stx:"]').click()); await sleep(100);
-await ev(() => document.querySelector('.sheet [data-a="stunscrap"]').click()); await sleep(100);
+await tap('[data-a="stscrap"][data-k^="stx:"]'); await sleep(100);
+await tap('.sheet [data-a="stunscrap"]'); await sleep(100);
 check(await ev(() => /Tap again/.test(document.querySelector(".sheet").innerText)), "Remove asks for a second tap");
-await ev(() => document.querySelector('.sheet [data-a="stunscrap"]').click()); await sleep(250);
+await tap('.sheet [data-a="stunscrap"]'); await sleep(250);
 rows = await hist();
 check(rows.length === 2 && (await ev(async () => window.HG.KEEP.get("scrap", "stx:2016:1"))) === undefined, "the second tap removes it", rows.join(", "));
 

@@ -13,7 +13,9 @@ const page = await phonePage(browser);
 const errors = watchErrors(page, []), fails = [];
 const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${extra ? ": " + extra : ""}`); if (!ok) fails.push(what); };
 const ev = (fn, ...a) => page.evaluate(fn, ...a);
-const until = async (fn, ms = 8000) => { const t0 = Date.now(); for (;;) { const v = await ev(fn); if (v || Date.now() - t0 > ms) return v; await sleep(100); } };
+// Tap an element once it is there (the machine may be busy: other test runs share it).
+const tap = async (sel, ms = 15000) => { const t0 = Date.now(); for (;;) { const ok = await ev((sel) => { const e = document.querySelector(sel); if (e) e.click(); return !!e; }, sel); if (ok || Date.now() - t0 > ms) return ok; await sleep(100); } };
+const until = async (fn, ms = 15000) => { const t0 = Date.now(); for (;;) { const v = await ev(fn); if (v || Date.now() - t0 > ms) return v; await sleep(100); } };
 const PREVIEW = "Warriors start as favourites\nThe first paragraph says where each side has the edge.\nThe second paragraph is about who to watch.\nThe third is about the plans.";
 const STORY = "How the series was won\nIt went the distance in the scorebook.\nThe turning point came as the game said.\nAnd that was that.";
 const stub = await stubClaude(page, (c) => c.kind === "series" ? { stream: PREVIEW } : c.kind === "seriesstory" ? { stream: STORY } : null);
@@ -37,7 +39,7 @@ check(await ev(() => window.HG.G.phase === "playoffs" && window.HG.G.po.series.s
 check(await until(() => !!document.querySelector('[data-a="stser"]')), "Home offers your series preview");
 const before = await ev(() => { const G = window.HG.G; return JSON.stringify([G.players.reduce((a, p) => a + p.s[2] + (p.ps ? p.ps[2] : 0), 0), G.teams.map((t) => t.w + "-" + t.l).join(), Object.keys(G.sc).length, G.log.length, window.HG.BX.mem.size]); });
 const t0 = Date.now();
-await ev(() => document.querySelector('[data-a="stser"]').click());
+await tap('[data-a="stser"]');
 const prog = await until(() => /Playing the series out/.test((document.querySelector(".sheet") || {}).innerText || ""), 3000);
 check(prog, "while the practice games run, the sheet says so");
 check(await until(() => /The game's odds/.test((document.querySelector(".sheet") || {}).innerText || ""), 30000), "the odds appear");
@@ -50,7 +52,7 @@ check(odds.n === 400 && odds.pa > 0 && odds.pa < 1 && odds.likely.w === odds.fav
 await page.screenshot({ path: SHOTS + "/stories-series-odds.png" });
 
 // ---------- the preview ----------
-await ev(() => document.querySelector('.sheet [data-a="ai"][data-k^="series:"]').click());
+await tap('.sheet [data-a="ai"][data-k^="series:"]');
 check(await until(() => !!document.querySelector('.sheet [data-aikey^="series:"] details')), "the preview arrives");
 const f = stub.last().facts;
 console.log("facts:", JSON.stringify({ ...f, teams: f.teams.map((t) => ({ n: t.n, players: t.players.length, ranks: t.ranks, plan: t.plan })) }).slice(0, 700));
@@ -61,7 +63,7 @@ check(f.round === "First round" && f.best === 7 && f.home && JSON.stringify(stub
 const pv = await ev(() => { const b = document.querySelector('.sheet [data-aikey^="series:"] .recap'); return { head: b.querySelector("b").textContent, open: [...b.children].filter((e) => e.tagName === "P" && !e.classList.contains("note")).length, more: (b.querySelector("details summary") || {}).textContent, closed: !b.querySelector("details").open }; });
 check(pv.head === "Warriors start as favourites" && pv.open === 1 && pv.more === "Read more" && pv.closed, "the headline and first paragraph, then Read more", JSON.stringify(pv));
 await page.screenshot({ path: SHOTS + "/stories-series-preview.png" });
-await ev(() => document.querySelector('.sheet [data-aikey^="series:"] [data-a="stkeep"]').click()); await sleep(200);
+await tap('.sheet [data-aikey^="series:"] [data-a="stkeep"]'); await sleep(200);
 const kp = await ev(async () => { const rows = await window.HG.KEEP.list("scrap"); return rows.map((r) => r.value).find((v) => v.kind === "series"); });
 check(kp && /the game's odds: /.test(kp.about) && /most likely/.test(kp.about), "a kept preview keeps the game's odds with it", kp && kp.about);
 
@@ -78,12 +80,12 @@ const done = await ev(() => { const H = window.HG; let n = 0; while (n++ < 20 &&
 console.log("series over:", JSON.stringify(done));
 check(done && (done.wa === 4 || done.wb === 4), "your first-round series is over");
 check(await until(() => !!document.querySelector('[data-a="ststory"]')), "Home offers the story of the series");
-await ev(() => document.querySelector('[data-a="ststory"]').click());
+await tap('[data-a="ststory"]');
 check(await until(() => !!document.querySelector('.sheet [data-a="ai"][data-k^="seriesstory:"]')), "the story sheet opens with the games and the game's facts");
 const sh = await ev(() => { const s = document.querySelector(".sheet"); return { games: s.querySelectorAll('[data-a="gbox"]').length, text: s.querySelector(".st-facts").innerText }; });
 console.log("story facts box:", JSON.stringify(sh));
 check(sh.games === done.wa + done.wb && /Player of the series/i.test(sh.text) && /Turning point/i.test(sh.text), "every game is listed, with the player of the series and the turning point");
-await ev(() => document.querySelector('.sheet [data-a="ai"][data-k^="seriesstory:"]').click());
+await tap('.sheet [data-a="ai"][data-k^="seriesstory:"]');
 check(await until(() => !!document.querySelector('.sheet [data-aikey^="seriesstory:"] [data-a="stkeep"]')), "the story arrives with a Keep button");
 const g = stub.last().facts, W = done.wa > done.wb ? done.a : done.b;
 const wab = await ev((W) => window.HG.G.teams[W].ab, W);
@@ -93,7 +95,7 @@ check(g.pos && g.pos.t === wab && /pts, .* a game over \d game/.test(g.pos.line)
 check(/^the game gave .*most likely/.test(g.odds) && g.yours === (W === (await ev(() => window.HG.G.userTid)) ? "won" : "lost"), "facts: the odds the game gave before the series, and whether you won");
 check(g.games.some((x) => /^you /.test(x.plan)), "facts: your game plans");
 await page.screenshot({ path: SHOTS + "/stories-series-story.png" });
-await ev(() => document.querySelector('.sheet [data-aikey^="seriesstory:"] [data-a="stkeep"]').click()); await sleep(200);
+await tap('.sheet [data-aikey^="seriesstory:"] [data-a="stkeep"]'); await sleep(200);
 const ks = await ev(async () => { const rows = await window.HG.KEEP.list("scrap"); return rows.map((r) => r.value).find((v) => v.kind === "seriesstory"); });
 check(ks && ks.data && /\(the game|,/.test(ks.data.pos) && ks.data.turning && / beat /.test(ks.about), "a kept story keeps the player of the series and the turning point", ks && JSON.stringify({ about: ks.about, pos: ks.data.pos }));
 await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "league"; H.UI.league = "playoffs"; H.render(); }); await sleep(150);

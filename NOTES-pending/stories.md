@@ -226,3 +226,34 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   `tests/fn-claude.mjs` case 10 (schema, a JSON reply with data).
 - **On the phone**: in the draft, after pick 30, scroll to the bottom of Moves › Draft › Read the draft-night column.
   Five seasons later: League › History › that season › Look back at this draft.
+
+## C9 The award race column
+
+- **Ladders** (`stLadders(n)`): an exact copy of endSeason's award picks (eligibility, scores, the same stable sort
+  over `G.players`): MVP `val × (0.6 + win%) × ovr/90` over players with 60% of their team's games; Defensive Player
+  `(stl + 1.3 blk)/gp × def/70 × (0.8 + 0.4 win%)` (60%); Rookie `val` over rookies with 40%; Sixth Man `val` over
+  players with 50% who are outside their team's top five in minutes a game; Most Improved `pts/gp − last season's
+  pts/gp + 0.5 × (ovr − last season's ovr)` over players 27 or younger with 30+ games in their last `p.h` row, not the
+  MVP leader. endSeason keeps its own copy (builder 1's region; not edited here): **if its award formulas change,
+  change `stLadders` with them** — `tests/stories-awards.mjs` fails if they disagree. A league's first season has no
+  Most Improved (no `p.h` rows yet; endSeason gives none either); the race says so.
+- **Where**: League › Awards (slot `awards-bottom`, regular season only): "Sixth Man race" and "Most Improved race"
+  (top five, with bench minutes / last season's line), then "The race column": before week 3 a line saying when it
+  starts; from day 14 the column, key `awardrace:<season>:<floor(day / 14)>`, so a fresh one every two weeks. The note
+  says the ladders are the game's own award scoring.
+- **Kind** `awardrace` (`kinds/awardrace.mjs`): streamed prose, effort `low`, `maxChars` 3500. A title, then a heading
+  and a paragraph per award in the given order (~300 words); "the order is fixed … never reorder them or name a winner
+  of your own"; say who moved since the last column. Drawn with the first section open and the rest folded.
+- **Facts** (`stRaceFacts`): the five ladders (five deep: name, team, record, a line per award), and the last column's
+  top three per award. Each request stores this period's top three (KEEP `awardrace` [season] `{ v, s, cols: [{ period,
+  day, top }] }`, last six), which the yearbook also sends (C1).
+- **Test**: `tests/stories-awards.mjs` (in run-all): the new races, nothing before week 3, the column from week 3 keyed
+  to the period, facts = the game's ladders, the built-in MVP race agrees, the next column gets the last one's top
+  three, KEEP; and the ladder leaders just before endSeason equal the real winners in 2015–16, 2003–04 and a second
+  season (2004–05) where Most Improved is awarded. `tests/fn-claude.mjs` case 10.
+- **On the phone**: League › Awards, from week 3 › Read the race column (a new one every two weeks).
+
+## Fixed along the way
+
+- `stKept`: a read that was already on its way when a value was put (`stPut`) no longer overwrites the newer value
+  with the old one (found by the award race test: the second column had no "last column").

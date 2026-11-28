@@ -243,7 +243,10 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("draftdesk: answers once with data for the game to check", r.status === 200 && r.json && r.json.stop === "end_turn" && r.json.data && r.json.data.picks[0].n === 1, r.json);
 	x = rq("draftlookback", { year: "2016", after: 5, picks: [{ n: 1, t: "PHI", name: "A Forward", now: "now with PHI, overall 88; career 380 games, 7000 points", grade: "A-", note: "A sure thing.", mine: false }], redo: [{ name: "A Forward", n: 1, t: "PHI" }] });
 	check("draftlookback: low effort, streamed; facts carry what each became, the old grade and the game's redo", x.p.output_config.effort === "low" && x.K.stream && rules(x.sys) && /exactly the order the game gives/.test(x.sys) && /after 5 seasons/.test(x.c) && /1\. PHI: A Forward: now with PHI, overall 88; career 380 games, 7000 points\. Draft-night grade A-, note: "A sure thing\."/.test(x.c) && /redo[^\n]*\n  1\. A Forward \(went 1 to PHI\)/.test(x.c), x.c);
-	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	x = rq("awardrace", { season: "2015–16", when: "week 5 of the regular season", awards: [{ a: "MVP", rows: [{ n: "A Guard", t: "Golden State Warriors", rec: "21-9", line: "30.8 pts, 5.2 reb, 4.9 ast" }] }, { a: "Most Improved", rows: [] }], prev: { when: "week 3", top: [{ a: "MVP", top: ["B Forward", "A Guard"] }] } });
+	check("awardrace: low effort, streamed; the ladders are the game's own award scoring, never reordered", x.p.output_config.effort === "low" && x.K.stream && rules(x.sys) && /the same it will use to hand out the awards/.test(x.sys) && /never reorder them or name a winner of your own/.test(x.sys), x.sys.slice(0, 300));
+	check("awardrace: facts carry the ladders, an empty race and the last column", /MVP:\n  1\. A Guard \(Golden State Warriors, 21-9\): 30\.8 pts/.test(x.c) && /Most Improved:\n  Nobody qualifies yet/.test(x.c) && /last column \(week 3\)[^\n]*\n  MVP: B Forward, A Guard/.test(x.c), x.c);
+	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

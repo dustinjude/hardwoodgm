@@ -192,7 +192,8 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
   his page, each row has Reply / Read / Close; one row open at a time (`AD_LK.open`).
 - Triggers (`AD_lkFlags`, existing rules only, one reason a player, four players at most, in this order): won't
   re-sign (`mood(p).no`, at re-signing for a player with a price, or in the second half of the season of his last
-  contract year), wanted more minutes (`mood(p).f`; the same stats `mood` uses: last season's while it has them),
+  contract year), wanted more minutes (in the offseason `mood(p).f`, which judges last season's line; during the
+  season the same rule on this season's line once he has 20 games, and nobody already over 20 a game this season),
   injured 5+ games (season and playoffs), a development swing of 4+ (first 14 days of the season), contract year (70+
   overall, `exp === season`, second half of the season), your new draft pick (`p.mine && p.fresh === season`, offseason),
   a player you let go (`prevTid` = you, 60+, free agency; the best two at most).
@@ -234,18 +235,24 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
   in the first three seasons; then fired at a review under −2.5; patience runs out under −1.5; commissioner mode: can't
   be fired), the last three seasons (`t.hist`), the last three books (`G.fin.hist`), cash and debt, payroll, cap, tax
   line, ticket price against `fairPrice()`, the average crowd this season, the three budget levels, market size, and
-  next season's goals (`AD_ownerGoals`: builder 3's `G.owner.goals` when that exists, as strings or `{ t | text |
-  label }`; otherwise from his two lowest scores: a winning record / win more than last season, make the playoffs / go
-  a round further / get back to the Finals, get out of debt / under the tax line / bring in more than you spend).
-- Reply: streamed prose, effort low. Three short paragraphs, then a line starting "What I expect next season:" (drawn
+  the goals (`AD_ownerGoals`): during the season, this season's from the front office's `G.owner.goals = { s, tid,
+  list: [{ k, n }] }` (labels from its `goalLabel` when the build has it), sent with `goalsFor: "this"`; in the
+  offseason next season's, which the game hasn't set yet, from his two lowest scores (a winning record / win more than
+  last season, make the playoffs / go a round further / get back to the Finals, get out of debt / under the tax line /
+  bring in more than you spend); a plain list of strings or `{ t | text | label }` still works. The owner's total
+  (`AD_owTot`) is the front office's `ownerTot` (Winning + Playoffs + Money + the goals part `o.g`, plus money again
+  under the Shoestring challenge) when the build has it; the job rule (`AD_jobRule`, shared with C19 and C27) uses
+  `ownerGrace()` (five seasons in the rebuild challenge) and the Win now rule when present.
+- Reply: streamed prose, effort low. Three short paragraphs, then a line starting "What I expect next season:" (or
+  "this season:" when the facts give this season's goals; drawn
   bold by `AD_owShow`). Prompt: no name, never names a real owner, coach, agent or executive, no real franchise history,
   never threatens more than the job rule allows, his words change nothing.
 - Answers (under the finished reply, `ai-actions`): We're building for later / We're going for it now / I'll fix the
   money. They only close the meeting ("You told him: … Nothing in your league changed") and change nothing; memory
   only. The goal-with-effect step from the proposal (G.owner.goal nudging a score) was left out on purpose: it is a
   balance and save change that needs Dustin's yes.
-- Merge note for builder 3 (F5 owner goals): if F5 stores goals somewhere other than `G.owner.goals`, point
-  `AD_ownerGoals` at it.
+- Builder 3's F5 / F11 are already handled (checked on a trial merge, see Review): `typeof ownerTot / ownerGrace /
+  chalOn / goalLabel === "function"` keeps a build without them on the plain rules.
 - Test: `tests/advisors-owner.mjs` (placement, check-in facts, the bold closing line, answers change nothing, the tax,
   debt and star-trade meetings, the season review in the offseason, builder 3's goals used when present, 390 px).
 - On the phone: Office > Meet the owner (or when a red line says he wants to talk) > tap > read > pick an answer.
@@ -322,7 +329,7 @@ made independent of the random parts of a new league (which goal has offers, the
 - The order (`AD_dbOrder()`): during the draft `G.draft.order` from `G.draft.i`. Before it, the game's projection: worst
   record first (`pct`, then point difference, as `startDraft` sorts), or by team rating before day 15 (as `pickVal`
   does); in the playoffs non-playoff teams first, then the playoff teams. The second round is every team, worst first.
-  Pick owners from `G.picks` (traded picks followed). The lottery is not projected; a board built before it is marked.
+  Pick owners from `G.picks` (traded picks followed; a pick with no record stays with its team, as in `startDraft`). The lottery is not projected; a board built before it is marked.
 - Odds (`AD_dbOdds(o, runs)`): the rest of the draft up to your last pick played `AD_DB_RUNS` = 300 times with
   `aiPick`'s rule exactly (.45 overall + .55 potential + `gauss()` × 1.5, best value takes him), your own earlier picks
   included (the same rule as "scouts pick for you"). Counted: the share of runs each prospect is still there at each of
@@ -412,14 +419,18 @@ made independent of the random parts of a new league (which goal has offers, the
   35 / 22 / 12 / 5% by overall 85 / 78 / 70 when some team has room, a spot and a use for him; 0 during the season).
 - Facts (`AIF.fashop`, about 9.7 KB with 36 free agents): days left, team, rating, identity, payroll, cap, room, tax line,
   roster count and limits, `rosterProblem()`, the cap rules in words (soft / hard / no cap, minimum deals), the debt
-  rule when `broke()`, your roster, the market.
+  rule when `broke()`, the summer plan's free-agency steps when there is one (`AD_suFaRows`: a position and budget, or a
+  named free agent, with the plan's reason; added in the review), your roster, the market.
 - Reply (schema): `{ lists: [{ name, signings: [{ id, years }], why }], wait: [{ id, why }], note }`, effort medium.
 - Game's checks (`AD_faPlan`): ids only from the market sent, lengths he would take, each player once a list, four
   signings and three lists at most, a list with nothing usable dropped; wait only market ids, four at most; the rest
   counted ("N of Claude's entries … left out").
-- On paper (`AD_faPaper`), every render: in order, priced with `askFor`, with `canSignAt`'s rules (`AD_faWhyNot`: roster
-  full; a minimum deal ($1.5M or less) always fits unless a hard cap and 13+ players; no cap; debt allows only minimum
-  deals; otherwise payroll + price must fit under the cap, room shrinking after each signing). A player no longer a
+- On paper (`AD_faPaper`), every render: in order, priced with `askFor`, with `canSignAt`'s rules (`AD_faWhy`: roster
+  full; the front office's challenge rule (`chalStop("sign", …)`, when the build has it); then it fits as a minimum
+  deal ($1.5M or less; under a hard cap only up to 13 players), with no cap, or under the cap without debt; else the
+  engine's once-a-summer over-the-cap signing (`ocFits`, when the build has it, used once per list); else "in debt,
+  only minimum deals" / "minimum deals over the cap only fill a roster to 13" / "$X short"; room shrinks after each
+  signing). A player no longer a
   free agent shows "you signed him" / "signed with MIA". Totals, room left, roster count and team rating after (the
   fitting signings join for a moment, put back in a `finally`) are the game's. "Fits: …" / "Doesn't all fit: the ones
   that fit cost …" / "Doesn't fit: none of these can be signed right now", and per signing "doesn't fit: $2.1M short".
@@ -486,19 +497,23 @@ made independent of the random parts of a new league (which goal has offers, the
   minimum. `AD_tkFrac` is a hash of the league id, his id and the season: it doesn't move on reload or during the
   season, so it can't be probed by reloading. In free agency his price, and so the floor, drops 1.5% a day.
 - Answers (`AD_tkOffer`, the game's alone, at once): at or above the floor, "He'll take $X a year for N years"; below it,
-  his agent counters halfway between the offer and his last number for that length, rounded up, never under the floor
+  his agent counters halfway between the offer and his last number for that length (a lowball offer counts as no
+  lower than his price less the rule's whole share, so one low offer never lands the counter on the floor), rounded
+  up, never under the floor
   ("His agent counters at $X a year for N years", the stepper fills with it); the third offer below the floor: "No.
   Talks are off until tomorrow. You can still sign him at his price" (until you finish re-signing, while re-signing).
   Three offers a day (free-agency day, season day, or the whole re-signing phase).
 - Accepted: "Sign him: $X a year through 2017–18" (`adtksign`): checks again that he is still available and that you
-  can pay that salary today (`AD_tkCan`: `canSignAt`'s rules with the agreed salary, or `canResignAt`'s hard-cap rule),
+  can pay that salary today (`AD_tkCan`: yes whenever `canSignAt` / `canResignAt` say yes at his full price for that
+  length, since every rule only gets easier as the salary drops; otherwise the same rules at the agreed salary, with
+  the challenge rule and the over-the-cap signing when the build has them; a challenge that stops it is named),
   then does what the built-in sign / re-sign buttons do (`sign(p, me, s, y)`, the lineup order for a free agent, the news
   line, save, toast).
 - Save: `p.talk = { k, n, c, x, ok, log }` (k = `<season>:<phase>:<day>`; a talk for another day counts as none and is
   replaced by the next offer). `sign` ends it (hook), `seasonStart` clears all. Migration `AD_tkMigrate` (in
   `MIGRATIONS`, idempotent): drops a talk that is not an object, has no string `k`, an `n` outside 0-3, or is from an
   earlier season. Old saves have none, which means no talks yet.
-- His agent: "Hear his agent" under each answer (`agenttalk`, mode round: the game's answer is fixed, today's offers,
+- His agent: "Hear his agent on your offer" under each answer (`agenttalk`, mode round: the game's answer is fixed, today's offers,
   prices by length, other teams, cap room, days left; never the floor). "More ways to make an offer": "What should I
   offer?" (mode advice: a tip `{ salary, years }`) and "Say it in your words" (`offerwords`: up to 200 typed
   characters → `{ salary, years, read }`). Tips and words are checked (`AD_tkTip`: a length he'd take, the salary moved
@@ -583,7 +598,8 @@ made independent of the random parts of a new league (which goal has offers, the
 - Where: Home, "Ask your assistant GM", drawn by the feature through the new slot `ask-box` (see below). The question
   field `#askq`, the Ask button (the built-in `askgm` action, `UI.asks`, keys `ask:<time>`) are unchanged, so typing
   while an answer arrives still survives (`aiEnd`), and t30 passes unchanged.
-- Lookups (`AD_gmLook(question)`), all the game's: teams named (name, city or abbreviation; two at most): record, rank,
+- Lookups (`AD_gmLook(question)`), all the game's; names match as typed on a phone (`AD_norm`: any case, accents
+  left off, curly or straight apostrophes, possessives): teams named (name, city or abbreviation; two at most): record, rank,
   payroll, roster with ids and trade values, tradable picks with keys; players named (full name, or a last name of 4+
   letters that only one player has; four at most): contract, where he is, trade value, every rating, style, injury;
   when the question is about signing, the cap, money, a position, or isn't about trades: the best 10 free agents (at
@@ -592,6 +608,8 @@ made independent of the random parts of a new league (which goal has offers, the
   good as him, nor a player marked "won't trade") for the named players and the cheapest targets 2-12 better than your
   worst healthy starter at that position (four at most), or "nothing you have gets this done". The answer says what
   was looked up ("The game looked up: the Kings' roster, Kosta Koufos, free agents' prices, 4 trade prices").
+  While the answer is coming, the waiting line says the same ("The game looked up the Heat's roster, 3 trade prices
+  worked out by the game. Thinking it over…").
 - Facts (`AIF.ask` wrapped: the built-in facts with ids on every player, your picks with keys, the lookups, the
   conversation, whether trading and signing are open), kept under 15 000 bytes by dropping the oldest exchange, then
   the lookups (measured 12.5 KB with a team, a player, 10 free agents and 4 prices).
@@ -652,7 +670,8 @@ and the assistant GM.
   `AD_tkCan` and `AD_faWhyNot` (C20's paper signing) need the same rule. The re-sign path in talks mirrors the
   built-in `resign` action (mood check, hard-cap check, news line); if F10 changes that action, mirror it.
 - Builder 3: `AD_buy` gained an optional fourth argument (`noPicks`) and its `ex` set now also takes pick keys; part 1's
-  callers are unchanged. `AD_ctValue` reads `tradeCheck`'s sums (`packageVal`, the 1.25 star factor, the difficulty
+  callers are unchanged. `AD_ctValue` uses `tradeCheck()`'s own `get` / `need` when it reports them (it does on the
+  merged base, with the front office's team-specific values); otherwise it works out `tradeCheck`'s sums (`packageVal`, the 1.25 star factor, the difficulty
   margins) to tell their GM how far short an offer is; if F2 / F4 / R9 change those sums, change `AD_ctValue` (it only
   informs the prompt; every verdict shown is `tradeCheck`'s).
 - Builder 3 (F6 pick values by owner): the draft board's projected order copies `pickVal`'s standings / ratings rule and
@@ -677,7 +696,131 @@ and the assistant GM.
 - Real replies from the live API, the schemas against the real structured-outputs validator, and response times: every
   browser test stubs the function. The summer plan at low effort and the medium-effort kinds (draftboard, deadline,
   fashop, ask) are expected, not measured, to fit the 50 s limit.
-- The phone layouts on an actual iPhone or in dark mode; only headless Chrome at 390 px.
-- Contract talks' balance over several played seasons with talks used on every signing (measured only as the discount
-  available across three free-agent markets).
-- How these features behave once the other five branches are merged (above).
+- The phone layouts on an actual iPhone; headless Chrome at 390 px only (dark mode was looked at in the review).
+- Contract talks' balance: measured in the review as the discount available over four played seasons (see Review);
+  not measured as payrolls of leagues where talks were actually used on every signing.
+- How these features behave once the engine, phone and stories branches are merged (the front office and history
+  were tried in the review's trial merge).
+
+# Review (an independent pass over all fourteen items)
+
+Every item was re-read against its full entry in `build-plan/items.json` (idea, evidence, both judges' `must_fix`) and
+the code checked against it; then broken on purpose: a smoke run (`/tmp` script, not in the repo) drove leagues from
+1990, 2026, a random-player league and a fantasy draft through a whole season and offseason (regular season, the
+deadline window, playoffs, draft, re-signing, free agency, the next season), drew every advisor screen and tapped every
+advisor button in sight (about 25 taps a screen, three rounds) while the stub answered garbage (wrong types, nulls,
+strings for lists), empty objects, valid-looking data with bad ids and an old-style text reply in turn: no console
+errors, no broken screen. Old saves (v20, v21) pass `advisors-oldsave`.
+
+## Verdicts
+
+- C4 Find me a trade: done and checked (the game builds every offer, `UI.trade*` and moved `tid`s / `G.order` always put
+  back in `finally`, hidden while trading is shut, cards stack at 390 px). Its test's verdict check was made robust for
+  the merged trade screen (below).
+- C10 Who helps us more: done and checked; fixed a prompt example ("For your team: Jones") that asked for a headline
+  the game always drops; it now asks for the main reason.
+- C11 Development report: done and checked (reasons from `r[8]`, rebalance explained as a rebalance, kept in KEEP).
+- C17 Tonight's opponent: done and checked (practice games without `finish()`, `t.st` set only inside each synchronous
+  chunk, `dayCtx()` rebuilt with the plan, "about the same" under 1.5, buttons re-check at the tap, `playDays(1)` wrapped
+  and saved again; `playDays` is still synchronous on builder 2's branch).
+- C21 Assistant coach: done and checked (every check in `must_fix`, the same steps as `cset` / `cstar` / `csel` / `cto`,
+  keyed to the minute).
+- C14 Locker room: fixed by me. `mood()` judges minutes on last season's line all year, so during the season a player
+  who had been stuck last year kept asking for minutes while playing 30, and one stuck this year never wrote. During
+  the season the minutes trigger now uses this season's line once he has 20 games (same rule), and skips anyone over
+  20 a game this season.
+- C23 Meet the owner: fixed by me for the merge. The front office (already merged into the base) keeps goals as
+  `{ s, tid, list }`, adds a goals part to the owner's mood (`o.g`), a five-season grace in the rebuild challenge and a
+  Win now rule; the meeting had ignored all four (its own goals, a total without `o.g`, "first three seasons" always).
+  Now: this season's front-office goals during the season, next season's from his lowest scores in the offseason, the
+  game's total and job rule. Prompt: "What I expect this season:" or "next season:".
+- C15 Draft board: done and checked; one fix: a projected pick with no `G.picks` record went to no one (-1) instead of
+  staying with its team as `startDraft` does.
+- C19 Buy, sell or hold: done and checked; the owner line and job rule now come from the shared `AD_owTot` /
+  `AD_jobRule` (goals part, grace, Win now).
+- C20 Shopping lists: fixed by me. The paper check refused a minimum deal under a hard cap with 13+ players even when it
+  fit under the cap (`canSignAt` allows it). It now follows `canSignAt`'s order, adds the front office's challenge rule
+  (`chalStop`, e.g. Draft and develop: minimum deals only) and the engine's over-the-cap signing (`ocFits`, once a list)
+  when the build has them. Also completed: the summer plan's free-agency steps now go with the list's facts, as the
+  item asked.
+- C22 Counteroffers and the agent's follow-ups: done and checked; their GM's "how far short" line now reads the trade
+  check's own `get` / `need` when it reports them (the merged base does, with team-specific values).
+- C24 Make him an offer: fixed by me. Offering the minimum brought back a counter exactly at the hidden floor (halfway
+  between $1.5M and $10M is under any floor, so the counter was clamped to the floor), and the next tap took it: the
+  floor wasn't hidden at all. A lowball offer now counts as no lower than his price less the rule's whole share, so the
+  first counter sits at the top of the floor's range (measured: $1.5M on a $10M price → $9.6M, floors $9.3-9.4M).
+  `AD_tkCan` now trusts `canSignAt` / `canResignAt` at his full price (every rule only gets easier as the salary drops)
+  and otherwise checks the agreed salary with the challenge rule and the over-the-cap signing; a challenge that stops a
+  deal is named. An agreed deal says it holds until the end of the day; the talks' agent button is now "Hear his agent
+  on your offer" (it sat right above the contract box's "Hear from his agent"). Balance, measured over four played
+  seasons from 2016 HOU, 2024 BOS and 2008 MEM (`/tmp` script; the upper bound, as if every signing were haggled down
+  to the floor, which the hidden floor no longer allows in one tap): re-signings 0-1.3% under the price (most often
+  0-0.7%); free agents 0.1-0.8% on the first day, 4-5% from about day 10 (when few teams have room), 2.4-4.7% over the
+  whole of free agency. That is on top of the existing 1.5%-a-day drop, and only when Dustin makes an offer: small
+  next to a payroll, but noticeable on a late-summer signing (about $0.5M a year on a $10M player).
+- C27 Plan my summer: done and checked (one ordinary call at low effort, nothing on Netlify, every amount the game's,
+  rows re-checked on each render, one plan per summer unless Plan again, sections fold); owner total and job rule shared.
+- C28 Assistant GM: done, with a documented change from the item: the game does the lookups before the call (rosters,
+  players, free agents' prices for every length, its own trade prices) instead of a tool loop, because every lookup
+  needs the game's own functions and the item's safety notes (a tool loop replaying thinking blocks through the
+  function) fall away; each call is fresh. Fixed by me: names now match as typed on a phone (accents left off, an
+  iPhone's curly apostrophe, possessives such as "the Kings's payroll" or "Harden's contract"; before, "Jokic" didn't
+  find "Jokić" and a possessive missed); the waiting line says what the game looked up, as the item describes
+  ("Checking the Kings' roster…"); a team name not ending in s gets "'s".
+- Also: `offerwords` was the only kind without the rule against real-life facts (`NO_REAL`); added.
+
+## Checked against the build plan's rules
+
+- Tap only, facts only: every kind runs from a button; `AIF[kind]` builds only that feature's facts; nothing else is
+  sent. Free text only in the assistant GM (300), the counteroffer note (200) and "Say it in your words" (200), each
+  through `freeText` and described to Claude as a wish, never an instruction.
+- The game decides: every reply that could change the league is checked with the game's own rules before a button is
+  drawn, and every button runs the game's own action after checking again.
+- Settings: every kind uses the function's default model, adaptive thinking and `max_tokens` 16000; effort low for
+  writing (progress, timeout, locker, owner, counter, agenttalk, offerwords, summer), medium where it weighs things
+  (compare, tradefind, pregame, draftboard, deadline, fashop, ask). No sampling settings. Every prompt carries `NO_REAL`
+  and `PLAIN`; prompts with real names also forbid naming real coaches, owners, executives and off-court life.
+- Failure isolation: a throwing facts builder leaves the box at "couldn't be written"; a throwing `show` is logged and
+  draws nothing; slots, hooks and actions are wrapped by `app.js`.
+- No model identifiers in comments or commit messages (beyond the required attribution line).
+- app.js: still only the five one-line slot calls listed above (`prog-top`, `coach-pause`, `deal-box`, `trade-talk`,
+  `ask-box`).
+
+## A trial merge
+
+`git merge-tree` of `build/advisors` into the current `claude/all-ideas-tfnb1v` (which already has the front office
+and history merged) conflicts only in `tests/run-all.mjs`'s `LIST`; `app.js` merges cleanly. On that merged tree
+(extracted to `/tmp`, `LIST` joined) every advisor test passes once `advisors-trade` stopped reading the trade section's
+first bold line (the front office puts the other team's direction label there) and looks for `tradeCheck().msg` on the
+screen instead; the smoke run passes there too; and the front office's goals, grace, Win now and challenge rules reach
+the owner meeting, the paper check and the talks (Draft and develop: "free agents only on minimum deals" on paper and
+in talks). Against the other three unmerged branches `merge-tree` shows only list conflicts: `tests/run-all.mjs`
+(phone, engine, stories), and `kinds/index.mjs` and `tests/fn-claude.mjs` (stories).
+
+## Tests (review)
+
+- New `tests/advisors-review.mjs`, at the end of `LIST`: the lowball counter stays above the floor and is accepted when
+  offered; an agreed salary is legal whenever the game would sign him at full price; the hard-cap paper check both
+  ways; the locker room's minutes from this season's line; names typed without accents, with a curly apostrophe or a
+  possessive; the waiting line naming the lookups; the front office's goals object, `o.g` in the total, the job rule;
+  the draft order's fallback; their GM's value line; the summer plan's steps in the shopping facts. The checks of the lowball counter, the hard-cap paper check, the
+  minutes, the lookups, the waiting line, the goals and the draft order fail on the code from before the review.
+- `tests/fn-claude.mjs` section 12: this season's or next season's goals, the goals part of the mood and a longer job
+  rule kept whole (`txt(b.rule, 360)` in owner, deadline and summer); the summer plan's line in fashop (and none without
+  a plan); `NO_REAL` in offerwords; compare's headline. 133 checks.
+- `tests/advisors-trade.mjs`: the verdict check reads the game's own verdict wherever the trade screen shows it.
+- Phone screenshots at 390×844, light and dark, looked at: contract talks after an agreed deal, the deadline card,
+  the assistant GM's waiting line, the owner meeting (`review-*.png` in the session's shots folder).
+
+## For the merge (review additions)
+
+- Builder 1 (engine, not yet in the base): its R1/R3 add the over-the-cap signing (`ocFits` in `canSignAt` and
+  `canSign`), replace `aiFreeAgencyDay`'s "room and a use" test with `aiWants`, and change the daily price drop
+  (`faDrop`, `DROPF`). The paper check and talks already use `ocFits` when it exists (`typeof`); still to follow:
+  `AD_faOdds` (C20's odds line copies the old test and chances) and the "about 1.5% a day" wording in C20's odds lines,
+  C22's "Who else wants him?", C24's facts (`drop`) and `kinds/fashop.mjs` / `kinds/agenttalk.mjs`.
+- Builder 3 (front office, merged): F10 adds contract extensions; the summer plan's prompt still says "There are no
+  contract extensions" and its steps have none. Adding an `extend` step would need the front office's extension price
+  and rule; until then the plan simply never suggests one.
+- The ask box: if `ai-advisors.js` ever fails to load, `askHtml()` falls back to its built-in box, which has no `show`
+  for the `ask` kind's JSON reply (it would draw an empty answer). Only matters if the feature file breaks.

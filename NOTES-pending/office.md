@@ -97,8 +97,63 @@ office.js: slot `draft-top` (live only) with `UI.ofDD` toggle, acts `of_dd`, `of
   two out 23.3 / 10.5 / 9.6. Summer to opening day on the same rosters: 0.0% change.
 - During the draft: No. 3 41.2, No. 14 8.2.
 
+## F4 Computer teams that know whether they are chasing a title or building for later
+
+**For the player.** Every computer team has a direction, in our own words: "Chasing a title: wants proven players now
+and cares less about draft picks.", "Building for later: wants players 25 and under and draft picks, and will sell
+veterans." or "In the middle: weighs every deal on its merits." It shows under the team picker on the trade screen and in
+a "Front office" section at the end of the team's roster page. Trade values follow it. Offers on Home come from the
+teams that want the player most, and the news says why ("The Heat are chasing a title and want your center, X. Their
+offer is on your Home screen."). The Trade tab starts with a "Who's selling? N veterans" button that opens a list of
+veterans (27+, rated 70+) on rebuilding teams, filterable by Guards / Forwards / Centers, each with Ask about him
+(opens the trade with him ticked). Deadline week has a news line ("Deadline week: the A, B and C are buying, and the D, E
+and F are listening to offers for their veterans.") and a few extra deals between buyers and sellers.
+
+**Code (app.js, trades).**
+- `assetParts(p)` = `[play value, contract cost beyond fair]`; `asset(p)` = their difference, unchanged and still used
+  for expansion keepers, sorting, What would it take?'s order, and the user's own view.
+- `teamDirs()` → `{ tid: { d: "win" | "build" | "mid", rank, age } }`, cached in `TDIR` per season, phase, week (day in
+  the offseason), FA day and team count. Teams ranked by `w·win% + (1−w)·rating/100` (w as for the pick order); rank in
+  the top 30% → win, bottom 30% → build, bottom half with the eight best players averaging 25 or younger → build, else
+  mid. 30 teams: 9 win, 9+ build. `teamDir(tid)` ("mid" for your team), `DIRTXT[d]` = [heading, text].
+- `dirMul(p, d)` (age a, +1 in the offseason): build ≤22 1.18, ≤25 1.1, ≤27 1, ≤30 .9, older .82; win: 26+ and rated
+  70+ 1.1, ≤23 and under 68 .88; mid 1. **`assetFor(p, tid)`** = play value × dirMul − contract cost × (build 1.15,
+  win .9). **`pickFor(k, tid)`** = pickVal × (build 1.2, win .85).
+- `tradeCheck` values both sides with the other team's `assetFor` / `pickFor` (the 1.25 premium on 92+ players they
+  give up stays). `buildOffer` sorts and sums their pieces with their own view.
+- `aiOffer()`: picks one of your healthy 72+ players at random, then the team among the top three by
+  `assetFor(p, t)/asset(p) + 0.02·clamp(posGap, −10, 10) + random(0–.15)`; `posGap(tid, p)` = his rating minus their best
+  at a position letter he shares (G/F/C). `POSW` = position words. Offer limits use their view (`buildOffer(t, worth ×
+  .95)`, at least 75% of worth).
+- `aiTradeOnce()`: buyer = a random "win" team, seller = a random "build" team; target = one of the seller's two best
+  veterans (27+, 74+); the seller must get at least 85% of its own value of him (stops adding young players at 90%), the
+  buyer pays at most 1.6× its value; salary matching unchanged. `syncDraft()` after (no AI trades run during the draft
+  today, but the order stays right if one does).
+
+**Code (office.js).** `OF_dirLine(tid)`; slots `trade-team` and `roster-team`; `OF_sellers(pos)`; slot `trade-top`
+(collapsed button / list, hidden while trading is shut); acts `of_sell`, `of_sellpos` (`data-k` G/F/C/""), `of_ask`
+(`data-id`); `on("dayEnd")`: at `G.day === DEADLINE() − 6` the news line (three best buyers, three worst sellers), and
+from then to the deadline a 30% chance a day of `aiTrade()` (up to 8 tries). Off when the league has no deadline or in
+commissioner mode. `OF_and(list)`.
+
+**Measured.**
+- 1-for-1 deals of any of your players for any of theirs (2016 GSW, day 25), accepted before (every team judged as in
+  the middle) → now: contenders 19.1% → 18.9%, rebuilders 56.2% → 53.2%, middle 43.0% → 43.0%; overall within a point.
+  The direction changes which deals work, not how many: your 24-or-younger for their 29-or-older with rebuilding teams,
+  average value ratio 24.6 → 28.9 and 21.0 → 25.5 in two runs (about +18%).
+- A contender's price for a rebuilding team's veterans (28+, 74+) over the rebuilder's own price: 1.29–1.34 (sum over
+  the veterans). Buying from one to sell to the other still pays the difficulty margin twice (1.08 each way on Normal).
+- AI-to-AI trades per season over 9 seasons from 2010 (regular season + offseason): before 1.0 + 1.1, now 2.4 + 0.8.
+- Offers: over 60 tries, the team making the offer ranked on average 2.4–5.8 of 29 by how much it values the player.
+
 ## Tests
 
+- `tests/office-teams.mjs` (in run-all): 9 / 9+ / rest split and best records chase, worst build; the label on the trade
+  screen and the team page; a 31+ veteran, a 22-year-old prospect and a pick valued by a rebuilder, a contender and
+  neutral; your own view neutral; the balance numbers above (overall within 5 points, broker ratio under 1.45, young-
+  for-veteran ratio up 15%+); offers from teams that value the player (average rank under 10) with the news wording;
+  Who's selling (only rebuilders' veterans, the Centers chip, Ask about him); AI trades only win → build; the deadline-
+  week line.
 - `tests/office-picks.mjs` (in run-all): prices by team for this, next and the season after, labels, the spread late in
   the season, pick lines on the trade screen, summer = opening-day price, exact-slot values and labels during the draft,
   trading your pick away (order, news, "via" on the board), trading up for a pick coming up, made picks dropping out of

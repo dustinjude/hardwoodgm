@@ -31,3 +31,7 @@
 .of-sell .of-who { flex: 1; min-width: 0; }
 .of-sell .of-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .of-sell .list .btn { flex: none; padding: 0 12px; }
+
+/* contracts that ran out (re-sign phase): not tradable */
+.of-off { opacity: .55; }
+.of-off .sub { color: var(--bad); }

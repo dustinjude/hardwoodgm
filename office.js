@@ -103,3 +103,17 @@ on("dayEnd", (day, kind) => {
 	}
 	if (G.day >= D - 6 && G.day < D && Math.random() < .3) aiTrade();
 });
+
+/* ---------- contracts that ran out (B9) ----------
+   expiring(p) (app.js, trades) greys out your players whose contracts just ended in the re-sign phase, and takeJob()
+   frees them when you change teams then. Saves from before this fix can hold a player who was traded in the re-sign
+   phase and stayed on a computer team with a contract that had already ended (often still with his asking price):
+   give him a one-year deal at his current salary. Runs on every load; a fixed player no longer matches. */
+MIGRATIONS.push((g) => {
+	if (!g || !Array.isArray(g.players) || typeof g.season !== "number") return;
+	const after = g.phase === "resign" || g.phase === "fa";
+	for (const p of g.players) {
+		if (!p || typeof p.tid !== "number" || p.tid < 0 || p.tid === g.userTid || typeof p.exp !== "number") continue;
+		if (after ? p.exp <= g.season : p.exp < g.season) { p.exp = g.season + (after ? 1 : 0); delete p.ask; delete p.askY; }
+	}
+});

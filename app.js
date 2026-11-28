@@ -1093,6 +1093,8 @@ function tradeSel(o) {
 	const tid = +o.tid, ps = (l, t) => (l || []).map(byId).filter((p) => p && p.tid === t), ks = (l, t) => (l || []).map(pkFind).filter((k) => k && k.t === t && pickOpen(k));
 	return { tid, A: ps(o.A, G.userTid), B: ps(o.B, tid), PA: ks(o.PA, G.userTid), PB: ks(o.PB, tid) };
 }
+// In the re-sign phase, your players whose contracts just ended cannot be traded: re-sign them or let them go (B9).
+const expiring = (p) => !!p && G.phase === "resign" && p.tid === G.userTid && p.ask != null && (G.resign || []).includes(p.id);
 // The payroll the trade rules count: in re-signing and free agency, next season's (contracts that just ended drop off).
 const tradePay = (tid) => (G.phase === "resign" || G.phase === "fa" ? committed(capYear(), tid) : payroll(tid));
 // Salary each way, payroll and roster after, and the most salary a side may take back (lim; Infinity with no cap).
@@ -1107,6 +1109,7 @@ function tradeCheck(deal) {
 	const S = tradeSel(deal), { A, B, PA, PB } = S, sum = (x, f) => x.reduce((s, p) => s + f(p), 0), sides = tradeSides(S), r = { ok: false, msg: "", get: 0, give: 0, need: 0, ratio: null, why: "", rule: null, sides };
 	if (tradeShut()) return { ...r, why: "deadline", msg: "The trade deadline has passed." };
 	if (!(A.length + PA.length) || !(B.length + PB.length)) return { ...r, why: "empty", msg: "Pick something from each side." };
+	const up = A.find(expiring); if (up) return { ...r, why: "contract", msg: `${up.n}'s contract is up. Re-sign him first or let him go.` };
 	const va = (p) => assetFor(p, S.tid), vk = (k) => pickFor(k, S.tid), get = packageVal([...A.map(va), ...PA.map(vk)]), give = sum(B, (p) => va(p) * (p.ovr >= 92 ? 1.25 : 1)) + sum(PB, vk), need = give * [.98, 1.08, 1.22][G.diff == null ? 1 : G.diff] + .5;
 	Object.assign(r, { get, give, need, ratio: need > .05 ? get / need : get >= need ? 1 : 0 });
 	for (const x of sides) {
@@ -1127,7 +1130,7 @@ function whatWould() {
 	if (!(UI.tradeB.length + UI.tradePB.length)) return toast("First pick what you want from them.");
 	const a0 = UI.tradeA.slice(), p0 = UI.tradePA.slice();
 	for (let n = 0; n < 4 && !tradeCheck().ok; n++) {
-		const c = [...roster(G.userTid).filter((p) => !UI.tradeA.includes(p.id)).map((p) => ({ v: asset(p), l: UI.tradeA, x: p.id })), ...tradablePicks(G.userTid).filter((k) => !UI.tradePA.includes(pkKey(k))).map((k) => ({ v: pickVal(k), l: UI.tradePA, x: pkKey(k) }))].filter((x) => x.v > .5).sort((a, b) => a.v - b.v);
+		const c = [...roster(G.userTid).filter((p) => !UI.tradeA.includes(p.id) && !expiring(p)).map((p) => ({ v: asset(p), l: UI.tradeA, x: p.id })), ...tradablePicks(G.userTid).filter((k) => !UI.tradePA.includes(pkKey(k))).map((k) => ({ v: pickVal(k), l: UI.tradePA, x: pkKey(k) }))].filter((x) => x.v > .5).sort((a, b) => a.v - b.v);
 		if (!c.length) break; let done = false;
 		for (const x of c) { x.l.push(x.x); if (tradeCheck().ok) { done = true; break; } x.l.pop(); }
 		if (!done) { const x = c[c.length - 1]; x.l.push(x.x); }
@@ -1144,9 +1147,10 @@ const tradeSig = () => [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.trad
 // it take?" added (trade-verdict, with the tradeCheck result), and the bar that keeps the verdict in view (trade-bar).
 function tradeView() {
 	if (UI.tradeTid == null || UI.tradeTid === G.userTid || !team(UI.tradeTid)) UI.tradeTid = G.teams.find((t) => t.tid !== G.userTid).tid;
+	UI.tradeA = UI.tradeA.filter((id) => !expiring(byId(id)));
 	const o = team(UI.tradeTid), c = tradeCheck();
 	const pks = (tid, sel, side) => `<div class="list">${tradablePicks(tid).map((k) => `<label><span><input type="checkbox" id="k${side}${pkKey(k)}" data-a="tpick" data-side="${side}" data-k="${pkKey(k)}" ${sel.includes(pkKey(k)) ? "checked" : ""}> <b>${esc(pkLabel(k))}</b>${pkProj(k) ? `<span class="sub">${esc(pkProj(k))}</span>` : ""}</span></label>`).join("")}</div>`;
-	const pick = (ps, sel, side) => `<div class="list">${ps.map((p) => `<label><span><input type="checkbox" id="t${side}${p.id}" data-a="tsel" data-side="${side}" data-id="${p.id}" ${sel.includes(p.id) ? "checked" : ""}> <b>${esc(p.n)}</b> <span class="sub">${esc(p.pos)} · ${age(p)} · ${money(p.sal)} to ${p.exp}</span></span><span class="ovr">${p.ovr}</span></label>`).join("")}</div>`;
+	const pick = (ps, sel, side) => `<div class="list">${ps.map((p) => { const up = expiring(p); return `<label class="${up ? "of-off" : ""}"><span><input type="checkbox" id="t${side}${p.id}" data-a="tsel" data-side="${side}" data-id="${p.id}" ${sel.includes(p.id) && !up ? "checked" : ""} ${up ? "disabled" : ""}> <b>${esc(p.n)}</b> <span class="sub">${up ? "His contract is up. Re-sign him first or let him go." : `${esc(p.pos)} · ${age(p)} · ${money(p.sal)} to ${p.exp}`}</span></span><span class="ovr">${p.ovr}</span></label>`; }).join("")}</div>`;
 	if (tradeShut()) return slot("trade-top", o.tid) + `<section><h2 class="d">Trade</h2><p class="mute">${G.phase === "playoffs" ? "Trading reopens after the playoffs." : "The trade deadline has passed. Trading reopens after the playoffs."}</p></section>` + slot("trade-bottom", o.tid);
 	const block = UI.block ? `<div class="list">${UI.block.map((x, i) => `<div><span><b>${esc(team(x.tid).name)}</b> would give <span class="sub">${esc(offerText(x, 0))}</span></span><button class="btn" data-a="blockpick" data-i="${i}">Review</button></div>`).join("") || '<div class="mute">Nobody is offering anything for that.</div>'}</div>` : "";
 	return slot("trade-top", o.tid) + `<section><h2 class="d">Trade</h2><div class="row"><label for="tradeteam" class="note">With</label><select id="tradeteam" data-a="tradeteam">${G.teams.filter((t) => t.tid !== G.userTid).map((t) => `<option value="${t.tid}" ${t.tid === o.tid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select></div>${slot("trade-team", o.tid)}<p class="${c.ok ? "good" : "note"}"><b>${esc(c.msg)}</b></p>${slot("trade-verdict", o.tid, c)}${tradeTalkHtml()}<div class="row"><button class="btn go" data-a="trade" ${c.ok ? "" : "disabled"}>Make this trade</button>${c.ok ? "" : '<button class="btn alt" data-a="whatwould">What would it take?</button>'}<button class="btn alt" data-a="shop" ${UI.tradeA.length + UI.tradePA.length ? "" : "disabled"}>Shop what I send to every team</button>${G.god && !c.ok ? '<button class="btn alt" data-a="forcetrade">Force this trade</button>' : ""}</div>${block}<h2 class="d">You send</h2>${pick(sortRoster(G.userTid), UI.tradeA, "A")}${pks(G.userTid, UI.tradePA, "A")}<h2 class="d">${esc(o.name)} send</h2>${pick(sortRoster(o.tid), UI.tradeB, "B")}${pks(o.tid, UI.tradePB, "B")}${slot("trade-bar", o.tid, c)}</section>` + slot("trade-bottom", o.tid);
@@ -1192,7 +1196,8 @@ function ownerReview() {
 	else if (tot < -1.5) news("The owner is losing patience. Win, go deeper in the playoffs or make money, or your job is at risk.");
 	else if (tot > 2.5) news("The owner is thrilled with the job you are doing.");
 }
-function takeJob(tid) { G.userTid = tid; G.fired = false; G.owner = { w: 0, p: 0, m: 0, yrs: 0 }; G.fin = newFin(); G.order = []; G.auto = true; G.offers = []; G.resign = G.resign.filter(() => false); UI.sheet = null; UI.viewTid = null; news(`You are the new general manager of the ${team(tid).region} ${team(tid).name}.`); if (G.phase === "resign" || G.phase === "fa") { for (const p of roster(tid)) if (p.ask != null) { delete p.ask; delete p.askY; } } save(true); }
+// A new job: players whose contracts just ended on the old team (re-sign phase) become free agents instead of staying there.
+function takeJob(tid) { const was = G.userTid, gone = (G.resign || []).map(byId).filter((p) => p && p.tid === was && p.ask != null && tid !== was); for (const p of gone) { p.tid = -1; p.prevTid = was; } if (gone.length) news(`${gone.map((p) => p.n).join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.userTid = tid; G.fired = false; G.owner = { w: 0, p: 0, m: 0, yrs: 0 }; G.fin = newFin(); G.order = []; G.auto = true; G.offers = []; G.resign = G.resign.filter(() => false); UI.sheet = null; UI.viewTid = null; news(`You are the new general manager of the ${team(tid).region} ${team(tid).name}.`); if (G.phase === "resign" || G.phase === "fa") { for (const p of roster(tid)) if (p.ask != null) { delete p.ask; delete p.askY; } } save(true); }
 // What would a team give for what you are shopping? They add their best pieces for as long as they would still say yes.
 function buildOffer(tid, cap) {
 	const keep = [UI.tradeTid, UI.tradeB, UI.tradePB]; UI.tradeTid = tid; UI.tradeB = []; UI.tradePB = []; let v = 0;

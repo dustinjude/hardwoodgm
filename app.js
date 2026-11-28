@@ -577,15 +577,18 @@ function simGame(h, a, ctx, playoff) {
 		const old = G.log[G.log.length - 13]; if (old) { delete old.b; delete old.q; }
 		finGame(home, playoff); UI.lastEv = g.ev ? { i: G.log.length - 1, ev: g.ev, names: (home ? [bh, ba] : [ba, bh]).map((ln) => ln.map((r) => r[0])) } : null;
 	}
-	if (playoff) { emit("gameEnd", h, a, hs, as, G.po ? "playoffs" : "playin", dk, gi); return [hs, as]; }
-	for (const [ln, tid] of [[bh, h], [ba, a]]) for (const r of ln) { if (r[2] >= 50) news(`${r[0]} scores ${r[2]} for the ${team(tid).name}.`); else if (tid === G.userTid && r[2] >= 10 && r[3] >= 10 && r[4] >= 10) news(`${r[0]} has a triple-double: ${r[2]} points, ${r[3]} rebounds, ${r[4]} assists.`); }
-	const th = team(h), ta = team(a); th.pf += hs; th.pa += as; ta.pf += as; ta.pa += hs; if (hs > as) { th.w++; ta.l++; } else { ta.w++; th.l++; }
-	{ const lo = Math.min(h, a), hk = lo + "_" + Math.max(h, a), hh = (G.h2h = G.h2h || {})[hk] = G.h2h[hk] || [0, 0]; hh[(hs > as ? h : a) === lo ? 0 : 1]++; }
+	// Records, head-to-head and the big-game news are for the regular season only.
+	if (!playoff) {
+		for (const [ln, tid] of [[bh, h], [ba, a]]) for (const r of ln) { if (r[2] >= 50) news(`${r[0]} scores ${r[2]} for the ${team(tid).name}.`); else if (tid === G.userTid && r[2] >= 10 && r[3] >= 10 && r[4] >= 10) news(`${r[0]} has a triple-double: ${r[2]} points, ${r[3]} rebounds, ${r[4]} assists.`); }
+		const th = team(h), ta = team(a); th.pf += hs; th.pa += as; ta.pf += as; ta.pa += hs; if (hs > as) { th.w++; ta.l++; } else { ta.w++; th.l++; }
+		{ const lo = Math.min(h, a), hk = lo + "_" + Math.max(h, a), hh = (G.h2h = G.h2h || {})[hk] = G.h2h[hk] || [0, 0]; hh[(hs > as ? h : a) === lo ? 0 : 1]++; }
+	}
+	// Injuries count down by the team's games and can happen in any game, play-in and playoffs included.
 	for (const [tid, rt] of [[h, rh], [a, ra]]) {
 		for (const p of rosters[tid]) if (p.inj > 0) p.inj--;
 		for (const x of rt) if (!G.noInj && Math.random() < .0045 * opt("inj") * (mins ? 1 + Math.max(0, (mins.get(x.p.id) || 0) - 38) / 5 : clamp(1 + (x.m - (x.mn == null ? x.m : x.mn)) / 8, .7, 1.6))) { x.p.inj = Math.min(60, Math.ceil(-Math.log(Math.random()) * 9 * (tid === G.userTid ? 1.3 - .1 * G.fin.lv[1] : 1))); x.p.injN = x.p.inj > 35 ? ["broken foot", "torn knee ligament", "broken hand"][rnd(0, 2)] : INJ[rnd(0, INJ.length - 1)]; if (tid === G.userTid || x.p.ovr >= 90) news(`${x.p.n} (${team(tid).ab}) has a ${x.p.injN} and will miss about ${x.p.inj} game${x.p.inj === 1 ? "" : "s"}.`); }
 	}
-	emit("gameEnd", h, a, hs, as, "regular", dk, gi);
+	emit("gameEnd", h, a, hs, as, playoff ? (G.po ? "playoffs" : "playin") : "regular", dk, gi);
 	return [hs, as];
 }
 function rosterMap() { const m = G.teams.map(() => []); for (const p of G.players) if (p.tid >= 0) m[p.tid].push(p); return m; }
@@ -606,7 +609,7 @@ function startPlayoffs() {
 	for (const cid of [0, 1]) {
 		const st = standings(cid), nT = opt("pot"); let s = st.slice(0, nT).map((t) => t.tid);
 		if (nT === 8 && (opt("playin") === "on" || (opt("playin") === "auto" && (G.season >= 2021 || G.fake))) && st.length >= 10) { // play-in: 7 v 8 for the seventh seed, then the loser meets the 9 v 10 winner for the eighth
-			const m = dayCtx(), game = (x, y) => { const r = simGame(x, y, m, true); return r[0] > r[1] ? [x, y] : [y, x]; }, a78 = game(st[6].tid, st[7].tid), a910 = game(st[8].tid, st[9].tid), last = game(a78[1], a910[0]);
+			const game = (x, y) => { const r = simGame(x, y, dayCtx(), true); return r[0] > r[1] ? [x, y] : [y, x]; }, a78 = game(st[6].tid, st[7].tid), a910 = game(st[8].tid, st[9].tid), last = game(a78[1], a910[0]);
 			s = [...s.slice(0, 6), a78[0], last[0]]; news(`Play-in, ${cid ? "West" : "East"}: the ${team(a78[0]).name} take the seventh seed and the ${team(last[0]).name} the eighth.`);
 		}
 		if (s.length === nT) for (const [x, y] of nT === 8 ? [[0, 7], [3, 4], [2, 5], [1, 6]] : nT === 4 ? [[0, 3], [1, 2]] : [[0, 1]]) series.push({ a: s[x], b: s[y], wa: 0, wb: 0, n: NEED(r0) }); }

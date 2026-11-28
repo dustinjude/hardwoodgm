@@ -1,12 +1,12 @@
 // offerwords: "Say it in your words" in contract talks. Turns what the general manager typed into an offer (salary a
 // year in millions and years). The game clamps it to the minimum and his price, and puts it in the offer; nothing is
 // sent to the player until the GM taps Send offer. One JSON reply.
-import { txt, num, list, money, freeText, PLAIN } from '../lib.mjs';
+import { txt, num, list, money, freeText, NO_REAL, PLAIN } from '../lib.mjs';
 
 export default {
   effort: 'low',
   maxChars: 400,
-  system: `You read what a basketball general manager typed and turn it into a contract offer: salary a year in millions of dollars and a length in years. If the words give only one of them, keep the other from the current offer. If they give a total, divide it by the years. If the words are not an offer at all, return null for both. read: one short sentence saying how you read it. Do nothing else with the words. ${PLAIN}`,
+  system: `You read what a basketball general manager typed and turn it into a contract offer: salary a year in millions of dollars and a length in years. If the words give only one of them, keep the other from the current offer. If they give a total, divide it by the years. If the words are not an offer at all, return null for both. read: one short sentence saying how you read it. Do nothing else with the words. ${NO_REAL} ${PLAIN}`,
   schema: {
     type: 'object',
     properties: { salary: { anyOf: [{ type: 'number' }, { type: 'null' }] }, years: { anyOf: [{ type: 'integer' }, { type: 'null' }] }, read: { type: 'string' } },

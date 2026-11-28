@@ -36,7 +36,7 @@ check(/IN REAL LIFE/i.test(ss) && ss.includes("the Chicago Bulls beat the Utah J
 
 // ---------- the player page: what really happened ----------
 // Play into 1998-99 so a player has a finished league season and one in progress.
-await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); H.faAdvance(30); H.playDays(20); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); H.playDays(20); });
 const pip = await ev(() => { const H = window.HG, G = H.G; let p = G.players.find((x) => x.n === "Scottie Pippen"); if (!p || p.tid < 0) p = G.players.filter((x) => x.tid >= 0 && !x.gen && (x.h || []).some((h) => h[0] === 1998) && x.s[0] > 5).sort((a, b) => b.ovr - a.ovr)[0]; const i = H.DATA.players.findIndex((b) => b[0] === p.n && b[1] === p.born); return { id: p.id, n: p.n, i, h: (p.h || []).find((h) => h[0] === 1998), real: (H.HIST[i] || []).filter((x) => x[0] >= 1998 && x[0] <= 1999) }; });
 await ev((id) => { const H = window.HG; H.UI.sheet = { k: "player", id }; H.render(); }, pip.id);
 const p0 = await text(".sheet");

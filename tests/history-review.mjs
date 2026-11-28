@@ -74,7 +74,7 @@ await ev(() => { document.querySelector('.sheet [data-a="hirev"]').click(); }); 
 check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "review", "the season sheet opens the review");
 
 // ---------- auto-play: never opens ----------
-await ev(() => { const H = window.HG; H.UI.sheet = null; if (H.G.phase === "resign") H.finishResign(); H.fillMine(); H.faAdvance(30); H.render(); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); H.render(); });
 await ev(() => { window.HG.autoPlay(1); });
 for (let i = 0; i < 120 && (await ev(() => !!window.HG.UI.autoN)); i++) await sleep(250);
 const ap = await ev(() => { const H = window.HG; H.render(); return { k: H.UI.sheet && H.UI.sheet.k, phase: H.G.phase, n: H.G.history.length }; });

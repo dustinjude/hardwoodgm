@@ -655,9 +655,10 @@ SHEETS.hits = (s) => {
 ACTS.hits = (d) => { UI.sheet = { k: "hits", tid: +d.tid, id: "hits" + d.tid }; };
 ACTS.hitsteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; };
 // One line for the team page and coach mode: offense, defense and pace ranks, strengths and weak spots.
+const HI_TS_MIN = 5; // games before the ranks mean much
 function HI_tsLine(tid) {
 	const T = G && G.tstat; if (!T || T.s !== G.season) return null;
-	const A = HI_tsAll(false), x = A && A.rows.find((y) => y.t.tid === tid); if (!x || x.c.g < 3) return null;
+	const A = HI_tsAll(false), x = A && A.rows.find((y) => y.t.tid === tid); if (!x || x.c.g < HI_TS_MIN) return null;
 	const sm = HI_tsSummary(A, x), w = HI_tsWords(A, x);
 	const ranks = `offense ${ORD(sm.off)}, defense ${ORD(sm.def)}, pace ${HI_paceWord(sm.pace, A.n)} (${HI_fx(x.c.pace)} trips a game)`;
 	return { x, sm, w, n: A.n, ranks, text: `Ranks among ${A.n} teams: ${ranks}.` };

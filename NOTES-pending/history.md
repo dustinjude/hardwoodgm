@@ -170,26 +170,173 @@ first render with no other sheet open). Close it (`UI.sheet = null`) or expect i
 **On the phone.** Play a season to the end ("Finish the playoffs"): the review opens; scroll it; tap "On to the
 draft". Reopen it from the chip at the top of Moves during the offseason, or from League > History > the season.
 
-## Notes for part 2 (F8, F12)
+## F8 Playoff history and rivalries
 
-- F8 (playoff history and rivalries) can take every series from the KEEP season snapshot (`series: [{ r, a, b, wa,
-  wb, n, w, l }]`, all seasons since the snapshot arrived) instead of a new save field, or add a compact list in the
-  save via `MIGRATIONS` (G.po.done is thrown away at startSeason). `seriesEnd` gives each series as it ends. The team page
-  slots `roster-mine` / `roster-team` already carry the real roster card and Franchise legends from this file: add
-  playoff history after them. `HI_tidOf(S, ab)` maps an old abbreviation to a tid if needed.
-- F12 (team stats page) needs per-team counters updated per game: `gameEnd` gives `h, a, hs, as, kind, dk, gi` and
-  `BX.day(dk)[gi]` holds the box score lines (`b[0]` home, `b[1]` away); game plans for computer teams are not stored
-  anywhere today (only your own in `G.log[i].pl`), so plan usage needs an app.js hook in the sim (Builder 1's area) or
-  a one-line `emit`. Real pace per team: `DATA["s"+season].teams[i][9]`. League > Teams has slot `league-bottom`
-  (`UI.league === "teams"`).
-- The `HI` object and `HI_` prefix are this file's; add new state there.
+**Save shape:** `G.poHist = { v: 1, since, l: [[season, round, winner tid, loser tid, winner's wins, loser's wins], …] }`,
+every playoff series in this league, oldest first (round 1 first round … 4 Finals; with 4 or 2 playoff teams a
+conference the rounds start at 2 or 3, as in `G.po`). Teams are franchises (tid), so a series stays with a team that
+moves. About 25 bytes a series, 15 a season.
+- Written on `seriesEnd` (skipped if the same season, round, winner and loser is already there).
+- `since`: the first season whose playoffs are all in the list; null when the list has been there from the league's
+  first season. Migration `HI_phInit` (MIGRATIONS, idempotent): a save without it gets an empty list, plus the series
+  still in its bracket: `g.po.done` and the finished series of the round in progress (playoffs), or the whole of
+  `g.po.done` (offseason, since `G.po` lives until `startSeason`). `since` is this season if the save is in the regular
+  season, the playoffs or an offseason with a bracket, else next season; null if there is no earlier season.
+  New leagues get it at `seasonStart` (first).
+
+**Team page** (slots `roster-mine` / `roster-team`, after Franchise legends): "Playoff history", with the series
+record ("5–1 in series"), the team's rivals and why (below), titles and the team met most often (only when it is 2+
+meetings), then the series newest first: "2015–16 Conference finals" / "Lost 3–4 to the Portland Trail Blazers" (W/L,
+or a Champions tag for a Finals win), "(then SEA)" when the opponent wore another abbreviation that season
+(`G.legends.ab`). Eight rows, then "Show all N series" (`HI.phAll`). Rows open the opponent's page. A note says
+"Series are counted from 2004–05, when this page arrived" when `since` is after the league's first season.
+`HI_phHtml(tid)`.
+
+**Head-to-head sheet** (Results and head-to-head, new slot `tlog-bottom`): "Playoff series", one row per team met:
+series won–lost (green/red), "Won 2015–16" and the round, Rival tag; most meetings first. Rows open that team's sheet.
+
+**Rivals** (`HI_rivals(tid)` → Map opponent → why; memoised per league, season, phase, day, series count and seasons):
+- a playoff rival: met in the playoffs in 2+ of the last five seasons (`HI_RIV_WIN` = 5: seasons > S − 5), or 3+
+  times in all with the last meeting within six seasons;
+- an evenly matched division rival: same division (from `DATA["s"+season].teams[i][6]`, matched on `t.fr`; today's
+  table for invented-player leagues and seasons after 2026), both with a winning record in the last finished season
+  (`t.hist`, which must be last season or this one), at most `HI_RIV_GAP` = 4 wins apart;
+- two at most (`HI_RIV_N`), playoff rivals first (most meetings), then the closest division record.
+- The why, in words: "2 playoff meetings since 2013–14", "division rival: GSW 50–32, SAC 47–35 in 2015–16".
+- A Rival tag (team colour, `.tag.hi-riv`) next to the opponent in Home > Coming up and in the schedule's games still
+  to play (new slot `opp-tag`, args `tid, opponent`), on the head-to-head sheet and on the team page.
+- First season of a league: no rivals yet (no playoff meetings, no finished season).
+
+**News** (through `news()`):
+- When your series starts: "Playoff rematch: you face the New York Knicks for the third year running. They knocked
+  you out last year." (meetings in consecutive seasons up to last season), else "Playoff rematch: you meet the
+  Indiana Pacers in the playoffs again. You beat them in the 2013–14 conference finals."
+- Finals between two other teams who also met in last season's Finals: "Finals rematch: the Chicago Bulls and the
+  Utah Jazz meet in the Finals for the second year running."
+- Series start has no event of its own, so `HI_phStart()` runs on `save` (straight after `startPlayoffs` and after a
+  round is set when playing a day or a round at a time: the line comes before game 1) and on `dayEnd` "playoffs"
+  (Finish the playoffs plays everything in one go: then the line comes after game 1). Only for series with at most one
+  game played; `HI.phSeen` (memory) plus a check of this season's news stop it repeating, also after a reload.
+- `seriesEnd`, you win: "Revenge: you knock out the Indiana Pacers, who ended your season last year." (or "… in
+  2013–14") when they won your last playoff meeting.
+
+**Tests.** `tests/history-playoffs.mjs` (2016 Warriors league): no rematch news in the first playoffs; 15 series kept,
+rounds 8/4/2/1, the same as the bracket, in order, 4-x, the Finals winner is the champion; the team page (record,
+newest first, opponent and score), another team's page; the head-to-head sheet's series table; kept after a reload;
+season two: rivals (two earlier meetings with your next opponent injected; a division mate given a close winning
+record): order, words, Coming up tags only on rivals, every game left against them tagged in the schedule, the team
+page's rival lines; the rematch line once at the start of your series, Revenge after beating them (their players made
+weak), a Finals rematch between two other teams (yours made weak), season two's 15 series; old/v20 saves: one in the
+second round (8 + finished series from the bracket, since null, plays on to 15 with none twice) and one in its second
+season (since 2005, the champion's page says when counting started). In `run-all` (LIST end).
+
+**On the phone.** Roster tab: "Playoff history" under Franchise legends once your team has played a series; any team's
+page has its own. "Results and head-to-head" (button under the roster): "Playoff series" at the bottom. From the
+second season on, rivals show a Rival tag in Home > Coming up and in Full schedule and results. Rematch and revenge
+lines appear in Home > News during the playoffs.
+
+## F12 Team stats: pace, efficiency and game plans
+
+**Save shape:** `G.tstat = { v: 1, s: season, part, r: [row by tid], p: [row by tid] }`, this season's totals per team:
+`r` regular season, `p` playoffs (play-in games are left out). A row has 41 numbers: 0 games, 1 player minutes,
+2–15 the team's box totals in box-score column order (points, rebounds, assists, steals, blocks, threes made, field
+goals made, attempted, threes attempted, free throws made, attempted, offensive rebounds, turnovers, fouls), 16–29 the
+same for its opponents, 30–33 offense plan (balanced, attack the rim, threes, one player), 34–36 defense plan (normal,
+pressure the ball, pack the paint), 37–39 pace (slow, normal, fast, from `paceStep(plan.pace)`), 40 wins.
+- Added from every game as it is played (new event `gameBox`, below): both box lines and both teams' plans (`g.pl`,
+  which only your own games kept before). So a traded player's numbers stay with the team he scored them for.
+- Kept through the offseason (the table shows the season just ended), started again at `seasonStart`; the finished
+  season is put in KEEP kind `tstats` (key = season: `{ r, p, part }`) at `seasonEnd`, for later features.
+- `part`: 0 counted from the first game; 1 a save from before this (migration `HI_tsInit`: the season has games, or the
+  save is in the playoffs or offseason); 2 after `HI_tsFill()` on `load` added this season's games from the box scores
+  kept on this device (`BX.loadSeason()`, every `G.sc` game whose box score is there; play-in day 999 skipped). The
+  box totals and wins are recounted whole, the game plans counted since the update are kept (games before it have
+  none). A save from another site (old/v20 in the test) has no box scores here, so it counts from the update.
+- Size: about 5 KB a season (regular season), 7 KB with the playoffs. Cost: 0.002 ms a game (a whole 2016 regular season
+  of 1,230 games took about 0.7 s in the test browser).
+
+**The numbers** (`HI_tsCalc`): possessions = FGA + 0.44 × FTA − OReb + TO, averaged over the two teams; pace =
+48 × possessions / (team minutes / 5); offense and defense = points scored and allowed per 100 possessions; eFG,
+2P%, 3P%, FT%, share of shots from three, free throws per 100 shots, turnovers per 100 trips, share of own misses
+rebounded; the same for opponents. Real pace (`HI_realPace`) = `PACE[season] × DATA["s"+season].teams[i][9] / 1000`
+for real-player leagues up to 2026 (team matched on `t.fr`).
+Measured over a full regular season: 2016 league pace 96.9 (real 95.8), team paces correlate 0.97 with the real
+teams', offense 99.5–110.8 (average 105.6, real 2015-16 106.4); 1998 pace 91.5 (real 90.3), r = 0.96, offense
+average 104.2 (real 105.0). The engine plays about 2.5% more possessions than `PACE` (`eraOf`: × 1.025), and the box
+estimate lands about 1 above the real number. Points, games and wins equal `t.pf`, `t.pa`, `t.w + t.l` and `t.w`
+exactly; every game has one plan for offense, defense and pace. Computer teams used (2016, all teams): balanced 1923
+games, attack the rim 350, threes 187, one player 0; normal D 1541, press 322, pack 597.
+
+**League > Teams** (new slot `league-teams`, above the old "Team stats, per game, from current rosters" table, which
+history.css hides while this one shows: `.hi-ts + section { display: none }`; with no games counted yet the slot
+is empty and the old table shows). "Team stats", season and regular season / playoffs, chips:
+- Pace and efficiency (default, by net rating): Pace, Real, Off and Def (with the league rank under each), Net, 3PA%,
+  FT rate, TOV%, OReb%. "Real" only when some team has a real pace.
+- Per game: G, Pts, Opp, FG%, 3P%, FT%, Reb, Ast, Stl, Blk, TO.
+- Opponents: Pts, FG%, 2P%, 3P%, 3PA, FTA, Reb, OReb, TO (fewest points first).
+- Game plans: games with each plan: Balanced, Inside, Threes, Star, Normal D, Press, Pack.
+- Regular season / Playoffs chips once there are playoff games. Tap a column to sort (again to reverse:
+  `HI.tsSort`), a team for its full line. Notes: what each column means in plain words; "These numbers count 140 of the
+  420 games played…" for saves that started counting late; "Game plans are counted from when this page arrived".
+  View state (`HI.tsMode`, `HI.tsPo`) is memory only.
+
+**A team's full line** (`SHEETS.hits`, `UI.sheet = { k: "hits", tid }`): games and record, offense and defense per
+100 trips with ranks, net, pace ("96.9 trips a game · 15th fastest", "2nd slowest", "the fastest") and the real team's
+pace; Strengths and Weak spots (top three / bottom three of 30 in: makes threes, takes threes, gets to the line, takes
+care of the ball, offensive glass, protects the rim (opponents' 2P%), guards the three-point line, forces turnovers,
+defends without fouling, each with its rank); the full line: 20 stats per game, team and opponents, each with its rank
+(1st = best; for threes tried and shots from three, the most); game plans in words ("Balanced 40 games, attack the
+rim 31, shoot threes 11"); "Your team page" / "Their team page".
+
+**Team page** (slots `roster-mine` / `roster-team`, registered first so it sits right under the roster): "Team stats"
+card from 5 games (`HI_TS_MIN`): "Ranks among 30 teams: offense 7th, defense 5th, pace 15th fastest (96.9 trips a
+game)." plus strengths and weak spots and "Full team stats". **Coach mode** (slot `coach-side`, before the tip): "The
+Rockets this season, among 30 teams: offense 26th, …" with their strengths and weak spots. `HI_tsLine(tid)` returns
+`{ ranks, text, w: { top, low }, sm, n }` for other features (Builder 6's scouting could use it).
+
+**Tests.** `tests/history-teamstats.mjs` (2016 Warriors): after 25 days every team's games, wins, points for and
+against equal the standings and every game has a plan; the table (30 rows, columns, the old table hidden, by net
+rating), your row's pace / real pace / offense / defense against a count from `G.tstat`, league pace near 95.8;
+sorting both ways; Per game; a player moved to another team leaves his old team's points a game unchanged; Opponents;
+Game plans (offense and defense each add up to games; computer teams do use Inside and Press); a chip keeps the
+scroll; the full line (offense rank as in the table, real pace, 20 stats, plans in words); the button to the team page
+and the card; coach mode's line; the playoffs (16 teams, playoff games counted apart, 82 each in the regular season);
+the offseason still showing 2015-16 with a Playoffs chip; KEEP `tstats` 2016; reset at the next season (and no table
+before its first game); a same-site save with `G.tstat` removed: refilled from the box scores (game plans unknown, the
+plans view says so); an old/v20 save: counts from the update and says how many games it covers. In `run-all`.
+
+**On the phone.** League > Teams: "Team stats" under Power rankings; tap the chips, a column head, a team. Roster tab:
+the "Team stats" card under the roster after five games. Coach your next game: the other team's line under Scouting.
+
+## app.js lines added in part 2 (outside my ownership)
+
+- `simGame`, right after `BX.add(…)`: `emit("gameBox", h, a, g, playoff ? (G.po ? "playoffs" : "playin") : "regular");`
+  New event **`gameBox`**: every game, before records, injuries and `gameEnd`; args `h, a, g, kind` where `g` is the
+  engine's result `{ hs, as, bh, ba, qh, qa, pl, coached, ev }` (box lines `[name, min, 15 stats, id]`, `pl` both
+  teams' plans `{ pace, off, sn, def }`). For playoff games the players' stats are swapped back already.
+- `vSheet` (tlog, Results and head-to-head), a new line after the sheet's HTML: `h += slot("tlog-bottom", t.tid);`
+  New slot **`tlog-bottom`** (`tid`).
+- `vHome` Coming up and the schedule sheet's games to play: `${slot("opp-tag", t.tid, o.tid)}` after `${tname(o)}` (an
+  insert inside each existing line). New slot **`opp-tag`** (`tid` whose list it is, `opponent tid`): small inline
+  HTML after the opponent's name.
+- `vLeague`, Teams tab, a new line between Power rankings and the old team stats table: `${slot("league-teams")}`.
+  New slot **`league-teams`** (no args). At the merge the old "from current rosters" section could be deleted from
+  app.js and the `.hi-ts + section` rule from history.css; until then CSS hides it while the new table shows.
 
 ## Checked
 
-- Full regression with all three items: `CHROME=/opt/pw-browsers/chromium PORT=4700 JOBS=2 RETRY=1 node
-  tests/run-all.mjs` — 35 of 35 passed in 2.8 min, no retries (Linux container, shared CPUs).
-- Phone screenshots at 390x844 looked at: the review (top, awards, retirements with Honor him, contracts, draft, real
-  life, buttons; light and dark), the offseason chip, the season sheet's real-life block, the player page's real-life
-  table and chart, the team page's real roster card (light and dark), Franchise legends and Retired greats.
-- Not done: a long multi-season `test.mjs` run (nothing here changes the engine, ratings or development); the real
-  results were checked through search results and summaries, not by opening each source page (see F3).
+- Part 1 (F3, F7, P2): full regression 35 of 35 in 2.8 min, no retries.
+- Part 2 (F8, F12): full regression `CHROME=/opt/pw-browsers/chromium PORT=4700 JOBS=2 RETRY=1 node tests/run-all.mjs`
+  37 of 37 in 2.9 min; t7 (live game box score, timing) failed once and passed on its retry, and passes alone 3 of 3.
+  t31's "release and sign events" failed once in a parallel targeted run and passes alone 3 of 3: neither touches this
+  file's code. history-playoffs and history-teamstats passed 3 runs in a row after the fix below.
+- The history tests now drop the user's worst players past 15 before finishing free agency: after the draft the roster
+  can be over the limit, and then `faAdvance` refuses to start the season (that made the new-season steps flaky).
+- Phone screenshots at 390x844 looked at: F8 team page Playoff history (with and without rivals; light and dark), the
+  head-to-head sheet's Playoff series (light and dark), Home Coming up with a Rival tag, the schedule with a Rival tag
+  (dark), rematch and revenge lines in Home > News; F12 League > Teams table (light, dark, an old save's note), the
+  Per game and Game plans views, a team's full line (top and table; light and dark), the team page card (light and
+  dark), coach mode's opponent line.
+- Not done: a long multi-season `test.mjs` run (the engine is unchanged apart from the one `emit` line; the counters
+  only read the box lines); the real results (F3) were checked through search results and summaries, not by opening
+  each source page.

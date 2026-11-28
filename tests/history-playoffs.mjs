@@ -54,7 +54,8 @@ await page.reload({ waitUntil: "networkidle2" }); await sleep(700);
 check(await ev((n) => window.HG.G.poHist.l.length === n && window.HG.G.poHist.since === null, s1.P.l.length), "kept in the save, and the migration leaves it alone after a reload");
 
 // ---------- season two: rivals ----------
-await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); H.faAdvance(30); H.playDays(3); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G; const ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); H.playDays(3); });
+check(await ev(() => window.HG.G.season === 2017 && window.HG.G.phase === "regular"), "season two has started");
 // A team you have met in two of the last five postseasons is a rival: two earlier meetings with your next opponent.
 const rv = await ev(() => {
 	const H = window.HG, G = H.G, u = G.userTid; let x = null;
@@ -127,7 +128,7 @@ check(oa.P && oa.P.since === null && oa.P.l.length === 8 + sa.fin && oa.P.l.ever
 await ev(() => { const H = window.HG; H.playPlayoffs("all"); H.UI.sheet = null; H.save(); });
 check(await ev(() => window.HG.G.poHist.l.filter((r) => r[0] === 2004).length === 15 && new Set(window.HG.G.poHist.l.map((r) => r.slice(0, 4).join())).size === 15), "old save: plays on to all 15 series, none twice");
 // (b) In its second season: series count from that season on.
-const sb = await old.evaluate(() => { localStorage.clear(); const H = window.HG; H.newGame(2004, H.DATA.s2004.teams.findIndex((t) => t[0] === "CHI")); H.playDays(999); H.playPlayoffs("all"); H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); H.faAdvance(30); H.playDays(20); H.save(true); return { s: localStorage.getItem("hardwoodgm1"), season: H.G.season, has: !!H.G.poHist }; });
+const sb = await old.evaluate(() => { localStorage.clear(); const H = window.HG; H.newGame(2004, H.DATA.s2004.teams.findIndex((t) => t[0] === "CHI")); H.playDays(999); H.playPlayoffs("all"); H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G; const ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); H.playDays(20); H.save(true); return { s: localStorage.getItem("hardwoodgm1"), season: H.G.season, has: !!H.G.poHist }; });
 await old.close();
 check(sb.season === 2005 && !sb.has, "old/v20 save in its second season, without G.poHist");
 await ev((s) => { localStorage.clear(); localStorage.setItem("hardwoodgm1", s); }, sb.s);

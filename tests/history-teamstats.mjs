@@ -100,7 +100,7 @@ check(pt.has && pt.rows === 16 && /2015–16 · playoffs/.test(pt.h), "in the of
 await ev(() => { document.querySelector('.hi-ts [data-a="hitspo"][data-k="0"]').click(); });
 const kp = await ev(async () => { const x = await window.HG.KEEP.get("tstats", 2016); return x && x.r.filter(Boolean).length === 30 && x.p.filter(Boolean).length === 16; });
 check(kp, "the finished season is kept in KEEP (tstats, 2016)");
-const ns = await ev(() => { const H = window.HG; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); H.faAdvance(30); const T = H.G.tstat; return { s: T.s, n: T.r.length + T.p.length, part: T.part, season: H.G.season }; });
+const ns = await ev(() => { const H = window.HG; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G; const ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); const T = H.G.tstat; return { s: T.s, n: T.r.length + T.p.length, part: T.part, season: H.G.season }; });
 check(ns.season === 2017 && ns.s === 2017 && ns.n === 0 && ns.part === 0, "a new season starts the counters again", JSON.stringify(ns));
 await teamsTab();
 check(await ev(() => !document.querySelector(".hi-ts") && [...document.querySelectorAll("h2")].some((h) => /from current rosters/.test(h.textContent))), "before the first game: no table yet, the old one shows");

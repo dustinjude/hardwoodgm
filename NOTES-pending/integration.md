@@ -364,6 +364,16 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
 - Test: office-teams now builds the two extreme teams in a 2003 league and checks their labels on opening day, at day
   20 and after the Finals, and that no 90+ team builds and no 12-or-less team chases.
 
+### 18. 70+ win teams (engine reviewer: about 12% of seasons, real about 5%)
+
+- Measured on the integrated game (scratchpad wins70.mjs: a 2024 league as Chicago, six auto-play runs of 25 seasons,
+  about 33 s a run): a 70+ win team in 14 of 150 seasons (9.3%; 13 of 132 from the fourth season on), best record 75.
+  Per run: 0, 4, 3, 2, 2, 2. The reviewer measured 17 of 150 on auto and 16 of 125 by hand; real life 2 of 37
+  (1995-96 Bulls 72, 2015-16 Warriors 73).
+- Left as built. The reviewer found no rule being skipped (super teams come from a team's own picks and young players
+  who became stars) and a tighter margin ceiling did no better within the noise; none of the integration changes touch
+  ratings, development or the sim, and there is no cheap fix that would not move the rest of the calibration.
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

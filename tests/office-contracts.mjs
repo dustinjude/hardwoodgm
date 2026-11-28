@@ -137,15 +137,16 @@ for (const [url, label] of [[OLD21, "v21"], [OLD20, "v20"]]) {
 	const sv = await old.evaluate(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, 4); H.playDays(5); H.save(true); return localStorage.getItem("hardwoodgm1"); });
 	await old.close();
 	const pg = await open(GAME);
-	await pg.evaluate((sv) => localStorage.setItem("hardwoodgm1", sv), sv); await pg.reload({ waitUntil: "networkidle2" }); await sleep(400);
+	await pg.evaluate((sv) => { localStorage.clear(); localStorage.setItem("hardwoodgm1", sv); }, sv); await pg.reload({ waitUntil: "networkidle2" }); await sleep(400);
 	const x = await pg.evaluate(() => {
-		const H = window.HG, G = H.G, sum = G.players.filter((p) => p.tid === G.userTid).reduce((s, p) => s + p.sal, 0), r = { rule: H.opt("dead"), pay: payroll(G.userTid), sum, dead: G.dead };
+		const H = window.HG, G = H.G, sum = G.players.filter((p) => p.tid === G.userTid).reduce((s, p) => s + p.sal, 0), r = { rule: H.opt("dead"), pay: payroll(G.userTid), sum, dead: G.dead, user: G.userTid, day: G.day };
 		const p = G.players.filter((q) => q.tid === G.userTid && q.exp > G.season).sort((q, w) => w.sal - q.sal)[0]; H.act("release", { id: String(p.id) }, null); r.armed = p.tid === G.userTid; H.act("release", { id: String(p.id) }, null);
 		r.freed = Math.abs(sum - p.sal - payroll(G.userTid)) < 1e-6; r.deadAfter = (G.dead || []).length;
 		const ext = G.players.find((q) => q.tid === G.userTid && q.exp === G.season); r.canExt = !!ext && extOpen(ext);
 		const json = JSON.stringify(G); H.migrate(G); r.same = json === JSON.stringify(G);
 		return r;
 	});
+	check(x.user === 4 && x.day === 5, `${label} save is the one loaded`, JSON.stringify({ user: x.user, day: x.day }));
 	check(x.rule === 0 && Math.abs(x.pay - x.sum) < 1e-6 && x.dead == null, `${label} save: the rule is off and nothing is owed`, JSON.stringify({ rule: x.rule, pay: x.pay, sum: x.sum }));
 	check(x.armed && x.freed && x.deadAfter === 0, `${label} save: release takes two taps and frees his salary`);
 	check(x.canExt, `${label} save: extensions work`);

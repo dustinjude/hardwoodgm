@@ -336,3 +336,69 @@ line; a young player grows toward his potential.
 
 **Phone check.** In the re-sign phase or free agency, open a player: "What to expect" sits just above the length
 buttons. During the season, an extension box has it too.
+
+## F5 The owner sets goals each season, plus a page for your GM career
+
+**For the player.**
+- When a season starts, Home has "The owner's goals 2015–16" (under the team header, regular season and playoffs): each
+  goal with its progress and "On track" (green) or "Behind" (red): "8th in the East, on pace for 44 wins", "12–20, on pace
+  for 31 wins", "29% so far", "So far $2.1M ahead, with $4.5M of luxury tax still to pay", "Payroll $95.3M: $4.7M under
+  the tax line"; in the playoffs "In the playoffs: conference semifinals", "Met: playing in the conference finals" or the
+  result.
+- Goals fit the team (by team rating rank at the start of the season): top 15% "Reach the conference finals" (the Finals
+  when only two teams a conference qualify), to 70% "Make the playoffs", the rest "Win at least 25 games" (per 82) and,
+  with three or more players 23 and under, "Give players 23 and under at least 25% of the minutes". Money: "Turn a
+  profit" after a season that lost money, otherwise "Stay under the luxury tax line" when payroll is within $8M of it or
+  over. One to three goals.
+- Office > The owner: "judges you on four things" (Winning, Playoffs, Money, Goals bars), "Mood now: +0.8; after your
+  3rd season, below −2.5 you are fired", "Goals for 2015–16" with progress and "Each goal met lifts the owner's mood by
+  0.4; each one missed lowers it by 0.4", and "Last season (2014–15): 2 of 3 goals met, mood +0.4. ✓ … · ✗ …". In the
+  offseason: "The owner sets goals for your team when the season starts."
+- End of season news: "The owner's review of 2015–16: 1 of 2 goals met (…); missed: …. That moves the owner's mood
+  neither way." and "The Golden State Warriors are the league's Front Office of the Year: from 30–52 to 52–30, and reached
+  the conference finals." ("You are the league's …" when it is you).
+- Office > Your career: record, titles, goals met (n/m), playoff trips, Front Office of the Year count, firings, number
+  of teams; one row per season, newest first ("2015–16 · LAL" / "60–22 · Champions · goals 2 of 2 · Front Office of the
+  Year · fired"), the last five with "Show all N seasons". Seasons from before this change: "–" for the team, with a note.
+- The fired sheet says why: "The owner's mood ended at −3.1, below the −2.5 he accepts: winning poor, playoffs poor, money
+  so-so, goals poor. Goals missed last season: …".
+
+**Code (app.js, owner).**
+- `GOALW = .4`; `GOALS[k] = { l(g) label, met(x, g) }` for `conf finals po wins young profit tax` (x = { t, f: this
+  season's books, code: the team's t.hist round code }); `youngShare(tid)`; `goalLabel(g)`; `ownerTot(o)` = w + p + m + g.
+- `setGoals()` → `G.owner.goals = { s, tid, rank, list: [{ k, n? }] }`; runs on `seasonStart` (registered in app.js, so
+  before feature listeners) and in `takeJob` during the regular season.
+- `ownerReview()`: as before, plus `o.g = .6·o.g + Σ(met ? +GOALW : −GOALW)`; the firing test uses `ownerTot`; this
+  season's history row (when `G.history[0].s === season`) gets `ut` (your tid), `uab`, `un` (team name), `goals: [[k,
+  label, met]]`, `gd` (the change), `fired: 1`, `foy` (award); review news; `foyAward()`: score = (win% − last season's) ×
+  82 + [0, 3, 6, 10, 14, 20][round code], no jump for a team without last season.
+- `ownerHtml()`: the owner section (moved out of `vMore`, which now calls it), slots `owner-top` / `owner-bottom` and
+  `goal-progress` (g) inside it. `ownerGrace()` = seasons before a firing is allowed (3; F11 changes it).
+- `takeJob` resets `G.owner` with `g: 0`. Slot `fired` added to the fired sheet in `vSheet` (one line).
+
+**Code (office.js).** `OF_goalProg(g)` → [words, "ok" | "no" | ""], slot `goal-progress`, slot `home-top` (the Home
+card), `OF_rec`, slot `owner-bottom` (Your career), act `of_career` (UI.ofCareer), slot `fired`. CSS `.of-goals`,
+`.of-career`.
+
+**Save.** `G.owner.goals`, `G.owner.g`, and history-row fields `ut uab un goals gd fired foy`; all optional. Older saves:
+no goals until their next season starts, earlier rows show "–", `o.g` starts at 0. No migration step needed.
+
+**Measured** (auto-play, 4 starting seasons × 6 teams from best to worst by rating × 6 seasons = 144 seasons): goals met
+conf 70%, po 62%, wins 72%, young 52%, profit 69%, tax 67%; mean `o.g` +0.4 to +0.5 in every tier. Firings among the 96
+seasons where one was allowed: 4 by the old three-part score, 5 with goals (rank 1–4: 0 / 0, 5–21: 1 / 2, 22+: 3 / 3), so
+the firing balance is about the same; GOALW was left at 0.4 each way.
+
+**Tests.** `tests/office-owner.mjs` (in run-all): goals for the best, a middle and the worst team, profit and tax goals;
+the Home card with progress and status; Office's four bars, mood number and goals; the review row (team, goals, gd), the
+mood change 0.4 a goal, the news line, the Front Office of the Year; Your career rows and "–" for an older row; last
+season's review in the offseason; goals again next season; a firing with reasons and the row marked; a job taken during
+the season gets fresh goals; old/v21 and old/v20 saves loaded mid-season: no goals, "–" for earlier seasons, this
+season's row gets your team, goals from the next season.
+
+**For the merge.** The season snapshot (`seasonSnap`, groundwork) stores `owner.total = w + p + m`; with goals the
+owner's real total is `ownerTot(G.owner)` (adds `g`), and the snapshot's `user` could carry `G.history` row's `goals`.
+Builder 4: the League > History "You" column could show `x.uab` (rows now remember your team). Builder 6 (C23 Meet the
+owner): `G.owner.goals`, `goalLabel(g)`, `OF_goalProg(g)`, `ownerTot()`.
+
+**Phone check.** Home during the season: the owner's goals card. Office: The owner (four bars, mood number, goals), Your
+career below it. Finish a season to see the review in News and Office.

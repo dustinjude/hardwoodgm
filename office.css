@@ -41,3 +41,8 @@
 
 /* what to expect as he ages: keep "2 yrs 78" together */
 .of-age .nw { white-space: nowrap; }
+
+/* the owner's goals and your career */
+.of-goals .list > div, .of-career .list > div { gap: 10px; }
+.of-goals .of-st { flex: none; font-size: 14px; }
+.of-career .of-title b { color: var(--accent-ink, var(--ink)); }

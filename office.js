@@ -131,3 +131,49 @@ MIGRATIONS.push((g) => {
 	if (g.dead != null) g.dead = Array.isArray(g.dead) ? g.dead.filter((d) => d && typeof d.tid === "number" && typeof d.sal === "number" && typeof d.y0 === "number" && typeof d.y1 === "number") : [];
 	for (const p of g.players) if (p && p.ext != null && !(typeof p.ext === "object" && typeof p.ext.sal === "number" && typeof p.ext.exp === "number")) delete p.ext;
 });
+
+/* ---------- the owner's goals and your GM career (F5) ----------
+   app.js (owner): GOALS, setGoals() on seasonStart, the review in ownerReview() (o.g, history rows ut / uab / un / goals /
+   gd / fired / foy), foyAward(), ownerHtml() on the Office tab with the slots used here. Here: progress lines, the Home
+   card, the career section and the reasons on the fired sheet. */
+// Where a goal stands: [words, "ok" | "no" | ""] — "ok" on track (or met), "no" behind (or missed).
+function OF_goalProg(g) {
+	const t = team(G.userTid), done = G.phase !== "regular" && G.phase !== "playoffs", games = t.w + t.l;
+	if (g.k === "conf" || g.k === "finals" || g.k === "po") {
+		const need = g.k === "po" ? 1 : g.k === "conf" ? 3 : 4;
+		if (G.phase === "playoffs") { const out = !!G.ures, rd = G.po ? G.po.round : 0; if (out) return [G.ures, G.ures === "Champions" || (G.po.out && G.po.out[t.tid] >= need) ? "ok" : "no"]; if (G.ures === "" && rd >= need) return [`Met: playing in the ${ROUND[rd].toLowerCase()}`, "ok"]; return [`In the playoffs: ${ROUND[rd].toLowerCase()}`, ""]; }
+		if (done) return ["", ""];
+		const st = standings(t.cid), r = st.indexOf(t) + 1, cut = g.k === "po" ? opt("pot") : g.k === "conf" ? Math.max(1, opt("pot") / 4) : 1, pace = games ? Math.round(t.w / games * NG()) : 0;
+		return [`${ORD(r)} in the ${t.cid ? "West" : "East"}${games ? `, on pace for ${pace} wins` : ""}`, games < 5 ? "" : r <= cut ? "ok" : "no"];
+	}
+	if (g.k === "wins") { if (t.w >= g.n) return [`Met: ${t.w}–${t.l}`, "ok"]; const pace = games ? Math.round(t.w / games * NG()) : 0; return [games ? `${t.w}–${t.l}, on pace for ${pace} wins` : "No games yet", games < 5 ? "" : pace >= g.n ? "ok" : "no"]; }
+	if (g.k === "young") { const sh = Math.round(youngShare(G.userTid) * 100); return [games ? `${sh}% so far` : "No games yet", games < 3 ? "" : sh >= g.n ? "ok" : "no"]; }
+	if (g.k === "profit") { const c = G.fin.cur, net = c.gate + c.merch + c.tv - c.sal - c.bud, tax = 1.5 * Math.max(0, payroll(G.userTid) - TAXL()), end = net - tax; return [`So far ${money(Math.abs(net))} ${net >= 0 ? "ahead" : "behind"}${tax ? `, with ${money(tax)} of luxury tax still to pay` : ""}`, games < 3 ? "" : end > 0 ? "ok" : "no"]; }
+	if (g.k === "tax") { const pay = payroll(G.userTid), tl = TAXL(), d = tl - pay; return [`Payroll ${money(pay)}: ${money(Math.abs(d))} ${d >= 0 ? "under" : "over"} the tax line`, d >= 0 ? "ok" : "no"]; }
+	return ["", ""];
+}
+const OF_stateWord = (st) => (st === "ok" ? "On track" : st === "no" ? "Behind" : "");
+addSlot("goal-progress", (g) => { if (G.phase !== "regular" && G.phase !== "playoffs") return ""; const [w, st] = OF_goalProg(g); return w ? `<span class="sub">${esc(w)}${st ? ` · <b class="of-tone-${st}">${OF_stateWord(st)}</b>` : ""}</span>` : ""; });
+// Home: this season's goals with progress, from opening day to the end of the playoffs.
+addSlot("home-top", () => {
+	const o = G.owner, gl = o && o.goals && o.goals.s === G.season && o.goals.tid === G.userTid ? o.goals.list : null;
+	if (!gl || (G.phase !== "regular" && G.phase !== "playoffs")) return "";
+	return `<section class="of-goals"><h2 class="d">The owner's goals <small>${seasonName(G.season)}</small></h2><div class="list">${gl.map((g) => { const [w, st] = OF_goalProg(g); return `<div><span><b>${esc(goalLabel(g))}</b>${w ? `<span class="sub">${esc(w)}</span>` : ""}</span>${st ? `<b class="of-tone-${st} of-st">${OF_stateWord(st)}</b>` : ""}</div>`; }).join("")}</div><p class="note">Meeting them keeps the owner happy; missing them counts against you. Details in Office.</p></section>`;
+});
+// Office: every season you have run a team, newest first.
+const OF_rec = (r) => { const m = /^(\d+)\D+(\d+)$/.exec(String(r || "")); return m ? [+m[1], +m[2]] : [0, 0]; };
+ACTS.of_career = () => { UI.ofCareer = !UI.ofCareer; };
+addSlot("owner-bottom", () => {
+	const rows = G.history || []; if (!rows.length) return `<section><h2 class="d">Your career</h2><p class="note">Each season you finish shows up here: the team you ran, the record, the playoffs and the owner's goals.</p></section>`;
+	let w = 0, l = 0, titles = 0, trips = 0, gm = 0, gn = 0, foy = 0, fired = 0; const teams = new Set();
+	for (const x of rows) { const [a, b] = OF_rec(x.rec); w += a; l += b; if (x.res === "Champions") titles++; if (x.res && x.res !== "Missed the playoffs") trips++; if (x.goals) { gn += x.goals.length; gm += x.goals.filter((g) => g[2]).length; } if (x.foy && x.ut != null && x.foy.tid === x.ut) foy++; if (x.fired) fired++; if (x.uab) teams.add(x.uab); }
+	const show = UI.ofCareer ? rows : rows.slice(0, 5);
+	const line = (x) => { const bits = [x.rec, x.res || "–"]; if (x.goals) bits.push(`goals ${x.goals.filter((g) => g[2]).length} of ${x.goals.length}`); if (x.foy && x.ut != null && x.foy.tid === x.ut) bits.push("Front Office of the Year"); if (x.fired) bits.push("fired"); return `<div class="${x.res === "Champions" ? "of-title" : ""}"><span><b>${seasonName(x.s)} · ${esc(x.uab || "–")}</b><span class="sub">${esc(bits.join(" · "))}</span></span></div>`; };
+	return `<section class="of-career"><h2 class="d">Your career <small>${rows.length} season${rows.length === 1 ? "" : "s"}</small></h2><div class="kv"><div><b>${w}–${l}</b><span>record</span></div><div><b>${titles}</b><span>title${titles === 1 ? "" : "s"}</span></div><div><b>${gn ? `${gm}/${gn}` : "–"}</b><span>goals met</span></div></div><p class="note">${trips} playoff trip${trips === 1 ? "" : "s"}${foy ? ` · Front Office of the Year ${foy === 1 ? "once" : foy + " times"}` : ""}${fired ? ` · fired ${fired === 1 ? "once" : fired + " times"}` : ""}${teams.size > 1 ? ` · ${teams.size} teams` : ""}</p><div class="list">${show.map(line).join("")}</div>${rows.length > 5 ? `<button class="btn alt" data-a="of_career">${UI.ofCareer ? "Show the last five" : `Show all ${rows.length} seasons`}</button>` : ""}${rows.some((x) => !x.uab) ? '<p class="note">"–": seasons from before this league kept track of your team.</p>' : ""}</section>`;
+});
+// The fired sheet: why.
+addSlot("fired", () => {
+	const o = G.owner, x = (G.history || [])[0], word = (v) => (v > .5 ? "good" : v < -.5 ? "poor" : "so-so"), parts = [["winning", o.w], ["playoffs", o.p], ["money", o.m], ["goals", o.g || 0]];
+	const miss = x && x.goals ? x.goals.filter((g) => !g[2]).map((g) => g[1].toLowerCase()) : [];
+	return `<p class="note">The owner's mood ended at ${ownerTot(o) >= 0 ? "+" : "−"}${Math.abs(Math.round(ownerTot(o) * 10) / 10)}, below the −2.5 he accepts: ${parts.map(([k, v]) => `${k} ${word(v)}`).join(", ")}.${miss.length ? ` Goals missed last season: ${esc(miss.join("; "))}.` : ""}</p>`;
+});

@@ -1277,17 +1277,79 @@ function checkAch() {
 	if (champ(0)) { got("title"); if (champ(1)) got("repeat"); if (h.slice(0, 5).filter((x) => x.res === "Champions").length >= 3) got("dynasty"); if ((t.hist || []).slice(-5, -1).some((x) => x[1] <= 25)) got("bottom"); if (payroll(t.tid) <= opt("cap")) got("thrift"); if (market() < .65) got("small"); if (roster(t.tid).sort((a, b) => ((b.ls || [])[1] || 0) - ((a.ls || [])[1] || 0)).slice(0, 8).filter((p) => p.mine).length >= 3) got("builder"); }
 	if (t.w >= 70) got("seventy"); if (h[0] && h[0].mvp && roster(t.tid).some((p) => p.n === h[0].mvp)) got("mvp"); if (G.fin.cash >= 250) got("rich"); if (G.owner.yrs >= 10) got("decade"); if (hall) got("hall");
 }
+/* The owner's goals for each season (F5). Set when a season starts (seasonStart, and when you take a job during the
+   regular season), from where your roster ranks in the league by team rating and from the money: the best rated (top
+   15%) are asked to reach the conference finals (the Finals when only two teams a conference make the playoffs), the
+   middle (to 70%) to make the playoffs, the rest to win 25 games (per 82) and, with three or more players 23 and under, to
+   give them a quarter of the minutes. A team that lost money last season is asked to turn a profit; otherwise one whose
+   payroll is within $8M of the tax line (or over it) is asked to stay under it. G.owner.goals = { s, tid, rank, list:
+   [{ k, n? }] }. Each goal met adds GOALW to the owner's mood (o.g, which fades like the others), each one missed takes
+   GOALW away. Older saves have no goals until their next season starts. */
+const GOALW = .4;
+const GOALS = {
+	conf: { l: () => "Reach the conference finals", met: (x) => x.code >= 3 },
+	finals: { l: () => "Reach the Finals", met: (x) => x.code >= 4 },
+	po: { l: () => "Make the playoffs", met: (x) => x.code >= 1 },
+	wins: { l: (g) => `Win at least ${g.n} games`, met: (x, g) => x.t.w >= g.n },
+	young: { l: (g) => `Give players 23 and under at least ${g.n}% of the minutes`, met: (x, g) => youngShare(x.t.tid) * 100 >= g.n },
+	profit: { l: () => "Turn a profit", met: (x) => !!x.f && x.f.rev - x.f.exp > 0 },
+	tax: { l: () => "Stay under the luxury tax line", met: (x) => !!x.f && !(x.f.tax > 0) } };
+// Share of a team's minutes this season that went to its players 23 and under (current roster, season stats).
+const youngShare = (tid) => { let y = 0, all = 0; for (const p of roster(tid)) { const m = (p.s && p.s[1]) || 0; all += m; if (age(p) <= 23) y += m; } return all ? y / all : 0; };
+const goalLabel = (g) => (GOALS[g.k] ? GOALS[g.k].l(g) : "");
+const ownerTot = (o = G.owner) => (o.w || 0) + (o.p || 0) + (o.m || 0) + (o.g || 0);
+function setGoals() {
+	if (!G || !G.owner || G.userTid == null || !G.teams[G.userTid]) return;
+	const t = team(G.userTid), R = allRatings(), N = G.teams.length, rank = G.teams.filter((x) => R[x.tid] > R[t.tid]).length + 1, list = [];
+	if (rank <= Math.max(1, Math.round(N * .15))) list.push({ k: opt("pot") >= 4 ? "conf" : "finals" });
+	else if (rank <= Math.round(N * .7)) list.push({ k: "po" });
+	else { list.push({ k: "wins", n: Math.round(25 * NG() / 82) }); if (roster(t.tid).filter((p) => age(p) <= 23).length >= 3) list.push({ k: "young", n: 25 }); }
+	const f = G.fin && G.fin.hist && G.fin.hist[0], tax = TAXL();
+	if (f && f.s === G.season - 1 && f.rev - f.exp < 0) list.push({ k: "profit" }); else if (tax < 1e8 && payroll(t.tid) > tax - 8) list.push({ k: "tax" });
+	G.owner.goals = { s: G.season, tid: t.tid, rank, list };
+}
+on("seasonStart", () => setGoals());
+// The league's Front Office of the Year: the biggest jump in wins (per 82 games) from last season plus playoff success
+// (3, 6, 10, 14 or 20 for losing in the first round … winning the title). A team with no last season counts no jump.
+function foyAward() {
+	let best = null;
+	for (const t of G.teams) {
+		const h = t.hist || [], cur = h[h.length - 1], prev = h[h.length - 2]; if (!cur || cur[0] !== G.season) continue;
+		const pc = (x) => (x[1] + x[2] ? x[1] / (x[1] + x[2]) : 0), jump = prev && prev[0] === G.season - 1 ? (pc(cur) - pc(prev)) * 82 : 0, sc = jump + [0, 3, 6, 10, 14, 20][cur[3] || 0];
+		if (!best || sc > best.sc) best = { sc, tid: t.tid, ab: t.ab, w: cur[1], l: cur[2], pw: prev && prev[0] === G.season - 1 ? prev[1] : null, pl: prev && prev[0] === G.season - 1 ? prev[2] : null, code: cur[3] || 0 };
+	}
+	if (!best) return null; const t = team(best.tid), deep = ["missed the playoffs", "reached the playoffs", "reached the conference semifinals", "reached the conference finals", "reached the Finals", "won the title"][best.code];
+	news(`${best.tid === G.userTid ? "You are" : `The ${t.region} ${t.name} are`} the league's Front Office of the Year: ${best.pw != null ? `from ${best.pw}–${best.pl} to ${best.w}–${best.l}` : `${best.w}–${best.l}`}, and ${deep}.`);
+	delete best.sc; return best;
+}
 function ownerReview() {
-	const o = G.owner, t = team(G.userTid), f = G.fin.hist[0], r = G.ures;
+	const o = G.owner, t = team(G.userTid), f = G.fin.hist[0], r = G.ures, row = G.history[0] && G.history[0].s === G.season ? G.history[0] : null, h = (t.hist || [])[(t.hist || []).length - 1];
 	o.w = .6 * o.w + clamp((pct(t) - .5) * 5, -1.5, 1.5); o.m = .6 * o.m + clamp((f.rev - f.exp) / 20, -1.5, .8); o.yrs++;
 	o.p = .6 * o.p + (r === "Champions" ? 2 : /the Finals/.test(r) ? 1.2 : /conference finals/.test(r) ? .8 : /semifinals/.test(r) ? .4 : /first round/.test(r) ? .1 : -.4);
-	const tot = o.w + o.p + o.m;
-	if (!G.god && o.yrs >= 3 && tot < -2.5) { G.fired = true; news(`The owner has fired you after ${o.yrs} seasons with the ${t.name}.`); }
-	else if (tot < -1.5) news("The owner is losing patience. Win, go deeper in the playoffs or make money, or your job is at risk.");
+	// This season's goals, if the owner set any for this team.
+	const gl = o.goals && o.goals.s === G.season && o.goals.tid === G.userTid ? o.goals.list : null, x = { t, f, code: h && h[0] === G.season ? h[3] || 0 : 0 }, res = gl ? gl.map((g) => [g.k, goalLabel(g), !!(GOALS[g.k] && GOALS[g.k].met(x, g))]) : null;
+	const gd = res ? res.reduce((s, g) => s + (g[2] ? GOALW : -GOALW), 0) : 0; o.g = .6 * (o.g || 0) + gd;
+	if (row) { row.ut = t.tid; row.uab = t.ab; row.un = `${t.region} ${t.name}`; if (res) { row.goals = res; row.gd = Math.round(gd * 10) / 10; } }
+	if (res) { const ok = res.filter((g) => g[2]), no = res.filter((g) => !g[2]); news(`The owner's review of ${seasonName(G.season)}: ${ok.length} of ${res.length} goal${res.length === 1 ? "" : "s"} met${ok.length ? ` (${ok.map((g) => g[1].toLowerCase()).join("; ")})` : ""}${no.length ? `${ok.length ? ";" : ""} missed: ${no.map((g) => g[1].toLowerCase()).join("; ")}` : ""}. That moves the owner's mood ${gd > 0 ? "up" : gd < 0 ? "down" : "neither way"}${gd ? " " + Math.abs(Math.round(gd * 10) / 10) : ""}.`); }
+	const tot = ownerTot(o);
+	if (!G.god && o.yrs >= ownerGrace() && tot < -2.5) { G.fired = true; if (row) row.fired = 1; news(`The owner has fired you after ${o.yrs} seasons with the ${t.name}.`); }
+	else if (tot < -1.5) news("The owner is losing patience. Win, go deeper in the playoffs, make money or meet the goals, or your job is at risk.");
 	else if (tot > 2.5) news("The owner is thrilled with the job you are doing.");
+	const foy = foyAward(); if (row && foy) row.foy = foy;
 }
+// The owner on the Office tab: mood, the four things judged, this season's goals with progress and last season's review.
+// Slots owner-top / owner-bottom (front office features: challenge, GM career).
+function ownerHtml() {
+	const o = G.owner, tot = ownerTot(o), bar = (l, v) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${Math.round(clamp((v + 3) / 6, 0, 1) * 100)}%"></i></div><b>${v > .5 ? "+" : v < -.5 ? "−" : "="}</b></div>`, grace = ownerGrace();
+	const live = G.phase === "regular" || G.phase === "playoffs", gl = live && o.goals && o.goals.s === G.season && o.goals.tid === G.userTid ? o.goals.list : null, last = G.history.find((x) => x.goals && x.ut === G.userTid && x.s === (live ? G.season - 1 : G.season));
+	return `${slot("owner-top")}<section><h2 class="d">The owner <small>${o.yrs} season${o.yrs === 1 ? "" : "s"} together</small></h2><p><b class="${tot < -1.5 ? "bad" : tot > 1 ? "good" : ""}">${tot < -2.5 ? "Furious." : tot < -1.5 ? "Losing patience. Your job is at risk." : tot < 0 ? "Wants to see more." : tot < 1.5 ? "Satisfied." : "Thrilled."}</b> The owner judges you on four things, and recent seasons count most. Mood now: <b>${Math.abs(tot) < .05 ? "0" : (tot > 0 ? "+" : "−") + Math.abs(Math.round(tot * 10) / 10)}</b>; ${grace > 0 ? `after your ${ORD(grace)} season, ` : ""}below −2.5 you are fired.</p>${bar("Winning", o.w)}${bar("Playoffs", o.p)}${bar("Money", o.m)}${bar("Goals", o.g || 0)}
+	<h2 class="d" style="font-size:22px">Goals for ${seasonName(live ? G.season : G.season + 1)}</h2>${gl ? `<div class="list">${gl.map((g) => `<div><span>${esc(goalLabel(g))}${slot("goal-progress", g)}</span></div>`).join("")}</div><p class="note">Each goal met lifts the owner's mood by ${GOALW}; each one missed lowers it by ${GOALW}.</p>` : `<p class="note">The owner sets goals for your team when ${live ? "the next" : "the"} season starts.</p>`}
+	${last ? `<p class="note"><b>Last season (${seasonName(last.s)}):</b> ${last.goals.filter((g) => g[2]).length} of ${last.goals.length} goals met${last.gd ? `, mood ${last.gd > 0 ? "+" : "−"}${Math.abs(last.gd)}` : ""}. ${last.goals.map((g) => `${g[2] ? "✓" : "✗"} ${esc(g[1])}`).join(" · ")}</p>` : ""}</section>${slot("owner-bottom")}`;
+}
+// How many seasons the owner waits before he can fire you.
+const ownerGrace = () => 3;
 // A new job: players whose contracts just ended on the old team (re-sign phase) become free agents instead of staying there.
-function takeJob(tid) { const was = G.userTid, gone = (G.resign || []).map(byId).filter((p) => p && p.tid === was && p.ask != null && tid !== was); for (const p of gone) { p.tid = -1; p.prevTid = was; } if (gone.length) news(`${gone.map((p) => p.n).join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.userTid = tid; G.fired = false; G.owner = { w: 0, p: 0, m: 0, yrs: 0 }; G.fin = newFin(); G.order = []; G.auto = true; G.offers = []; G.resign = G.resign.filter(() => false); UI.sheet = null; UI.viewTid = null; news(`You are the new general manager of the ${team(tid).region} ${team(tid).name}.`); if (G.phase === "resign" || G.phase === "fa") { for (const p of roster(tid)) if (p.ask != null) { delete p.ask; delete p.askY; } } save(true); }
+function takeJob(tid) { const was = G.userTid, gone = (G.resign || []).map(byId).filter((p) => p && p.tid === was && p.ask != null && tid !== was); for (const p of gone) { p.tid = -1; p.prevTid = was; } if (gone.length) news(`${gone.map((p) => p.n).join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.userTid = tid; G.fired = false; G.owner = { w: 0, p: 0, m: 0, g: 0, yrs: 0 }; G.fin = newFin(); G.order = []; G.auto = true; G.offers = []; G.resign = G.resign.filter(() => false); UI.sheet = null; UI.viewTid = null; news(`You are the new general manager of the ${team(tid).region} ${team(tid).name}.`); if (G.phase === "regular") setGoals(); if (G.phase === "resign" || G.phase === "fa") { for (const p of roster(tid)) if (p.ask != null) { delete p.ask; delete p.askY; } } save(true); }
 // What would a team give for what you are shopping? They add their best pieces for as long as they would still say yes.
 function buildOffer(tid, cap) {
 	const keep = [UI.tradeTid, UI.tradeB, UI.tradePB]; UI.tradeTid = tid; UI.tradeB = []; UI.tradePB = []; let v = 0;
@@ -1862,8 +1924,7 @@ function vFin() {
 	${f.hist.length ? `<section><h2 class="d">Past seasons</h2><div class="scroll"><table><tr><th>Season</th><th>Revenue</th><th>Costs</th><th>Profit</th><th>Cash</th></tr>${f.hist.map((x) => `<tr><td>${seasonName(x.s)}</td><td>${money(x.rev)}</td><td>${money(x.exp)}</td><td class="${x.rev - x.exp < 0 ? "bad" : "good"}">${money(x.rev - x.exp)}</td><td>${money(x.cash)}</td></tr>`).join("")}</table></div></section>` : ""}`;
 }
 function vMore() {
-	const o = G.owner, tot = o.w + o.p + o.m, bar = (l, v) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${Math.round(clamp((v + 3) / 6, 0, 1) * 100)}%"></i></div><b>${v > .5 ? "+" : v < -.5 ? "−" : "="}</b></div>`;
-	return `${leaguesBox()}${slot("office-top")}<section><h2 class="d">The owner <small>${o.yrs} season${o.yrs === 1 ? "" : "s"} together</small></h2><p><b class="${tot < -1.5 ? "bad" : tot > 1 ? "good" : ""}">${tot < -2.5 ? "Furious." : tot < -1.5 ? "Losing patience. Your job is at risk." : tot < 0 ? "Wants to see more." : tot < 1.5 ? "Satisfied." : "Thrilled."}</b> The owner judges you on three things, and recent seasons count most. You cannot be fired in your first three seasons.</p>${bar("Winning", o.w)}${bar("Playoffs", o.p)}${bar("Money", o.m)}</section>
+	return `${leaguesBox()}${slot("office-top")}${ownerHtml()}
 	${vFin()}<section><h2 class="d">Auto-play</h2><p class="note">Hand everything to the coach and front office and let seasons run. Your lineup, draft picks, re-signings and free agents are all decided for you.</p><div class="row"><button class="btn alt" data-a="autoplay" data-k="1">1 season</button><button class="btn alt" data-a="autoplay" data-k="5">5 seasons</button><button class="btn alt" data-a="autoplay" data-k="10">10 seasons</button></div></section>
 	<section><h2 class="d">How it works</h2><p>Every roster, from ${seasonName(1990)} to ${seasonName(2026)}, is the real one for that season. Ratings come from each player's real production that year. Real draft classes arrive on schedule through 2026; after that the prospects are invented.</p><p>Once you start, the future is yours: players develop and decline on their own, and nothing follows real history.</p><p class="note">This is an original game with its own simulation. Every game is played out possession by possession, so the box score and the play-by-play are the game itself. In real-player leagues, expansion teams, moves and renames happen on their real dates through 2026.</p></section>
 	<section><h2 class="d">Your league</h2><p class="note">Started in ${seasonName(G.start)}. The game saves in this browser after every move${cloud ? " and backs up to your Claude account at the start of each season" : ""}.</p><div class="row"><button class="btn alt" style="flex:1" data-a="settings">League settings</button></div><p class="note">Season length, playoff format, salary cap, injuries, lottery and more.</p><p class="note">Trade difficulty</p><div class="chips">${["Easy", "Normal", "Hard"].map((l, i) => `<button class="chip" aria-pressed="${(G.diff == null ? 1 : G.diff) === i}" data-a="setdiff" data-k="${i}">${l}</button>`).join("")}</div><button class="btn alt" data-a="export">Export this league to a file</button></section>
@@ -1942,7 +2003,7 @@ function glHtml(p) {
 	return `<h2 class="d">Game log <small>${gl.length} game${gl.length === 1 ? "" : "s"}</small></h2><div class="scroll"><table><tr><th>Game</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>FG</th><th>3P</th><th>FT</th><th>+/−</th></tr>${(UI.glAll === p.id ? gl : gl.slice(0, 8)).map(({ dk, i, gm, side, r }) => { const us = side ? gm.as : gm.hs, them = side ? gm.hs : gm.as; return `<tr data-a="gbox" data-d="${dk}" data-i="${i}"><td><span class="nm"><b class="${us > them ? "good" : "bad"}">${us > them ? "W" : "L"}</b> ${side ? "at" : "vs"} ${esc(team(side ? gm.h : gm.a).ab)}</span><span class="sub">${us}–${them}${dk >= 999 ? " · playoffs" : ""}</span></td><td>${r[1]}</td><td><b>${r[2]}</b></td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td><td>${r[8]}-${r[9]}</td><td>${r[7]}-${r[10]}</td><td>${r[11]}-${r[12]}</td><td>${(r[16] > 0 ? "+" : "") + r[16]}</td></tr>`; }).join("")}</table></div>${gl.length > 8 ? `<button class="btn alt" data-a="glall" data-id="${p.id}">${UI.glAll === p.id ? "Show fewer games" : `Show all ${gl.length} games`}</button>` : ""}`;
 }
 function vSheet() {
-	if (G.fired) { const opts = standings().reverse().filter((t) => t.tid !== G.userTid).slice(0, 5); return `<div class="veil"><div class="sheet" role="dialog" aria-modal="true"><h2 class="d">You have been fired</h2><p>The owner of the ${esc(team(G.userTid).name)} has let you go. These teams want you. Pick your next job.</p>${opts.map((t) => `<button class="btn alt" data-a="takejob" data-tid="${t.tid}">${esc(t.region)} ${esc(t.name)} (${t.w}–${t.l})</button>`).join("")}</div></div>`; }
+	if (G.fired) { const opts = standings().reverse().filter((t) => t.tid !== G.userTid).slice(0, 5); return `<div class="veil"><div class="sheet" role="dialog" aria-modal="true"><h2 class="d">You have been fired</h2><p>The owner of the ${esc(team(G.userTid).name)} has let you go. These teams want you. Pick your next job.</p>${slot("fired")}${opts.map((t) => `<button class="btn alt" data-a="takejob" data-tid="${t.tid}">${esc(t.region)} ${esc(t.name)} (${t.w}–${t.l})</button>`).join("")}</div></div>`; }
 	const s = UI.sheet; if (!s) return ""; let h = "";
 	if (SHEETS[s.k]) { try { h = SHEETS[s.k](s) || ""; } catch (e) { featureFailed("sheet " + s.k, e); h = '<p class="note">This page could not be shown. Close it and carry on.</p>'; } if (!h) return ""; }
 	else if (s.k === "play") {

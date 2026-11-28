@@ -4,7 +4,7 @@ To be folded into NOTES.md as a stage entry. Part 1 of 2: R1, B5, R3, R2, R4, P1
 P4, P5) is still to do; see "For part 2" at the end.
 
 Commits: `ef4c91b` R1/B5/R3, `4991323` R2, `4685962` R4/P1, `96e52af` R5, `d5fa0cf` R6 (and the free-agent part of R3),
-then a calibration commit that widens the age ranges (same means).
+then `69a2492`, a calibration commit that widens the age ranges (same means).
 
 ## R1, B5, R3: free agency (commit ef4c91b)
 
@@ -70,7 +70,7 @@ two postseasons of the last run).
 the season just played: ≤21 [0..8 | -1..4], 22-24 [-2..6 | -3..3], 25-27 [-3..4 | -4..3], 28-30 -4..3, 31-33 -5..2,
 34-36 -5..2, 37+ -7..1 (was 2..9|0..4, 0..7|-2..3, -2..5|-3..2, -4..2, -6..1, -8..-1, -10..-3). Sudden decline from 31:
 `AGE.sd` = 5% (was 9%). Events otherwise unchanged. Tuned in three 25-season variants (the flattest won), then each
-range widened by one at both ends with the same middle, to keep Stage 15's bigger swings (commit after the notes).
+range widened by one at both ends with the same middle, to keep Stage 15's bigger swings (`69a2492`).
 `node tests/t25.mjs 4400 2005 6`: 19-22 +2.7, 23-25 +0.8, 26-28 −0.7, 29-31 −1.5, 32-34 −2.4, 35+ −2.9 (real +2.71,
 +0.78, −0.46, −1.62, −2.19, −2.89; Stage 15: +3.8, +2.1, −0.3, −1.9, −3.5, −5.0); rms 3.5 (Stage 15: 3.7), change of
 5+ 16% (21%).

@@ -21,6 +21,8 @@ export { default as franchise } from './franchise.mjs';
 export { default as news } from './news.mjs';
 export { default as plaque } from './plaque.mjs';
 export { default as preseason } from './preseason.mjs';
+export { default as press } from './press.mjs';
+export { default as pressq } from './pressq.mjs';
 export { default as radio } from './radio.mjs';
 export { default as realseason } from './realseason.mjs';
 export { default as recap } from './recap.mjs';

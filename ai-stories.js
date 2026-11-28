@@ -1255,4 +1255,99 @@ addSlot("box-bottom", (i, g) => {
 });
 ST_INFO.radio = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { title: `Radio call: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}`, about: `${g.home ? "home" : "away"}${g.d != null ? " · " + dayName(g.d) : ""}` } : {}; };
 
-window.STORIES = { ST, stRadioStretch, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+/* ---------- press conference at big moments (C25) ----------
+   Only after a real trigger, never after every game: one of your playoff series ends (or your season ends without
+   the playoffs), a trade of yours involving an 80+ player, or the trade deadline passing. Home shows "Face the press"
+   while the moment is fresh. The game picks the subjects (the result, a player, contracts ending, the owner's mood, the
+   trade) and Claude writes three questions, each with three answers in fixed tones (one JSON reply, checked: subjects it
+   sent, each tone once, lengths cut, no names it does not know). You tap one answer a question, one question at a time;
+   then Claude writes tomorrow's story quoting only your answers. Nothing you say changes the league. Trades worth a
+   press conference are kept for the season in KEEP "pressmo" so a reload doesn't lose them. */
+const ST_TONES = ["confident", "honest", "deflect"], ST_TONE_L = { confident: "Confident", honest: "Honest", deflect: "Deflect" };
+const ST_OUTLETS = ["The Morning Ledger", "Channel 6 Sports", "Courtside Radio"];
+const ST_PRESS_DAYS = 7;
+on("trade", (x) => {
+	if (!x || !x.user) return;
+	const ids = [...(x.toA || []), ...(x.toB || [])], big = ids.map(byId).filter((p) => p && p.ovr >= 80);
+	if (!big.length) return;
+	const S = G.season, cur = stKept("pressmo", S) || { v: 1, s: S, trades: [] }, line = (G.news[0] && /^Trade: you send/.test(G.news[0].t)) ? G.news[0].t : "";
+	stPut("pressmo", S, { ...cur, trades: [...(cur.trades || []), { n: (cur.trades || []).length + 1, day: G.phase === "regular" ? G.day : -1, phase: G.phase, line, got: (x.toA || []).map(byId).filter(Boolean).map((p) => p.n), sent: (x.toB || []).map(byId).filter(Boolean).map((p) => p.n), big: big.map((p) => p.n) }].slice(-5) });
+});
+// The moment the press wants you for now, if any: { id, kind, line, ... }.
+function stPressMoment() {
+	if (!G || G.fired) return null;
+	const S = G.season, mo = stKept("pressmo", S), mine = stMine(), last = mine[mine.length - 1];
+	const live = G.phase === "playoffs" && G.po && G.po.series.some((y) => (y.a === G.userTid || y.b === G.userTid) && y.wa < (y.n || 4) && y.wb < (y.n || 4));
+	if (last && !live && ["playoffs", "draft"].includes(G.phase)) { const W = last.wa > last.wb ? last.a : last.b, L = W === last.a ? last.b : last.a, won = W === G.userTid, title = won && last.r === 4; return { id: "series-" + last.r, kind: title ? "title" : won ? "won" : "lost", x: last, line: title ? `You won the ${seasonName(S)} title, beating the ${team(L).name} ${Math.max(last.wa, last.wb)}–${Math.min(last.wa, last.wb)}.` : won ? `You beat the ${team(L).name} ${Math.max(last.wa, last.wb)}–${Math.min(last.wa, last.wb)} in the ${(ROUND[last.r] || "playoffs").toLowerCase()}.` : `Season over: the ${team(W).name} beat you ${Math.max(last.wa, last.wb)}–${Math.min(last.wa, last.wb)} in the ${(ROUND[last.r] || "playoffs").toLowerCase()}.` }; }
+	if (mo) { const tr = (mo.trades || []).slice().reverse().find((t) => (t.phase === "regular" && G.phase === "regular" && G.day - t.day < ST_PRESS_DAYS) || (t.phase !== "regular" && t.phase === G.phase)); if (tr) return { id: "trade-" + tr.n, kind: "trade", tr, line: tr.line || `You traded for ${tr.got.join(", ")}.` }; }
+	if (G.phase === "regular" && opt("deadline")) { const dl = DEADLINE(); if (G.day >= dl && G.day < dl + ST_PRESS_DAYS) return { id: "deadline", kind: "deadline", line: `The trade deadline has passed. You are ${team(G.userTid).w}–${team(G.userTid).l}, ${confRank(team(G.userTid))}.` }; }
+	if (G.po && ["playoffs", "draft"].includes(G.phase) && !mine.length && !live) { const t = team(G.userTid); return { id: "season", kind: "season", line: `Season over: you finished ${t.w}–${t.l} and missed the playoffs.` }; }
+	return null;
+}
+// The subjects the game picks for this moment (up to three), each with an id the questions must use.
+function stPressSubjects(m) {
+	const t = team(G.userTid), out = [], add = (about, names) => { if (out.length < 3) out.push({ id: out.length + 1, about, names: names || [] }); };
+	add(m.line);
+	if (m.kind === "trade") { const got = (m.tr.got || []).map((n) => G.players.find((p) => p.n === n && p.tid === G.userTid)).filter(Boolean).sort((a, b) => b.ovr - a.ovr)[0]; if (got) add(`${got.n}, who came in the trade: overall ${got.ovr}, age ${age(got)}, ${money(got.sal)} a year through ${seasonName(got.exp)}.`, [got.n]); }
+	if (m.x) { try { const F = stStoryFacts(m.x); if (F.pos && F.pos.tid === G.userTid) add(`${F.pos.n} was the player of the series: ${F.posLine}.`, [F.pos.n]); else { const top = (F.facts.totals || []).find((y) => y.includes(`(${t.ab})`)); if (top) add(`Your leading scorer in the series: ${top}.`, [top.split(" (")[0]]); } } catch (e) { stErr("press series", e); } }
+	const ending = roster(G.userTid).filter((p) => p.exp <= G.season).sort((a, b) => b.ovr - a.ovr).slice(0, 2);
+	if (ending.length) add(`Contracts ending this summer: ${ending.map((p) => `${p.n} (overall ${p.ovr}, age ${age(p)})`).join(" and ")}.`, ending.map((p) => p.n));
+	const o = G.owner; if (o && o.yrs) { const tot = o.w + o.p + o.m; add(`The owner is ${tot > 2.5 ? "thrilled with the job you are doing" : tot > .5 ? "pleased with how things are going" : tot > -1.5 ? "neither happy nor unhappy" : "losing patience"} after ${o.yrs} season${o.yrs > 1 ? "s" : ""} together.`); }
+	if (out.length < 3) add(`Your record: ${t.w}–${t.l}, ${confRank(t)}; payroll ${money(payroll(t.tid))} against a ${money(opt("cap"))} cap.`);
+	if (out.length < 3) { const y = roster(G.userTid).filter((p) => age(p) <= 23).sort((a, b) => b.pot - a.pot)[0]; if (y) add(`Your best young player: ${y.n}, age ${age(y)}, overall ${y.ovr}, potential ${y.pot}.`, [y.n]); }
+	return out;
+}
+const stPressKey = (m) => `pressq:${G.season}:${m.id}`;
+function stPressBase(m) { const t = team(G.userTid); return { team: tFull(t), season: seasonName(G.season), when: nowText(), w: t.w, l: t.l, moment: m.line, kind: m.kind }; }
+AIF.pressq = (key) => { const [, s, id] = key.split(":"), m = stPressMoment(); if (!m || m.id !== id || +s !== G.season) return null; return { ...stPressBase(m), subjects: stPressSubjects(m).map(({ id, about }) => ({ id, about })) }; };
+// The questions, checked: a subject the game sent (each once), every tone once, lengths cut, no unknown names.
+function stPressCheck(data, m) {
+	const subj = stPressSubjects(m), odd = stChecker(subj.flatMap((x) => x.names)), cut = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); if (t.length <= n) return t; const c = t.lastIndexOf(" ", n - 1); return t.slice(0, c > n / 2 ? c : n - 1) + "…"; }, used = new Set(), out = [];
+	for (const q of Array.isArray(data && data.questions) ? data.questions : []) {
+		const sid = Number(q && q.subject); if (!subj.some((x) => x.id === sid) || used.has(sid)) continue;
+		const ans = Array.isArray(q.answers) ? q.answers : [], byTone = ST_TONES.map((tn) => ans.filter((a) => a && a.tone === tn));
+		if (byTone.some((x) => x.length !== 1) || ans.length !== 3) continue;
+		const qq = cut(q.q, 220), as = byTone.map((x, k) => ({ tone: ST_TONES[k], text: cut(x[0].text, 200) }));
+		if (!qq || as.some((a) => !a.text) || [qq, ...as.map((a) => a.text)].some((x) => odd(x).length)) continue;
+		used.add(sid); out.push({ subject: sid, q: qq, answers: as, outlet: ST_OUTLETS[out.length % ST_OUTLETS.length] }); if (out.length === 3) break;
+	}
+	return out;
+}
+ST.press = Object.create(null);   // moment key -> { picks: [answer index per question] }
+on("load", () => { ST.press = Object.create(null); });
+ST_AUTO.pressq = () => "";
+const stPressStoryKey = (m, picks) => `press:${G.season}:${m.id}:${picks.join("")}`;
+AIF.press = (key) => {
+	const [, s, id, pk] = key.split(":"), m = stPressMoment(); if (!m || m.id !== id || +s !== G.season) return null;
+	const r = AI[stPressKey(m)], Q = r && r.st === "done" ? stPressCheck(r.data, m) : null; if (!Q || !Q.length) return null;
+	const picks = String(pk || "").split("").map(Number); if (picks.length !== Q.length) return null;
+	return { ...stPressBase(m), subjects: stPressSubjects(m).map(({ id, about }) => ({ id, about })), qa: Q.map((q, k) => ({ outlet: q.outlet, q: q.q, tone: q.answers[picks[k]].tone, a: q.answers[picks[k]].text })) };
+};
+ST_INFO.press = (key) => { const m = stPressMoment(); return m ? { title: "Press conference: " + m.line.replace(/\.$/, "") } : {}; };
+SHEETS.stpress = (sh) => {
+	const m = stPressMoment(); if (!m || m.id !== sh.m) return '<h2 class="d">Press conference</h2><p class="note">The press has moved on: this moment has passed.</p>';
+	const key = stPressKey(m), r = AI[key], st = ST.press[key] || (ST.press[key] = { picks: [] });
+	let h = `<h2 class="d">Press conference</h2><p class="note">${esc(m.line)}</p>`;
+	if (!r || aiBusy(r)) return h + aiBox(key, { btn: "Try again", about: "", wait: "The reporters are getting their questions ready…" });
+	if (r.st !== "done") return h + aiBox(key, { btn: "Try again", about: "", wait: "The reporters are getting their questions ready…" });
+	const Q = stPressCheck(r.data, m);
+	if (!Q.length) return h + '<p class="note">The questions came back in a shape the game could not use. Nothing changed.</p><button class="btn alt" data-a="stpressagain">Ask for new questions</button>';
+	h += Q.slice(0, st.picks.length).map((q, k) => `<div class="st-qa"><span class="sub">${esc(q.outlet)}</span><p><b>Q:</b> ${esc(q.q)}</p><p><b>You (${ST_TONE_L[q.answers[st.picks[k]].tone].toLowerCase()}):</b> “${esc(q.answers[st.picks[k]].text)}”</p></div>`).join("");
+	if (st.picks.length < Q.length) {
+		const q = Q[st.picks.length];
+		return h + `<div class="st-qa now"><span class="sub">Question ${st.picks.length + 1} of ${Q.length} · ${esc(q.outlet)}</span><p><b>${esc(q.q)}</b></p></div><p class="note">Pick your answer. What you say changes nothing in your league.</p>${q.answers.map((a, k) => `<button class="btn alt st-answer" data-a="stpressans" data-k="${k}"><b>${ST_TONE_L[a.tone]}:</b> ${esc(a.text)}</button>`).join("")}`;
+	}
+	const sk = stPressStoryKey(m, st.picks);
+	return h + `<h2 class="d" style="font-size:22px">Tomorrow's story</h2>${aiBox(sk, { btn: "Read tomorrow's story", about: "Sends your answers to Claude, which writes the next day's story. Only your own words are quoted.", wait: "The reporters are filing their stories…", by: "Written by Claude from this press conference and your season.", head: true })}`;
+};
+SHEETS.stpress.full = true;
+ACTS.stpress = () => { const m = stPressMoment(); if (!m) return; UI.sheet = { k: "stpress", m: m.id, id: "press" }; const key = stPressKey(m); if (!AI[key]) stAsk(key); };
+ACTS.stpressans = (d) => { const m = stPressMoment(); if (!m) return; const st = ST.press[stPressKey(m)]; if (st) st.picks.push(+d.k); UI.keepScroll = true; };
+ACTS.stpressagain = () => { const m = stPressMoment(); if (!m) return; const key = stPressKey(m); delete AI[key]; ST.press[key] = { picks: [] }; stAsk(key); };
+addSlot("home-top", () => {
+	const m = stPressMoment(); if (!m) return "";
+	const key = stPressKey(m), st = ST.press[key], done = st && AI[stPressStoryKey(m, st.picks)] && AI[stPressStoryKey(m, st.picks)].st === "done";
+	return `<section><h2 class="d">Face the press</h2><p class="note">${esc(m.line)} Reporters have three questions for you; you pick how to answer.</p><button class="btn alt" data-a="stpress">${done ? "Read tomorrow's story" : st && st.picks.length ? "Back to the press conference" : "Face the press"}</button></section>`;
+});
+
+window.STORIES = { ST, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

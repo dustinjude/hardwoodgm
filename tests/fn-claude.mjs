@@ -274,7 +274,15 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("radio: low effort, one JSON reply with a schema (lines tied to play numbers)", x.p.output_config.effort === "low" && !x.K.stream && x.K.schema.properties.lines.items.required.join() === "at,say", x.K.schema);
 	check("radio: never hints at the ending; colour only, no invented plays; shared rules", rules(x.sys) && /never hint at what comes later or how the game ends/.test(x.sys) && /never invent plays, scores/.test(x.sys) && /No real-life nicknames/.test(x.sys), x.sys.slice(0, 200));
 	check("radio: facts carry the stretch and each numbered play", /The stretch: the last five minutes of the game\./.test(x.c) && /401\. Q4 4:41 BOS: Guard buries a three \(BOS 101, NYK 95\)/.test(x.c) && /Top scorers so far: BOS: A Guard 24/.test(x.c), x.c);
-	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "franchise", "radio"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// press conference (C25)
+	const pressFacts = { team: "Boston Celtics", season: "2015–16", when: "the playoffs, First round", w: 48, l: 34, moment: "Season over: the Hawks beat you 4–2 in the first round.", kind: "lost", subjects: [{ id: 1, about: "Season over: the Hawks beat you 4–2 in the first round." }, { id: 2, about: "Contracts ending this summer: A Guard (overall 80, age 30)." }] };
+	x = rq("pressq", pressFacts);
+	check("pressq: low effort, one JSON reply; three tones from a fixed list", x.p.output_config.effort === "low" && !x.K.stream && JSON.stringify(x.K.schema.properties.questions.items.properties.answers.items.properties.tone.enum) === '["confident","honest","deflect"]', x.K.schema);
+	check("pressq: only the subjects given, no invented drama, no words in players' mouths; shared rules", rules(x.sys) && /Ask only about the subjects and facts given/.test(x.sys) && /never put words in a player's mouth/.test(x.sys) && /change nothing in the league/.test(x.sys), x.sys.slice(0, 200));
+	check("pressq: facts carry the moment and numbered subjects", /The moment: Season over: the Hawks beat you 4–2/.test(x.c) && /  2: Contracts ending this summer: A Guard/.test(x.c), x.c);
+	x = rq("press", { ...pressFacts, qa: [{ outlet: "The Morning Ledger", q: "What went wrong", tone: "honest", a: "We were not good enough." }] });
+	check("press: low effort, streamed; quotes only the general manager's answers", x.p.output_config.effort === "low" && x.K.stream && rules(x.sys) && /quote nobody else/.test(x.sys) && /\(honest\) "We were not good enough\."/.test(x.c), x.c);
+	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "franchise", "radio", "pressq", "press"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

@@ -55,3 +55,10 @@
 #lvfeed > .st-radio b { font-style: normal; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
 .st-radiobox { margin: 6px 0 8px; }
 .st-radiobox .note { margin: 4px 0; }
+/* press conference: one question at a time, three big answer buttons */
+.st-qa { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.st-qa p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; }
+.st-qa .sub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.st-qa.now { border-bottom: 0; }
+.btn.st-answer { text-align: left; white-space: normal; height: auto; min-height: 56px; padding: 10px 14px; line-height: 1.35; font-weight: 400; }
+.btn.st-answer b { font-weight: 700; }

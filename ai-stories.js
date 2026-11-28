@@ -438,4 +438,171 @@ SHEETS.stpv = (sh) => {
 	return `<h2 class="d">Season preview <small>${seasonName(sh.s)}</small></h2><p class="note">How the game saw the season before it started, with how each team finished.</p><div class="recap">${stPvHtml(kept, kept, fin)}<p class="note">Written by Claude; the order was the game's.</p></div><button class="btn alt" data-a="hist" data-s="${sh.s}">Back to the season</button>`;
 };
 
-window.STORIES = { ST, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; } };
+/* ---------- playoff series preview with the game's odds (C6) ----------
+   Any live playoff series can be previewed (League > Playoffs; your own also from Home). The game first plays 400
+   practice games between the two teams (makeGame without finish(), so nothing is recorded), 200 in each arena, in
+   chunks of 25 so the phone stays responsive. From each team's chance of winning at home and away it works out the
+   exact chance of every way the series can end from the current score, with playoffDay's home-court order (the better
+   record hosts games 1, 2, 5 and 7; 1 and 3 in a best of three). The odds (rounded) and the most likely result are
+   the game's; Claude writes the preview around them and is told not to change them. */
+const ST_PRACTICE = 400, ST_CHUNK = 25;
+const stHomeOf = (x, hi, g) => ((x.n || 4) === 2 ? [0, 2] : [0, 1, 4, 6]).includes(g) ? hi : (hi === x.a ? x.b : x.a);
+const stOddsKey = (x) => `${G.season}:${G.po ? G.po.round : 0}:${x.a}:${x.b}:${x.wa}-${x.wb}`;
+const stLive = (a, b) => (G.phase === "playoffs" && G.po ? G.po.series.find((x) => x.a === a && x.b === b && x.wa < (x.n || 4) && x.wb < (x.n || 4)) : null);
+// The chance of every result from the current score: { pa (team a wins), dist: { "tid:games": p }, fav, likely }.
+function stSeriesOdds(x, hi, pH, pA) {
+	const need = x.n || 4, out = {};
+	const go = (wa, wb, p) => {
+		if (wa === need || wb === need) { const k = (wa === need ? x.a : x.b) + ":" + (wa + wb); out[k] = (out[k] || 0) + p; return; }
+		const home = stHomeOf(x, hi, wa + wb), pHi = home === hi ? pH : pA, pa = x.a === hi ? pHi : 1 - pHi;
+		go(wa + 1, wb, p * pa); go(wa, wb + 1, p * (1 - pa));
+	};
+	go(x.wa, x.wb, 1);
+	const pa = Object.entries(out).filter(([k]) => +k.split(":")[0] === x.a).reduce((t, [, v]) => t + v, 0), fav = pa >= .5 ? x.a : x.b;
+	const best = Object.entries(out).filter(([k]) => +k.split(":")[0] === fav).sort((a, b) => b[1] - a[1])[0];
+	return { hi, pH, pA, pa, dist: out, fav, likely: { w: fav, g: +best[0].split(":")[1], p: best[1] } };
+}
+function stOdds(x) {
+	const k = stOddsKey(x); if (ST.odds[k]) return ST.odds[k];
+	const o = ST.odds[k] = { st: "run", n: 0, total: ST_PRACTICE, hiHome: 0, hiAway: 0, a: x.a, b: x.b };
+	const id = G.id, ctx = dayCtx(), hi = pct(team(x.a)) >= pct(team(x.b)) ? x.a : x.b, lo = hi === x.a ? x.b : x.a;
+	const step = () => {
+		if (!G || G.id !== id || ST.odds[k] !== o) return;
+		try {
+			for (const end = Math.min(o.total, o.n + ST_CHUNK); o.n < end; o.n++) {
+				const home = o.n % 2 ? lo : hi, g = makeGame(home, home === hi ? lo : hi, ctx, -1, {});
+				while (!g.done()) g.step();
+				if ((g.T[0].pts > g.T[1].pts) === (home === hi)) { if (home === hi) o.hiHome++; else o.hiAway++; }
+			}
+		} catch (e) { o.st = "err"; stErr("practice games", e); stRender(); return; }
+		if (o.n < o.total) { for (const el of document.querySelectorAll(`[data-stodds="${k}"]`)) el.textContent = `Playing the series out: ${o.n} of ${o.total} practice games…`; setTimeout(step, 0); return; }
+		const half = o.total / 2; Object.assign(o, stSeriesOdds(x, hi, (o.hiHome + 1) / (half + 2), (o.hiAway + 1) / (half + 2)), { st: "done" }); stRender();
+	};
+	setTimeout(step, 0); return o;
+}
+const stPctTxt = (p) => Math.min(99, Math.max(1, Math.round(p * 100))) + "%";
+function stOddsWords(x, o) { const fp = o.fav === x.a ? o.pa : 1 - o.pa; return { odds: `${team(o.fav).region} ${stPctTxt(fp)}, ${team(o.fav === x.a ? x.b : x.a).region} ${stPctTxt(1 - fp)}`, pick: `${team(o.fav).region} in ${o.likely.g}`, fp }; }
+function stOddsHtml(x, o) {
+	if (!o || o.st === "run") return `<div class="st-facts"><span class="note" data-stodds="${stOddsKey(x)}">Playing the series out: ${o ? o.n : 0} of ${ST_PRACTICE} practice games…</span></div>`;
+	if (o.st !== "done") return '<p class="note">The practice games could not be played just now.</p>';
+	const w = stOddsWords(x, o), pa = Math.round(o.pa * 100);
+	return `<div class="st-facts"><span class="st-odds">The game's odds: ${esc(w.odds)}</span><div class="st-bar" role="img" aria-label="${esc(team(x.a).ab)} ${pa}%"><span style="width:${pa}%"></span></div><span class="sub">${esc(team(x.a).ab)} ${stPctTxt(o.pa)} · ${esc(team(x.b).ab)} ${stPctTxt(1 - o.pa)}</span><span class="note">Most likely: ${esc(w.pick)}. From ${ST_PRACTICE} practice games between them, half in each arena, with the playoff home-court order. Estimates: they can be a few points off.</span></div>`;
+}
+AIF.series = (key) => {
+	const [, s, r, a, b, sc] = key.split(":"), x = stLive(+a, +b); if (!x || +s !== G.season || +r !== G.po.round || `${x.wa}-${x.wb}` !== sc) return null;
+	const o = ST.odds[stOddsKey(x)]; if (!o || o.st !== "done") return null;
+	const ctx = dayCtx(), w = stOddsWords(x, o), seed = (tid) => standings(team(tid).cid).indexOf(team(tid)) + 1, h2h = [0, 0];
+	for (const dk of Object.keys(G.sc || {}).map(Number)) if (dk < 999) for (const g of G.sc[dk]) if ((g[0] === x.a && g[1] === x.b) || (g[0] === x.b && g[1] === x.a)) h2h[(g[2] > g[3] ? g[0] : g[1]) === x.a ? 0 : 1]++;
+	const RK = [["three", "three-point shooting"], ["ins", "inside scoring"], ["rim", "rim protection"], ["sec", "ball security"], ["drive", "getting to the line"], ["stl", "steals"]];
+	const real = (p) => { let rows = []; try { rows = realRows(p); } catch (e) { rows = []; } if (!rows.length) return ""; const b = rows.reduce((m, y) => (y[5] / y[3] > m[5] / m[3] ? y : m), rows[0]); return `${rows.length} real season${rows.length > 1 ? "s" : ""} before ${seasonName(G.start)}, best ${f1(b[5] / b[3])} points a game in ${seasonName(b[0])}`; };
+	const side = (tid, opp) => {
+		const t = team(tid), rk = ctx.rk(tid), pl = planFor(tid, opp, ctx), star = pl.star != null ? byId(pl.star) : null, rot = ctx.rots[tid] || [], inRot = new Set(rot.map((y) => y.p.id));
+		return { n: stFull(tid), me: tid === G.userTid, w: t.w, l: t.l, seed: seed(tid), rating: teamRating(tid), style: identity(tid, ctx), ranks: RK.map(([k, l]) => `${l} ${ORD(rk[k])}`).join(", "), plan: planText({ ...pl, sn: star ? star.n : "" }),
+			players: rot.slice(0, 9).map((y, i) => { const p = y.p, g = p.s[0] || 1, sy = styleOf(p); return { n: p.n, pos: p.pos, age: age(p), ovr: p.ovr, min: Math.round(y.m), ppg: p.s[2] / g, rpg: p.s[3] / g, apg: p.s[4] / g, style: sy.slice(0, 2).map((z) => z[0]), inj: p.inj || 0, real: i < 4 ? real(p) : "" }; }),
+			out: roster(tid).filter((p) => p.inj > 0 && !inRot.has(p.id)).sort((p, q) => q.ovr - p.ovr).slice(0, 4).map((p) => `${p.n}, out about ${p.inj} games`) };
+	};
+	const hi = o.hi;
+	return stFit("series", { season: seasonName(G.season), round: ROUND[G.po.round], best: 2 * (x.n || 4) - 1, score: x.wa + x.wb ? `${team(x.a).region} ${x.wa}, ${team(x.b).region} ${x.wb}` : "not started", home: stFull(hi), odds: w.odds, pick: w.pick, h2h: h2h[0] + h2h[1] ? `${team(x.a).region} won ${h2h[0]}, ${team(x.b).region} won ${h2h[1]}` : "", teams: [side(x.a, x.b), side(x.b, x.a)] },
+		[(f) => f.teams.forEach((t) => { t.players = t.players.slice(0, 7); })]);
+};
+ST_INFO.series = (key) => { const [, , r, a, b, sc] = key.split(":"), o = ST.odds[key.slice(key.indexOf(":") + 1)], x = { a: +a, b: +b }; return { title: `${team(+a).ab} vs ${team(+b).ab}: ${ROUND[+r] || "Playoffs"} preview`, about: `Series ${sc.replace("-", "–")}${o && o.st === "done" ? " · the game's odds: " + stOddsWords(x, o).odds + ", most likely " + stOddsWords(x, o).pick : ""}` }; };
+function stSeriesSheet(sh) {
+	const x = stLive(sh.a, sh.b);
+	if (!x) { const d = stMine().find((y) => y.a === sh.a && y.b === sh.b); return `<h2 class="d">Series preview</h2><p class="note">This series is over.</p>${d ? `<button class="btn alt" data-a="ststory" data-r="${d.r}" data-ta="${d.a}" data-tb="${d.b}">Read the story of the series</button>` : ""}`; }
+	const o = stOdds(x), k = stOddsKey(x), key = "series:" + k, mine = x.a === G.userTid || x.b === G.userTid;
+	const box = o.st === "done" ? aiBox(key, { btn: "Write the series preview", about: "Sends both rotations, styles, game plans and the game's odds to Claude, which writes a preview. The odds and the pick stay the game's.", wait: "Writing the preview…", by: "Written by Claude around the game's odds.", head: true, show: (r) => stFolded(r.text, stLinker(key), true) }) : "";
+	return `<h2 class="d">${esc(team(x.a).ab)} vs ${esc(team(x.b).ab)} <small>${esc(ROUND[G.po.round])}</small></h2><p class="note">${x.wa + x.wb ? `${esc(team(x.a).region)} ${x.wa}, ${esc(team(x.b).region)} ${x.wb}` : "The series has not started"}. Best of ${2 * (x.n || 4) - 1}; the ${esc(team(o.hi != null ? o.hi : pct(team(x.a)) >= pct(team(x.b)) ? x.a : x.b).name)} have home court.${mine ? "" : " You are not in this series."}</p>${stOddsHtml(x, o)}${box}`;
+}
+SHEETS.stser = stSeriesSheet;
+ACTS.stser = (d) => { const a = +d.ta, b = +d.tb, x = stLive(a, b); if (x) stOdds(x); UI.sheet = { k: "stser", a, b, id: "ser" + a + "-" + b }; };
+
+/* ---------- series story (C8) ----------
+   When one of your playoff series ends, its story: the game finds the player of the series (endSeason's Finals MVP
+   value, from the series' box scores: (pts + .7 reb + 1.1 ast + 1.5 (stl + blk)) a game, for the winner's players with
+   at least half the games) and the turning point (the game after which the winner led the series for good, a comeback
+   from two games down, or the closest game of a sweep, plus the biggest comeback by quarter), and Claude writes around
+   them. Box scores can be missing (IndexedDB failed and the page was reloaded): then the story uses the scores only.
+   Stories have the Keep button, so they stay in the scrapbook after the next season wipes the bracket. */
+function stMine() {
+	if (!G || !G.po) return [];
+	const live = G.phase === "playoffs" ? (G.po.series || []).filter((x) => x.wa === (x.n || 4) || x.wb === (x.n || 4)).map((x) => ({ ...x, r: G.po.round })) : [];
+	return [...(G.po.done || []), ...live].filter((x) => x.a === G.userTid || x.b === G.userTid);
+}
+// Every game of a finished series in order, with its box score when this device has it.
+function stGames(x) {
+	const out = [];
+	for (const dk of Object.keys(G.sc || {}).map(Number).filter((d) => d >= 1000).sort((p, q) => p - q)) (G.sc[dk] || []).forEach((g, gi) => {
+		if (!((g[0] === x.a && g[1] === x.b) || (g[0] === x.b && g[1] === x.a))) return;
+		const bx = (BX.day(dk) || [])[gi], box = bx && bx.h === g[0] && bx.a === g[1] && bx.hs === g[2] && bx.as === g[3] ? bx : null;
+		const lg = G.log.find((l) => l.d === dk && l.gi === gi);
+		out.push({ dk, gi, h: g[0], a: g[1], hs: g[2], as: g[3], w: g[2] > g[3] ? g[0] : g[1], box, pl: lg && lg.pl });
+	});
+	return out;
+}
+function stStoryFacts(x) {
+	const gs = stGames(x), W = x.wa > x.wb ? x.a : x.b, L = W === x.a ? x.b : x.a, all = gs.length && gs.every((g) => g.box), ab = (tid) => team(tid).ab;
+	// player of the series
+	const tot = new Map();
+	if (all) for (const g of gs) [[g.h, g.box.b[0]], [g.a, g.box.b[1]]].forEach(([tid, rows]) => { for (const r of rows) { if (!(r[1] > 0)) continue; const t = tot.get(r[17]) || { id: r[17], n: r[0], tid, gp: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0 }; t.gp++; t.pts += r[2]; t.reb += r[3]; t.ast += r[4]; t.stl += r[5]; t.blk += r[6]; tot.set(r[17], t); } });
+	const val = (t) => (t.pts + .7 * t.reb + 1.1 * t.ast + 1.5 * (t.stl + t.blk)) / t.gp, line = (t) => `${f1(t.pts / t.gp)} pts, ${f1(t.reb / t.gp)} reb, ${f1(t.ast / t.gp)} ast a game over ${t.gp} game${t.gp > 1 ? "s" : ""}`;
+	const pos = all ? [...tot.values()].filter((t) => t.tid === W && t.gp >= Math.ceil(gs.length / 2)).sort((p, q) => val(q) - val(p))[0] : null;
+	// the turning point
+	let sw = 0, sl = 0, k = -1, worst = 0, at = "", tie = 0; const after = [];
+	gs.forEach((g, i) => { const before = sw - sl; if (g.w === W) sw++; else sl++; after.push([sw, sl]); if (before <= 0 && sw - sl > 0) { k = i; tie = before === 0 ? sw - 1 : 0; } if (sl - sw > worst) { worst = sl - sw; at = `${sw}-${sl}`; } });
+	const nm = (tid) => team(tid).name, sc = (g) => (g.w === g.h ? `${g.hs}-${g.as}` : `${g.as}-${g.hs}`);
+	let turning = "";
+	if (worst >= 2) turning = `The ${nm(W)} came back from ${at} down in the series.`;
+	if (k > 0) turning += `${turning ? " " : ""}Game ${k + 1}: with the series tied ${tie}-${tie}, the ${nm(W)} won ${sc(gs[k])} and never gave the lead back.`;
+	else if (gs.length) { const g = gs.filter((y) => y.w === W).sort((p, q) => Math.abs(p.hs - p.as) - Math.abs(q.hs - q.as))[0]; if (g) turning += `${turning ? " " : ""}The ${nm(W)} led from Game 1; the ${nm(L)} came closest in Game ${gs.indexOf(g) + 1}, losing ${sc(g)}.`; }
+	if (all) {
+		let big = null;
+		for (const [i, g] of gs.entries()) { if (g.w !== W) continue; const me = g.w === g.h ? g.box.q[0] : g.box.q[1], th = g.w === g.h ? g.box.q[1] : g.box.q[0]; let cm = 0, ct = 0; for (let q = 0; q < Math.min(3, me.length); q++) { cm += me[q]; ct += th[q]; if (ct - cm > (big ? big.d : 9)) big = { g: i + 1, d: ct - cm, q: q + 1 }; } }
+		if (big) turning += ` In Game ${big.g} they were ${big.d} points down after ${["one quarter", "two quarters", "three quarters"][big.q - 1]} and still won.`;
+	}
+	const top = (rows, tid) => `${ab(tid)}: ${rows.filter((r) => r[1] > 0).sort((p, q) => q[2] - p[2]).slice(0, 3).map((r) => `${r[0]} ${r[2]}`).join(", ")}`;
+	const plan = (g) => (g.pl ? `you ${planText(g.pl[0], 1).replace("played their", "played your")}; they ${planText(g.pl[1], 1)}` : "");
+	const o = ST.odds[`${G.season}:${x.r}:${x.a}:${x.b}:0-0`], oo = o && o.st === "done" ? o : null;
+	const tops = (tid) => [...tot.values()].filter((t) => t.tid === tid).sort((p, q) => q.pts - p.pts).slice(0, 3).map((t) => `${t.n} (${ab(tid)}): ${line(t)}`);
+	return {
+		facts: { season: seasonName(G.season), round: ROUND[x.r] || "Playoffs", best: 2 * (x.n || 4) - 1, winner: stFull(W), loser: stFull(L), score: `${Math.max(x.wa, x.wb)}-${Math.min(x.wa, x.wb)}`, yours: W === G.userTid ? "won" : "lost", boxes: !!all,
+			games: gs.map((g, i) => ({ g: i + 1, home: stFull(g.h), score: `${ab(g.h)} ${g.hs}, ${ab(g.a)} ${g.as}`, ot: g.box ? g.box.q[0].length > 4 : false, top: g.box ? [top(g.box.b[0], g.h), top(g.box.b[1], g.a)] : [], plan: plan(g) })),
+			totals: all ? [...tops(W), ...tops(L)] : [], pos: pos ? { n: pos.n, t: ab(W), line: line(pos) } : null, turning, odds: oo ? `the game gave ${stOddsWords(x, oo).odds}, most likely ${stOddsWords(x, oo).pick}` : "" },
+		gs, pos, posLine: pos ? `${pos.n} (${ab(W)}), ${line(pos)}` : "", turning, all };
+}
+const stStoryKey = (x) => `seriesstory:${G.season}:${x.r}:${x.a}:${x.b}`;
+AIF.seriesstory = (key) => { const [, s, r, a, b] = key.split(":"), x = stMine().find((y) => y.r === +r && y.a === +a && y.b === +b); if (!x || +s !== G.season) return null; return stFit("seriesstory", stStoryFacts(x).facts, [(f) => f.games.forEach((g) => { g.plan = ""; }), (f) => { f.totals = []; }]); };
+function stStoryFactsHtml(posLine, turning) { return `<div class="st-facts">${posLine ? `<span><b>Player of the series</b> (the game's pick): ${esc(posLine)}</span>` : '<span class="note">No player of the series: the box scores of these games are not on this device.</span>'}${turning ? `<span><b>Turning point</b> (the game's): ${esc(turning)}</span>` : ""}</div>`; }
+ST_INFO.seriesstory = (key) => { const [, , r, a, b] = key.split(":"), x = stMine().find((y) => y.r === +r && y.a === +a && y.b === +b); if (!x) return {}; const W = x.wa > x.wb ? x.a : x.b, L = W === x.a ? x.b : x.a, F = stStoryFacts(x); return { about: `${team(W).ab} beat ${team(L).ab} ${Math.max(x.wa, x.wb)}–${Math.min(x.wa, x.wb)} · ${ROUND[x.r] || "Playoffs"}`, data: { pos: F.posLine, turning: F.turning } }; };
+ST_SHOW.seriesstory = (piece) => (piece.data ? stStoryFactsHtml(piece.data.pos, piece.data.turning) : "") + aiText(piece.text, true);
+SHEETS.ststory = (sh) => {
+	const x = stMine().find((y) => y.r === sh.r && y.a === sh.a && y.b === sh.b); if (!x) return '<h2 class="d">Series story</h2><p class="note">This series is no longer in this season\'s playoffs.</p>';
+	if (!bxNeed()) return '<h2 class="d">Series story</h2><p class="note">Loading the box scores…</p>';
+	const F = stStoryFacts(x), W = x.wa > x.wb ? x.a : x.b, L = W === x.a ? x.b : x.a, key = stStoryKey(x);
+	return `<h2 class="d">${esc(team(W).ab)} beat ${esc(team(L).ab)} ${Math.max(x.wa, x.wb)}–${Math.min(x.wa, x.wb)} <small>${esc(ROUND[x.r] || "Playoffs")}</small></h2>
+	<div class="list">${F.gs.map((g, i) => `<div data-a="gbox" data-d="${g.dk}" data-i="${g.gi}" style="cursor:pointer"><span>Game ${i + 1} <span class="sub" style="display:inline">at ${esc(team(g.h).ab)}</span></span><b>${esc(team(g.a).ab)} ${g.as}, ${esc(team(g.h).ab)} ${g.hs} ›</b></div>`).join("")}</div>
+	${stStoryFactsHtml(F.posLine, F.turning)}${F.all ? "" : '<p class="note">Some box scores of this series are not on this device, so the story uses the scores only.</p>'}
+	${aiBox(key, { btn: "Write the story of the series", about: "Sends every game's score, the top scorers, your game plans, the player of the series and the turning point to Claude, which writes the story. Keep it to save it in your scrapbook.", wait: "Writing the series story…", by: "Written by Claude from the series' scores and box scores. The player of the series and the turning point are the game's.", head: true })}`;
+};
+ACTS.ststory = (d) => { UI.sheet = { k: "ststory", r: +d.r, a: +d.ta, b: +d.tb, id: `sy${d.r}-${d.ta}-${d.tb}` }; };
+
+// League > Playoffs: previews of the live series (yours first) and the stories of your finished ones.
+addSlot("league-bottom", (tab) => {
+	if (tab !== "playoffs" || !G.po) return "";
+	const live = G.phase === "playoffs" ? G.po.series.filter((x) => x.wa < (x.n || 4) && x.wb < (x.n || 4)).sort((p, q) => (q.a === G.userTid || q.b === G.userTid) - (p.a === G.userTid || p.b === G.userTid)) : [], mine = stMine().slice().reverse();
+	const row = (x) => `<button class="st-row${x.a === G.userTid || x.b === G.userTid ? " me" : ""}" data-a="stser" data-ta="${x.a}" data-tb="${x.b}"><span><b>${esc(team(x.a).ab)} ${x.wa}–${x.wb} ${esc(team(x.b).ab)}</b><span class="sub">${ST.odds[stOddsKey(x)] && ST.odds[stOddsKey(x)].st === "done" ? "The game's odds: " + esc(stOddsWords(x, ST.odds[stOddsKey(x)]).odds) : "Preview with the game's odds"}</span></span><span class="mute">›</span></button>`;
+	const srow = (x) => { const W = x.wa > x.wb ? x.a : x.b, L = W === x.a ? x.b : x.a; return `<button class="st-row" data-a="ststory" data-r="${x.r}" data-ta="${x.a}" data-tb="${x.b}"><span><b>${esc(team(W).ab)} beat ${esc(team(L).ab)} ${Math.max(x.wa, x.wb)}–${Math.min(x.wa, x.wb)}</b><span class="sub">${esc(ROUND[x.r] || "Playoffs")} · ${AI[stStoryKey(x)] && AI[stStoryKey(x)].st === "done" ? "Story written" : "Read the story of the series"}</span></span><span class="mute">›</span></button>`; };
+	return (live.length ? `<section><h2 class="d">Series previews</h2><p class="note">Tap a series for the game's odds (it plays the series out 400 times) and a preview written around them.</p><div class="list">${live.map(row).join("")}</div></section>` : "") +
+		(mine.length ? `<section><h2 class="d">Your series stories</h2><div class="list">${mine.map(srow).join("")}</div></section>` : "");
+});
+// Home: your live series (preview), and the story of the one that just ended.
+addSlot("home-top", () => {
+	if (!G.po || !["playoffs", "draft"].includes(G.phase)) return "";
+	let h = "";
+	const x = G.phase === "playoffs" ? G.po.series.find((y) => (y.a === G.userTid || y.b === G.userTid) && y.wa < (y.n || 4) && y.wb < (y.n || 4)) : null;
+	if (x) { const o = ST.odds[stOddsKey(x)]; h += `<section><h2 class="d">Your series <small>${esc(ROUND[G.po.round])}</small></h2><p class="note">${esc(team(x.a).region)} ${x.wa}, ${esc(team(x.b).region)} ${x.wb}.${o && o.st === "done" ? " The game's odds: " + esc(stOddsWords(x, o).odds) + "." : ""}</p><button class="btn alt" data-a="stser" data-ta="${x.a}" data-tb="${x.b}">Series preview with the game's odds</button></section>`; }
+	const d = stMine().slice(-1)[0];
+	if (d && !x) { const W = d.wa > d.wb ? d.a : d.b, L = W === d.a ? d.b : d.a; h += `<section><h2 class="d">Your series is over</h2><p class="note">The ${esc(team(W).name)} beat the ${esc(team(L).name)} ${Math.max(d.wa, d.wb)}–${Math.min(d.wa, d.wb)} in the ${esc((ROUND[d.r] || "playoffs").toLowerCase())}.</p><button class="btn alt" data-a="ststory" data-r="${d.r}" data-ta="${d.a}" data-tb="${d.b}">Read the story of the series</button></section>`; }
+	return h;
+});
+
+window.STORIES = { ST, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts };

@@ -34,3 +34,4 @@
 .st-team > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .st-team p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; }
 .st-team.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
+.st-row.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }

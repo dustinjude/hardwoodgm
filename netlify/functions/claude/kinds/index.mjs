@@ -17,5 +17,7 @@ export { default as news } from './news.mjs';
 export { default as preseason } from './preseason.mjs';
 export { default as recap } from './recap.mjs';
 export { default as scout } from './scout.mjs';
+export { default as series } from './series.mjs';
+export { default as seriesstory } from './seriesstory.mjs';
 export { default as trade } from './trade.mjs';
 export { default as yearbook } from './yearbook.mjs';

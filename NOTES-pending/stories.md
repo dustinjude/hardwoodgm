@@ -126,3 +126,62 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 - **Test**: `tests/stories-preseason.mjs` (in run-all). `tests/fn-claude.mjs` case 10.
 - **On the phone**: start a league (or a new season): Home shows "Season preview" for the first two weeks › Read the
   season preview. After the season: League › History › the season › Read the preseason preview again.
+
+## C6 Playoff series preview with the game's odds
+
+- **Odds** (`stOdds(x)`, `stSeriesOdds`): 400 practice games (`ST_PRACTICE`) between the two teams with the day's
+  rotations (`dayCtx()`, tight in the playoffs), alternating arenas (200 each), `makeGame(home, away, ctx, -1, {})`
+  stepped to the end without `finish()`, so no stats, records, box scores or injuries are touched (the test compares
+  the league before and after). Run in chunks of 25 (`ST_CHUNK`) with `setTimeout`, painting "Playing the series out:
+  N of 400 practice games…" into the sheet. Each team's chance at home and away (with a +1/+2 smoothing) then gives the
+  exact chance of every result from the current score, using playoffDay's home order: the better record hosts games
+  1, 2, 5 and 7 (`[0, 1, 4, 6]`), or 1 and 3 when 2 wins are needed. The favourite is the team over 50%; the pick is
+  its most likely result ("Golden State in 5"). Percentages rounded and kept between 1% and 99%. Cached per series and
+  score (`ST.odds["<season>:<round>:<a>:<b>:<wa>-<wb>"]`), so a fresh preview is offered after every game.
+  Measured: 400 games in about 240 ms in headless Chrome on this container.
+- **Kind** `series` (`kinds/series.mjs`): streamed prose, effort `low`, `maxChars` 3000. A headline and three short
+  paragraphs (~180 words): edges, who to watch, each coach's plan. "Its odds and its pick are fixed facts: give them
+  as stated, never pick the other team and never give odds or a prediction of your own." Real seasons from hist.json
+  are the only real-life facts allowed; `NO_REAL`, `PLAIN`.
+- **Facts** (`AIF.series`, key `series:<season>:<round>:<a>:<b>:<wa>-<wb>`; null when the series has moved on or
+  the odds are not done): round, best of, score, home court, the odds and pick strings exactly as shown, this season's
+  head-to-head (regular-season `G.sc`), and per team: record, conference seed, team rating, `identity()`, the six
+  scouting ranks, the coach's plan for this opponent (`planText(planFor())`), the rotation (9: planned minutes, per-game
+  line, styles, injuries, and for the top 4 their real seasons before the league from `realRows`, when hist.json has
+  loaded) and injured players outside the rotation.
+- **Where**: League › Playoffs (slot `league-bottom`, tab `playoffs`): "Series previews", every live series (yours
+  first, highlighted) with its odds once worked out; Home (slot `home-top`) during your series: "Your series" with
+  "Series preview with the game's odds". Both open `SHEETS.stser`: score, best of, home court, the odds box (bar and
+  both percentages, "Most likely: …", how the odds were made and that they are estimates), then the preview, drawn as
+  the headline and first paragraph with the rest under "Read more". It has the Keep button; a kept preview stores the
+  odds line as its `about`.
+
+## C8 Series story
+
+- **Your finished series** (`stMine`): `G.po.done` plus a finished series still in the live round; stories exist until
+  the next season starts (then only kept ones remain, in the scrapbook).
+- **The game's facts** (`stStoryFacts`, `stGames`): every game of the series from `G.sc` (playoff day keys ≥ 1000), in
+  order, with its box score from `BX.day` when it matches. Player of the series: endSeason's Finals MVP value
+  `(pts + .7 reb + 1.1 ast + 1.5 (stl + blk)) / games` from the series' box totals, among the winner's players with at
+  least half the games. Turning point: a comeback from two or more games down; the game after which the winner led the
+  series for good ("Game 5: with the series tied 2-2, the Kings won 108-104 and never gave the lead back."), or for a
+  wire-to-wire series the closest game the loser lost; plus the biggest comeback by quarter (10+ points down after one,
+  two or three quarters). Without every box score: no player of the series, no top scorers, a note on screen, scores
+  only.
+- **Kind** `seriesstory` (`kinds/seriesstory.mjs`): streamed, effort `low`, `maxChars` 3500. Headline and three or four
+  paragraphs (~250 words); the player of the series and turning point "already chosen" by the game; only these games and
+  numbers; `NO_REAL`, `PLAIN`. Facts: round, best of, result, won or lost, the game's pre-series odds if they were
+  worked out this visit, each game (home team, score, overtime, top three scorers a side, your game plans from
+  `G.log`), series averages for the top three a side, player of the series, turning point.
+- **Where**: Home (slot `home-top`) after your series ends (during the playoffs when you have no live series, and in
+  the draft phase): "Your series is over" › Read the story of the series; League › Playoffs: "Your series stories".
+  Both open `SHEETS.ststory`: every game (tap for its box score), the game's facts box, then the story with Keep.
+  A kept story stores `about` ("SAC beat GSW 4–2 · First round") and `data` (player of the series, turning point),
+  which the scrapbook draws above the text (`ST_SHOW.seriesstory`).
+- **Test** (both): `tests/stories-series.mjs` (in run-all): the odds math (50/50, a sweep 1 in 16, from 3-0, the
+  favourite, best of three), the practice games changing nothing, progress line, odds sent = odds shown, rotations and
+  plans, Read more, Keep with the odds, the Playoffs tab (8 series, yours first), a finished series' story (games,
+  player of the series on the winner, turning point, pre-series odds, plans), Keep, and the scores-only fallback.
+  `tests/fn-claude.mjs` case 10.
+- **On the phone**: reach the playoffs. Home › Your series › Series preview with the game's odds (or League ›
+  Playoffs › any series). When your series ends, Home › Read the story of the series › Write the story, then Keep.

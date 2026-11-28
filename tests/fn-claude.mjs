@@ -262,7 +262,14 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	reply = { text: JSON.stringify({ headline: "H", intro: "I", items: [{ k: "i1", text: "T" }] }) };
 	r = await call("realseason", { year: 2016, items: [] });
 	check("realseason: answers once with data for the game to check", r.status === 200 && r.json.data && r.json.data.items[0].k === "i1", r.json);
-	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// franchise story by era (C18)
+	x = rq("franchise", { team: "Boston Celtics", from: "2016–17", to: "2020–21", n: 2, earlier: ["1990–91 to 2015–16 · before this league"], yours: true, head: "2016–17 to 2020–21 · 250–160 · 5 playoff trips · 1 title", seasons: [{ s: "2016–17", name: "Boston Celtics", w: 53, l: 29, res: "won the title", you: true }], stars: [{ n: "A Guard", seasons: 5, span: "2016–17 to 2020–21", line: "25.0 pts, 4.0 reb, 6.0 ast", gp: 400, aw: ["MVP 2016–17"] }], picks: ["2018 draft, pick 3: A Forward"] });
+	check("franchise: low effort, streamed, one short chapter inside Netlify's 60 s", x.p.output_config.effort === "low" && x.K.stream && !x.K.schema && x.K.maxChars <= 4000 && x.K.timeoutMs < 60000 && /150 to 300 words/.test(x.sys), x.K);
+	check("franchise: records and titles are the game's; no real results before the league; shared rules", rules(x.sys) && /The records, results and titles are the game's/.test(x.sys) && /never say how a season ended, whether the team made the playoffs or won anything/.test(x.sys), x.sys.slice(-400));
+	check("franchise: facts carry earlier headings, seasons, stars with awards and picks", /Chapter 2: 2016–17 to 2020–21\. This is the reader's team\./.test(x.c) && /Earlier chapters/.test(x.c) && /2016–17 Boston Celtics: 53-29, won the title \(the reader ran the team\)/.test(x.c) && /A Guard: 5 seasons .* MVP 2016–17/.test(x.c) && /pick 3: A Forward/.test(x.c), x.c);
+	x = rq("franchise", { team: "Oklahoma City Thunder", from: "1989–90", to: "1999–00", before: true, n: 1, seasons: [{ s: "1989–90", name: "Seattle SuperSonics", players: ["A Forward 20.0 pts, 7.0 reb, 2.0 ast in 80 games"] }] });
+	check("franchise: the real years before the league are rosters and stats only", /real rosters and real stats only; no real results/.test(x.c) && /1989–90 Seattle SuperSonics: A Forward 20\.0 pts/.test(x.c) && !/wins-losses/.test(x.c), x.c);
+	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "franchise"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

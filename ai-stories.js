@@ -1015,4 +1015,143 @@ addSlot("history-season", (S) => {
 	${aiBox(key, { btn: "Compare with real life", about: "Sends these lines to Claude, which writes a headline and a line on each. Real-life facts stay limited to the ones shown here.", wait: "Comparing with the real season…", by: "Written by Claude around the game's real and league numbers.", show: (r) => { const C = stRealCheck(r.data, X); return stRealHtml(X, C) + (C.dropped.length ? `<p class="note">${C.dropped.length} line${C.dropped.length > 1 ? "s" : ""} left out: ${C.dropped.length > 1 ? "they named" : "it named"} someone the game did not send.</p>` : ""); } })}</section>`;
 });
 
-window.STORIES = { ST, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+/* ---------- franchise story by era (C18) ----------
+   Any team's roster page, once it has three seasons in this league: the franchise's story, one chapter an era. The
+   game cuts its seasons (t.hist) into eras where it goes from missing the playoffs to making them or back (runs shorter
+   than two seasons join the one before, at most ST_ERA_MAX eras, none longer than ST_ERA_LONG seasons), and splits at
+   the season you took over. A real-player league that started after 1990 gets a first chapter for the real years
+   before it: real rosters and real stats only, since the game has no real standings or titles. Each chapter is its own
+   call (so every reply is short, inside Netlify's 60 s and the 16 KB body limit), asked one after the other; each
+   heading's seasons, record and titles are printed by the game from t.hist. The story is kept as it is written (KEEP
+   "franchise", key = the franchise id), so it survives leaving the page; five seasons later "Add the latest chapter"
+   writes the seasons since. */
+const ST_ERA_MAX = 6, ST_ERA_LONG = 10, ST_FR = { fresh: 5 };   // fresh: seasons before "Add the latest chapter"
+const stFrKey = (fr) => String(fr).replace(/[:|]/g, "_");
+const stFrTeam = (fr) => G.teams.find((t) => stFrKey(t.fr) === fr) || null;
+// Seasons the user ran this team (their current job).
+function stTenure(t) { if (t.tid !== G.userTid) return null; const yrs = (G.owner && G.owner.yrs) || 0, rows = (t.hist || []).slice().sort((a, b) => a[0] - b[0]); return yrs ? rows.slice(-yrs).map((x) => x[0]) : []; }
+// The game's eras over these t.hist rows: [{ from, to }].
+function stEras(rows, splitAt) {
+	rows = rows.slice().sort((a, b) => a[0] - b[0]); if (!rows.length) return [];
+	let runs = [];
+	for (const x of rows) { const up = x[3] >= 1, r = runs[runs.length - 1]; if (r && r.up === up && x[0] !== splitAt) { r.to = x[0]; r.n++; } else runs.push({ from: x[0], to: x[0], n: 1, up, cut: x[0] === splitAt }); }
+	const join = (k) => { runs[k - 1].to = runs[k].to; runs[k - 1].n += runs[k].n; runs.splice(k, 1); };
+	for (let k = 1; k < runs.length;) { if (runs[k].n < 2 && !runs[k].cut) join(k); else k++; }
+	if (runs.length > 1 && runs[0].n < 2 && !runs[1].cut) { runs[1].from = runs[0].from; runs[1].n += runs[0].n; runs[1].up = runs[0].up; runs.shift(); }
+	for (let k = 1; k < runs.length;) { if (runs[k].up === runs[k - 1].up && !runs[k].cut) join(k); else k++; }   // a blip absorbed: the runs around it are one era
+	while (runs.length > ST_ERA_MAX) { let best = 1; for (let k = 2; k < runs.length; k++) if (runs[k - 1].n + runs[k].n < runs[best - 1].n + runs[best].n) best = k; runs[best - 1].to = runs[best].to; runs[best - 1].n += runs[best].n; runs.splice(best, 1); }
+	const out = [];
+	for (const r of runs) { const parts = Math.ceil(r.n / ST_ERA_LONG); for (let k = 0; k < parts; k++) { const a = r.from + Math.round(k * r.n / parts), b = r.from + Math.round((k + 1) * r.n / parts) - 1; out.push({ from: a, to: b }); } }
+	return out;
+}
+// What the franchise was called and how its abbreviation read in season S (a season snapshot, else the real data).
+function stFrSeason(t, S) {
+	const snap = stKept("season", S), st = snap && snap.teams.find((x) => x.tid === t.tid), d = DATA["s" + S] && DATA["s" + S].teams.find((x) => x[8] === t.fr), d0 = DATA["s" + G.start] && DATA["s" + G.start].teams.find((x) => x[8] === t.fr);
+	const name = st ? st.region + " " + st.name : opt("timeline") && d && S >= G.start ? d[1] + " " + d[2] : stFull(t.tid);
+	return { name, abs: new Set([st && st.ab, t.ab, d && S >= G.start ? d[0] : null, d0 && d0[0]].filter(Boolean)) };
+}
+const stFrRes = (code) => ["missed the playoffs", "lost in the first round", "lost in the second round", "lost in the conference finals", "lost in the Finals", "won the title"][code] || "";
+// The game's heading for one chapter: seasons, record, playoff trips and titles from t.hist.
+function stFrHead(t, ch) {
+	if (ch.before) return `${seasonName(ch.from)} to ${seasonName(ch.to)} · before this league`;
+	const rows = (t.hist || []).filter((x) => x[0] >= ch.from && x[0] <= ch.to), w = rows.reduce((a, x) => a + x[1], 0), l = rows.reduce((a, x) => a + x[2], 0), ti = rows.filter((x) => x[3] === 5).length, po = rows.filter((x) => x[3] >= 1).length;
+	return `${ch.from === ch.to ? seasonName(ch.from) : seasonName(ch.from) + " to " + seasonName(ch.to)} · ${w}–${l} · ${po ? po + " playoff trip" + (po > 1 ? "s" : "") : "no playoffs"}${ti ? " · " + ti + " title" + (ti > 1 ? "s" : "") : ""}`;
+}
+// The chapters still to write: every era after `upto` (and the real years before the league, first time only).
+function stFrPlan(t, upto) {
+	const rows = (t.hist || []).filter((x) => upto == null || x[0] > upto), ten = stTenure(t), out = [];
+	if (upto == null && !G.fake) { let first = 0; for (let y = 1990; y < G.start; y++) if (DATA["s" + y] && DATA["s" + y].teams.some((x) => x[8] === t.fr)) { first = y; break; } if (first) out.push({ from: first, to: G.start - 1, before: true }); }
+	for (const e of stEras(rows, ten && ten.length && ten[0] > G.start ? ten[0] : null)) out.push(e);
+	return out.map((ch) => ({ ...ch, key: `franchise:${stFrKey(t.fr)}:${ch.before ? "b" : ""}${ch.from}-${ch.to}` }));
+}
+// The players who made an era: their rows for this team in those seasons (players still in the league, and the
+// notable retirees the game kept), with the awards they won here.
+function stFrStars(t, from, to) {
+	const by = new Map(), seasons = [];
+	for (let S = from; S <= to; S++) seasons.push([S, stFrSeason(t, S)]);
+	const take = (id, n, h) => { for (const x of h || []) { const se = seasons.find((y) => y[0] === x[0]); if (!se || !se[1].abs.has(x[1])) continue; const o = by.get(id) || { id, n, seasons: [], gp: 0, pts: 0, reb: 0, ast: 0, aw: [] }; o.seasons.push(x[0]); o.gp += x[3]; o.pts += x[5]; o.reb += x[6]; o.ast += x[7]; by.set(id, o); } };
+	for (const p of G.players) take(p.id, p.n, p.h);
+	const L = stList("career"); if (L) for (const r of L.values()) if (!by.has(r.id)) take(r.id, r.n, r.h);
+	const AW = [["mvp", "MVP"], ["fmvp", "Finals MVP"], ["dpoy", "Defensive Player of the Year"], ["roy", "Rookie of the Year"], ["six", "Sixth Man"], ["mip", "Most Improved"]];
+	for (const o of by.values()) for (const S of o.seasons) { const H = G.history.find((h) => h.s === S) || {}; for (const [k, l] of AW) if (H[k] === o.n) o.aw.push(`${l} ${seasonName(S)}`); if ((H.all || []).includes(o.n)) o.aw.push(`All-League ${seasonName(S)}`); }
+	return [...by.values()].sort((a, b) => b.pts - a.pts);
+}
+function stFrFacts(key) {
+	const m = /^franchise:([^:]+):(b?)(\d{4})-(\d{4})$/.exec(key); if (!m) return null;
+	const t = stFrTeam(m[1]); if (!t) return null;
+	const before = !!m[2], from = +m[3], to = +m[4], plan = stFrRun(t) || { chapters: stFrPlan(t, null) }, idx = plan.chapters.findIndex((c) => c.key === key);
+	const kept = stKept("franchise", stFrKey(t.fr)) || { chapters: [] };
+	const earlier = [...(kept.chapters || []), ...plan.chapters.slice(0, Math.max(0, idx))].filter((c, i, a) => a.findIndex((y) => y.from === c.from && !!y.before === !!c.before) === i && (c.before || c.to < from)).map((c) => stFrHead(t, c));
+	const f = { team: stFull(t.tid), from: seasonName(from), to: seasonName(to), before, n: idx + 1 + (kept.chapters || []).length, earlier, yours: t.tid === G.userTid };
+	if (before) {
+		f.seasons = [];
+		for (let y = from; y <= to; y++) {
+			const D = DATA["s" + y]; if (!D) continue; const ti = D.teams.findIndex((x) => x[8] === t.fr); if (ti < 0) continue;
+			const ps = D.rows.filter((r) => r[1] === ti).map((r) => { const b = DATA.players[r[0]], i = PIDX ? PIDX[b[0] + "|" + b[1]] : null, x = i != null && HIST && HIST[i] ? HIST[i].find((z) => z[0] === y) : null; return x && x[3] > 0 ? { n: b[0], gp: x[3], pts: x[5], reb: x[6], ast: x[7] } : null; }).filter(Boolean).sort((a, b) => b.pts / b.gp - a.pts / a.gp).slice(0, 3);
+			f.seasons.push({ s: seasonName(y), name: D.teams[ti][1] + " " + D.teams[ti][2], players: ps.map((p) => `${p.n} ${stPg3(p.gp, p.pts, p.reb, p.ast)} in ${p.gp} games`) });
+		}
+		if (!HIST) f.noStats = true;
+		return stFit("franchise", f, [(x) => x.seasons.forEach((y) => { y.players = y.players.slice(0, 2); }), (x) => { x.seasons = x.seasons.filter((y, i) => i % 2 === 0 || i === x.seasons.length - 1); }]);
+	}
+	const rows = (t.hist || []).filter((x) => x[0] >= from && x[0] <= to).sort((a, b) => a[0] - b[0]), ten = new Set(stTenure(t) || []);
+	f.seasons = rows.map((x) => ({ s: seasonName(x[0]), name: stFrSeason(t, x[0]).name, w: x[1], l: x[2], res: stFrRes(x[3]), you: ten.has(x[0]) }));
+	f.head = stFrHead(t, { from, to });
+	f.stars = stFrStars(t, from, to).slice(0, 8).map((o) => ({ n: o.n, seasons: o.seasons.length, span: `${seasonName(Math.min(...o.seasons))} to ${seasonName(Math.max(...o.seasons))}`, line: stPg3(o.gp, o.pts, o.reb, o.ast), gp: o.gp, aw: o.aw.slice(0, 6) }));
+	f.picks = (G.drafts || []).filter((d) => d.s >= from && d.s <= to).flatMap((d) => { const ab = stFrSeason(t, d.s).abs; return d.p.filter((y) => ab.has(y[1]) && y[0] <= 10).map((y) => `${d.s} draft, pick ${y[0]}: ${y[2]}`); }).slice(0, 6);
+	return stFit("franchise", f, [(x) => { x.stars = x.stars.slice(0, 5); }, (x) => { x.picks = []; }]);
+}
+AIF.franchise = (key) => stFrFacts(key);
+// A run of chapters being written: ST.fr[fr] = { chapters, i, done: Set of keys }.
+const stFrRun = (t) => (ST.fr && ST.fr[stFrKey(t.fr)]) || null, stFrBusy = () => !!ST.fr && Object.keys(ST.fr).length > 0;
+function stFrSave(t, ch, text, goal) {
+	const fr = stFrKey(t.fr), kept = stKept("franchise", fr) || { v: 1, fr, chapters: [] };
+	const chapters = (kept.chapters || []).filter((c) => !(c.from === ch.from && !!c.before === !!ch.before)).concat([{ from: ch.from, to: ch.to, before: !!ch.before, text }]).sort((a, b) => (a.before ? 0 : 1) - (b.before ? 0 : 1) || a.from - b.from);
+	const upto = Math.max(kept.upto || 0, ...chapters.filter((c) => !c.before).map((c) => c.to));
+	stPut("franchise", fr, { v: 1, fr, team: stFull(t.tid), chapters, upto: upto || null, goal: Math.max(goal || 0, kept.goal || 0) || null, made: Date.now() });
+}
+// A chapter finished (from the run's watch, or the box's own Try again): keep it and ask for the next one.
+function stFrDone(key, r) {
+	const m = /^franchise:([^:]+):/.exec(key), t = m && stFrTeam(m[1]), run = t && stFrRun(t); if (!t || !r || r.st !== "done" || !r.text) return;
+	const ch = run ? run.chapters.find((c) => c.key === key) : null; if (!ch || run.done.has(key)) return;
+	run.done.add(key); stFrSave(t, ch, r.text, run.goal);
+	const next = run.chapters.find((c) => !run.done.has(c.key));
+	if (next) { stAsk(next.key); stWatch(next.key, (x) => stFrDone(next.key, x)); } else { delete ST.fr[stFrKey(t.fr)]; toast("The franchise story is written and kept on this phone."); }
+	stRender();
+}
+ST_DONE.franchise = (key, r) => stFrDone(key, r);
+ST_AUTO.franchise = () => '<p class="note">Kept with the franchise story on this phone.</p>';
+ACTS.stfr = (d) => {
+	const t = team(+d.tid); if (!t) return; const fr = stFrKey(t.fr), id = G.id;
+	stNeed([["franchise", fr]]).then(() => {
+		if (!G || G.id !== id) return;
+		const kept = stKept("franchise", fr), chapters = stFrPlan(t, kept ? kept.upto : null).filter((c) => !(kept && c.before && kept.chapters.some((y) => y.before)));
+		if (!chapters.length) return;
+		ST.fr = ST.fr || Object.create(null); ST.fr[fr] = { chapters, done: new Set(), goal: Math.max(0, ...chapters.filter((c) => !c.before).map((c) => c.to)) || null };
+		stAsk(chapters[0].key); stWatch(chapters[0].key, (x) => stFrDone(chapters[0].key, x)); stRender();
+	});
+};
+// A kept chapter: its first line (Claude's chapter title) is in the summary; the paragraphs below it.
+function stChapHtml(text, link) { const ls = String(text || "").split(/\n+/).map((x) => x.trim()).filter(Boolean); return (ls.length > 1 ? ls.slice(1) : ls).map((x) => `<p>${link(x)}</p>`).join(""); }
+on("load", () => { ST.fr = null; });
+function stFrSection(tid) {
+	const t = team(tid); if (!t || (t.hist || []).length < 3) return "";
+	const fr = stFrKey(t.fr), kept = stKept("franchise", fr), run = stFrRun(t); stList("career");
+	if (kept === undefined) return '<section><h2 class="d">Franchise story</h2><p class="note">Looking for its story…</p></section>';
+	const last = Math.max(...t.hist.map((x) => x[0])), first = Math.min(...t.hist.map((x) => x[0]));
+	const title = `<p class="note"><b>The ${esc(stFull(tid))}, ${seasonName(first)} to ${seasonName(last)}</b> · ${t.titles || 0} title${t.titles === 1 ? "" : "s"} in this league</p>`;
+	const link = stLinker("franchise:" + fr), keptHtml = (kept ? kept.chapters : []).filter((c) => !run || !run.chapters.some((y) => y.from === c.from && !!y.before === !!c.before)).map((c, i) => `<details class="st-fold st-chap"${i === 0 && !run ? " open" : ""}><summary><span><span class="sub">${esc(stFrHead(t, c))}</span>${esc(String(c.text).split("\n")[0].slice(0, 80))}</span></summary><div class="recap">${stChapHtml(c.text, link)}</div></details>`).join("");
+	let body = "";
+	if (run) {
+		body = run.chapters.map((c) => `<div class="st-chapw"><p class="sub">${esc(stFrHead(t, c))}</p>${AI[c.key] || run.done.has(c.key) ? aiBox(c.key, { btn: "Try this chapter again", about: "", wait: "Writing this chapter…", by: c.before ? "Written by Claude from the real rosters and real stats of those years (no real results)." : "Written by Claude from this league's seasons. The seasons, record and titles above are the game's.", head: true, show: (r) => stFolded(r.text, stLinker(c.key)) }) : '<p class="note">Next.</p>'}</div>`).join("");
+		body = `<p class="note">Claude is writing it one chapter at a time (${run.done.size} of ${run.chapters.length} done). Each chapter is kept as soon as it is finished, even if you leave this page.</p>${keptHtml}${body}`;
+	} else if (kept) {
+		const more = kept.upto && last - kept.upto >= ST_FR.fresh, unfinished = (kept.goal && (kept.upto || 0) < kept.goal) || !kept.upto;
+		body = `${keptHtml}${unfinished ? `<button class="btn alt" data-a="stfr" data-tid="${tid}">Finish the story</button><p class="note">The story stopped part way. This writes the chapters still missing.</p>` : more ? `<button class="btn alt" data-a="stfr" data-tid="${tid}">Add the latest chapter</button><p class="note">Writes the seasons since ${seasonName(kept.upto)} as new chapters.</p>` : `<p class="note">Written by Claude from this franchise's seasons; the headings are the game's. Kept on this phone. A new chapter can be added once ${ST_FR.fresh} more seasons are played${kept.upto ? ` (after ${seasonName(kept.upto + ST_FR.fresh)})` : ""}.</p>`}`;
+	} else body = `<button class="btn" data-a="stfr" data-tid="${tid}">Tell the franchise story</button><p class="note">Sends this franchise's seasons, its best players, awards and draft picks to Claude, which writes its story era by era, one chapter at a time${!G.fake && G.start > 1990 ? ", starting with the real years before your league" : ""}. It is kept on this phone.</p>`;
+	return `<section class="st-fr"><h2 class="d">Franchise story</h2>${title}${body}</section>`;
+}
+addSlot("roster-mine", (tid) => stFrSection(tid));
+addSlot("roster-team", (tid) => stFrSection(tid));
+ST_INFO.franchise = (key) => { const m = /^franchise:([^:]+):(b?)(\d{4})-(\d{4})$/.exec(key), t = m && stFrTeam(m[1]); return t ? { title: `${stFull(t.tid)}: ${stFrHead(t, { from: +m[3], to: +m[4], before: !!m[2] })}` } : {}; };
+
+window.STORIES = { ST, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

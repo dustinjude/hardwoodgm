@@ -44,3 +44,9 @@
 .st-cmp > .sub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
 .st-cmp p, .recap .st-cmp p { margin: 4px 0 0; font-size: 15px; }
 .st-cmps { margin-bottom: 10px; }
+/* franchise story: one folded chapter an era, the game's heading over Claude's title */
+.st-chap > summary { padding: 8px 0; }
+.st-chap > summary > span { display: flex; flex-direction: column; gap: 2px; font-weight: 700; }
+.st-chap > summary .sub { font-weight: 400; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.st-chapw { border-top: 1px solid var(--rule); padding-top: 8px; }
+.st-chapw > p.sub { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }

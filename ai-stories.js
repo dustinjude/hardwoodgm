@@ -1296,8 +1296,14 @@ on("trade", (x) => {
 	if (!x || !x.user) return;
 	const ids = [...(x.toA || []), ...(x.toB || [])], big = ids.map(byId).filter((p) => p && p.ovr >= 80);
 	if (!big.length) return;
-	const S = G.season, cur = stKept("pressmo", S) || { v: 1, s: S, trades: [] }, line = (G.news[0] && /^Trade: you send/.test(G.news[0].t)) ? G.news[0].t : "";
-	stPut("pressmo", S, { ...cur, trades: [...(cur.trades || []), { n: (cur.trades || []).length + 1, day: G.phase === "regular" ? G.day : -1, phase: G.phase, line, got: (x.toA || []).map(byId).filter(Boolean).map((p) => p.n), sent: (x.toB || []).map(byId).filter(Boolean).map((p) => p.n), big: big.map((p) => p.n) }].slice(-5) });
+	const S = G.season, id = G.id, line = (G.news[0] && /^Trade: you send/.test(G.news[0].t)) ? G.news[0].t : "";
+	const tr = { day: G.phase === "regular" ? G.day : -1, phase: G.phase, line, got: (x.toA || []).map(byId).filter(Boolean).map((p) => p.n), sent: (x.toB || []).map(byId).filter(Boolean).map((p) => p.n), big: big.map((p) => p.n) };
+	// (read what this season already kept first, so a trade right after a reload does not overwrite the earlier ones)
+	stNeed([["pressmo", S]]).then(() => {
+		if (!G || G.id !== id || G.season !== S) return;
+		const cur = stKept("pressmo", S) || { v: 1, s: S, trades: [] }, all = cur.trades || [];
+		stPut("pressmo", S, { ...cur, trades: [...all, { n: (all.length ? all[all.length - 1].n : 0) + 1, ...tr }].slice(-5) }); stRender();
+	});
 });
 // The moment the press wants you for now, if any: { id, kind, line, ... }.
 function stPressMoment() {
@@ -1361,14 +1367,15 @@ SHEETS.stpress = (sh) => {
 	h += Q.slice(0, st.picks.length).map((q, k) => `<div class="st-qa"><span class="sub">${esc(q.outlet)}</span><p><b>Q:</b> ${esc(q.q)}</p><p><b>You (${ST_TONE_L[q.answers[st.picks[k]].tone].toLowerCase()}):</b> “${esc(q.answers[st.picks[k]].text)}”</p></div>`).join("");
 	if (st.picks.length < Q.length) {
 		const q = Q[st.picks.length];
-		return h + `<div class="st-qa now"><span class="sub">Question ${st.picks.length + 1} of ${Q.length} · ${esc(q.outlet)}</span><p><b>${esc(q.q)}</b></p></div><p class="note">Pick your answer. What you say changes nothing in your league.</p>${q.answers.map((a, k) => `<button class="btn alt st-answer" data-a="stpressans" data-k="${k}"><b>${ST_TONE_L[a.tone]}:</b> ${esc(a.text)}</button>`).join("")}`;
+		return h + `<div class="st-qa now"><span class="sub">Question ${st.picks.length + 1} of ${Q.length} · ${esc(q.outlet)}</span><p><b>${esc(q.q)}</b></p></div><p class="note">Pick your answer. What you say changes nothing in your league.</p>${q.answers.map((a, k) => `<button class="btn alt st-answer" data-a="stpressans" data-q="${st.picks.length}" data-k="${k}"><b>${ST_TONE_L[a.tone]}:</b> ${esc(a.text)}</button>`).join("")}`;
 	}
 	const sk = stPressStoryKey(m, st.picks);
 	return h + `<h2 class="d" style="font-size:22px">Tomorrow's story</h2>${aiBox(sk, { btn: "Read tomorrow's story", about: "Sends your answers to Claude, which writes the next day's story. Only your own words are quoted.", wait: "The reporters are filing their stories…", by: "Written by Claude from this press conference and your season.", head: true })}`;
 };
 SHEETS.stpress.full = true;
 ACTS.stpress = () => { const m = stPressMoment(); if (!m) return; UI.sheet = { k: "stpress", m: m.id, id: "press" }; const key = stPressKey(m); if (!AI[key]) stAsk(key); };
-ACTS.stpressans = (d) => { const m = stPressMoment(); if (!m) return; const st = ST.press[stPressKey(m)]; if (st) st.picks.push(+d.k); UI.keepScroll = true; };
+// (data-q is the question the button answers: a quick second tap must not answer the next question too)
+ACTS.stpressans = (d) => { const m = stPressMoment(); if (!m) return; const st = ST.press[stPressKey(m)]; if (st && st.picks.length === +d.q && [0, 1, 2].includes(+d.k)) st.picks.push(+d.k); UI.keepScroll = true; };
 ACTS.stpressagain = () => { const m = stPressMoment(); if (!m) return; const key = stPressKey(m); delete AI[key]; ST.press[key] = { picks: [] }; stAsk(key); };
 addSlot("home-top", () => {
 	const m = stPressMoment(); if (!m) return "";

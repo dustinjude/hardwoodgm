@@ -6,7 +6,7 @@
 // game's Sign button; a player id opens his page; nonsense is left out); a follow-up carries the conversation and the
 // game's checks; "Ask again with the game's checks" sends them; a new conversation clears them; an old-style text reply
 // still shows; nothing in the league changes from here; the phone layout. Prints "ERRORS []" when everything held.
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, settle } from "./lib.mjs";
 const SHOTS = process.env.SHOTS || "tests/shots";
 const browser = await launch();
 const page = await phonePage(browser);
@@ -17,7 +17,8 @@ const ctl = await stubClaude(page, (c) => (c.kind === "ask" ? (answer === "text"
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 const tap = async (sel) => { const ok = await page.evaluate((s) => { const e = document.querySelector(s); if (!e) return false; e.click(); return true; }, sel); await sleep(500); return ok; };
 const box = () => page.evaluate(() => { const s = [...document.querySelectorAll("section")].find((x) => /^ask your assistant gm/i.test(x.innerText)); return s ? s.innerText : null; });
-const ask = async (q) => { await page.evaluate(() => { document.querySelector("#askq").value = ""; }); await page.type("#askq", q); await tap('[data-a="askgm"]'); await sleep(300); };
+// (typing waits for the screen to settle: Home draws itself again once the kept pieces it shows are read)
+const ask = async (q) => { await settle(page); await page.evaluate(() => { document.querySelector("#askq").value = ""; }); await page.type("#askq", q); await tap('[data-a="askgm"]'); await sleep(300); };
 await page.evaluate(() => { const HG = window.HG; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.playDays(10); HG.UI.tab = "home"; HG.render(); });
 const drawn = await page.evaluate(() => { const s = [...document.querySelectorAll("section")].find((x) => /^ask your assistant gm/i.test(x.innerText)); return !!s && !!s.querySelector("#askq") && !!s.querySelector('[data-a="askgm"]') && /checks every trade or signing/.test(s.innerText); });
 console.log("box drawn by the feature:", drawn);

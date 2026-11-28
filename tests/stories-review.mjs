@@ -33,6 +33,14 @@ const link = await ev(() => {
 });
 check(link && link.links === 2 && !link.logged.length, "a Jr. player in a reply links to his page both ways and is not logged as unknown", JSON.stringify(link));
 
+// ---------- a new league in the same visit: this area's replies from the last one are dropped ----------
+const drop = await ev(() => {
+	const H = window.HG, S = window.STORIES; H.AI["yearbook:2016:1"] = { st: "done", text: "Old league's yearbook" }; H.AI["pressq:2016:trade-1"] = { st: "done", data: {} }; S.ST.press["pressq:2016:trade-1"] = { picks: [2] };
+	H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS"));
+	return { yb: "yearbook:2016:1" in H.AI, pq: "pressq:2016:trade-1" in H.AI, picks: "pressq:2016:trade-1" in S.ST.press };
+});
+check(!drop.yb && !drop.pq && !drop.picks, "a new league in the same visit drops the story replies (and press answers) of the last one", JSON.stringify(drop));
+
 // ---------- the radio call: the faster writer for a late tap ----------
 const pick = await ev(() => {
 	const H = window.HG, S = window.STORIES;

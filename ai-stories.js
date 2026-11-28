@@ -74,11 +74,16 @@ function stNeed(pairs) {
 function stPut(kind, key, v) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, v); const L = ST.lists.get(kind); if (L && L.id === G.id) L.rows.set(String(key), v); return KEEP.put(kind, key, v); }
 function stDel(kind, key) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, null); const L = ST.lists.get(kind); if (L && L.id === G.id) L.rows.delete(String(key)); return KEEP.del(kind, key); }
 function stForget(id) { const pre = id == null ? "" : id + "|"; for (const k of [...ST.cache.keys()]) if (k.startsWith(pre)) ST.cache.delete(k); for (const [k, L] of [...ST.lists]) if (id == null || L.id === id) ST.lists.delete(k); }
-on("load", () => { stForget(null); ST.odds = Object.create(null); ST.ed = Object.create(null); ST.pv = Object.create(null); ST.desk = null; });
+// Replies live in memory (AI) under keys without the league in them ("yearbook:2016:1"), so when another league is
+// opened or a new one started in the same visit, this file's replies from the last league are dropped: otherwise
+// they would show (and be kept) in the new one. (The built-in kinds have the same keys; see the notes for the merge.)
+const ST_KINDS = new Set(Object.keys(ST_LABEL).filter((k) => !["recap", "news", "scout", "agent", "trade", "ask"].includes(k)));
+function stDropReplies() { for (const k of Object.keys(AI)) if (ST_KINDS.has(k.split(":")[0])) { delete AI[k]; delete AIO[k]; } ST.press = Object.create(null); ST.fr = null; }
+on("load", () => { stForget(null); stDropReplies(); ST.odds = Object.create(null); ST.ed = Object.create(null); ST.pv = Object.create(null); ST.desk = null; });
 on("leagueDelete", (id) => stForget(id));
 // A new league can reuse the id of a deleted one ("1"); KEEP forgets it, so must this.
-on("seasonStart", (season, first) => { if (first) stForget(G.id); });
-on("draftStart", (d) => { if (d && d.fantasy) stForget(G.id); });
+on("seasonStart", (season, first) => { if (first) { stForget(G.id); stDropReplies(); } });
+on("draftStart", (d) => { if (d && d.fantasy) { stForget(G.id); stDropReplies(); } });
 
 // The facts object made small enough to send: each trim function takes something out until it fits.
 function stFit(kind, facts, trims) {
@@ -1307,8 +1312,10 @@ on("trade", (x) => {
 	// (read what this season already kept first, so a trade right after a reload does not overwrite the earlier ones)
 	stNeed([["pressmo", S]]).then(() => {
 		if (!G || G.id !== id || G.season !== S) return;
-		const cur = stKept("pressmo", S) || { v: 1, s: S, trades: [] }, all = cur.trades || [];
-		stPut("pressmo", S, { ...cur, trades: [...all, { n: (all.length ? all[all.length - 1].n : 0) + 1, ...tr }].slice(-5) }); stRender();
+		try {
+			const cur = stKept("pressmo", S) || { v: 1, s: S, trades: [] }, all = cur.trades || [];
+			stPut("pressmo", S, { ...cur, trades: [...all, { n: (all.length ? all[all.length - 1].n : 0) + 1, ...tr }].slice(-5) }); stRender();
+		} catch (e) { stErr("press trade", e); }
 	});
 });
 // The moment the press wants you for now, if any: { id, kind, line, ... }.

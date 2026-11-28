@@ -142,7 +142,7 @@ function OF_goalProg(g) {
 	const t = team(G.userTid), done = G.phase !== "regular" && G.phase !== "playoffs", games = t.w + t.l;
 	if (g.k === "conf" || g.k === "finals" || g.k === "po") {
 		const need = g.k === "po" ? 1 : g.k === "conf" ? 3 : 4;
-		if (G.phase === "playoffs") { const out = !!G.ures, rd = G.po ? G.po.round : 0; if (out) return [G.ures, G.ures === "Champions" || (G.po.out && G.po.out[t.tid] >= need) ? "ok" : "no"]; if (G.ures === "" && rd >= need) return [`Met: playing in the ${ROUND[rd].toLowerCase()}`, "ok"]; return [`In the playoffs: ${ROUND[rd].toLowerCase()}`, ""]; }
+		if (G.phase === "playoffs") { const out = !!G.ures, rd = G.po ? G.po.round : 0; if (out) return [G.ures, G.ures === "Champions" || (G.po.out && G.po.out[t.tid] >= need) ? "ok" : "no"]; if (G.ures === "" && rd >= need) return [`Met: playing in the ${ROUND[rd].toLowerCase()}`, "ok"]; return [rd === 0 ? "In the play-in" : `In the playoffs: ${ROUND[rd].toLowerCase()}`, ""]; }
 		if (done) return ["", ""];
 		const st = standings(t.cid), r = st.indexOf(t) + 1, cut = g.k === "po" ? opt("pot") : g.k === "conf" ? Math.max(1, opt("pot") / 4) : 1, pace = games ? Math.round(t.w / games * NG()) : 0;
 		return [`${ORD(r)} in the ${t.cid ? "West" : "East"}${games ? `, on pace for ${pace} wins` : ""}`, games < 5 ? "" : r <= cut ? "ok" : "no"];

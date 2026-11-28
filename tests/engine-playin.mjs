@@ -72,20 +72,36 @@ await sleep(500);
 const r4 = await page.evaluate(() => {
 	const HG = window.HG, G = HG.G; HG.render(); const pl = (document.querySelector(".sheet") || {}).innerText || "";
 	HG.UI.tab = "home"; HG.UI.sheet = null; HG.render(); const home = document.querySelector("main").innerText;
-	return { home: /play-in/.test(home), log: /· play-in/.test(pl), logPo: /· playoffs/.test(pl), kinds: window.__kinds.filter((k) => !k.startsWith("regular")) };
+	// the schedule sheet, the Claude facts (recap, film room) and the team stats tell the play-in from the playoffs
+	HG.UI.sheet = { k: "sched" }; HG.render(); const rows = [...document.querySelectorAll(".sheet .list > div")].map((r) => r.innerText.replace(/\s+/g, " "));
+	const pin = G.log.map((g, i) => (g.d === 999 ? i : -1)).filter((i) => i >= 0), po = G.log.map((g, i) => (g.d >= 1000 ? i : -1)).filter((i) => i >= 0);
+	const sched = pin.every((i) => /· play-in/.test(rows[i])) && po.every((i) => /· playoffs/.test(rows[i]) && !/play-in/.test(rows[i]));
+	const rc = HG.AIF.recap(`recap:${G.season}:${pin[0]}`), film = window.STORIES.stFilmFacts(pin[0], false), T = G.tstat || { p: [], r: [] };
+	HG.UI.sheet = null; HG.render();
+	return { home: /play-in/.test(home), log: /· play-in/.test(pl), logPo: /· playoffs/.test(pl), kinds: window.__kinds.filter((k) => !k.startsWith("regular")),
+		sched, recap: rc && [rc.playin, rc.playoffs], film: film && film.result, tsPo: T.p[G.userTid] ? T.p[G.userTid][0] : 0, po: po.length, tsReg: T.r[G.userTid] ? T.r[G.userTid][0] : 0, reg: G.log.filter((g) => !g.po).length };
 });
 console.log("labels:", JSON.stringify(r4));
 if (!r4.home) fail("Home's last games do not say play-in");
 if (!r4.log || r4.logPo) fail("the player's game log does not say play-in (or says playoffs)");
 if (!r4.kinds.length || r4.kinds.some((k) => k !== "playin:999")) fail("gameEnd for the play-in: " + r4.kinds.join(","));
+if (!r4.sched) fail("the schedule sheet does not say play-in for the play-in game (or says it for a playoff game)");
+if (!r4.recap || r4.recap[0] !== true || r4.recap[1] !== false) fail("the recap facts call the play-in game a playoff game: " + JSON.stringify(r4.recap));
+if (!/ in the play-in$/.test(r4.film || "")) fail("the film room facts do not say play-in: " + r4.film);
+if (r4.tsPo !== r4.po || r4.tsReg !== r4.reg) fail(`team stats count the play-in: playoffs ${r4.tsPo} of ${r4.po}, regular season ${r4.tsReg} of ${r4.reg}`);
 
 // 3. A save in the middle of the play-in comes back after a reload and carries on.
 await setup(9);
 const before = await page.evaluate(() => { const HG = window.HG; HG.save(true); return { id: HG.G.id, at: HG.G.po.pin.at, m: window.pinMatch() }; });
 await page.reload({ waitUntil: "networkidle2" }); await sleep(900);
-const r5 = await page.evaluate(() => { const HG = window.HG, G = HG.G; const out = { pin: !!(G.po && G.po.pin), m: window.pinMatch(), card: /Your game: .+The winner plays once more for the eighth seed; the loser's season is over\./.test(document.querySelector("main").innerText) }; HG.playPlayoffs("round"); out.after = { pin: !!G.po.pin, series: G.po.series.length, round: G.po.round, ures: G.ures }; return out; });
+const r5 = await page.evaluate(() => { const HG = window.HG, G = HG.G; const out = { pin: !!(G.po && G.po.pin), m: window.pinMatch(), card: /Your game: .+The winner plays once more for the eighth seed; the loser's season is over\./.test(document.querySelector("main").innerText) };
+	// the pregame scouting facts and the owner's playoff goal say play-in, not playoffs
+	const n = HG.AD.AD_next(), pg = n && HG.AIF.pregame(`pregame:${G.season}:${G.phase}:${n.day}:${n.opp}:${n.h}`); out.pregame = pg ? pg.series : null; out.goal = OF_goalProg({ k: "po" })[0];
+	HG.playPlayoffs("round"); out.after = { pin: !!G.po.pin, series: G.po.series.length, round: G.po.round, ures: G.ures }; return out; });
 console.log("reload mid play-in:", JSON.stringify({ before, ...r5 }));
 if (!r5.pin || JSON.stringify(r5.m) !== JSON.stringify(before.m) || !r5.card) fail("the play-in did not survive a reload");
+if (!/^Play-in game: The winner plays once more for the eighth seed; the loser's season is over$/.test(r5.pregame || "")) fail("pregame facts during the play-in: " + r5.pregame);
+if (r5.goal !== "In the play-in") fail("the playoff goal during the play-in: " + r5.goal);
 if (r5.after.pin || r5.after.series !== 8 || r5.after.round !== 1) fail("finishing the play-in after a reload: " + JSON.stringify(r5.after));
 
 // 3b. Losing both: 7th place with a team made very weak loses 7 v 8, gets a second game (watched live), loses it, and

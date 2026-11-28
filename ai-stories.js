@@ -1217,8 +1217,8 @@ function stRadioFacts(i) {
 	const me = team(G.userTid), op = team(g.o), abs = [me.ab, op.ab], sc = (s) => `${abs[0]} ${s[0]}, ${abs[1]} ${s[1]}`, pre = st.from ? R.ev[st.from - 1] : null;
 	const top = pre && pre.bx ? pre.bx.map((rows, side) => rows.map((r, k) => [R.names[side][k], r[2]]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => `${x[0]} ${x[1]}`)) : [[], []];
 	const quarters = []; for (let q = 1; q <= 4; q++) { const last = R.ev.filter((e, k) => k < st.from && e.t < q * 720).pop(); if (last && R.ev.slice(0, st.from).some((e) => e.t >= q * 720)) quarters.push(`after ${ORD(q)} quarter: ${sc(last.s)}`); }
-	let series = "";
-	if (g.po && G.po) { const x = [...(G.po.series || []), ...(G.po.done || [])].find((y) => (y.a === G.userTid && y.b === g.o) || (y.b === G.userTid && y.a === g.o)); if (x) { const later = G.log.slice(i + 1).filter((l) => l.po && l.o === g.o); let wa = x.wa, wb = x.wb; for (const l of [g, ...later]) { const won = l.us > l.them; if ((x.a === G.userTid) === won) wa--; else wb--; } series = `playoffs: before this game the series stood ${team(x.a).ab} ${wa}, ${team(x.b).ab} ${wb}`; } }
+	let series = g.d === 999 ? "play-in" : "";
+	if (g.po && g.d !== 999 && G.po) { const x = [...(G.po.series || []), ...(G.po.done || [])].find((y) => (y.a === G.userTid && y.b === g.o) || (y.b === G.userTid && y.a === g.o)); if (x) { const later = G.log.slice(i + 1).filter((l) => l.po && l.o === g.o); let wa = x.wa, wb = x.wb; for (const l of [g, ...later]) { const won = l.us > l.them; if ((x.a === G.userTid) === won) wa--; else wb--; } series = `playoffs: before this game the series stood ${team(x.a).ab} ${wa}, ${team(x.b).ab} ${wb}`; } }
 	const plays = R.ev.slice(st.from, st.to + 1).map((e, k) => ({ at: st.from + k, clock: stClock(e.t), team: e.ab || "", text: e.txt, score: sc(e.s) }));
 	return { you: tFull(me), them: tFull(op), home: g.home ? tFull(me) : tFull(op), kind: st.kind, run: st.kind === "run" ? tFull(st.side ? op : me) : "", start: pre ? `${stClock(pre.t)}, ${sc(pre.s)}` : "tip-off", quarters, top: top.map((x, side) => `${abs[side]}: ${x.join(", ") || "nobody yet"}`), series, plays, from: st.from, to: st.to };
 }
@@ -1444,7 +1444,7 @@ function stFilmFacts(i, ranks) {
 		for (const p of side.players) if (p.avg && Math.abs(p.d) >= 10) out.push(`${p.n} scored ${f1(Math.abs(p.d))} ${p.d > 0 ? "more" : "fewer"} points than his average`);
 	}
 	let rk = null; if (ranks) try { const r = dayCtx().rk(g.o); rk = `three-point shooting ${ORD(r.three)}, inside scoring ${ORD(r.ins)}, getting to the line ${ORD(r.drive)}, rim protection ${ORD(r.rim)}, ball security ${ORD(r.sec)}, steals ${ORD(r.stl)}`; } catch (e) { rk = null; }
-	return { result: `${g.us > g.them ? "You won" : "You lost"} ${g.us}-${g.them} ${g.home ? "at home" : "on the road"} against the ${tFull(team(g.o))}${g.po ? " in the playoffs" : ""}`, won: g.us > g.them, quarters: g.q ? [`You: ${g.q[0].join(", ")}`, `Them: ${g.q[1].join(", ")}`] : [], plans: g.pl ? `you ${planText(g.pl[0], 1).replace("played their", "played your")}; they ${planText(g.pl[1], 1)}` : "",
+	return { result: `${g.us > g.them ? "You won" : "You lost"} ${g.us}-${g.them} ${g.home ? "at home" : "on the road"} against the ${tFull(team(g.o))}${g.d === 999 ? " in the play-in" : g.po ? " in the playoffs" : ""}`, won: g.us > g.them, quarters: g.q ? [`You: ${g.q[0].join(", ")}`, `Them: ${g.q[1].join(", ")}`] : [], plans: g.pl ? `you ${planText(g.pl[0], 1).replace("played their", "played your")}; they ${planText(g.pl[1], 1)}` : "",
 		sides: sides.map(({ n, pts, game, season, players }) => ({ n, pts, game, season, players: players.map(({ n, line, avg }) => ({ n, line, avg })) })), stood: out.slice(0, 8), ranks: rk, now: stratSummary(), names: sides.flatMap((x) => x.players.map((p) => p.n)) };
 }
 AIF.film = (key) => {

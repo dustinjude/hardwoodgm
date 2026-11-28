@@ -89,3 +89,36 @@ All four were tests assuming something random always happens; the game is right 
 - Test: each of the four passed 8 runs in a row (run together, 4 at a time), and a copy of each with its rare case
   forced (ORL's game removed from that day; every expiring contract pushed a year; a 16-man roster; no contract
   ending) passes.
+
+## B. Engine (P4 play-in, R3 price drops) vs other areas
+
+### 6. Claude recaps called a play-in game a playoff game
+
+- Cause: play-in games are logged with the playoff flag (`po: 1`, day key 999), and the recap facts sent
+  `playoffs: !!g.po`.
+- Fix: app.js `AIF.recap` sends `playoffs: !!g.po && g.d !== 999, playin: g.d === 999`; kinds/recap.mjs writes
+  ", play-in game" (or ", playoffs") after the season.
+- Test: fn-claude "recap: a play-in game is called one, not a playoff game" (the formatter for play-in, playoffs and
+  neither); engine-playin checks the facts built for a real play-in game (`playin` true, `playoffs` false).
+
+### 7. Every other place that labelled a play-in game as playoffs
+
+Checked: Home's last games, the player's game log, the team results sheet, box scores (`dayName` says "Play-in"),
+coach mode (no label), stories' series preview and series story (only real series), history's playoff history (only
+series) were already right. Fixed:
+- Schedule sheet (app.js `sched`): `g.d === 999 ? " · play-in" : g.po ? " · playoffs" : ""`.
+- The `gameBox` event (app.js `simGame`) still told play-in from playoffs by `G.po`, which P4 now sets during the
+  play-in, so history's team stats (F12) counted play-in games in each team's playoff totals ("playoffs 2 of 0" in the
+  test). It now uses the same `pin` as `gameEnd`.
+- Film room facts (ai-stories.js): "… on the road against the Portland Trail Blazers in the play-in".
+- Radio call facts (ai-stories.js): "In the play-in." for a play-in game (no series lookup).
+- Pregame scouting facts (ai-advisors.js) during the play-in: `series` = "Play-in game: <what is at stake>" from
+  `pinWhat()`; kinds/pregame.mjs allows that line 120 characters (it was cut at 80).
+- Owner's playoff goals on Home and Office (office.js `OF_goalProg`) said "In the playoffs: play-in"; now "In the
+  play-in" (the goal is not met yet).
+- Test: engine-playin now also checks the schedule sheet (play-in rows say play-in, playoff rows say playoffs), the
+  recap and film facts, the team stats (no play-in game in the playoff or regular-season totals), the pregame facts
+  and the goal line during the play-in. With the old code the new checks fail (schedule, recap, team stats); with the
+  fix they pass, and t28, t29, t30, history-teamstats, history-playoffs, advisors-pregame, advisors-timeout,
+  stories-film, stories-radio, office-owner and fn-claude still pass. Phone screenshot looked at:
+  shots/integrate/sched-playin.png (rows 83 and 84 "· play-in").

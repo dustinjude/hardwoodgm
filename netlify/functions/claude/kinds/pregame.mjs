@@ -47,7 +47,7 @@ Reply as JSON. headline: one short line. report: two short paragraphs separated 
   facts(b) {
     const c = b.coach || {};
     return [
-      `Season ${txt(b.season, 10)}, ${txt(b.when, 40)}. Tonight: ${b.home ? 'home' : 'away'} game${b.today ? '' : ' (your next game)'}.${b.series ? ` ${txt(b.series, 80)}.` : ''}`,
+      `Season ${txt(b.season, 10)}, ${txt(b.when, 40)}. Tonight: ${b.home ? 'home' : 'away'} game${b.today ? '' : ' (your next game)'}.${b.series ? ` ${txt(b.series, 120)}.` : ''}`,
       `Season series: ${txt(b.h2h, 60) || 'no games yet'}.`, '',
       ...team(b.us, 'Your team'), '', ...team(b.them, 'Opponent'), '',
       `The coach's plan for tonight: ${txt(c.text, 160)}. Offense: ${txt(c.off, 10)} because ${txt(c.offWhy, 120)}. Defense: ${txt(c.def, 10)} because ${txt(c.defWhy, 120)}. Pace ${num(c.pace, -1, 1)}, rotation ${txt(c.rot, 10)}.`,

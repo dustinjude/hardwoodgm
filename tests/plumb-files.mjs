@@ -63,8 +63,9 @@ async function fresh(file, label) {
 	await p.evaluate(() => { const H = window.HG; H.UI.sheet = { k: "review", s: 2016 }; H.render(); });
 	const champ = src.snap.champ.region + " " + src.snap.champ.name;
 	check(await until(p, () => document.querySelector(".sheet") && document.querySelector(".sheet").innerText.length > 200), "Season in review opens");
-	const rev = await p.evaluate(() => document.querySelector(".sheet").innerText);
-	check(rev.includes(champ) || rev.includes(src.snap.champ.name), "Season in review names the champion from the snapshot", champ);
+	// (textContent: the champion's name is in a heading drawn in capitals, which innerText would return)
+	const rev = await p.evaluate(() => document.querySelector(".sheet").textContent.replace(/\s+/g, " "));
+	check(rev.includes(champ), "Season in review names the champion from the snapshot", champ);
 	await p.screenshot({ path: "tests/shots/plumb-files-review.png" });
 	await ctx.close();
 }

@@ -521,7 +521,7 @@ function AD_pgBox(n) {
 	const key = AD_pgKey(n), S = AD_PG[key], o = team(n.opp);
 	if (!AI[key]) {
 		if (S && S.phase === "base") return AD_note("Trying your coach's plan in practice games…");
-		return `<button class="btn alt" data-a="adpg" data-k="${esc(key)}">Scout ${n.today ? "tonight's" : "the next"} opponent</button>${AD_note(S && S.phase === "fail" ? "The practice games couldn't finish because the league moved on. Try again." : "Plays practice games that record nothing, then sends both teams' facts and the coach's plan to Claude for a report and a plan. Nothing changes unless you tap.")}`;
+		return `<button class="btn alt" data-a="adpg" data-k="${esc(key)}">Scout ${n.today ? "tonight's" : "the next"} opponent</button>${AD_note(S && S.phase === "fail" ? "The practice games couldn't finish because the league moved on. Try again." : "Plays practice games that count for nothing, then asks Claude for a report and a plan. Nothing changes unless you tap.")}`;
 	}
 	return aiBox(key, { btn: "Try again", wait: `Scouting the ${o.name}…`, by: "Claude's report and plan. The practice games and every number are the game's.", show: (x) => AD_pgShow(key, x) });
 }
@@ -720,7 +720,7 @@ addSlot("home-top", () => {
 		${open ? `<div class="adlkmsg">${msg ? `<p>${esc(msg)}</p><p class="note">Written by Claude in his voice, from the game's reason.</p>` : msgs ? AD_note("No message from him this time.") : ""}${ans ? AD_note(`You answered: ${esc(ans)}.`) : `<div class="adbtns">${AD_lkBtns(p, trig).map(([k, l]) => `<button class="btn alt" data-a="adlk" data-id="${p.id}" data-t="${trig}" data-k="${k}">${esc(l)}</button>`).join("")}</div>`}</div>` : ""}</div>`;
 	}).join("");
 	return `<section class="adv"><h2 class="d">Locker room</h2><p class="note">${fl.length === 1 ? "One player wants a word." : `${fl.length} players want a word.`}</p>${rows}
-	${aiBox(key, { btn: "Read their messages", about: "Sends each player's reason and numbers to Claude, which writes his message in his voice. Your answers are the game's buttons and work without it.", wait: "They're writing…", by: "Written by Claude from the game's reasons.", show: (r) => (AD_lkMsgs(key) && Object.keys(AD_lkMsgs(key)).length ? AD_note("Their messages are in. Open a name to read his.") : AD_unusable(key, "Those messages didn't fit, so the game left them out.")) })}</section>`;
+	${aiBox(key, { btn: "Read their messages", about: "Claude writes each message from the game's reason. Your answers are the game's own buttons.", wait: "They're writing…", by: "Written by Claude from the game's reasons.", show: (r) => (AD_lkMsgs(key) && Object.keys(AD_lkMsgs(key)).length ? AD_note("Their messages are in. Open a name to read his.") : AD_unusable(key, "Those messages didn't fit, so the game left them out.")) })}</section>`;
 });
 addSlot("ai-actions", (key, r) => {
 	if (/^locker:/.test(key) && r && r.st === "done" && AD_LK.batch[key]) { const m = AD_lkMsgs(key) || {}; let n = 0; for (const f of AD_LK.batch[key]) if (m[f.p.id] && !AD_LK.cd[f.p.id + ":" + f.trig]) { AD_lkCool(f.p.id, f.trig); n++; } if (n) AD_lkSave(); }

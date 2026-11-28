@@ -8,7 +8,7 @@ cooldowns (`adv-locker`). No `migrate()` or `MIGRATIONS` step was needed.
 Rules every feature here follows: it runs only on a tap; it sends only its own facts (`AIF[kind]`); a structured reply
 is checked by the game with its own rules before anything is shown, and anything that fails is left out with a plain
 line ("That answer didn't fit…" + Ask again, which is a new call); nothing in the league changes until the player taps
-one of the game's own buttons. All kinds use the function's defaults (Opus 5.5, adaptive thinking, `max_tokens` 16000,
+one of the game's own buttons. All kinds use the function's defaults (its default model, adaptive thinking, `max_tokens` 16000,
 50 s), with effort set per kind.
 
 Shared helpers (top of `ai-advisors.js`): `AD_sgn` (signed numbers with a plain hyphen: the function's `txt()` cleaner
@@ -276,3 +276,38 @@ plays reach the prompt, the engine's rules and measured effects are in the syste
 id, the reasons and ids reach the prompt, the no-threats / no-off-court-life / only-flagged-may-refuse rules. owner:
 low, streamed, scores, job rule, books and goals reach the prompt, unnamed owner and the closing line in the rules. All
 seven advisor kinds registered; 90 checks in all.
+
+## Tests and results (part 1)
+
+New browser tests, all in `tests/run-all.mjs` (appended at the end of LIST): `advisors-compare`, `advisors-prog`,
+`advisors-trade`, `advisors-pregame`, `advisors-timeout`, `advisors-locker`, `advisors-owner`, `advisors-oldsave`.
+Each stubs the function (`stubClaude`), so no key is needed; they screenshot to `$SHOTS` (default `tests/shots`).
+Targeted: `CHROME=/opt/pw-browsers/chromium PORT=4900 ONLY=advisors-trade node tests/run-all.mjs`. The tests were
+made independent of the random parts of a new league (which goal has offers, the starting plan, who gets hurt).
+
+## For part 2 (C15, C19, C20, C22, C24, C27, C28)
+
+- Add each section to `ai-advisors.js` above `/* ---------- test hooks ---------- */`, list it in the header comment,
+  and add what tests need to `window.HG.AD`. Names start with `AD_`. Register only at load time (ACTS, addSlot, on, AIF).
+- The pattern every structured kind here follows: the game builds the candidates or the facts; Claude picks or writes
+  (schema, effort medium where it weighs things); `AD_…Show(key, r)` checks `r.data` with the game's rules, drops or
+  names what fails, and draws only the game's numbers; actions check again at the tap. `AD_unusable(key, what)` +
+  `adretry` for an answer the game can't use.
+- Reusable for trade-shaped work (C19 buy / sell / hold, C27 summer plan, C28 checks): `AD_withTrade(d, fn)` (the
+  trade screen state, always put back), `AD_ok`, `AD_judge(d)` (players still there, picks tradable, contracts live,
+  then `tradeCheck`), `AD_after(d)` (payroll now / next season / team rating before and after, tids and `G.order` put
+  back), `AD_buy`, `AD_sell`, `AD_sweeten`, `AD_live`, `AD_pp`, `AD_pkL`, `AD_rules`. Deals are
+  `{ tid, A: [your ids], B: [their ids], PA: [your pick keys], PB: [their pick keys] }`.
+- For free agents and contracts (C20, C22, C24): the game's price is `userAsk(p)` / `askFor(p, y)`, legality
+  `canSignAt(p, y)` / `canResignAt(p, y)`, cap room `opt("cap") - committed(capYear())`; builder 3 owns these, call
+  them. The existing `agent` kind and `agentHtml` are in app.js.
+- Time for cooldowns or "recently": `AD_lkT()` (a day count that runs through the whole year) and `AD_lkWeek()`.
+- KEEP kinds used here: `adv-prog`, `adv-locker` (use `adv-<name>` for new ones).
+- Slots used by part 1: compare-bottom, prog-top (new), player-top, trade-top, home-top (Tonight, Locker room),
+  play-sheet, coach-pause (new), office-top, ai-actions. ACTS used: adretry, adtfopen, adtfgoal, adtfpos, adtfkeepopen,
+  adtfkeep, adtfgo, adtfmore, adtfnot, adtfload, adpg, adpgfold, adpgplay, adpgcoach, adpgkeep, adto, adlkopen, adlk,
+  adow.
+- C28 (assistant GM that looks things up): if it uses tool use, the function only supports one call today
+  (`request(kind, facts)` builds one `messages` array); a tool loop would need a new code path in `claude.mjs` within
+  the 50 s budget, answered from the facts the game sent. Doing the lookups in the game before the call (as C4 builds
+  its offers) needs no function change.

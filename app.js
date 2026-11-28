@@ -21,7 +21,10 @@ const DEADLINE = () => Math.floor(G.sched.length * .7), tradeShut = () => !G.god
 const ORD = (n) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
 const off = () => (G.phase === "draft" && !(G.draft && G.draft.fantasy)) || G.phase === "resign" || G.phase === "fa";
 const team = (tid) => G.teams[tid];
-const roster = (tid) => G.players.filter((p) => p.tid === tid);
+// While free agency's computer teams decide (withRosters), rosters come from one pass over all players instead of one
+// pass per question; every signing or release drops that pass so the next question sees the change.
+let RC = null;
+const roster = (tid) => (RC ? rcRoster(tid) : G.players.filter((p) => p.tid === tid));
 const payroll = (tid) => roster(tid).reduce((s, p) => s + p.sal, 0);
 const byId = (id) => G.players.find((p) => p.id === id);
 const imp = (o) => (o <= 50 ? 0 : Math.pow((o - 50) / 10, 1.6));
@@ -257,14 +260,15 @@ function addClass() {
 	else for (let i = 0; i < 75; i++) { const a = clamp(19 + Math.floor(Math.abs(gauss()) * 1.3 + i / 40), 19, 23), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84); G.players.push(genPlayer(o, clamp(o + rnd(4, 20) - (a - 19) * 2, o, 97), a, -2, i + 1, true)); }
 }
 // prev in the sign event is where he was: -1 a free agent, -2 a draft prospect, the same team for a re-signing.
-function sign(p, tid, sal, years) { const prev = p.tid; if (prev === -1 && ocUses(tid, sal)) team(tid).oc = G.season; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; emit("sign", p, tid, sal, years, prev); }
+function sign(p, tid, sal, years) { const prev = p.tid; if (prev === -1 && ocUses(tid, sal)) team(tid).oc = G.season; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; rcDrop(); emit("sign", p, tid, sal, years, prev); rcDrop(); }
 // Teams short of 13 players take the best free agents who really ask for the minimum (the user's team: at their price
 // to him), or else a new player looking for a job. Anyone asking more goes through free agency like everyone else.
-function fillRosters(includeUser) {
+function fillRosters(includeUser) { withRosters(() => fillTeams(includeUser)); }
+function fillTeams(includeUser) {
 	for (const t of G.teams) {
 		if (t.tid === G.userTid && !includeUser) continue;
 		const mine = t.tid === G.userTid, price = (p) => (p.ask == null ? MINSAL : mine ? userAsk(p) : p.ask); let ps = roster(t.tid);
-		while (ps.length > RMAX) { const w = ps.sort((a, b) => a.ovr - b.ovr).shift(); w.tid = -1; setAsk(w); }
+		while (ps.length > RMAX) { const w = ps.sort((a, b) => a.ovr - b.ovr).shift(); w.tid = -1; rcDrop(); setAsk(w); }
 		if (ps.length >= 13) continue;
 		const pool = G.players.filter((x) => x.tid === -1 && price(x) <= 1.5).sort((a, b) => b.ovr - a.ovr);
 		while (ps.length < 13) {
@@ -326,6 +330,9 @@ function dayCtx() {
 }
 const pickW = (arr, fn) => { let s = 0; for (const x of arr) s += fn(x); let r = Math.random() * s; for (const x of arr) { r -= fn(x); if (r <= 0) return x; } return arr[0]; };
 const pickBy = (arr, k, not) => { let s = 0; for (const x of arr) if (x !== not) s += x[k]; let r = Math.random() * s; for (const x of arr) { if (x === not) continue; r -= x[k]; if (r <= 0) return x; } return arr[0] === not ? arr[1] : arr[0]; };
+/* Play-by-play wording. The words are only written out for a game that is being watched or kept, but the phrase is
+   always picked, so the random numbers a game uses (and so every result) are the same whether anyone watches or not. */
+const PBP = { tov: ["throws it away", "is called for traveling", "loses it out of bounds", "is whistled for an offensive foul"], fd: ["drives and is fouled by", "is fouled by", "draws a foul on"], three: ["buries a three", "hits from deep", "knocks down a three"], two: ["hits a jumper", "scores inside", "lays it in", "finishes at the rim", "drops in a floater"], miss: ["misses a jumper", "cannot finish inside", "misses in the lane"] };
 // One game as a step-by-step object. Simulated games run it straight through; a coached game runs it a minute at a
 // time so the user's decisions (opts.coach) can change what happens. Without opts.coach it plays exactly as before.
 function makeGame(h, a, ctx, userSide, opts) {
@@ -353,7 +360,7 @@ function makeGame(h, a, ctx, userSide, opts) {
 	});
 	// League shooting levels, for judging how well a team can take extra threes or extra shots at the rim.
 	const LG = ctx.LG, gpp = gp * (1 + PF * (T[0].c.pace + T[1].c.pace));
-	const short = (x) => x.p.n.split(" ").slice(1).join(" ") || x.p.n, one = (arr) => arr[rnd(0, arr.length - 1)];
+	const short = (x) => x.p.n.split(" ").slice(1).join(" ") || x.p.n;
 	let slice = 0, clock = 0, acc = 0, fin = null;
 	const snap = () => (userSide === 0 ? T : [T[1], T[0]]).map((t) => t.pl.map((x) => [x.isOn ? 1 : 0, x.min, x.L[0], x.L[1], x.L[2], x.L[13]]));
 	const say = (t, pts, txt) => { if (rec) rec.push({ side: t.i === userSide ? 0 : 1, ab: t.ab, pts, txt, t: clock, s: userSide === 0 ? [T[0].pts, T[1].pts] : [T[1].pts, T[0].pts], bx: snap() }); };
@@ -387,7 +394,7 @@ function makeGame(h, a, ctx, userSide, opts) {
 		const late = lateLeft() <= 2 && d.pts < o.pts, x = late ? pickBy(o.on, "wt") : o.on.reduce((m, y) => (y.pf < m.pf ? y : m), o.on[0]), z = pickBy(d.on, "wf");
 		if (!late) { x.hk = slice; x.hkN = (x.hkN || 0) + 1; }
 		z.L[13]++; let m = 0; for (let k = 0; k < 2; k++) if (Math.random() < x.pf) m++; x.L[10] += 2; x.L[9] += m; if (m) score(o, d, x, m);
-		say(o, m, `${short(z)} fouls ${short(x)} on purpose. ${short(x)} makes ${m} of 2`);
+		if (rec) say(o, m, `${short(z)} fouls ${short(x)} on purpose. ${short(x)} makes ${m} of 2`);
 		if (m < 2 && Math.random() < .5) { const y = Math.random() < .13 ? pickBy(o.on, "wo") : pickBy(d.on, "wd"); y.L[1]++; if (o.on.includes(y)) y.L[11]++; }
 	};
 	const possession = (o, d) => {
@@ -406,19 +413,19 @@ function makeGame(h, a, ctx, userSide, opts) {
 		}
 		// Late in a close game the ball goes to the players who look for their own shot.
 		const clutch = slice >= 45 && lateLeft() <= 3 && Math.abs(o.pts - d.pts) <= 6;
-		if (Math.random() < tov) { const x = star && Math.random() < .3 ? star : pickBy(o.on, "wt"); x.L[12]++; if (Math.random() < stlP) { const z = pickBy(d.on, "ws"); z.L[3]++; say(d, 0, `${short(z)} steals it from ${short(x)}`); } else say(o, 0, `${short(x)} ${one(["throws it away", "is called for traveling", "loses it out of bounds", "is whistled for an offensive foul"])}`); return; }
-		if (Math.random() < nsf) { const z = pickBy(d.on, "wf"); z.L[13]++; say(d, 0, `Foul on ${short(z)}`); }
+		if (Math.random() < tov) { const x = star && Math.random() < .3 ? star : pickBy(o.on, "wt"); x.L[12]++; if (Math.random() < stlP) { const z = pickBy(d.on, "ws"); z.L[3]++; if (rec) say(d, 0, `${short(z)} steals it from ${short(x)}`); } else { const w = rnd(0, PBP.tov.length - 1); if (rec) say(o, 0, `${short(x)} ${PBP.tov[w]}`); } return; }
+		if (Math.random() < nsf) { const z = pickBy(d.on, "wf"); z.L[13]++; if (rec) say(d, 0, `Foul on ${short(z)}`); }
 		const lam = o.lam * lamX * clamp(1 - BAND * (o.pts - d.pts), .8, 1.2);
 		for (let c = 0; c < 5; c++) {
-			if (Math.random() < foulP) { const x = star && Math.random() < .45 ? star : pickBy(o.on, "wfd"), z = pickBy(d.on, "wf"); let m = 0; z.L[13]++; for (let k = 0; k < 2; k++) if (Math.random() < x.pf) m++; x.L[10] += 2; x.L[9] += m; if (m) score(o, d, x, m); say(o, m, `${short(x)} ${one(["drives and is fouled by", "is fouled by", "draws a foul on"])} ${short(z)} and makes ${m} of 2`); if (m < 2 && Math.random() < .5) { const y = Math.random() < .13 ? pickBy(o.on, "wo") : pickBy(d.on, "wd"); y.L[1]++; if (o.on.includes(y)) y.L[11]++; } return; }
+			if (Math.random() < foulP) { const x = star && Math.random() < .45 ? star : pickBy(o.on, "wfd"), z = pickBy(d.on, "wf"); let m = 0; z.L[13]++; for (let k = 0; k < 2; k++) if (Math.random() < x.pf) m++; x.L[10] += 2; x.L[9] += m; if (m) score(o, d, x, m); { const w = rnd(0, PBP.fd.length - 1); if (rec) say(o, m, `${short(x)} ${PBP.fd[w]} ${short(z)} and makes ${m} of 2`); } if (m < 2 && Math.random() < .5) { const y = Math.random() < .13 ? pickBy(o.on, "wo") : pickBy(d.on, "wd"); y.L[1]++; if (o.on.includes(y)) y.L[11]++; } return; }
 			const three = Math.random() < q3, x = star ? pickStar(o.on, three ? "w3" : "w2", star) : clutch ? pickW(o.on, (y) => (three ? y.w3 : y.w2) * y.uf * y.uf) : pickBy(o.on, three ? "w3" : "w2"); x.L[7]++; if (three) x.L[8]++;
 			if (Math.random() < clamp((three ? x.p3 * f3 : x.p2 * f2) * (x === star ? .975 : 1) * lam, .05, .95)) {
 				x.L[6]++; if (three) x.L[5]++; score(o, d, x, three ? 3 : 2); const y = Math.random() < (three ? .74 : .57) ? pickBy(o.on, "wa", x) : null; if (y) y.L[2]++; let and1 = ""; if (!three && Math.random() < .065) { const z = pickBy(d.on, "wf"); z.L[13]++; x.L[10]++; and1 = " and is fouled. He misses the free throw"; if (Math.random() < x.pf) { x.L[9]++; score(o, d, x, 1); and1 = " and is fouled. He makes the free throw"; } }
-				say(o, three ? 3 : 2, `${short(x)} ${three ? one(["buries a three", "hits from deep", "knocks down a three"]) : one(["hits a jumper", "scores inside", "lays it in", "finishes at the rim", "drops in a floater"])}${y ? ` (assist ${short(y)})` : ""}${and1}`); return;
+				const w = rnd(0, (three ? PBP.three : PBP.two).length - 1); if (rec) say(o, three ? 3 : 2, `${short(x)} ${(three ? PBP.three : PBP.two)[w]}${y ? ` (assist ${short(y)})` : ""}${and1}`); return;
 			}
 			const b = !three && Math.random() < blkP ? pickBy(d.on, "wb") : null; if (b) b.L[4]++;
-			if (Math.random() < o.orbP) { const y = pickBy(o.on, "wo"); y.L[1]++; y.L[11]++; say(o, 0, `${short(x)} ${b ? "is blocked by " + short(b) : three ? "misses from three" : "misses"}. Offensive rebound ${short(y)}`); continue; }
-			const y = Math.random() < .91 ? pickBy(d.on, "wd") : null; if (y) y.L[1]++; say(o, 0, `${short(x)} ${b ? "is blocked by " + short(b) : three ? "misses from three" : one(["misses a jumper", "cannot finish inside", "misses in the lane"])}. ${y ? "Rebound " + short(y) : "Out of bounds, " + d.ab + " ball"}`); return;
+			if (Math.random() < o.orbP) { const y = pickBy(o.on, "wo"); y.L[1]++; y.L[11]++; if (rec) say(o, 0, `${short(x)} ${b ? "is blocked by " + short(b) : three ? "misses from three" : "misses"}. Offensive rebound ${short(y)}`); continue; }
+			const y = Math.random() < .91 ? pickBy(d.on, "wd") : null; if (y) y.L[1]++; const w = !b && !three ? rnd(0, PBP.miss.length - 1) : 0; if (rec) say(o, 0, `${short(x)} ${b ? "is blocked by " + short(b) : three ? "misses from three" : PBP.miss[w]}. ${y ? "Rebound " + short(y) : "Out of bounds, " + d.ab + " ball"}`); return;
 		}
 	};
 	// Play one minute.
@@ -1029,6 +1036,15 @@ function closeBooks() {
 	news(`The books for ${seasonName(G.season)}: ${money(rev)} in, ${money(exp)} out${tax ? ", including " + money(tax) + " in luxury tax" : ""}. Cash on hand: ${money(f.cash)}.`);
 	for (const t of G.teams) t.prev = pct(t);
 }
+/* The roster pass behind roster() during withRosters(fn): players grouped by team in G.players order (so answers match
+   the plain filter exactly), rebuilt when it was dropped or a player was added. Code inside fn that moves a player
+   (p.tid) or changes a salary must call rcDrop(); sign() does. */
+function rcRoster(tid) {
+	if (!RC.m || RC.n !== G.players.length) { RC.m = new Map(); for (const p of G.players) { const a = RC.m.get(p.tid); if (a) a.push(p); else RC.m.set(p.tid, [p]); } RC.n = G.players.length; }
+	const a = RC.m.get(tid); return a ? a.slice() : [];
+}
+const rcDrop = () => { if (RC) RC.m = null; };
+function withRosters(fn) { if (RC) return fn(); RC = { m: null, n: -1 }; try { return fn(); } finally { RC = null; } }
 /* Free agency runs for FA_DAYS days before the season. Other teams sign players as the days pass, better players first,
    and anyone still unsigned gets a little cheaper each day. */
 const FA_DAYS = 30;
@@ -1060,15 +1076,17 @@ function aiWants(t, p, hold) {
 // Sign a free agent to a computer team (letting its worst cheap player go first if the roster is full), with a news line
 // for good players and for the user's former players.
 function aiSign(t, p, line) {
-	if (roster(t.tid).length >= RMAX) { const c = cutFor(t.tid, p); if (c) { c.tid = -1; setAsk(c); } }
+	if (roster(t.tid).length >= RMAX) { const c = cutFor(t.tid, p); if (c) { c.tid = -1; rcDrop(); setAsk(c); } }
 	const was = p.prevTid === G.userTid, sal = Math.round(p.ask * 10) / 10, oc = ocUses(t.tid, sal) ? ", their over-the-cap signing" : "";
 	if (p.ovr >= line || was) news(`${was ? "Your former player " : ""}${p.n} signs with the ${t.name} (${money(sal)} a year for ${p.askY} year${p.askY > 1 ? "s" : ""}${oc}).`);
 	sign(p, t.tid, sal, p.askY);
 }
-// Good free agents lean toward winning teams; everyone else goes where there is the most room on the roster.
+// Good free agents lean toward winning teams; everyone else goes where there is the most room on the roster (one of the
+// teams with the fewest players, at random; a sort with a random tie-break can come out differently from run to run).
 function aiPickTeam(c, p) {
 	if (p.ovr >= 75) { const w = c.map((x) => Math.pow(.25 + pct(x), 1.5)); let r = Math.random() * w.reduce((a, b) => a + b, 0), i = 0; while ((r -= w[i]) > 0 && i < c.length - 1) i++; return c[i]; }
-	return c.sort((a, b) => roster(a.tid).length - roster(b.tid).length || Math.random() - .5)[0];
+	let best = [], fewest = Infinity; for (const t of c) { const n = roster(t.tid).length; if (n < fewest) { fewest = n; best = [t]; } else if (n === fewest) best.push(t); }
+	return best[rnd(0, best.length - 1)];
 }
 // The over-the-cap signing in plain words, on the free-agent list and the cap sheet.
 function ocNote() {
@@ -1081,7 +1099,8 @@ addSlot("cap-bottom", () => ocNote());
 // Saves from before the over-the-cap signing have no t.oc, which means not used. Anything else that is not a season goes.
 MIGRATIONS.push((g) => { for (const t of g.teams || []) if (t.oc != null && !Number.isFinite(t.oc)) delete t.oc; });
 function faDrop(p, best) { if (p.ask <= MINSAL) return; const x = Math.round(p.ask * DROP * 100) / 100; p.ask = Math.max(MINSAL, p.ask > best + 1e-9 ? Math.min(x, Math.max(best, OCX(), Math.round(p.ask * DROPF * 100) / 100)) : x); }
-function aiFreeAgencyDay() {
+function aiFreeAgencyDay() { withRosters(aiDay); emit("faDay", G.faDay || 0); }
+function aiDay() {
 	const fas = G.players.filter((x) => x.tid === -1).sort((a, b) => b.ovr - a.ovr), cover = Math.max(OCX(), 1.5);
 	for (const p of fas) {
 		if (p.tid !== -1 || Math.random() > (p.ovr >= 85 ? .35 : p.ovr >= 78 ? .22 : p.ovr >= 70 ? .12 : .05)) continue;
@@ -1090,7 +1109,6 @@ function aiFreeAgencyDay() {
 		if (c.length) aiSign(aiPickTeam(c, p), p, 76);
 	}
 	{ const best = bestRoom(); for (const p of G.players) if (p.tid === -1 && p.ask > MINSAL) faDrop(p, best); }
-	emit("faDay", G.faDay || 0);
 }
 function faAdvance(n) {
 	if (G.phase !== "fa") return;
@@ -1114,7 +1132,8 @@ function offSteps() {
 	const steps = ["Draft", "Re-sign", "Free agency", "Season"], now = ph === "draft" ? "" : ph === "resign" ? "Decide which of your players to keep, then tap Done." : rosterProblem() ? rosterProblem() : `Sign free agents, or tap Next to let the days pass. The season starts after day ${FA_DAYS}.`, ret = ph === "fa" ? "" : retMineLine();
 	return `<section><div class="steps">${steps.map((l, i) => `<span class="${i < at ? "done" : i === at ? "now" : ""}">${i < at ? "✓ " : ""}${l}${i === 2 && ph === "fa" ? ` · day ${G.faDay || 0}/${FA_DAYS}` : ""}</span>`).join("")}</div>${ret ? `<p class="note"><b>${esc(ret)}</b></p>` : ""}${now ? `<p class="note"><b>${esc(now)}</b></p>` : ""}${slot("offsteps", ph)}</section>`;
 }
-function aiFreeAgency() {
+function aiFreeAgency() { withRosters(aiRounds); }
+function aiRounds() {
 	for (let round = 0; round < 5; round++) {
 		const fas = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr);
 		for (const p of fas) {
@@ -1310,7 +1329,8 @@ function autoSeason() {
 }
 // Auto-play's free agency for the user's team, by the same rules as a person: the best free agents whose price to you
 // fits (cap room, the over-the-cap signing, or a minimum deal), then players asking the minimum up to 13.
-function autoMine() {
+function autoMine() { withRosters(autoMine0); }
+function autoMine0() {
 	const tid = G.userTid;
 	for (const p of G.players.filter((x) => x.tid === -1).sort((a, b) => b.ovr - a.ovr)) {
 		const ps = roster(tid); if (ps.length >= RMAX) break;

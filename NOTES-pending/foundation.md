@@ -86,8 +86,9 @@ listeners still run and the sim carries on, a migration is skipped, an action st
 | `compare-bottom` | Side by side block on a player sheet | `o` (the player compared with), `p` |
 | `cap-bottom` | Cap and contracts sheet, end | – |
 | `play-sheet` | Play / Next sheet, under the options | `G.phase` |
+| `ai-actions` | Under every finished Claude reply (state `done` only), inside its `[data-aikey]` box | `key`, `r` (`AI[key]`: `{ st, text, data }`) |
 
-The Claude-function agent adds `ai-actions` (under each finished reply) in its own step.
+`ai-actions` was added with the Claude function (see `claude-plumbing.md`).
 
 ### Events
 

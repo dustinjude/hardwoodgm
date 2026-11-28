@@ -27,7 +27,9 @@ await page.type("#askq", "Who should we target to improve our defense?");
 const askTap = await tap('[data-a="askgm"]');
 await page.focus("#askq"); await page.type("#askq", "And who next");   // typed while the answer streams in
 await sleep(2200);
-console.log("typing kept through the final render:", await page.evaluate(() => document.querySelector("#askq").value), "focus kept:", await page.evaluate(() => document.activeElement && document.activeElement.id === "askq"));
+const kept = await page.evaluate(() => [document.querySelector("#askq").value, document.activeElement && document.activeElement.id === "askq"]);
+console.log("typing kept through the final render:", kept[0], "focus kept:", kept[1]);
+if (kept[0] !== "And who next" || !kept[1]) errors.push("typing in the question box was lost");
 console.log("ask button:", askTap, "shown:", await shown("ask"), "kind:", last().kind,
 	"facts:", JSON.stringify({ q: last().facts.q, roster: last().facts.roster.length, fa: last().facts.fa.length, targets: last().facts.targets.length, pay: Math.round(last().facts.pay), rank: last().facts.rank }), "bytes:", JSON.stringify(last()).length);
 await page.evaluate(() => { const e = [...document.querySelectorAll("h2")].find((h) => /assistant/i.test(h.innerText)); if (e) e.scrollIntoView(); }); await sleep(150);

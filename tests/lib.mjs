@@ -26,7 +26,7 @@ export function watchErrors(page, errors, { prefix = "", ignore = /Failed to loa
 }
 
 /* ---------- a stand-in for the site's Claude function ----------
-   Claude replies come from netlify/functions/claude.mjs at POST /api/claude. Tests answer those calls themselves, so
+   Claude replies come from netlify/functions/claude/claude.mjs at POST /api/claude. Tests answer those calls themselves, so
    they need no API key and nothing leaves the computer.
 
    Streamed replies are newline-delimited JSON (content type application/x-ndjson), one object per line:

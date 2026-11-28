@@ -50,16 +50,28 @@ Netlify login. Saves stay in the browser per site, so leagues from the older Cla
 
 ## Claude features
 
-All go through `netlify/functions/claude.mjs`, served at `/api/claude`, which asks Claude (`claude-haiku-5-5`). The
-key is `ANTHROPIC_API_KEY` in Netlify's environment, never in the repo. The game sends `{kind, facts}`; each kind has
-its own prompt and facts formatter in the function, which sanitises everything, checks the origin and rate-limits.
-Kinds: `recap` (box score sheet), `news` (Around the League on Home), `scout` (prospect pages), `agent` (contract box
-on free agents and re-signings), `trade` (trade screen, only when their side judged the value), `ask` (assistant GM on
-Home; the only free text, 300 characters). In app.js: `AIF[kind](key)` builds the facts, `aiFetch(key)` calls, and
-`aiBox(key, …)` draws the button, waiting line or reply. Replies live in memory (`AI`), never in the save. The prompts
-tell Claude the game decides prices and trade verdicts and that names shared with real players get no real-life facts:
-keep that if you change them. Tests: `node tests/t29.mjs` (recaps) and `node tests/t30.mjs` (the rest), both stubbing
-the function, so no key is needed.
+All go through one Netlify function, `netlify/functions/claude/claude.mjs`, served at `/api/claude`. It uses the
+official SDK (`@anthropic-ai/sdk`) with `claude-opus-5-5`: adaptive thinking (never disabled, no `budget_tokens`, no
+`temperature`), an explicit `output_config.effort` per kind, a generous `max_tokens` (length is set in the prompt),
+server-side fallbacks (`fallbacks: "default"`), and `stop_reason` checked before the text is trusted. The key is
+`ANTHROPIC_API_KEY` in Netlify's environment, never in the repo. Calls need a signed-in Netlify user (`context.user`,
+else 401) and the site's origin; `CLAUDE_DAILY_USD` (default 5) caps the day's spending, kept in Netlify Blobs (store
+`claude-spend`, memory if Blobs is down), and refuses with 429 once reached. Environment changes need a redeploy.
+
+Each kind has its own file in `netlify/functions/claude/kinds/` (prompt, facts formatter, settings) and one line in
+`kinds/index.mjs`; shared cleaning, prompt rules, defaults and prices are in `claude/lib.mjs`. Prose kinds stream
+newline-delimited JSON (`{"t":"text","x":…}`, then `{"t":"done","stop":…}` or `{"t":"error",…}`); a kind with a JSON
+schema answers once with `{stop, data}`, which the game checks. Kinds: `recap` (box score sheet), `news` (Around the
+League on Home), `scout` (prospect pages), `agent` (contract box on free agents and re-signings), `trade` (trade screen,
+only when their side judged the value), `ask` (assistant GM on Home; the only free text, 300 characters).
+
+In app.js: `AIF[kind](key)` builds the facts, `aiFetch(key)` calls and streams the reply into its own box without a
+full render, and `aiBox(key, …)` draws the button, waiting, writing, the reply (with `slot("ai-actions", key, r)` under
+it) or a plain line for cut short, declined, budget used up, signed out (Reload), offline. Replies live in memory
+(`AI`), never in the save. The prompts tell Claude the game decides prices and trade verdicts and that names shared
+with real players get no real-life facts: keep that if you change them. Tests: `node tests/fn-claude.mjs` (the
+function in Node against a local stand-in for the API), `node tests/t29.mjs` (recaps and every reply state) and
+`node tests/t30.mjs` (the rest), all with no key. How to add a kind: NOTES (Claude plumbing).
 
 ## Where things stand
 

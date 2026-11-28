@@ -7,6 +7,8 @@ import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.m
 const browser = await launch();
 const page = await phonePage(browser, { dpr: 2 });
 const errors = watchErrors(page, []);
+// Every printed check must hold: a false anywhere in a line counts as an error.
+const log = (...a) => { console.log(...a); if (a.some((x) => x === false)) errors.push("FAILED " + a[0]); };
 const STORY = "Rockets hold off the visitors\nA stand-in first paragraph about the game, long enough to arrive in several pieces.\nA stand-in second paragraph.";
 let next = () => ({ stream: STORY, chunk: 14, delay: 90 });
 const stub = await stubClaude(page, (c) => next(c), { live: true });
@@ -20,24 +22,24 @@ const st = (i) => page.evaluate((i) => { const k = Object.keys(window.HG.AI || {
 
 // 1. a reply that streams in
 await open(n - 1); await sleep(200);
-console.log("button:", await page.evaluate(() => !!document.querySelector('[data-a="ai"][data-k^="recap:"]')));
+log("button:", await page.evaluate(() => !!document.querySelector('[data-a="ai"][data-k^="recap:"]')));
 await tap(); await sleep(60);
 await page.evaluate(() => { document.querySelector(".sheet").dataset.mark = "same"; });
-console.log("waiting:", /Writing the recap/.test(await boxText()));
+log("waiting:", /Writing the recap/.test(await boxText()));
 await sleep(700);
 const mid = await boxText();
-console.log("writing:", /Still writing/.test(mid), "partial text:", mid.length > 20 && !mid.includes("second paragraph"));
-console.log("no full render while writing:", await page.evaluate(() => document.querySelector(".sheet").dataset.mark === "same"));
+log("writing:", /Still writing/.test(mid), "partial text:", mid.length > 20 && !mid.includes("second paragraph"));
+log("no full render while writing:", await page.evaluate(() => document.querySelector(".sheet").dataset.mark === "same"));
 await page.screenshot({ path: "tests/shots/s29-writing.png" });
 await sleep(1800);
-console.log("recap:", await page.evaluate(() => (document.querySelector(".recap") || { innerText: "none" }).innerText.replace(/\n+/g, " / ")));
-console.log("done:", await st(n - 1), "headline bold:", await page.evaluate(() => (document.querySelector(".recap b") || {}).innerText));
-console.log("ai-actions slot under the finished reply:", await page.evaluate((i) => !!document.querySelector(`.sheet [data-aikey$=":${i}"] #keep-${i}`), n - 1), await page.evaluate(() => (document.querySelector('[id^="keep-"]') || {}).innerText));
-console.log("posted:", JSON.stringify(stub.last().facts).slice(0, 300));
-console.log("sideways scroll:", await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
+log("recap:", await page.evaluate(() => (document.querySelector(".recap") || { innerText: "none" }).innerText.replace(/\n+/g, " / ")));
+log("done:", await st(n - 1), "headline bold:", await page.evaluate(() => (document.querySelector(".recap b") || {}).innerText));
+log("ai-actions slot under the finished reply:", await page.evaluate((i) => !!document.querySelector(`.sheet [data-aikey$=":${i}"] #keep-${i}`), n - 1), await page.evaluate(() => (document.querySelector('[id^="keep-"]') || {}).innerText));
+log("posted:", JSON.stringify(stub.last().facts).slice(0, 300));
+log("no sideways scroll:", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 await page.screenshot({ path: "tests/shots/s29-recap.png" });
 const tapAgain = await tap();
-console.log("a finished reply has no button and is not asked again:", !tapAgain && stub.calls.length === 1);
+log("a finished reply has no button and is not asked again:", !tapAgain && stub.calls.length === 1);
 
 // 2. each other ending, on the other games' box scores
 const cases = [
@@ -57,12 +59,12 @@ let gi = n - 2;
 for (const [name, h, re, button] of cases) {
 	next = h; await open(gi); await sleep(150); await tap(); await sleep(900);
 	const t = await boxText(), b = await page.evaluate(() => !!document.querySelector('.sheet [data-a="ai"][data-k^="recap:"]'));
-	console.log(`${name}:`, re.test(t), "button:", b === button, "no keep button:", await page.evaluate(() => !document.querySelector('.sheet [id^="keep-"]')), "|", t.slice(0, 90));
+	log(`${name}:`, re.test(t), "button:", b === button, "no keep button:", await page.evaluate(() => !document.querySelector('.sheet [id^="keep-"]')), "|", t.slice(0, 90));
 	if (name === "signed out (401)") { console.log("reload button:", await page.evaluate(() => !!document.querySelector('.sheet [data-a="aireload"]'))); await page.screenshot({ path: "tests/shots/s29-signin.png" }); }
 	if (name === "cut short (no done line)") {
 		// Try again asks once more and finishes this time
 		next = () => ({ stream: STORY, delay: 10 }); await tap(); await sleep(900);
-		console.log("try again after cut short:", /second paragraph/.test(await boxText()), await st(gi));
+		log("try again after cut short:", /second paragraph/.test(await boxText()), await st(gi));
 	}
 	gi--;
 }
@@ -72,10 +74,10 @@ next = () => ({ stream: STORY, delay: 10 });
 const sent = stub.calls.length;
 await page.setOfflineMode(true); await open(n - 8);   // the "too many at once" game, which still has its button
  await sleep(150); await tap(); await sleep(300);
-console.log("offline:", /You.re offline/.test(await boxText()), "nothing sent:", stub.calls.length === sent);
+log("offline:", /You.re offline/.test(await boxText()), "nothing sent:", stub.calls.length === sent);
 await page.setOfflineMode(false); await sleep(100); await tap(); await sleep(900);
-console.log("back online:", /second paragraph/.test(await boxText()));
+log("back online:", /second paragraph/.test(await boxText()));
 
-console.log("save untouched:", await page.evaluate(() => !JSON.stringify(window.HG.G).includes("stand-in")));
+log("save untouched:", await page.evaluate(() => !JSON.stringify(window.HG.G).includes("stand-in")));
 console.log("ERRORS", errors);
 await browser.close();

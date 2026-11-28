@@ -1458,7 +1458,7 @@ function develop() {
 	for (const p of G.players) { const b = before.get(p.id); if (!b) continue; const ch = RLAB.map(([, k]) => [k, (p.r[k] || 0) - (b[2][k] || 0)]).filter((x) => x[1]).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 3); G.prog.rows.push([p.id, b[0], p.ovr, b[1], p.pot, ch, b[3], p.oMid != null ? p.oMid : p.ovr, p.dvWhy || []]); p.dv = p.ovr - b[0]; p.dvS = S + 1; delete p.oMid; delete p.dvWhy; }
 	for (const p of G.players) delete p.fresh;
 	{ const sm = progSummary(); if (sm) news(`Player development before the ${seasonName(S + 1)} season: your team's average rating went from ${f1(sm.b)} to ${f1(sm.n)}. ${sm.best[1].n} ${sm.best[0][2] >= sm.best[0][1] ? "gained" : "lost"} ${Math.abs(sm.best[0][2] - sm.best[0][1])}${sm.worst !== sm.best && sm.worst[0][2] < sm.worst[0][1] ? `; ${sm.worst[1].n} lost ${sm.worst[0][1] - sm.worst[0][2]}` : ""}.`); }
-	if (!UI.autoN) UI.progPending = true;
+	if (!autoBusy()) UI.progPending = true;
 }
 function startSeason() {
 	const bad = rosterProblem(); if (bad) return toast(bad);
@@ -1783,8 +1783,13 @@ function allStar() {
 	news(`All-Star Game: ${win ? "West" : "East"} ${Math.max(...sc)}, ${win ? "East" : "West"} ${Math.min(...sc)}. MVP: ${mvp.n}.${mine.length ? " From your team: " + mine.join(", ") + "." : ""}`);
 }
 const VAL = (p) => (p.s[2] + .7 * p.s[3] + 1.1 * p.s[4] + 1.5 * (p.s[5] + p.s[6])) / p.s[0], MVS = (p) => VAL(p) * (.6 + pct(team(p.tid))) * (p.ovr / 90), DPS = (p) => (p.s[5] + 1.3 * p.s[6]) / p.s[0] * (p.r[4] / 70) * (.8 + .4 * pct(team(p.tid)));
-// Auto-play: the coach and front office make every decision for you.
-function autoSeason() {
+// Auto-play: the coach and front office make every decision for you. A refused save stops the run (UI.autoN = null)
+// but the season under way is still played to its end; autoBusy() stays true until then, so the one-time sheets meant
+// for a season played by hand (the development report, Season in review) do not open in the middle of it.
+const AUTO = { on: false };
+const autoBusy = () => !!(UI.autoN || AUTO.on);
+function autoSeason() { AUTO.on = true; try { autoSeason0(); } finally { AUTO.on = false; } }
+function autoSeason0() {
 	fillRosters(true);
 	if (G.phase === "regular") playDays(999, true);
 	if (G.phase === "playoffs") playPlayoffs("all");
@@ -2773,7 +2778,7 @@ function render() {
 	if (!G) { app.innerHTML = vStart(); return; }
 	const t = team(G.userTid); setAccent(t.c1);
 	const ph = G.phase === "regular" ? `${seasonName(G.season)} · day ${Math.min(G.day + 1, G.sched.length)} of ${G.sched.length}` : G.phase === "playoffs" ? `${seasonName(G.season)} playoffs · ${ROUND[G.po.round]}` : G.phase === "draft" ? `${G.season} offseason · draft` : `${G.phase === "resign" ? "Re-signing" : `Free agency day ${G.faDay || 0}`} · ${opt("cap") - committed(capYear()) > 0 ? money(opt("cap") - committed(capYear())) + " room" : "over the cap"}`;
-	if (UI.progPending && !UI.sheet && !UI.autoN && G && G.prog) { UI.progPending = false; UI.sheet = { k: "prog" }; }
+	if (UI.progPending && !UI.sheet && !autoBusy() && G && G.prog) { UI.progPending = false; UI.sheet = { k: "prog" }; }
 	emit("render"); // every full render, before the screen is drawn: a feature may open a one-time sheet here (UI.sheet)
 	const osh = $(".sheet"), ost = osh ? osh.scrollTop : 0, shk = sheetKey(UI.sheet), backY = sheetNav(ost);
 	const y = window.scrollY, v = UI.tab === "home" ? vHome() : UI.tab === "roster" ? vRoster() : UI.tab === "league" ? vLeague() : UI.tab === "moves" ? vMoves() : vMore();

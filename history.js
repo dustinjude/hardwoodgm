@@ -284,13 +284,13 @@ on("seasonEnd", (S) => {
 	const x = typeof LASTSNAP !== "undefined" && LASTSNAP && LASTSNAP.id === G.id && LASTSNAP.s === S ? LASTSNAP.x : null;
 	HI.rev = { id: G.id, s: S, x, own: HI.cap && HI.cap.length ? HI.cap.join(" ") : "" }; HI.revLoad = x ? { id: G.id, s: S, done: true } : null; HI.cap = null;
 	// One time, before the draft; not during auto-play and not when the owner has just fired you.
-	HI.pend = !UI.autoN && !G.fired ? { id: G.id, s: S } : null;
+	HI.pend = !autoBusy() && !G.fired ? { id: G.id, s: S } : null;
 });
 on("load", () => { HI.pend = null; HI.cap = null; });
 on("render", () => {
 	const p = HI.pend; if (!p) return;
 	if (!G || p.id !== G.id || G.season !== p.s || G.phase !== "draft") { HI.pend = null; return; }
-	if (UI.sheet || UI.autoN || G.fired) return;
+	if (UI.sheet || autoBusy() || G.fired) return;
 	HI.pend = null; UI.sheet = { k: "review", s: p.s };
 });
 // The review's facts: the season snapshot kept at the end of the season (from memory, or KEEP after a reload).

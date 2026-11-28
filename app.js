@@ -128,7 +128,29 @@ function makeSchedule() {
 	for (let r = 0; r < R; r++) { const d = []; for (let i = 0; i < m / 2; i++) { const a = arr[i], b = arr[m - 1 - i]; if (a < 0 || b < 0) continue; d.push((r + i) % 2 ? [a, b] : [b, a]); } days.push(d); arr.splice(1, 0, arr.pop()); }
 	// With an odd number of teams some clubs come out a game over; drop meetings between them until everyone plays 82.
 	if (n % 2) { const c = Array(n).fill(0); for (const d of days) for (const g of d) { c[g[0]]++; c[g[1]]++; } for (let pass = 0; pass < 4; pass++) for (const d of shuffle(days.slice())) { const k = d.findIndex((g) => c[g[0]] > ng && c[g[1]] > ng); if (k >= 0) { c[d[k][0]]--; c[d[k][1]]--; d.splice(k, 1); } } }
-	G.sched = shuffle(days); G.day = 0;
+	G.sched = shuffle(days); homeAway(G.sched); G.day = 0;
+}
+/* Home and road: every team gets as many home games as road games (41 and 41 in an 82-game season; one more or one
+   fewer when its number of games is odd). Each pair of teams takes turns at home, in date order. When a pair meets an
+   odd number of times, one of them gets the extra home game; those extras are handed out along closed walks through
+   the pairs (a spare stop joins every team with an odd number of such pairs), so on each walk every team gets as many
+   extras as it gives away. g[0] is the home team. */
+function homeAway(days) {
+	const n = G.teams.length, meet = new Map(), adj = Array.from({ length: n + 1 }, () => []), extra = new Map();
+	for (const d of days) for (const g of d) { const k = Math.min(g[0], g[1]) * 1024 + Math.max(g[0], g[1]); if (!meet.has(k)) meet.set(k, []); meet.get(k).push(g); }
+	const edge = (a, b, k) => { const e = { a, b, k, used: false }; adj[a].push(e); adj[b].push(e); };
+	for (const [k, gs] of meet) if (gs.length % 2) edge(k >> 10, k & 1023, k);
+	for (let v = 0; v < n; v++) if (adj[v].length % 2) edge(v, n, -1);
+	for (const l of adj) shuffle(l);
+	// Every stop now has an even number of pairs, so a walk that starts at s can only get stuck back at s.
+	for (let s = 0; s <= n; s++) while (adj[s].some((e) => !e.used)) {
+		let v = s;
+		for (;;) { const e = adj[v].find((x) => !x.used); if (!e) break; e.used = true; if (e.k >= 0) extra.set(e.k, v); v = e.a === v ? e.b : e.a; }
+	}
+	for (const [k, gs] of meet) {
+		const lo = k >> 10, hi = k & 1023; let h = extra.has(k) ? extra.get(k) : Math.random() < .5 ? lo : hi;
+		for (const g of gs) { g[0] = h; g[1] = h === lo ? hi : lo; h = g[1]; }
+	}
 }
 const FIRST = "Marcus Devin Jalen Tyrese Andre Malik Darius Isaiah Trey Cole Jordan Elijah Xavier Nolan Caleb Dante Miles Amir Keon Luca Mateo Niko Omar Julian Theo Reggie Corey Desmond Silas Kofi Emeka Tomas Rafael Bryce Quentin Landon Zaire Hakim Felix Jonas".split(" ");
 const LAST = "Hollis Okafor Brandt Whitfield Marlowe Castellano Reyes Dunmore Ashby Kovac Lindqvist Mbeki Thornhill Vasquez Abernathy Calloway Draper Ellison Fontaine Grady Hargrove Iverness Jarrett Kingsley Lachance Montrose Nakamura Oyelaran Prescott Quarles Rutledge Sandoval Tolliver Underhill Varga Westbrooke Yancey Zubac Delacroix Petrov".split(" ");

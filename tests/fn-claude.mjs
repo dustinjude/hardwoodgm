@@ -269,7 +269,12 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("franchise: facts carry earlier headings, seasons, stars with awards and picks", /Chapter 2: 2016–17 to 2020–21\. This is the reader's team\./.test(x.c) && /Earlier chapters/.test(x.c) && /2016–17 Boston Celtics: 53-29, won the title \(the reader ran the team\)/.test(x.c) && /A Guard: 5 seasons .* MVP 2016–17/.test(x.c) && /pick 3: A Forward/.test(x.c), x.c);
 	x = rq("franchise", { team: "Oklahoma City Thunder", from: "1989–90", to: "1999–00", before: true, n: 1, seasons: [{ s: "1989–90", name: "Seattle SuperSonics", players: ["A Forward 20.0 pts, 7.0 reb, 2.0 ast in 80 games"] }] });
 	check("franchise: the real years before the league are rosters and stats only", /real rosters and real stats only; no real results/.test(x.c) && /1989–90 Seattle SuperSonics: A Forward 20\.0 pts/.test(x.c) && !/wins-losses/.test(x.c), x.c);
-	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "franchise"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// radio call of the finish (C16)
+	x = rq("radio", { you: "Boston Celtics", them: "New York Knicks", home: "Boston Celtics", kind: "finish", start: "Q4 5:00, BOS 98, NYK 95", quarters: ["after 1st quarter: BOS 25, NYK 22"], top: ["BOS: A Guard 24", "NYK: A Forward 20"], series: "", plays: [{ at: 401, clock: "Q4 4:41", team: "BOS", text: "Guard buries a three", score: "BOS 101, NYK 95" }] });
+	check("radio: low effort, one JSON reply with a schema (lines tied to play numbers)", x.p.output_config.effort === "low" && !x.K.stream && x.K.schema.properties.lines.items.required.join() === "at,say", x.K.schema);
+	check("radio: never hints at the ending; colour only, no invented plays; shared rules", rules(x.sys) && /never hint at what comes later or how the game ends/.test(x.sys) && /never invent plays, scores/.test(x.sys) && /No real-life nicknames/.test(x.sys), x.sys.slice(0, 200));
+	check("radio: facts carry the stretch and each numbered play", /The stretch: the last five minutes of the game\./.test(x.c) && /401\. Q4 4:41 BOS: Guard buries a three \(BOS 101, NYK 95\)/.test(x.c) && /Top scorers so far: BOS: A Guard 24/.test(x.c), x.c);
+	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "franchise", "radio"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

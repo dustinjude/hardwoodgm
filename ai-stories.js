@@ -1154,4 +1154,105 @@ addSlot("roster-mine", (tid) => stFrSection(tid));
 addSlot("roster-team", (tid) => stFrSection(tid));
 ST_INFO.franchise = (key) => { const m = /^franchise:([^:]+):(b?)(\d{4})-(\d{4})$/.exec(key), t = m && stFrTeam(m[1]); return t ? { title: `${stFull(t.tid)}: ${stFrHead(t, { from: +m[3], to: +m[4], before: !!m[2] })}` } : {}; };
 
-window.STORIES = { ST, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+/* ---------- radio call of the finish (C16) ----------
+   A game you watch live (or coached) is played in full before the replay starts, and the engine keeps every play
+   (UI.lastEv). On a tap, the game picks the stretch to call: the last five minutes (and overtime) when the final margin
+   is 10 or less, otherwise the biggest run, and sends those plays (number, clock, team, text, score). Claude returns
+   lines tied to play numbers (one JSON reply); the game keeps only lines inside the stretch, in order, one a play, cut
+   to 180 characters, and drops any naming someone who is not in the game. Each line appears in the play feed only
+   once the replay reaches its play (slot "live-side" and the "liveTick" event, the two lines added to app.js for this),
+   never before, in the box view too; after the final, "Read the whole call". The box score of that game shows the whole
+   call. Games replayed from a box score alone (no recorded plays) get no call. */
+const ST_RADIO_MAX = 60, ST_RADIO_RUN = 40, ST_RADIO_LEN = 180;
+const stClock = (t) => { const ot = t >= 2880, q = ot ? "OT" + (Math.floor((t - 2880) / 300) > 0 ? Math.floor((t - 2880) / 300) + 1 : "") : "Q" + Math.min(4, 1 + Math.floor(t / 720)), left = ot ? 300 - ((t - 2880) % 300) : 720 - (t % 720); return `${q} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; };
+// The stretch the game calls: { from, to (play indexes), kind: "finish" | "run", team (the run's) }.
+function stRadioStretch(ev, g) {
+	const n = ev.length; if (!n) return null;
+	if (Math.abs(g.us - g.them) <= 10) { let a = ev.findIndex((e) => e.t >= 2880 - 300); if (a < 0) a = Math.max(0, n - ST_RADIO_RUN); a = Math.max(a, n - ST_RADIO_MAX); return { from: a, to: n - 1, kind: "finish" }; }
+	const d = ev.map((e) => e.s[0] - e.s[1]); let best = { v: 0, from: 0, to: Math.min(n - 1, ST_RADIO_RUN - 1) };
+	for (let i = 0; i < n; i++) { const base = i ? d[i - 1] : 0; for (let j = i; j < Math.min(n, i + ST_RADIO_RUN); j++) { const v = d[j] - base; if (Math.abs(v) > Math.abs(best.v) || (Math.abs(v) === Math.abs(best.v) && j - i < best.to - best.from)) best = { v, from: i, to: j }; } }
+	return { from: best.from, to: best.to, kind: "run", side: best.v >= 0 ? 0 : 1 };
+}
+const stRadioKey = (i) => `radio:${G.season}:${i}`;
+// The recorded plays of game i, when this visit has them.
+const stRadioEv = (i) => (UI.lastEv && UI.lastEv.i === i && UI.lastEv.names && UI.lastEv.ev && UI.lastEv.ev.length ? UI.lastEv : null);
+function stRadioFacts(i) {
+	const g = G.log[i], R = stRadioEv(i); if (!g || !R) return null;
+	const st = stRadioStretch(R.ev, g); if (!st) return null;
+	const me = team(G.userTid), op = team(g.o), abs = [me.ab, op.ab], sc = (s) => `${abs[0]} ${s[0]}, ${abs[1]} ${s[1]}`, pre = st.from ? R.ev[st.from - 1] : null;
+	const top = pre && pre.bx ? pre.bx.map((rows, side) => rows.map((r, k) => [R.names[side][k], r[2]]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => `${x[0]} ${x[1]}`)) : [[], []];
+	const quarters = []; for (let q = 1; q <= 4; q++) { const last = R.ev.filter((e, k) => k < st.from && e.t < q * 720).pop(); if (last && R.ev.slice(0, st.from).some((e) => e.t >= q * 720)) quarters.push(`after ${ORD(q)} quarter: ${sc(last.s)}`); }
+	let series = "";
+	if (g.po && G.po) { const x = [...(G.po.series || []), ...(G.po.done || [])].find((y) => (y.a === G.userTid && y.b === g.o) || (y.b === G.userTid && y.a === g.o)); if (x) { const later = G.log.slice(i + 1).filter((l) => l.po && l.o === g.o); let wa = x.wa, wb = x.wb; for (const l of [g, ...later]) { const won = l.us > l.them; if ((x.a === G.userTid) === won) wa--; else wb--; } series = `playoffs: before this game the series stood ${team(x.a).ab} ${wa}, ${team(x.b).ab} ${wb}`; } }
+	const plays = R.ev.slice(st.from, st.to + 1).map((e, k) => ({ at: st.from + k, clock: stClock(e.t), team: e.ab || "", text: e.txt, score: sc(e.s) }));
+	return { you: tFull(me), them: tFull(op), home: g.home ? tFull(me) : tFull(op), kind: st.kind, run: st.kind === "run" ? tFull(st.side ? op : me) : "", start: pre ? `${stClock(pre.t)}, ${sc(pre.s)}` : "tip-off", quarters, top: top.map((x, side) => `${abs[side]}: ${x.join(", ") || "nobody yet"}`), series, plays, from: st.from, to: st.to };
+}
+AIF.radio = (key) => { const f = stRadioFacts(+key.split(":")[2]); if (!f) return null; const { from, to, ...facts } = f; return stFit("radio", facts, [(x) => { x.plays = x.plays.slice(-45); }]); };
+// Claude's lines, checked: inside the stretch, in order, one a play, 180 characters, nobody who is not in the game.
+function stRadioCheck(data, i) {
+	const R = stRadioEv(i), g = G.log[i], st = R && g ? stRadioStretch(R.ev, g) : null; if (!st) return null;
+	const odd = stChecker([...R.names.flat(), tFull(team(G.userTid)), tFull(team(g.o))], true), out = []; let last = st.from - 1, dropped = 0;
+	for (const l of Array.isArray(data && data.lines) ? data.lines : []) {
+		const at = Number(l && l.at); let say = String((l && l.say) || "").replace(/\s+/g, " ").trim();
+		if (!Number.isInteger(at) || at < st.from || at > st.to || at <= last || !say) { dropped++; continue; }
+		if (say.length > ST_RADIO_LEN) { const c = say.lastIndexOf(" ", ST_RADIO_LEN - 1); say = say.slice(0, c > ST_RADIO_LEN / 2 ? c : ST_RADIO_LEN - 1) + "…"; }
+		if (odd(say).length) { dropped++; continue; }
+		out.push({ at, say }); last = at; if (out.length >= 16) break;
+	}
+	return { lines: out, st, dropped };
+}
+// The live sheet: radio lines go into the play feed above their play, once the replay has reached it.
+const stRadioLine = (l) => `<div class="st-radio"><span><b>On the radio:</b> ${esc(l.say)}</span></div>`;
+function stRadioPaint() {
+	const L = UI.live, feed = $("#lvfeed"); if (!L || !feed) return;
+	for (const x of feed.querySelectorAll(".st-radio")) x.remove();
+	const r = AI[stRadioKey(L.i)], C = r && r.st === "done" ? stRadioCheck(r.data, L.i) : null; if (!C) return;
+	const rows = [...feed.children];
+	rows.forEach((row, j) => { const at = L.pos - 1 - j; for (const l of C.lines) if (l.at === at) row.insertAdjacentHTML("beforebegin", stRadioLine(l)); });
+	stRadioStatus();
+}
+on("liveTick", (L, e) => {
+	const r = AI[stRadioKey(L.i)]; if (!r || r.st !== "done") return;
+	const C = stRadioCheck(r.data, L.i), feed = $("#lvfeed"); if (!C || !feed) return;
+	for (const l of C.lines) if (l.at === L.pos - 1) feed.insertAdjacentHTML("afterbegin", stRadioLine(l));
+	if (L.pos - 1 === C.st.from || L.pos >= L.ev.length) stRadioStatus();
+});
+function stRadioStatusText(L) {
+	const key = stRadioKey(L.i), r = AI[key];
+	if (!r) return "";
+	if (aiBusy(r)) return "The announcer is getting ready…";
+	if (r.st !== "done") return "The radio call couldn't be put together just now.";
+	const C = stRadioCheck(r.data, L.i); if (!C || !C.lines.length) return "The announcer had nothing to add to this one.";
+	if (L.done || L.pos >= L.ev.length) return `The call is over: ${C.lines.length} lines.`;
+	// (never say when the call starts or which stretch it is: a call that starts early would give away a blowout)
+	return L.pos - 1 >= C.st.from ? "On the air: the announcer's lines appear with their plays." : "The announcer is ready. The call comes in with its plays.";
+}
+function stRadioStatus() { const L = UI.live, el = $("#st-radio-st"); if (L && el) el.textContent = stRadioStatusText(L); }
+addSlot("live-side", (L) => {
+	if (!L || !stRadioEv(L.i)) return "";
+	setTimeout(stRadioPaint, 0);
+	const key = stRadioKey(L.i), r = AI[key], done = L.done || L.pos >= L.ev.length;
+	if (!r) return done ? "" : `<div class="st-radiobox"><button class="btn alt" data-a="stradio" data-i="${L.i}">Radio call of the finish</button><p class="note">An announcer calls the last five minutes (or the biggest run) as the plays come up. Nothing is shown before it happens.</p></div>`;
+	const C = r.st === "done" ? stRadioCheck(r.data, L.i) : null;
+	return `<div class="st-radiobox"><p class="note" id="st-radio-st" aria-live="polite">${esc(stRadioStatusText(L))}</p>${!aiBusy(r) && r.st !== "done" ? `<button class="btn alt" data-a="stradio" data-i="${L.i}">Try the radio call again</button>` : ""}${done && C && C.lines.length ? `<button class="btn alt" data-a="stradiocall" data-i="${L.i}">Read the whole call</button>` : ""}</div>`;
+});
+ACTS.stradio = (d) => {
+	const i = +d.i, key = stRadioKey(i); if (AI[key] && (aiBusy(AI[key]) || AI[key].st === "done")) return false;
+	delete AI[key]; stAsk(key); stWatch(key, () => { stRadioPaint(); }); setTimeout(stRadioStatus, 0);
+	const w = setInterval(() => { const r = AI[key]; if (!r || !aiBusy(r)) { clearInterval(w); stRadioStatus(); if (UI.sheet && UI.sheet.k === "live") { UI.keepScroll = true; render(); } } }, 400);
+};
+ACTS.stradiocall = (d) => { UI.sheet = { k: "box", i: +d.i }; UI.keepScroll = false; setTimeout(() => { const el = $(".st-radiocall"); if (el) el.scrollIntoView(); }, 50); };
+// The whole call, once the game is over: on its box score.
+function stRadioWhole(r, i) {
+	const C = stRadioCheck(r.data, i), R = stRadioEv(i); if (!C || !R) return '<p class="note">The radio call is not on this device any more.</p>';
+	if (!C.lines.length) return '<p class="note">The announcer had nothing to add to this one.</p>';
+	return `<div class="st-radiocall">${C.lines.map((l) => { const e = R.ev[l.at]; return `<div class="st-cmp"><span class="sub">${esc(stClock(e.t))} · ${esc(e.ab || "")} ${e.s[0]}–${e.s[1]}</span><span>${esc(e.txt)}</span><p>${esc(l.say)}</p></div>`; }).join("")}</div>`;
+}
+addSlot("box-bottom", (i, g) => {
+	if (!stRadioEv(i) || !g) return "";
+	const key = stRadioKey(i), st = stRadioStretch(UI.lastEv.ev, g);
+	return `<section><h2 class="d" style="font-size:22px">Radio call</h2>${aiBox(key, { btn: "Hear the call of the finish", about: `Sends the plays of ${st && st.kind === "run" ? "the biggest run of the game" : "the last five minutes"} to Claude, which calls them like a radio announcer.`, wait: "The announcer is getting ready…", by: "Claude as the radio announcer, calling the game's own plays.", show: (r) => stRadioWhole(r, i) })}</section>`;
+});
+ST_INFO.radio = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { title: `Radio call: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}`, about: `${g.home ? "home" : "away"}${g.d != null ? " · " + dayName(g.d) : ""}` } : {}; };
+
+window.STORIES = { ST, stRadioStretch, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

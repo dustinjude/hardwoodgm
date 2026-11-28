@@ -50,3 +50,8 @@
 .st-chap > summary .sub { font-weight: 400; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
 .st-chapw { border-top: 1px solid var(--rule); padding-top: 8px; }
 .st-chapw > p.sub { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+/* radio call: the announcer's lines in the live feed */
+#lvfeed > .st-radio { display: block; padding: 8px 10px; margin: 2px 0; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--paper)); font-size: 15px; line-height: 1.4; font-style: italic; }
+#lvfeed > .st-radio b { font-style: normal; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+.st-radiobox { margin: 6px 0 8px; }
+.st-radiobox .note { margin: 4px 0; }

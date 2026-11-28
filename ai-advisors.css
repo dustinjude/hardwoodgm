@@ -30,3 +30,5 @@
 .addb.me { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
 .addb .adwhy { display: block; font-size: 14px; margin-top: 2px; }
 .recap p s { opacity: .7; }
+/* Buy, sell or hold: the stance stands out. */
+.recap p.adstance { font-size: 18px; margin: 0 0 6px; }

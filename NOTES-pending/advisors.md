@@ -357,3 +357,44 @@ made independent of the random parts of a new league (which goal has offers, the
   the draft's action; Build it again is a new call with the real order; hidden in a fantasy draft; 390 px).
 - On the phone: Moves > Scouting (or Draft) > Build my draft board > read the board; on the clock tap the Draft button
   or any name.
+
+## C19 Buy, sell or hold? (kind `deadline`)
+
+- Where: Home, a "Trade deadline" card (slot `home-top`, after Tonight and Locker room) in the regular season from
+  `AD_DL_DAYS` = 21 days before the deadline until trading shuts (`AD_dlOn`). The deadline is `DL()`: `DEADLINE()` when
+  the league has one, otherwise the game's stand-in three days before the end (the card then says "N days of trading
+  left"). Closed it is one button, "Buy, sell or hold?"; then "Ask your front office".
+- The game's numbers (`AD_race`, `AD_rest`): seed in the conference; with the play-in (8 playoff teams, the play-in on,
+  10+ teams) the sure line is 6th and the play-in line 10th, otherwise the last playoff seed; games behind or ahead
+  `((b.w - a.w) + (a.l - b.l)) / 2`; point difference a game; team rating rank; the schedule left (`G.sched` from
+  `G.day`: games and the opponents' average team rating, league average 50); days left.
+- Facts (`AIF.deadline`, about 4.7 KB): those numbers and the race in words (`AD_raceText`), the lottery rule, the owner's
+  scores, label and seasons with the job rule (`AD_jobRule`), cash / debt, payroll, cap, tax line, cap rules, your
+  roster with ids, trade value (`asset`), injuries and "contract ends this season", your tradable picks with
+  `pickVal`, and up to 12 targets: players 24 or older on the bottom third of the league, healthy within 10 games,
+  live contract, at least the worst healthy starter's overall minus 2.
+- Reply (schema): `{ stance: buy | sell | hold, headline, why, moves: [{ kind: get | shop | keep, id | null, position
+  G | F | C | null, note }] }`, effort medium. The prompt: never count standings, say what each path does to the
+  owner's patience and the job, selling for draft odds is his call.
+- Game's checks (`AD_dlMoves`): stance one of the three (otherwise "wasn't buy, sell or hold" + Ask again); shop / keep
+  only your players with live contracts; get only a player on another team with a live contract, or no id and a
+  position; three moves at most; the rest counted ("N of Claude's moves … left out").
+- Shown (`AD_dlShow`): "Buy: add help for this season's run" / "Sell: trade veterans for youth and picks" / "Hold: stand
+  pat…", Claude's headline and why, then the game's own line (race, rating rank, days, schedule left, owner's mood and
+  whether he can fire you yet), then one card per move:
+  - Get (a player): the game's price, `AD_buy` on a copy (`AD_dlPrice`: never sends anyone as good as the target, nor a
+    player marked "not for trade"; once a day per target), judged again (`AD_judge`), with Load this trade
+    (`addlload`, fills the trade screen; you still tap Make this trade). If nothing works: "Nothing you have gets this
+    done" + Open the trade screen with him picked (`addltick`).
+  - Get (a position): Find me a trade for one (`addlfind`: opens C4 with goal Win now, or Get younger after a sell, and
+    that position).
+  - Shop: See what every team would give (`addlshop`: him alone on your side, then the built-in `shop` action).
+  - Keep: Mark him as not for trade (`addlkeep`: C4's keep list).
+- Key `deadline:<season>:<week>`. Memory only.
+- Test: `tests/advisors-deadline.mjs` (no card at day 10, the card nine days before; facts with the game's seed, days,
+  schedule, job rule and ids; stance, headline and the game's line shown; moves checked to get / shop / keep with the
+  wrong-team move counted; keep marks him; the price loads a deal that passes the trade check without the kept player or
+  anyone as good as the target; shop runs the built-in search; a position opens Find me a trade; a bad stance → Ask
+  again; a league with no deadline uses the stand-in; no card after the deadline; no player moves; 390 px).
+- On the phone: Home > Trade deadline (in the three weeks before it) > Buy, sell or hold? > Ask your front office > tap
+  a move's button.

@@ -290,7 +290,15 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("draftboard: one JSON reply with the board", r.json && r.json.data && r.json.data.board[0].label === "P2" && !last().stream, r);
 	check("draftboard: labels, odds at each pick, the lottery and the roster in the prompt", /P1: PG, 6 ft 10, age 19, overall 86, potential 91, scouts' rank 1/.test(prompt()) && /Still there: #14 12%, #44 0%/.test(prompt()) && /before the lottery/.test(prompt()) && /#44 \(round 2, from MIA\)/.test(prompt()) && /Ratings: Shot creation 40\./.test(prompt()) && /C, 26, 88\/89, through 2019, Post scorer/.test(prompt()), prompt().slice(0, 900));
 
-	check("advisor kinds registered (part 2)", ["draftboard"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// C19 deadline
+	schemaCheck("deadline");
+	check("deadline: medium effort, stance and move kinds fixed", fn.settings("deadline").effort === "medium" && fn.KINDS.deadline.schema.properties.stance.enum.join() === "buy,sell,hold" && fn.KINDS.deadline.schema.properties.moves.items.properties.kind.enum.join() === "get,shop,keep", fn.settings("deadline").effort);
+	reply = { text: JSON.stringify({ stance: "sell", headline: "Sell.", why: "Out of it.", moves: [{ kind: "shop", id: 7, position: null, note: "Expiring." }] }) };
+	r = await call("deadline", { season: "2015-16", days: 9, real: true, team: "Houston Rockets", w: 21, l: 27, diff: -1.5, rating: 48, ratingRank: 11, teams: 30, raceText: "10th in the West · 4 games behind 8th (the last playoff seed)", race: { left: 34 }, rest: { games: 34, avg: 52 }, owner: { w: -0.4, p: 0, m: 0.2, total: -0.2, label: "Wants to see more", yrs: 1 }, rule: "The general manager cannot be fired in his first three seasons (1 done so far).", roster: [{ id: 7, n: "A Wing", pos: "SF", age: 31, ovr: 78, pot: 78, sal: 12, exp: 2016, value: 6.5, expiring: true, inj: "4 games (sore knee)" }], picks: [{ l: "2016 1st-round pick", v: 24 }], targets: [{ id: 21, n: "B Big", pos: "C", age: 29, ovr: 84, sal: 11, exp: 2016, team: "DAL", rec: "19-29", value: 9 }] });
+	check("deadline: one JSON reply with the stance", r.json && r.json.data && r.json.data.stance === "sell" && !last().stream, r);
+	check("deadline: the game's race, schedule, owner and ids in the prompt; never count standings", /4 games behind 8th/.test(prompt()) && /teams rated 52 on average/.test(prompt()) && /total -0.2 \(Wants to see more\)/.test(prompt()) && /\[id 7\] A Wing/.test(prompt()) && /contract ends this season, out 4 games/.test(prompt()) && /\[id 21\] B Big[^\n]*DAL 19-29/.test(prompt()) && /never count standings/.test(last().system) && /owner's patience/.test(last().system), prompt().slice(0, 900));
+
+	check("advisor kinds registered (part 2)", ["deadline", "draftboard"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

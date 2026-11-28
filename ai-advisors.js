@@ -943,6 +943,120 @@ addSlot("ai-actions", (key, r) => {
 	return "";
 });
 
+/* ---------- C19 deadline: buy, sell or hold? ----------
+   A "Trade deadline" card on Home (slot home-top) in the regular season from AD_DL_DAYS days before the deadline until
+   trading shuts. With no deadline set in this league, the game's own stand-in (DL(): three days before the end) is used.
+   The game works out every number: seed, games behind or ahead of the playoff and play-in lines, point difference,
+   team rating rank, the remaining schedule's strength, days left, injuries, expiring contracts, picks, the owner's
+   patience and the job rule. Claude answers { stance: buy | sell | hold, headline, why, moves: [{ kind: get | shop |
+   keep, id, position, note }] }. The game checks the stance and every move (shop / keep: your player with a live
+   contract; get: a player on another team with a live contract, or a position), drops the rest and turns each move into
+   a button for its own tools: Shop him to every team, Keep him (marked "won't trade" in Find me a trade), the game's
+   own price for a target (the "What would it take?" search on a copy) with Load this trade, or Find me a trade for a
+   position. No trade happens from here. Key: deadline:<season>:<week>. */
+const AD_DL_DAYS = 21;
+const AD_DL = { open: false, price: {} };
+on("load", () => { AD_DL.open = false; AD_DL.price = {}; });
+const AD_dlDay = () => DL();
+const AD_dlOn = () => !!G && G.phase === "regular" && !tradeShut() && G.day < AD_dlDay() && G.day >= AD_dlDay() - AD_DL_DAYS;
+const AD_dlKey = () => `deadline:${G.season}:${Math.floor(G.day / 7)}`;
+const AD_gb = (a, b) => ((b.w - a.w) + (a.l - b.l)) / 2;
+const AD_jobRule = () => (G.god ? "Commissioner mode is on, so the general manager can't be fired." : `The general manager cannot be fired in his first three seasons (${G.owner.yrs} done so far). After that he is fired at a season review if the owner's total falls below -2.5; below -1.5 the owner's patience is running out. The owner scores winning, playoff results and money.`);
+// The race as the game sees it: seed, the lines and the gaps to them.
+function AD_race() {
+	const t = team(AD_me()), st = standings(t.cid), seed = st.indexOf(t) + 1, pot = opt("pot");
+	const pin = pot === 8 && (opt("playin") === "on" || (opt("playin") === "auto" && (G.season >= 2021 || G.fake))) && st.length >= 10, sure = pin ? 6 : pot;
+	const line = (n) => st[n - 1], gp = t.w + t.l, out = { seed, sure, pin, conf: t.cid ? "West" : "East", gp, left: Math.max(0, NG() - gp) };
+	if (seed <= sure) out.ahead = st[sure] ? AD_r1(AD_gb(st[sure], t)) : null; else out.behind = AD_r1(AD_gb(t, line(sure)));
+	if (pin) { if (seed <= 10) out.aheadPin = st[10] ? AD_r1(AD_gb(st[10], t)) : null; else out.behindPin = AD_r1(AD_gb(t, line(10))); }
+	return out;
+}
+const AD_raceText = (x) => {
+	const parts = [`${ORD(x.seed)} in the ${x.conf}`];
+	if (x.ahead != null) parts.push(`${x.ahead} game${x.ahead === 1 ? "" : "s"} ahead of ${ORD(x.sure + 1)}${x.pin ? " (the play-in)" : " (out of the playoffs)"}`);
+	if (x.behind != null) parts.push(`${x.behind} game${x.behind === 1 ? "" : "s"} behind ${ORD(x.sure)}${x.pin ? " (the last seed without the play-in)" : " (the last playoff seed)"}`);
+	if (x.behindPin != null) parts.push(`${x.behindPin} game${x.behindPin === 1 ? "" : "s"} behind 10th (the last play-in spot)`);
+	else if (x.aheadPin != null && x.seed > x.sure) parts.push(`${x.aheadPin} game${x.aheadPin === 1 ? "" : "s"} ahead of 11th`);
+	return parts.join(" · ");
+};
+// The strength of the rest of the schedule: the average team rating of the opponents left (league average 50).
+function AD_rest() {
+	const me = AD_me(), r = allRatings(), opp = [];
+	for (let d = G.day; d < G.sched.length; d++) for (const [h, a] of G.sched[d] || []) if (h === me || a === me) opp.push(r[h === me ? a : h]);
+	return { n: opp.length, avg: opp.length ? Math.round(opp.reduce((s, v) => s + v, 0) / opp.length) : null, rank: r.filter((v) => v > r[me]).length + 1 };
+}
+AIF.deadline = (key) => {
+	if (key !== AD_dlKey() || !AD_dlOn()) return null;
+	const me = AD_me(), t = team(me), race = AD_race(), rest = AD_rest(), o = G.owner, tot = o.w + o.p + o.m, tax = TAXL(), mine = sortRoster(me), cy = capYear();
+	const starters = mine.filter((p) => !p.inj).slice(0, 5), bar = starters.length ? Math.min(...starters.map((p) => p.ovr)) : 60;
+	const sellers = new Set(standings().slice(-Math.ceil(G.teams.length / 3)).map((x) => x.tid));
+	return { season: seasonName(G.season), when: nowText(), team: tFull(t), w: t.w, l: t.l, race, raceText: AD_raceText(race), diff: race.gp ? AD_r1((t.pf - t.pa) / race.gp) : 0,
+		rating: teamRating(me), ratingRank: rest.rank, teams: G.teams.length, rest: { games: rest.n, avg: rest.avg }, days: AD_dlDay() - G.day, real: !!opt("deadline"),
+		lottery: opt("lot") === "none" ? "no lottery: the worst record picks first" : opt("lot") === "flat" ? "a lottery with even odds for the top three picks" : "a lottery for the top three picks, worse records get better odds",
+		owner: { w: AD_r1(o.w), p: AD_r1(o.p), m: AD_r1(o.m), total: AD_r1(tot), label: AD_owLabel(tot), yrs: o.yrs }, rule: AD_jobRule(),
+		cash: AD_r1(G.fin.cash), broke: broke(), pay: AD_r1(payroll(me)), cap: opt("cap"), tax: tax < 1e8 ? tax : 0, rules: AD_rules(),
+		roster: mine.map((p) => ({ id: p.id, ...AD_pp(p.id), inj: p.inj ? `${p.inj} games (${p.injN || "injury"})` : "", value: AD_r1(asset(p)), expiring: p.exp === cy })),
+		picks: tradablePicks(me).map((k) => ({ l: pkLabel(k), v: AD_r1(pickVal(k)) })),
+		targets: G.players.filter((p) => p.tid >= 0 && p.tid !== me && sellers.has(p.tid) && AD_live(p) && age(p) >= 24 && (p.inj || 0) <= 10 && p.ovr >= bar - 2).sort((a, b) => b.ovr - a.ovr).slice(0, 12)
+			.map((p) => ({ id: p.id, ...AD_pp(p.id), team: team(p.tid).ab, rec: `${team(p.tid).w}-${team(p.tid).l}`, value: AD_r1(asset(p)) })) };
+};
+const AD_STANCE = { buy: ["Buy", "add help for this season's run"], sell: ["Sell", "trade veterans for youth and picks"], hold: ["Hold", "stand pat and let this roster play it out"] };
+// Claude's moves, checked against the league as it is now.
+function AD_dlMoves(r) {
+	const d = (r && r.data) || {}, me = AD_me(), out = []; let bad = 0;
+	for (const m of Array.isArray(d.moves) ? d.moves : []) {
+		const kind = m && m.kind, id = m && Number.isInteger(m.id) ? m.id : null, p = id != null ? byId(id) : null, pos = m && ["G", "F", "C"].includes(m.position) ? m.position : "", note = AD_cut(m && m.note, 200);
+		if ((kind === "shop" || kind === "keep") && p && p.tid === me && AD_live(p)) out.push({ kind, p, note });
+		else if (kind === "get" && p && p.tid >= 0 && p.tid !== me && AD_live(p)) out.push({ kind, p, note });
+		else if (kind === "get" && id == null && pos) out.push({ kind, pos, note });
+		else { bad++; continue; }
+		if (out.length === 3) break;
+	}
+	return { out, bad };
+}
+// The game's own price for a target: the "What would it take?" search on a copy (never sending anyone as good as
+// him, nor a player marked as not for trade), once a day per target.
+function AD_dlPrice(p) {
+	const k = `${p.id}:${G.day}:${[...AD_TF.keep].join(".")}`;
+	if (!(k in AD_DL.price)) AD_DL.price[k] = AD_buy({ tid: p.tid, A: [], B: [p.id], PA: [], PB: [] }, (q) => q.ovr < p.ovr, new Set(AD_TF.keep));
+	return AD_DL.price[k];
+}
+function AD_dlShow(key, r) {
+	const d = (r && r.data) || {}, st = AD_STANCE[d.stance];
+	if (!st) return AD_unusable(key, "Claude's answer wasn't buy, sell or hold, so the game left it out.");
+	const race = AD_race(), rest = AD_rest(), { out, bad } = AD_dlMoves(r), o = G.owner, tot = o.w + o.p + o.m, days = AD_dlDay() - G.day;
+	const facts = `${AD_raceText(race)} · team rating ${ORD(rest.rank)} of ${G.teams.length} · ${days} day${days === 1 ? "" : "s"} to the ${opt("deadline") ? "deadline" : "last trading days"}${rest.avg != null ? ` · ${rest.n} games left against teams rated ${rest.avg} on average (the league average is 50)` : ""}`;
+	const moves = out.map((m, i) => {
+		const n = m.note ? `<p>${esc(m.note)}</p>` : "";
+		if (m.kind === "shop") return `<div class="adcard"><p class="adhead"><strong>Shop ${esc(m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr} · ${money(m.p.sal)} to ${m.p.exp}</span></p>${n}<button class="btn alt" data-a="addlshop" data-id="${m.p.id}">See what every team would give</button></div>`;
+		if (m.kind === "keep") return `<div class="adcard"><p class="adhead"><strong>Keep ${esc(m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr}</span></p>${n}${AD_TF.keep.has(m.p.id) ? AD_note("Marked as not for trade in Find me a trade.") : `<button class="btn alt" data-a="addlkeep" data-id="${m.p.id}">Mark him as not for trade</button>`}</div>`;
+		if (m.pos) return `<div class="adcard"><p class="adhead"><strong>Look for ${esc(AD_POSL.find((x) => x[0] === m.pos)[1].toLowerCase())}</strong></p>${n}<button class="btn alt" data-a="addlfind" data-k="${m.pos}" data-g="${d.stance === "sell" ? "young" : "now"}">Find me a trade for one</button></div>`;
+		const deal = AD_dlPrice(m.p), j = deal ? AD_judge(deal) : null, t = team(m.p.tid);
+		return `<div class="adcard"><p class="adhead"><strong>Get ${esc(m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr} · ${money(m.p.sal)} to ${m.p.exp} · ${esc(t.ab)} ${t.w}–${t.l}</span></p>${n}
+		${deal && j && j.ok ? `<p><span class="adl">The game's price</span>${AD_side(deal.A, deal.PA)}</p><p class="good"><strong>The game says: ${esc(j.msg)}</strong></p><button class="btn go" data-a="addlload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>` : `${AD_note("Nothing you have gets this done right now, by the game's numbers.")}<button class="btn alt" data-a="addltick" data-id="${m.p.id}">Open the trade screen with him picked</button>`}</div>`;
+	}).join("");
+	return `<p class="adstance"><strong>${st[0]}: ${esc(st[1])}</strong></p>${d.headline ? `<p><strong>${esc(AD_cut(d.headline, 160))}</strong></p>` : ""}${d.why ? `<p>${esc(AD_cut(d.why, 900))}</p>` : ""}
+	<p class="note">${esc(facts)}. Owner: ${esc(AD_owLabel(tot))} (${AD_sgn(AD_r1(tot))}${G.god ? ", commissioner mode" : o.yrs < 3 ? `, can't fire you for ${3 - o.yrs} more season${3 - o.yrs === 1 ? "" : "s"}` : ", fires at a review below -2.5"}).</p>
+	${moves}${bad ? AD_note(`${bad} of Claude's moves named players or moves the game couldn't use and ${bad === 1 ? "was" : "were"} left out.`) : ""}`;
+}
+ACTS.addlshop = (d) => { const p = byId(+d.id); if (!p || p.tid !== AD_me() || tradeShut() || !AD_live(p)) return; UI.tradeA = [p.id]; UI.tradePA = []; UI.tradeB = []; UI.tradePB = []; UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null; act("shop", {}, null); window.scrollTo(0, 0); return false; };
+ACTS.addlkeep = (d) => { const p = byId(+d.id); if (!p || p.tid !== AD_me()) return; AD_TF.keep.add(p.id); toast(`${p.n} is marked as not for trade in Find me a trade.`); };
+ACTS.addlfind = (d) => { if (tradeShut()) return; AD_TF.open = true; AD_TF.goal = d.g === "young" ? "young" : "now"; AD_TF.pos = ["G", "F", "C"].includes(d.k) ? d.k : ""; AD_TF.msg = ""; UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null; window.scrollTo(0, 0); };
+ACTS.addltick = (d) => { const p = byId(+d.id); if (!p || p.tid < 0 || p.tid === AD_me() || tradeShut()) return; UI.tradeTid = p.tid; UI.tradeA = []; UI.tradePA = []; UI.tradeB = [p.id]; UI.tradePB = []; UI.block = null; UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null; toast(`${p.n} is picked. Add what you'd send, or tap What would it take?`); window.scrollTo(0, 0); };
+ACTS.addlload = (d) => {
+	const m = AD_dlMoves(AI[d.k]).out[+d.i], deal = m && m.p ? AD_dlPrice(m.p) : null; if (!deal) return;
+	const j = AD_judge(deal); if (!j.ok) { toast(j.msg); return false; }
+	UI.tradeTid = deal.tid; UI.tradeA = deal.A.slice(); UI.tradeB = deal.B.slice(); UI.tradePA = deal.PA.slice(); UI.tradePB = deal.PB.slice(); UI.block = null; UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null;
+	toast(`Loaded the deal for ${m.p.n}. Check it, then tap Make this trade.`); window.scrollTo(0, 0);
+};
+ACTS.addlopen = () => { AD_DL.open = !AD_DL.open; };
+addSlot("home-top", () => {
+	if (!AD_dlOn()) return "";
+	const key = AD_dlKey(), r = AI[key], days = AD_dlDay() - G.day, when = `${days} day${days === 1 ? "" : "s"} ${opt("deadline") ? "to the trade deadline" : "of trading left"}`;
+	if (!AD_DL.open && !r) return `<section class="adv"><h2 class="d">Trade deadline <small>${when}</small></h2><button class="btn alt" data-a="addlopen">Buy, sell or hold?</button></section>`;
+	return `<section class="adv"><h2 class="d">Trade deadline <small>${when}</small></h2>${aiBox(key, { btn: "Ask your front office", about: "Sends the standings race, your schedule, injuries, contracts, picks and the owner's mood, all worked out by the game, to Claude, which says whether to buy, sell or stand pat and suggests up to three moves. Each move opens the game's own trade tools; nothing is traded from here.", wait: "Looking at the standings…", by: "Claude's call, from the game's numbers. Every move is checked by the game; prices and verdicts are the game's.", show: (x) => AD_dlShow(key, x) })}</section>`;
+});
+
 /* ---------- test hooks ---------- */
 if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
-	AD_DB, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan };
+	AD_DB, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice };

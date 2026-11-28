@@ -254,7 +254,15 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	x = rq("plaque", { n: "A Center", plaque: true, league: [], awards: [], titles: [], career: {} });
 	check("plaque: low effort, streamed, 60 to 80 words, third person, shared rules", x.p.output_config.effort === "low" && x.K.stream && rules(x.sys) && /60 to 80 words in the third person/.test(x.sys) && x.K.maxChars <= 1500, x.K);
 	check("plaque: a Hall of Famer from before the records gets his line only", /this is all it has: he retired after the 1999–00 season with 1000 games/.test(rq("plaque", { n: "Old Star", thin: true, hofLine: "retired after the 1999–00 season with 1000 games and 20000 points" }).c));
-	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// what really happened (C13)
+	x = rq("realseason", { season: "2015–16", year: 2016, results: { champ: "Cleveland Cavaliers", runnerUp: "Golden State Warriors", result: "4-3", mvp: "A Guard", finalsMvp: "A Forward" }, items: [{ k: "i1", why: "The season", n: "", real: "Cleveland Cavaliers beat Golden State Warriors 4-3", here: "Boston Celtics beat Golden State Warriors 4-1" }, { k: "i2", why: "A real top scorer", n: "A Guard", real: "30.1 pts for the Golden State Warriors", here: "27.0 pts for the Golden State Warriors" }] });
+	check("realseason: low effort, one JSON reply with a schema (never streamed)", x.p.output_config.effort === "low" && !x.K.stream && x.p.output_config.format.type === "json_schema" && x.K.schema.required.includes("items"), x.K);
+	check("realseason: real facts only as given; names only from the facts; shared rules", rules(x.sys) && /exactly the ones given/.test(x.sys) && /Never mention any other real result, award, record, title/.test(x.sys) && /Name only the players and teams that appear in the facts/.test(x.sys), x.sys.slice(0, 300));
+	check("realseason: facts carry the real results and every item with both lines", /The real season's results \(from the game's own table\): Cleveland Cavaliers beat Golden State Warriors 4-3 in the Finals; MVP A Guard/.test(x.c) && /i2\. A real top scorer: A Guard\. Real: 30\.1 pts for the Golden State Warriors\. Here: 27\.0 pts/.test(x.c), x.c);
+	reply = { text: JSON.stringify({ headline: "H", intro: "I", items: [{ k: "i1", text: "T" }] }) };
+	r = await call("realseason", { year: 2016, items: [] });
+	check("realseason: answers once with data for the game to check", r.status === 200 && r.json.data && r.json.data.items[0].k === "i1", r.json);
+	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

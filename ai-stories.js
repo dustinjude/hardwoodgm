@@ -914,4 +914,105 @@ addSlot("player-stats", (p) => {
 	return parts.length ? `<section class="st-player"><h2 class="d" style="font-size:22px">Stories</h2>${parts.join("")}</section>` : "";
 });
 
-window.STORIES = { ST, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+/* ---------- what really happened (C13) ----------
+   A finished season of a real-player league, up to 2026, next to the real season. The game lines up the items and
+   prints both sides itself: the real season's results (window.REAL_SEASONS, a table written for this project; the
+   feature is hidden for a season the table lacks), league scoring, the real top scorers, real stars who played for
+   another team here, the biggest gaps between a player's real and league lines, and the real top picks against where
+   they went here. Real lines come from hist.json, real teams from data.json; league lines from KEEP "realline" (every
+   real player's line, kept when the season ends, so players who retire later are still there), else from the players'
+   own rows. Claude writes a headline, an intro and one sentence per item (one JSON reply); the game keeps only
+   sentences for items it sent and drops any that name someone it did not send. */
+const ST_REAL_ITEMS = 8;
+const stRealRow = (S) => { try { return (window.REAL_SEASONS && window.REAL_SEASONS[S]) || null; } catch (e) { return null; } };
+on("seasonEnd", (S) => {
+	if (G.fake || !DATA["s" + S]) return;
+	const rows = []; for (const p of G.players) { if (p.gen || p.tid < 0) continue; const x = (p.h || []).find((y) => y[0] === S); if (x && x[3] > 0) rows.push([p.n, p.born, x[1], x[3], x[4], x[5], x[6], x[7], x[2]]); }
+	stPut("realline", S, { v: 1, s: S, rows });
+});
+// The real side of season S: per player (name|born) his real line and real team (data.json's team of that season).
+function stRealSide(S) {
+	const D = DATA["s" + S]; if (!HIST || !D) return null;
+	const byKey = new Map(), vote = new Map();
+	// hist.json names teams by franchise; map its codes onto data.json's teams of that season by who played where
+	for (const r of D.rows) { const b = DATA.players[r[0]], i = PIDX ? PIDX[b[0] + "|" + b[1]] : null, x = i != null && HIST[i] ? HIST[i].find((y) => y[0] === S) : null; if (!x) continue; const v = vote.get(x[1]) || new Map(); v.set(r[1], (v.get(r[1]) || 0) + 1); vote.set(x[1], v); }
+	const teamOf = new Map([...vote].map(([ab, v]) => [ab, [...v].sort((a, b) => b[1] - a[1])[0][0]]));
+	DATA.players.forEach((b, i) => { const x = HIST[i] && HIST[i].find((y) => y[0] === S); if (!x || !(x[3] > 0)) return; const ti = teamOf.get(x[1]), t = ti != null ? D.teams[ti] : null; byKey.set(b[0] + "|" + b[1], { n: b[0], born: b[1], gp: x[3], min: x[4], pts: x[5], reb: x[6], ast: x[7], team: t ? t[1] + " " + t[2] : x[1], fr: t ? t[8] : x[1] }); });
+	return byKey;
+}
+// The league side: kept lines (every real player that season), else the rows of players still in the league.
+function stLeagueSide(S) {
+	const kept = stKept("realline", S); if (kept === undefined) return undefined;
+	const snap = stKept("season", S) || null, T = snap ? new Map(snap.teams.map((t) => [t.ab, t])) : null, out = new Map();
+	const teamName = (ab) => { const t = T && T.get(ab); if (t) return { n: t.region + " " + t.name, fr: (team(t.tid) || {}).fr || ab }; const g = G.teams.find((y) => y.ab === ab); if (g) return { n: stFull(g.tid), fr: g.fr }; const d = DATA["s" + S] && DATA["s" + S].teams.find((y) => y[0] === ab); return d ? { n: d[1] + " " + d[2], fr: d[8] } : { n: ab, fr: ab }; };
+	const add = (n, born, ab, gp, min, pts, reb, ast, ovr) => { const tn = teamName(ab); out.set(n + "|" + born, { n, gp, min, pts, reb, ast, ovr, ab, team: tn.n, fr: tn.fr }); };
+	if (kept) for (const r of kept.rows) add(...r);
+	else for (const p of G.players) { if (p.gen) continue; const x = (p.h || []).find((y) => y[0] === S); if (x && x[3] > 0) add(p.n, p.born, x[1], x[3], x[4], x[5], x[6], x[7], x[2]); }
+	return { rows: out, kept: !!kept };
+}
+const stPpg = (x) => f1(x.pts / (x.gp || 1));
+function stRealItems(S) {
+	const RS = stRealRow(S); if (!RS || G.fake || S > 2026 || !DATA["s" + S]) return null;
+	const real = stRealSide(S), here = stLeagueSide(S); if (!real || here === undefined) return undefined;
+	const snap = stKept("season", S); if (snap === undefined) return undefined;
+	const H = (snap && snap.history) || G.history.find((h) => h.s === S) || {}, items = [], used = new Set(), key = (x) => x.n + "|" + x.born, names = [RS.champ, RS.runnerUp, RS.mvp, RS.finalsMvp, H.mvp, H.fmvp];
+	const push = (o, ...ns) => { if (items.length < ST_REAL_ITEMS) { items.push({ k: "i" + (items.length + 1), ...o }); names.push(o.n, ...ns); } };
+	// the season's results
+	let champ = "", lose = "", score = "";
+	if (snap && snap.finals) { const nm = (tid) => { const t = snap.teams.find((y) => y.tid === tid); return t ? t.region + " " + t.name : stFull(tid); }; champ = nm(snap.finals.w); lose = nm(snap.finals.l); score = snap.finals.wins.join("-"); }
+	else { const row = (t, c) => (t.hist || []).find((x) => x[0] === S && x[3] === c); const c = G.teams.find((t) => row(t, 5)), l = G.teams.find((t) => row(t, 4)); champ = c ? stFull(c.tid) : H.champ || ""; lose = l ? stFull(l.tid) : ""; }
+	push({ kind: "season", n: "", why: "The season", real: `${RS.champ} beat ${RS.runnerUp} ${RS.result}. MVP ${RS.mvp}, Finals MVP ${RS.finalsMvp}.`, here: `${champ}${lose ? ` beat ${lose}${score ? " " + score : ""}` : " won the title"}.${H.mvp ? ` MVP ${H.mvp}` : ""}${H.fmvp ? `, Finals MVP ${H.fmvp}` : ""}.` }, champ, lose);
+	// league scoring
+	const lg = DATA.lg && DATA.lg[S], ts = snap ? snap.teams : null;
+	if (lg && ts && ts.length) { const g = ts.reduce((a, t) => a + t.w + t.l, 0), pf = ts.reduce((a, t) => a + t.pf, 0); if (g) push({ kind: "league", n: "", why: "League scoring", real: `${f1(lg[0])} points a game per team, ${f1(lg[1])} threes`, here: `${f1(pf / g)} points a game per team` }); }
+	const line = (x) => `${stPpg(x)} pts, ${f1(x.reb / (x.gp || 1))} reb, ${f1(x.ast / (x.gp || 1))} ast in ${x.gp} games`;
+	const both = [...real.values()].filter((r) => here.rows.has(key(r)));
+	// the real top scorers
+	const most = Math.max(1, ...[...real.values()].map((r) => r.gp));
+	for (const r of [...real.values()].filter((r) => r.gp >= .5 * most).sort((a, b) => b.pts / b.gp - a.pts / a.gp).slice(0, 2)) {
+		const h = here.rows.get(key(r)); used.add(key(r));
+		push({ kind: "scorer", n: r.n, why: "A real top scorer", real: `${line(r)} for the ${r.team}`, here: h ? `${line(h)} for the ${h.team}` : "did not play in this league that season" }, r.team, h && h.team);
+	}
+	// a real star who played somewhere else here (not the team he ended the real season with, nor the one he started it with)
+	const D = DATA["s" + S], opening = new Map(D.rows.map((r) => { const b = DATA.players[r[0]]; return [b[0] + "|" + b[1], D.teams[r[1]] ? D.teams[r[1]][8] : ""]; }));
+	const stars = [...real.values()].filter((r) => r.gp >= 20).sort((a, b) => b.pts / b.gp - a.pts / a.gp).slice(0, 60);
+	for (const r of stars.filter((r) => !used.has(key(r)) && here.rows.has(key(r)) && here.rows.get(key(r)).fr !== r.fr && here.rows.get(key(r)).fr !== opening.get(key(r))).slice(0, 1)) {
+		const h = here.rows.get(key(r)); used.add(key(r));
+		push({ kind: "moved", n: r.n, why: "Played for another team here", real: `${line(r)} for the ${r.team}`, here: `${line(h)} for the ${h.team}` }, r.team, h.team);
+	}
+	// the biggest gaps between the two lines
+	const gap = (r) => here.rows.get(key(r)).pts / here.rows.get(key(r)).gp - r.pts / r.gp, pool = both.filter((r) => !used.has(key(r)) && r.gp >= 30 && here.rows.get(key(r)).gp >= 30).sort((a, b) => Math.abs(gap(b)) - Math.abs(gap(a)));
+	for (const r of pool.slice(0, 1)) if (Math.abs(gap(r)) >= 3) { const why = gap(r) > 0 ? "Scored far more here" : "Scored far less here"; used.add(key(r)); const h = here.rows.get(key(r)); push({ kind: "gap", n: r.n, why, real: `${line(r)} for the ${r.team}`, here: `${line(h)} for the ${h.team}` }, r.team, h.team); }
+	// the real top picks against where they went here
+	const cls = DATA["c" + S], dr = (G.drafts || []).find((x) => x.s === S);
+	if (cls && dr) for (const c of cls.filter((c) => c[1] >= 1 && c[1] <= 2).sort((a, b) => a[1] - b[1])) { const n = DATA.players[c[0]][0], y = dr.p.find((z) => z[2] === n); push({ kind: "pick", n, why: "A real top pick", real: `drafted ${ORD(c[1])} in the ${S} draft`, here: y ? `drafted ${ORD(y[0])} by ${y[1]}` : "not drafted here" }); }
+	return { S, items, real: RS, kept: here.kept, names: names.filter(Boolean) };
+}
+AIF.realseason = (key) => {
+	const S = +key.split(":")[1], X = stRealItems(S); if (!X) return null;
+	return stFit("realseason", { season: seasonName(S), year: S, results: X.real, items: X.items.map(({ k, why, n, real, here }) => ({ k, why, n, real, here })), partial: !X.kept });
+};
+// Claude's reply, checked: only items the game sent, one sentence each, no names it did not send.
+function stRealCheck(data, X) {
+	const d = data && typeof data === "object" ? data : {}, odd = stChecker(X.names || [], true), cut = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length <= n ? t : t.slice(0, t.lastIndexOf(" ", n - 1) > n / 2 ? t.lastIndexOf(" ", n - 1) : n - 1) + "…"; };
+	const notes = {}, dropped = [];
+	for (const it of Array.isArray(d.items) ? d.items : []) { const k = String(it && it.k || ""); if (!X.items.some((x) => x.k === k) || notes[k] != null) continue; const t = cut(it.text, 240); if (!t) continue; if (odd(t).length) { dropped.push(k); notes[k] = ""; } else notes[k] = t; }
+	const head = cut(d.headline, 100), intro = cut(d.intro, 500);
+	return { head: odd(head).length ? "" : head, intro: odd(intro).length ? "" : intro, notes, dropped };
+}
+function stRealHtml(X, C) {
+	return `${C.head ? `<b>${esc(C.head)}</b>` : ""}${C.intro ? `<p>${esc(C.intro)}</p>` : ""}${X.items.map((it) => `<div class="st-cmp"><span class="sub">${esc(it.why)}${it.n ? " · " + esc(it.n) : ""}</span><span><b>Real:</b> ${esc(it.real)}</span><span><b>Here:</b> ${esc(it.here)}</span>${C.notes[it.k] ? `<p>${esc(C.notes[it.k])}</p>` : ""}</div>`).join("")}`;
+}
+ST_INFO.realseason = (key, r) => { const S = +key.split(":")[1], X = stRealItems(S); if (!X) return {}; const C = stRealCheck(r.data, X); return { title: C.head || "What really happened in " + seasonName(S), data: { X, C } }; };
+ST_SHOW.realseason = (piece) => (piece.data && piece.data.X ? stRealHtml(piece.data.X, piece.data.C) : "");
+addSlot("history-season", (S) => {
+	if (G.fake || S > 2026 || !stRealRow(S) || !DATA["s" + S]) return "";
+	if (!HIST) return '<section><h2 class="d">What really happened</h2><p class="note">Loading the real stats…</p></section>';
+	const X = stRealItems(S); if (X === undefined) return '<section><h2 class="d">What really happened</h2><p class="note">Opening…</p></section>'; if (!X) return "";
+	const key = `realseason:${S}`;
+	return `<section><h2 class="d">What really happened</h2><p class="note">Your league next to the real ${seasonName(S)} season. The numbers are the game's, from its real data; Claude writes a line on each.${X.kept ? "" : " Players who have retired since are left out: this season was played before the game kept every player's line."}</p>
+	${AI[key] && AI[key].st === "done" ? "" : `<div class="st-cmps">${X.items.map((it) => `<div class="st-cmp"><span class="sub">${esc(it.why)}${it.n ? " · " + esc(it.n) : ""}</span><span><b>Real:</b> ${esc(it.real)}</span><span><b>Here:</b> ${esc(it.here)}</span></div>`).join("")}</div>`}
+	${aiBox(key, { btn: "Compare with real life", about: "Sends these lines to Claude, which writes a headline and a line on each. Real-life facts stay limited to the ones shown here.", wait: "Comparing with the real season…", by: "Written by Claude around the game's real and league numbers.", show: (r) => { const C = stRealCheck(r.data, X); return stRealHtml(X, C) + (C.dropped.length ? `<p class="note">${C.dropped.length} line${C.dropped.length > 1 ? "s" : ""} left out: ${C.dropped.length > 1 ? "they named" : "it named"} someone the game did not send.</p>` : ""); } })}</section>`;
+});
+
+window.STORIES = { ST, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

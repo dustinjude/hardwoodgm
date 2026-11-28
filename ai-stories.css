@@ -37,3 +37,10 @@
 .st-team.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
 .st-row.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
 .st-pick.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
+/* what really happened: the game's two lines and Claude's sentence */
+.st-cmp { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 1.4; }
+.st-cmp:last-child { border-bottom: 0; }
+.st-cmp b, .recap .st-cmp b { display: inline; font-size: inherit; margin: 0; line-height: inherit; }
+.st-cmp > .sub { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+.st-cmp p, .recap .st-cmp p { margin: 4px 0 0; font-size: 15px; }
+.st-cmps { margin-bottom: 10px; }

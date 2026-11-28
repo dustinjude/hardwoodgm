@@ -1721,10 +1721,25 @@ function playerRows(ps, opts) {
 const tags = (p) => { const sy = styleOf(p); return sy.length ? esc(sy[0][0]) : ""; };
 const PH = `<tr><th>Player</th><th>Ovr</th><th>Pot</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th></tr>`;
 const sortRoster = (tid) => { const ps = roster(tid); if (tid === G.userTid && !G.auto) { const ix = (p) => { const i = G.order.indexOf(p.id); return i < 0 ? 99 : i; }; return ps.sort((a, b) => ix(a) - ix(b)); } return ps.sort((a, b) => (a.inj ? 1 : 0) - (b.inj ? 1 : 0) || b.ovr - a.ovr); };
-function allRatings() { const m = rosterMap(), all = G.teams.map((t) => net(rotation(m[t.tid], t.tid))), avg = all.reduce((a, b) => a + b, 0) / all.length; return all.map((v) => Math.round(clamp(50 + (v - avg) * K_MARGIN * 4, 1, 99))); }
+/* Team rating: 50 is an average team, and each point of expected margin is 6 rating points. Between 20 and 80 that is
+   all; beyond, the scale bends so the weakest and strongest teams stay apart instead of all reading 1 or 99 (P3). */
+const rateOf = (v, avg) => { const x = 50 + (v - avg) * K_MARGIN * 4; return Math.round(clamp(x < 20 ? 20 * Math.exp((x - 20) / 20) : x > 80 ? 100 - 20 * Math.exp((80 - x) / 20) : x, 1, 99)); };
+function teamNets() { const m = rosterMap(), all = G.teams.map((t) => net(rotation(m[t.tid], t.tid))); return { m, all, avg: all.reduce((a, b) => a + b, 0) / all.length }; }
+function allRatings() { const { all, avg } = teamNets(); return all.map((v) => rateOf(v, avg)); }
 function teamRating(tid) { return allRatings()[tid]; }
+// The same team with every injured player back, against today's league (P3).
+function healthyRating(tid) { const { m, avg } = teamNets(); return rateOf(net(rotation(m[tid].map((p) => (p.inj ? { ...p, inj: 0 } : p)), tid)), avg); }
+// Who makes the playoffs from the standings (P8): the first `top` places go straight in; with the play-in, 7th to 10th
+// play for the last two places. Mirrors startPlayoffs.
+function poCut(n) { const nT = opt("pot"), pi = nT === 8 && (opt("playin") === "on" || (opt("playin") === "auto" && (G.season >= 2021 || G.fake))) && n >= 10; return { top: pi ? 6 : nT, pi: pi ? 10 : 0 }; }
+// Under Home's team card (P3): where the rating ranks and what it would be at full strength, and who is out.
+function homeTeamLines(t, rt) {
+	const r = rt[t.tid], rk = rt.filter((x) => x > r).length + 1, out = roster(t.tid).filter((p) => p.inj > 0).sort((a, b) => b.ovr - a.ovr), hr = out.length ? healthyRating(t.tid) : r;
+	const who = out.slice(0, 3).map((p) => `<button class="linkbtn" data-a="player" data-id="${p.id}">${esc(p.n)}</button>, ${esc(p.injN || "injured")}, about ${p.inj} more game${p.inj === 1 ? "" : "s"}`);
+	return `<p class="note">Team rating ${r}: ${rk}${ord(rk)} of ${rt.length}${hr > r ? `, ${hr} when everyone is healthy` : ""}. 50 is an average team.</p>${out.length ? `<p class="note ph-out"><b class="bad">Out:</b> ${who.join("; ")}${out.length > 3 ? `; and ${out.length - 3} more` : ""}.</p>` : ""}`;
+}
 function vHome() {
-	const t = team(G.userTid), conf = standings(t.cid), rank = conf.indexOf(t) + 1, ps = roster(t.tid), top = (k) => ps.filter((p) => p.s[0]).sort((a, b) => b.s[k] / b.s[0] - a.s[k] / a.s[0])[0];
+	const t = team(G.userTid), conf = standings(t.cid), rank = conf.indexOf(t) + 1, rt = allRatings(), ps = roster(t.tid), top = (k) => ps.filter((p) => p.s[0]).sort((a, b) => b.s[k] / b.s[0] - a.s[k] / a.s[0])[0];
 	let next = "";
 	if (G.phase === "regular") { const g = (G.sched[G.day] || []).find((x) => x.includes(t.tid)); next = g ? `Next: ${g[0] === t.tid ? "vs" : "at"} ${esc(team(g[0] === t.tid ? g[1] : g[0]).region)}` : "Day off"; }
 	else if (G.phase === "playoffs") { const s = G.po.series.find((x) => x.a === t.tid || x.b === t.tid); next = s ? `${ROUND[G.po.round]}: ${esc(team(s.a).ab)} ${s.wa}–${s.wb} ${esc(team(s.b).ab)}` : esc(G.ures || ROUND[G.po.round]); }
@@ -1732,7 +1747,7 @@ function vHome() {
 	const last = G.log.slice(-6).reverse(), up = [];
 	for (let d = G.day; G.phase === "regular" && d < G.sched.length && up.length < 5; d++) { const g = G.sched[d].find((x) => x.includes(t.tid)); if (g) up.push(g); }
 	return `<section><h1 class="d">${esc(t.region)}<br>${esc(t.name)}</h1><p class="mute">${next}</p>
-	<div class="kv"><div><b>${t.w}–${t.l}</b><span>Record</span></div><div><b>${rank}${ord(rank)}</b><span>${t.cid ? "West" : "East"}</span></div><div><b>${teamRating(t.tid)}</b><span>Team rating</span></div></div></section>
+	<div class="kv"><div><b>${t.w}–${t.l}</b><span>Record</span></div><div><b>${rank}${ord(rank)}</b><span>${t.cid ? "West" : "East"}${G.phase === "regular" && t.w + t.l ? (() => { const c = poCut(conf.length); return c.pi && rank > c.top && rank <= c.pi ? " · play-in" : ""; })() : ""}</span></div><div><b>${rt[t.tid]}</b><span>Team rating</span></div></div>${homeTeamLines(t, rt)}</section>
 	${slot("home-top")}
 	${G.phase === "regular" || G.phase === "playoffs" ? `<section><h2 class="d">Team leaders</h2><div class="list">${[[2, "Points"], [3, "Rebounds"], [4, "Assists"]].map(([k, l]) => { const p = top(k); return p ? `<button class="chip" style="border-radius:0;border-width:0 0 1px;padding:0" data-a="player" data-id="${p.id}"><span>${l}</span><b>${esc(p.n)} · ${f1(p.s[k] / p.s[0])}</b></button>` : ""; }).join("") || '<div class="mute">No games played yet.</div>'}</div></section>` : ""}
 	${last.length ? `<section><h2 class="d">Last games</h2><div class="list">${last.map((g, j) => `<div ${g.b ? `data-a="box" data-i="${G.log.length - 1 - j}" style="cursor:pointer"` : ""}><span><b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}</div></section>` : ""}
@@ -1763,7 +1778,7 @@ const LEAD = [[2, "Points"], [3, "Rebounds"], [4, "Assists"], [5, "Steals"], [6,
 function vLeague() {
 	const tabs = [["standings", "Standings"], ["scores", "Scores"], ["teams", "Teams"], ["leaders", "Stats"], ["awards", "Awards"], ["playoffs", "Playoffs"], ["history", "History"]];
 	let body = "";
-	if (UI.league === "standings") body = [0, 1].map((cid) => { const st = standings(cid); if (!st.length) return ""; const lead = st[0]; return `<section><h2 class="d">${cid ? "Western" : "Eastern"} conference</h2><div class="scroll"><table><tr><th>Team</th><th>W</th><th>L</th><th>Pct</th><th>GB</th><th>Diff</th></tr>${st.map((t, i) => `<tr data-a="viewteam" data-tid="${t.tid}" class="${t.tid === G.userTid ? "me" : ""} ${i === 7 ? "cut" : ""}"><td>${tname(t)}</td><td>${t.w}</td><td>${t.l}</td><td>${pct(t).toFixed(3).slice(1)}</td><td>${i ? f1(((lead.w - t.w) + (t.l - lead.l)) / 2) : "–"}</td><td>${t.w + t.l ? ((t.pf - t.pa) / (t.w + t.l) >= 0 ? "+" : "") + f1((t.pf - t.pa) / (t.w + t.l)) : "–"}</td></tr>`).join("")}</table></div></section>`; }).join("") + slot("standings-bottom");
+	if (UI.league === "standings") body = [0, 1].map((cid) => { const st = standings(cid); if (!st.length) return ""; const lead = st[0], cut = poCut(st.length); return `<section><h2 class="d">${cid ? "Western" : "Eastern"} conference</h2><div class="scroll"><table><tr><th>Team</th><th>W</th><th>L</th><th>Pct</th><th>GB</th><th>Diff</th></tr>${st.map((t, i) => `<tr data-a="viewteam" data-tid="${t.tid}" class="${t.tid === G.userTid ? "me" : ""} ${i === cut.top - 1 && i < st.length - 1 ? "cut" : i === cut.pi - 1 && i < st.length - 1 ? "picut" : ""}"><td>${tname(t)}</td><td>${t.w}</td><td>${t.l}</td><td>${pct(t).toFixed(3).slice(1)}</td><td>${i ? f1(((lead.w - t.w) + (t.l - lead.l)) / 2) : "–"}</td><td>${t.w + t.l ? ((t.pf - t.pa) / (t.w + t.l) >= 0 ? "+" : "") + f1((t.pf - t.pa) / (t.w + t.l)) : "–"}</td></tr>`).join("")}</table></div></section>`; }).join("") + (() => { const c = poCut(standings(0).length); return `<p class="note ph-key"><span class="ph-k1"></span> ${c.pi ? `The top ${c.top} in each conference go to the playoffs. <span class="ph-k2"></span> 7th to 10th play in for the last two places.` : `The top ${c.top} in each conference go to the playoffs.`}</p>`; })() + slot("standings-bottom");
 	else if (UI.league === "leaders") {
 		const modeChips = `<div class="chips">${[["stat", "Stats"], ["p36", "Per 36"], ["adv", "Advanced"], ["rat", "Ratings"]].map(([x, l]) => `<button class="chip" aria-pressed="${(UI.pmode || "stat") === x}" data-a="pmode" data-k="${x}">${l}</button>`).join("")}</div>`;
 		if (UI.pmode === "rat") {

@@ -74,3 +74,11 @@ tr.phsel .nm::before { content: "● "; color: var(--accent-text); }
 /* The running team line in coach mode and Watch live (P7). */
 .ph-tl td { height: 38px; }
 .sub.ph-in { display: inline; }
+
+/* Standings (P8): solid line under the last playoff place, dashed under the last play-in place, and the key. */
+tr.picut td { border-bottom: 2px dashed var(--rule-strong); }
+.ph-key .ph-k1, .ph-key .ph-k2 { display: inline-block; width: 22px; vertical-align: middle; border-top: 2px solid var(--rule-strong); margin-right: 2px; }
+.ph-key .ph-k2 { border-top-style: dashed; margin-left: 4px; }
+/* Home (P3): who is out. */
+.ph-out .linkbtn { color: var(--ink); }
+

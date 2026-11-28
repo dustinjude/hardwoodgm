@@ -158,3 +158,58 @@ PH_swStart();
 
 // For the tests.
 Object.assign(window.HG, { PH_sw, PH_swCheck, SAVE, ROOM, roomUsed, leagueBytes, deleteLeague, backupOf, setBackup, leagueText, leagueFile, readLeagueFile, twinOf, addLeague, importFiles, giveFile });
+
+/* ---------- set the lineup by tapping two players (H8) ----------
+   Roster › Change lineup: tap one player, then another, and the two trade places in the lineup order (G.order, already
+   in the save). Turning it on takes the lineup from the coach the same way the "Coach sets the lineup" chip does. */
+ACTS.phswap = (d) => {
+	if (d.id == null) {
+		if (UI.swap) { UI.swap = null; return; }
+		if (G.auto) { G.auto = false; G.order = roster(G.userTid).sort((x, y) => y.ovr - x.ovr).map((p) => p.id); save(); }
+		(UI.ls = UI.ls || {}).rmine = { k: "lineup", pos: "", rev: false };
+		UI.swap = { sel: null }; return;
+	}
+	const sw = UI.swap, id = +d.id; if (!sw) return;
+	if (sw.sel == null || sw.sel === id || !byId(sw.sel)) { sw.sel = sw.sel === id ? null : id; return; }
+	const ids = sortRoster(G.userTid).map((p) => p.id), i = ids.indexOf(sw.sel), j = ids.indexOf(id); sw.sel = null;
+	if (i < 0 || j < 0) return;
+	[ids[i], ids[j]] = [ids[j], ids[i]]; G.order = ids; save();
+	const a = byId(ids[j]), b = byId(ids[i]), lo = Math.min(i, j), hi = Math.max(i, j); // a was at i, now at j
+	toast(lo < 5 && hi >= 5 ? `${(i < j ? b : a).n} moves into the starting five; ${(i < j ? a : b).n} goes to the bench.` : `${a.n} and ${b.n} swap places.`);
+	return false;
+};
+
+/* ---------- keep the screen on during a live or coached game (H10) ----------
+   A watched game is about 220 plays at 0.55 s each, longer than most auto-lock settings. While a live game plays or a
+   coached game runs (not paused), the page asks the browser to keep the screen on; when it is paused, finished or
+   closed, the lock is let go and normal auto-lock returns. The browser drops the lock whenever the page is hidden, so
+   it is asked for again when the game comes back. A coached game pauses when he switches away. Browsers or frames that
+   refuse (the Claude app's frame, older Safari) are simply left alone. */
+const PH_wake = { lock: null, asking: false, retry: 0, away: false };
+const PH_playing = () => !!((UI.live && !UI.live.done && UI.live.timer && UI.sheet && UI.sheet.k === "live") || (UI.coach && !UI.coach.done && !UI.coach.paused && UI.sheet && UI.sheet.k === "coach"));
+function PH_wakeFree() { const l = PH_wake.lock; PH_wake.lock = null; try { if (l) l.release().catch(() => {}); } catch (e) { /* already gone */ } }
+function PH_wakeSync() {
+	const want = PH_playing() && document.visibilityState === "visible";
+	if (!want) { if (PH_wake.lock) PH_wakeFree(); return; }
+	if (PH_wake.lock || PH_wake.asking || Date.now() < PH_wake.retry) return;
+	try {
+		if (!navigator.wakeLock || !navigator.wakeLock.request) { PH_wake.retry = Infinity; return; }
+		PH_wake.asking = true;
+		navigator.wakeLock.request("screen").then((l) => {
+			PH_wake.asking = false; PH_wake.lock = l;
+			l.addEventListener("release", () => { if (PH_wake.lock === l) PH_wake.lock = null; });
+			if (!PH_playing()) PH_wakeFree();
+		}).catch(() => { PH_wake.asking = false; PH_wake.retry = Date.now() + 30000; });
+	} catch (e) { PH_wake.asking = false; PH_wake.retry = Date.now() + 30000; }
+}
+setInterval(PH_wakeSync, 1000);
+document.addEventListener("visibilitychange", () => {
+	if (document.visibilityState === "hidden") {
+		const C = UI.coach;
+		if (C && !C.done && !C.paused && UI.sheet && UI.sheet.k === "coach") { C.paused = true; stopCoach(); C.msg = "Paused while you were away. Tap Resume to carry on."; PH_wake.away = true; }
+		PH_wakeFree();
+	} else {
+		if (PH_wake.away) { PH_wake.away = false; UI.keepScroll = true; render(); }
+		PH_wake.retry = 0; PH_wakeSync();
+	}
+});

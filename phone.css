@@ -66,3 +66,7 @@ tr.tot .sub { font-weight: 500; }
    sticky name column stays under half the screen and the numbers stay in view. */
 td:first-child .sub { max-width: min(46vw, 330px); white-space: normal; }
 @media (max-width: 480px) { th, td { padding-left: 5px; padding-right: 5px; } th:first-child, td:first-child { padding-left: 0; } }
+
+/* Change lineup (H8): the first player tapped. */
+tr.phsel td { background: color-mix(in srgb, var(--accent) 24%, var(--paper)); }
+tr.phsel .nm::before { content: "● "; color: var(--accent-text); }

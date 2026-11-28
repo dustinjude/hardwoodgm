@@ -9,6 +9,7 @@
      C10 compare        "Which one helps us more?" under the side-by-side table on a player page
      C11 progress       "Explain this for my team" on the development report, and "Why did he change?" on a player page
      C4  tradefind      "Find me a trade" at the top of Moves > Trade
+     C17 pregame        "Tonight" on Home and the Play sheet: scouting report and a plan tested in practice games
    NOTES-pending/advisors.md has the details: facts, checks, slots, tests. */
 
 /* ---------- shared helpers ---------- */
@@ -354,5 +355,182 @@ addSlot("trade-top", () => {
 	${r ? aiBox(key, { btn: "Try again", wait: "Your front office is working the phones…", by: "Claude picked these from offers the game built. The verdict, payroll and rating are the game's.", show: (x) => AD_tfShow(key, x) }) : `<button class="btn go" data-a="adtfgo">Find trades</button>${AD_TF.msg ? AD_note(esc(AD_TF.msg)) : ""}`}</section>`;
 });
 
+/* ---------- C17 pregame: tonight's opponent, a scouting report and a plan tested in practice games ----------
+   Home gets a "Tonight" card (slot home-top) and the Play sheet the same box (slot play-sheet) whenever you have a game
+   coming. Tapping first plays 500 practice games with the coach's plan (makeGame without finish(), so no stats or
+   results change; t.st is set only inside each synchronous chunk and put back in a finally), then asks Claude for a
+   report and a plan made only of Team strategy choices ({ headline, report, keys, plan: { pace, off, star, def, rot },
+   why }). The game checks the plan (allowed values; a featured player must be on your team and healthy), tests it in
+   500 more practice games and shows both results ("about the same" under 1.5 points a game). Nothing changes unless you
+   tap: Play tonight with this plan (t.st for that one day, put back and saved again), Coach tonight's game with this
+   plan (the coached game starts from it), or Make it my team strategy.
+   Key: pregame:<season>:<phase>:<game day or playoff day>:<opponent>:<home team>. */
+const AD_PG = {};   // key -> { phase: base | fail, coach, plan, testing, failed, fold }
+const AD_PG_N = 500, AD_PG_SAME = 1.5;
+on("load", () => { for (const k in AD_PG) delete AD_PG[k]; });
+const AD_STRAT0 = { pace: "auto", off: "auto", star: null, def: "auto", rot: "auto" };
+// Your next game: home and away team, the opponent, whether it is today.
+function AD_next() {
+	const me = AD_me();
+	if (G.phase === "regular") { for (let d = G.day; d < G.sched.length; d++) { const g = (G.sched[d] || []).find((x) => x.includes(me)); if (g) return { h: g[0], a: g[1], opp: g[0] === me ? g[1] : g[0], today: d === G.day, day: d }; } return null; }
+	if (G.phase === "playoffs" && G.po) { const m = coachMatch(true); return m ? { h: m[0], a: m[1], opp: m[0] === me ? m[1] : m[0], today: true, day: (G.po.pd || 0) + 1 } : null; }
+	return null;
+}
+const AD_pgKey = (n) => `pregame:${G.season}:${G.phase}:${n.day}:${n.opp}:${n.h}`;
+// Anything that would make practice games out of date: the day, and both rosters with their injuries.
+const AD_pgSig = (n) => [G.id, G.season, G.phase, G.day, G.po ? G.po.pd : "", ...[AD_me(), n.opp].map((tid) => roster(tid).map((p) => p.id + (p.inj ? "i" : "")).join("."))].join("|");
+// n practice games of tonight's matchup with strategy st for your team, a few at a time so the phone stays smooth.
+// cb({ n, w, m, ms }) with your win share and average margin, or cb(null) if the league moved on meanwhile.
+function AD_practice(n, st, cb) {
+	const nx = AD_next(); if (!nx) return cb(null);
+	const me = AD_me(), t = team(me), sig = AD_pgSig(nx), t0 = Date.now(); let ctx = null, i = 0, w = 0, mg = 0;
+	const chunk = () => {
+		if (!G || !AD_next() || AD_pgSig(nx) !== sig) return cb(null);
+		const keep = t.st;
+		try {
+			t.st = Object.assign({}, st);
+			if (!ctx) ctx = dayCtx();   // rotations depend on the plan's rotation setting
+			for (let k = 0; k < 25 && i < n; k++, i++) {
+				const g = makeGame(nx.h, nx.a, ctx, -1, {}); while (!g.done()) g.step();
+				const us = nx.h === me ? g.T[0].pts : g.T[1].pts, them = nx.h === me ? g.T[1].pts : g.T[0].pts;
+				if (us > them) w++; mg += us - them;
+			}
+		} catch (e) { featureFailed("advisors practice games", e); return cb(null); }
+		finally { t.st = keep; }
+		if (i < n) setTimeout(chunk, 0); else cb({ n, w: w / n, m: mg / n, ms: Date.now() - t0 });
+	};
+	setTimeout(chunk, 0);
+}
+const AD_cap = (s) => String(s).replace(/^./, (c) => c.toUpperCase());
+const AD_planWords = (st) => [AD_cap(PACEL[st.pace] || "normal") + " pace", st.off === "star" ? `Feature ${(byId(st.star) || { n: "one player" }).n}` : AD_cap(OFFL[st.off] || "balanced"), st.def === "norm" ? "Normal defense" : AD_cap(DEFL[st.def] || "normal"), AD_cap(ROTL[st.rot] || "normal") + " rotation"].join(" · ");
+// What the coach would do tonight, as explicit settings.
+function AD_coachSt(n, ctx) { const ap = autoPlan(AD_me(), n.opp, ctx); return { pace: paceStep(team(AD_me()).pv || 0), off: ap.off[0], star: null, def: ap.def[0], rot: G.phase === "playoffs" ? "tight" : "norm", ap }; }
+// Last ten and the streak, from this season's scores.
+function AD_form(tid) {
+	const res = []; for (const d of Object.keys(G.sc || {}).map(Number).filter((x) => x < 999).sort((a, b) => a - b)) for (const g of G.sc[d]) if (g[0] === tid || g[1] === tid) res.push((g[0] === tid ? g[2] > g[3] : g[3] > g[2]) ? "W" : "L");
+	const l10 = res.slice(-10), w = l10.filter((x) => x === "W").length; let k = 0; while (k < res.length && res[res.length - 1 - k] === res[res.length - 1]) k++;
+	return { last10: l10.length ? `${w}-${l10.length - w}` : "no games", streak: k >= 2 ? `${res[res.length - 1] === "W" ? "won" : "lost"} ${k} in a row` : "" };
+}
+function AD_h2h(me, opp) {
+	let w = 0, l = 0; for (const d of Object.keys(G.sc || {})) for (const g of G.sc[d]) if ((g[0] === me && g[1] === opp) || (g[0] === opp && g[1] === me)) { if ((g[0] === me) === (g[2] > g[3])) w++; else l++; }
+	const lo = Math.min(me, opp), hh = (G.h2h || {})[lo + "_" + Math.max(me, opp)], all = hh ? (me === lo ? hh : [hh[1], hh[0]]) : null;
+	return `${w + l ? `this season ${w}-${l}` : "no games this season"}${all && all[0] + all[1] > w + l ? `, ${all[0]}-${all[1]} in this league` : ""}`;
+}
+AIF.pregame = (key) => {
+	const n = AD_next(); if (!n || AD_pgKey(n) !== key) return null;
+	const me = AD_me(), ctx = dayCtx(), S = AD_PG[key] || {}, c = AD_coachSt(n, ctx), op = planFor(n.opp, me, ctx);
+	const tm = (tid) => {
+		const t = team(tid), f = AD_form(tid);
+		return { name: tFull(t), w: t.w, l: t.l, rank: confRank(t), ...f, ident: identity(tid, ctx), rk: ctx.rk(tid), of: G.teams.length,
+			rot: ctx.rots[tid].map((x) => { const st = x.p.s, gp = st && st[0]; return { id: tid === me ? x.p.id : null, n: x.p.n, pos: x.p.pos, ovr: x.p.ovr, min: Math.round(x.m), ppg: gp ? AD_r1(st[2] / gp) : 0, rpg: gp ? AD_r1(st[3] / gp) : 0, apg: gp ? AD_r1(st[4] / gp) : 0, ft: Math.round(x.f.pf * 100), style: styleOf(x.p).map(([l]) => l) }; }),
+			out: roster(tid).filter((p) => p.inj).map((p) => ({ n: p.n, inj: p.injN || "injury", g: p.inj })) };
+	};
+	let series = ""; if (G.phase === "playoffs" && G.po) { const s = G.po.series.find((x) => x.a === me || x.b === me); if (s) { const us = s.a === me ? s.wa : s.wb, th = s.a === me ? s.wb : s.wa; series = `${ROUND[G.po.round]}, best of ${2 * (s.n || 4) - 1}: ${us === th ? `tied ${us}-${th}` : us > th ? `you lead ${us}-${th}` : `you trail ${us}-${th}`}`; } }
+	return { season: seasonName(G.season), when: nowText(), home: n.h === me, today: n.today, series, h2h: AD_h2h(me, n.opp), us: tm(me), them: tm(n.opp),
+		coach: { text: planText({ pace: c.pace, off: c.off, def: c.def }).replace("play their", "play your"), off: c.off, offWhy: c.ap.off[1], def: c.def, defWhy: c.ap.def[1], pace: c.pace, rot: c.rot },
+		mine: stratSummary(), oppPlan: planText({ ...op, sn: op.off === "star" ? (byId(op.star) || {}).n : null }), test: S.coach ? { n: S.coach.n, w: Math.round(S.coach.w * 100), m: AD_r1(S.coach.m) } : null };
+};
+// Claude's plan, checked: allowed values only; a featured player must be on your team and healthy.
+function AD_pgPlan(d) {
+	if (!d || typeof d !== "object" || !d.plan || typeof d.plan !== "object") return null;
+	const p = d.plan, notes = [], pick = (v, ok, dft) => (ok.includes(v) ? v : dft);
+	const st = { pace: pick(p.pace, [-1, 0, 1], 0), off: pick(p.off, ["bal", "in", "three", "star"], "bal"), star: null, def: pick(p.def, ["norm", "press", "pack"], "norm"), rot: pick(p.rot, ["tight", "norm", "deep"], "norm") };
+	if (st.off === "star") { const why = AD_starBad(Number(p.star)); if (why) { notes.push(`${why}, so the plan stays balanced.`); st.off = "bal"; } else st.star = Number(p.star); }
+	const report = String(d.report || "").split(/\n\s*\n/).map((x) => AD_cut(x, 700)).filter(Boolean).slice(0, 3);
+	const out = { st, notes, headline: AD_cut(d.headline, 120), report, keys: AD_strs(d.keys, 3, 180), why: AD_cut(d.why, 320) };
+	return out.headline || report.length ? out : null;
+}
+// Why a player can't be the featured one ("" when he can).
+function AD_starBad(id) { const s = byId(id); return !s || s.tid !== AD_me() ? "The player it wanted to feature isn't on your team" : s.inj ? `${s.n} is injured and can't be featured` : ""; }
+const AD_sameSt = (a, b) => a.pace === b.pace && a.off === b.off && a.def === b.def && a.rot === b.rot && (a.off !== "star" || a.star === b.star);
+function AD_pgTest(key, st) {
+	const S = AD_PG[key]; if (!S || S.testing || S.plan) return;
+	S.testing = true;
+	AD_practice(AD_PG_N, st, (res) => { const T = AD_PG[key]; if (!T) return; T.testing = false; if (res) T.plan = res; else T.failed = true; if (aiBoxes(key).length) aiPaint(key); });
+}
+const AD_pct = (x) => Math.round(x * 100) + "%";
+const AD_by = (m) => `${m >= 0 ? "by" : "losing by"} ${f1(Math.abs(m))} a game`;
+function AD_pgShow(key, r) {
+	const v = AD_pgPlan(r.data); if (!v) return AD_unusable(key);
+	const S = AD_PG[key] || (AD_PG[key] = {}), n = AD_next(), live = n && AD_pgKey(n) === key;
+	if (!live) return `<b>${esc(v.headline || "Scouting report")}</b>${AD_note("That game has been played. Open the next one from Home.")}`;
+	const c = AD_coachSt(n, dayCtx()), same = AD_sameSt(v.st, c);
+	S.st = v.st;
+	if (same && S.coach && !S.plan) S.plan = S.coach;
+	if (!S.plan && !S.testing && !S.failed) setTimeout(() => AD_pgTest(key, v.st), 0);
+	const mine = stratOf(team(AD_me())), isMine = AD_sameSt({ ...mine, pace: +mine.pace }, v.st);
+	let test = "";
+	if (S.plan && S.coach) {
+		const d = S.plan.m - S.coach.m;
+		test = same ? `This is your coach's own plan. In ${S.coach.n} practice games it won ${AD_pct(S.coach.w)}, ${AD_by(S.coach.m)}.` : `In ${S.plan.n} practice games: this plan won ${AD_pct(S.plan.w)} (${AD_by(S.plan.m)}), the coach's plan ${AD_pct(S.coach.w)} (${AD_by(S.coach.m)}). ${Math.abs(d) < AD_PG_SAME ? "About the same: the difference is within what luck alone moves." : d > 0 ? `This plan did about ${f1(d)} points a game better.` : `The coach's plan did about ${f1(-d)} points a game better.`}`;
+	} else if (S.failed) test = "The practice games couldn't finish because the league moved on.";
+	else test = "Trying it in practice games…";
+	const worse = S.plan && S.coach && !same && S.coach.m - S.plan.m >= AD_PG_SAME;
+	const btns = S.plan ? `${n.today ? `<button class="btn ${worse ? "alt" : "go"}" data-a="adpgplay" data-k="${esc(key)}">Play tonight with this plan</button><button class="btn alt" data-a="adpgcoach" data-k="${esc(key)}">Coach tonight's game with this plan</button>` : ""}${isMine ? AD_note("This is already your team strategy.") : `<button class="btn alt" data-a="adpgkeep" data-k="${esc(key)}">Make it my team strategy</button>`}` : "";
+	return `<b>${esc(v.headline || "Scouting report")}</b>
+	<p><strong>The plan:</strong> ${esc(AD_planWords(v.st))}</p><p class="note">Your coach would go with: ${esc(AD_planWords(c))}.</p>
+	${v.why ? `<p>${esc(v.why)}</p>` : ""}${v.notes.map((x) => AD_note(esc(x))).join("")}
+	<p class="${S.plan ? "" : "note"}">${esc(test)}</p><div class="adbtns">${btns}</div>
+	<p><button class="linkbtn" data-a="adpgfold" data-k="${esc(key)}">${S.fold ? "Hide the report" : "Read the report"}</button></p>
+	${S.fold ? `${v.report.map((x) => `<p>${esc(x)}</p>`).join("")}${v.keys.length ? `<p><strong>Keys to the game</strong></p>${v.keys.map((x, i) => `<p>${i + 1}. ${esc(x)}</p>`).join("")}` : ""}` : ""}`;
+}
+// The checked plan behind a key, checked again now (the game may have moved on, or the player got hurt).
+function AD_pgReady(key, today) {
+	const S = AD_PG[key], n = AD_next();
+	if (!S || !S.st || !S.plan || !n || AD_pgKey(n) !== key) return { bad: "That plan was for a game that has already been played." };
+	if (today && !n.today) return { bad: "That game isn't today." };
+	if (S.st.off === "star") { const why = AD_starBad(S.st.star); if (why) return { bad: why + "." }; }
+	return { S, n };
+}
+ACTS.adpg = (d) => {
+	const n = AD_next(); if (!n || AD_pgKey(n) !== d.k) return;
+	const S = AD_PG[d.k]; if (S && S.phase === "base") return;
+	AD_PG[d.k] = { phase: "base" };
+	AD_practice(AD_PG_N, AD_STRAT0, (res) => {
+		const T = AD_PG[d.k]; if (!T) return;
+		if (!res) { T.phase = "fail"; } else { T.phase = ""; T.coach = res; aiFetch(d.k); }
+		UI.keepScroll = true; render();
+	});
+};
+ACTS.adpgfold = (d) => { const S = AD_PG[d.k]; if (S) S.fold = !S.fold; };
+ACTS.adpgplay = (d) => {
+	const x = AD_pgReady(d.k, true); if (x.bad) { toast(x.bad); return false; }
+	const t = team(AD_me()), keep = t.st; UI.sheet = null;
+	try { t.st = Object.assign({}, x.S.st); if (G.phase === "playoffs") playPlayoffs("day"); else playDays(1); }
+	finally { t.st = keep; save(); }
+	UI.keepScroll = true; render(); return false;
+};
+ACTS.adpgcoach = (d) => {
+	const x = AD_pgReady(d.k, true); if (x.bad) { toast(x.bad); return false; }
+	const t = team(AD_me()), keep = t.st; UI.sheet = null;
+	try { t.st = Object.assign({}, x.S.st); startCoach(G.phase === "playoffs"); }
+	finally { t.st = keep; }
+	const C = UI.coach; if (C && !C.started && !C.done && C.notes && C.notes[0]) { C.notes[0] = C.notes[0].replace("Your starting plan comes from Team strategy", "Your starting plan is the one from the scouting report"); UI.keepScroll = true; render(); }
+	return false;
+};
+ACTS.adpgkeep = (d) => {
+	const S = AD_PG[d.k]; if (!S || !S.st) return;
+	if (S.st.off === "star") { const why = AD_starBad(S.st.star); if (why) { toast(why + "."); return false; } }
+	team(AD_me()).st = Object.assign({}, S.st); save(); toast("Saved as your team strategy. Change it any time in Roster > Team strategy."); return false;
+};
+function AD_pgBox(n) {
+	const key = AD_pgKey(n), S = AD_PG[key], o = team(n.opp);
+	if (!AI[key]) {
+		if (S && S.phase === "base") return AD_note("Trying your coach's plan in practice games…");
+		return `<button class="btn alt" data-a="adpg" data-k="${esc(key)}">Scout ${n.today ? "tonight's" : "the next"} opponent</button>${AD_note(S && S.phase === "fail" ? "The practice games couldn't finish because the league moved on. Try again." : "Plays practice games that record nothing, then sends both teams' facts and the coach's plan to Claude for a report and a plan. Nothing changes unless you tap.")}`;
+	}
+	return aiBox(key, { btn: "Try again", wait: `Scouting the ${o.name}…`, by: "Claude's report and plan. The practice games and every number are the game's.", show: (x) => AD_pgShow(key, x) });
+}
+addSlot("home-top", () => {
+	if (!G || (G.phase !== "regular" && G.phase !== "playoffs")) return "";
+	const n = AD_next(); if (!n) return "";
+	const o = team(n.opp);
+	return `<section class="adv"><h2 class="d">${n.today ? "Tonight" : "Next game"}</h2><p class="note">${n.h === AD_me() ? "vs" : "at"} the ${esc(tFull(o))} (${o.w}–${o.l})</p>${AD_pgBox(n)}</section>`;
+});
+addSlot("play-sheet", (ph) => {
+	if (!G || (ph !== "regular" && ph !== "playoffs")) return "";
+	const n = AD_next(); return n ? `<div class="adv">${AD_pgBox(n)}</div>` : "";
+});
+
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade };
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan };

@@ -113,6 +113,46 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
 - Test: `tests/advisors-trade.mjs`.
 - On the phone: Moves > Trade > Find me a trade > pick a goal > Find trades > read the cards > Load this trade.
 
+## C17 Tonight's opponent: scouting report and a plan tested in practice games (kind `pregame`)
+
+- Where: Home gets a "Tonight" (or "Next game") card under the team header (slot `home-top`) whenever you have a game
+  coming in the regular season or the playoffs; the Play sheet has the same box (slot `play-sheet`).
+- Key `pregame:<season>:<phase>:<game day | playoff day>:<opponent>:<home team>` (`AD_next()` finds the game: the next
+  scheduled day with your game, or `coachMatch(true)` in the playoffs).
+- Tap "Scout tonight's opponent": first `AD_practice(500, coach's plan)`, then the call, so the coach's practice result
+  goes with the facts. Practice games: `makeGame(h, a, ctx, -1, {})` stepped to the end without `finish()`, so no
+  stats, results, injuries or saves change; your team's `t.st` is set to the plan only inside each synchronous chunk of
+  25 games (with `dayCtx()` rebuilt once with it, because the rotation setting is baked into `ctx.rots`) and put back in
+  a `finally`; chunks run with `setTimeout(0)`. A league that moves on meanwhile (day, either roster or an injury
+  changes: `AD_pgSig`) stops the test. Measured: 500 games in 180-250 ms in headless Chrome on Linux (the whole tap to
+  a tested plan about 0.5 s with the stub); expect a few times that on an iPhone.
+- Facts (`AIF.pregame`, about 3.6 KB): home or away, today or not, the playoff series score, head to head this season
+  and in this league, and for both teams: record, conference rank, last ten and streak (from `G.sc`), identity, the six
+  scout ranks, the rotation (expected minutes, per-game stats, free-throw %, style labels; your players with ids so a
+  star can be named), injured players. The coach's plan (`autoPlan` with its reasons, pace from `paceStep(t.pv)`,
+  rotation normal / tight in the playoffs), your current Team strategy (`stratSummary`), the opponent's plan
+  (`planFor`), and the coach's practice result.
+- Reply (schema): `{ headline, report, keys[], plan: { pace -1|0|1, off bal|in|three|star, star id|null, def
+  norm|press|pack, rot tight|norm|deep }, why }`, effort medium. The prompt carries the measured tactic effects (NOTES
+  stages 9 and 16) and says the coach is unnamed and only the game's tactics exist.
+- Game's checks (`AD_pgPlan`): every setting must be an allowed value (otherwise the default: normal pace, balanced,
+  normal defense, normal rotation); a featured player must be on your team and healthy (`AD_starBad`), otherwise the
+  plan stays balanced with a note. The report is cut to three paragraphs, keys to three. Then `AD_pgTest` plays 500
+  practice games with the checked plan and the card shows: the plan in Team strategy words, what the coach would pick,
+  Claude's why, both practice results (win share and margin), and "About the same" when they differ by less than 1.5
+  points a game (two 500-game runs differ by up to about that from luck: margins spread about 11.5 a game). A plan
+  identical to the coach's is not tested twice.
+- Buttons (only once tested), each checked again at the tap (`AD_pgReady`: still that game, today, star healthy):
+  Play tonight with this plan (`adpgplay`: `t.st` = plan around `playDays(1)` or `playPlayoffs("day")`, put back in a
+  `finally` and saved again; outlined, not green, when the plan did 1.5+ worse), Coach tonight's game with this plan
+  (`adpgcoach`: `t.st` = plan around `startCoach`, so the coached game starts from it, its first scouting note says so),
+  Make it my team strategy (`adpgkeep`: `t.st` = plan, saved). The report and keys are folded under "Read the report".
+- Test: `tests/advisors-pregame.mjs` (the card, practice before the call and its result in the facts, nothing in the
+  league changes, the plan check, both results shown, keep / play tonight (the game log shows the plan was used, the
+  strategy is back afterwards) / coach with it, the Play sheet box, 390 px).
+- On the phone: Home > Tonight > Scout tonight's opponent > wait for the practice games > read the plan > pick a
+  button (or Read the report first).
+
 ## Extension points added to app.js (one line each)
 
 - `slot("prog-top")` in `progHtml()`, right after the summary numbers (before the filter chips). No args.
@@ -123,4 +163,5 @@ Every advisor schema is checked against what structured outputs accept (no min/m
 with all properties required). Per kind: effort, a line of the prompt, a reply. compare: medium, schema, data comes back,
 both players and hyphenated minus signs reach the prompt. progress: low, streamed, reasons and the rebalance reach the
 prompt, the one-player form. tradefind: medium, picks by deal number, the game's deals and numbers and the earlier
-rounds reach the prompt.
+rounds reach the prompt. pregame: medium, the plan's allowed values, ids, injuries, the coach's plan and its practice
+result reach the prompt, the measured effects and "never name a real coach" are in the rules.

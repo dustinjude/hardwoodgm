@@ -225,7 +225,7 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 		for (const x of s.anyOf || []) bad.push(...schemaOk(x, path + "|"));
 		return bad;
 	};
-	for (const k of ["compare", "tradefind"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
+	for (const k of ["compare", "tradefind", "pregame"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
 
 	check("compare: medium effort, pick is first / second / even", fn.settings("compare").effort === "medium" && fn.KINDS.compare.schema.properties.pick.enum.join() === "first,second,even", fn.settings("compare").effort);
 	reply = { text: JSON.stringify({ pick: "even", headline: "Close.", reasons: ["One.", "Two.", "Three."] }) };
@@ -245,6 +245,11 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	r = await call("tradefind", { goal: "Upgrade a starter", team: "Houston Rockets", deals: [{ deal: 1, team: "Chicago Bulls", send: [{ n: "A Guard", pos: "G", sal: 7.4, exp: 2019 }], get: [{ n: "B Center", pos: "C", sal: 13.2, exp: 2016 }], pay: [72.5, 78.3], next: [43.9, 36.5], rating: [51, 66] }, { deal: 2, team: "Toronto Raptors", sendPicks: ["2017 1st-round pick"], get: [{ n: "C Wing" }] }], earlier: ["with the Kings: send X for Y"] });
 	check("tradefind: one JSON reply with picks", r.json && r.json.data && r.json.data.picks[0].deal === 2 && !last().stream, r);
 	check("tradefind: the game's deals and numbers in the prompt, picks only from the list", /Deal 1, with the Chicago Bulls/.test(last().messages[0].content) && /team rating 51 to 66/.test(last().messages[0].content) && /Already suggested earlier/.test(last().messages[0].content) && /Pick only deal numbers from the list/.test(last().system), last().messages[0].content.slice(0, 500));
+	check("pregame: medium effort, plan made of Team strategy choices", fn.settings("pregame").effort === "medium" && fn.KINDS.pregame.schema.properties.plan.properties.off.enum.join() === "bal,in,three,star" && fn.KINDS.pregame.schema.properties.plan.properties.rot.enum.join() === "tight,norm,deep", fn.settings("pregame").effort);
+	reply = { text: JSON.stringify({ headline: "H", report: "R", keys: ["a", "b", "c"], plan: { pace: 1, off: "star", star: 184, def: "press", rot: "tight" }, why: "W" }) };
+	r = await call("pregame", { season: "2015-16", home: false, today: true, us: { name: "Houston Rockets", rk: { three: 3, rim: 20 }, rot: [{ id: 184, n: "A Guard", pos: "G", ovr: 93, min: 36, ft: 86, style: ["Go-to scorer"] }] }, them: { name: "Denver Nuggets", rot: [{ n: "B Center", min: 30 }], out: [{ n: "C Wing", inj: "sore knee", g: 4 }] }, coach: { text: "attack the rim", off: "in", offWhy: "their rim protection ranks 28th", def: "norm", defWhy: "no clear weakness" }, test: { n: 500, w: 60, m: 2.8 } });
+	check("pregame: one JSON reply with the plan", r.json && r.json.data && r.json.data.plan.off === "star" && !last().stream, r);
+	check("pregame: ranks, ids, injuries, the coach's plan and its practice result in the prompt; the measured effects and no real coach in the rules", /\[id 184\] A Guard/.test(last().messages[0].content) && /their rim protection ranks 28th/.test(last().messages[0].content) && /C Wing \(sore knee, 4 games\)/.test(last().messages[0].content) && /In 500 practice games with the coach's plan, your team won 60% by 2.8/.test(last().messages[0].content) && /about -3 against good ones/.test(last().system) && /never name a real coach/.test(last().system), last().messages[0].content.slice(0, 600));
 }
 
 api.close();

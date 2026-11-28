@@ -9,3 +9,6 @@
 .recap .adcard p.adhead { font-size: 15px; }
 .adl { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
 .adcard .btn { margin-top: 8px; }
+/* Tonight's plan: its buttons stack, full width. */
+.adbtns .btn { display: block; width: 100%; margin: 8px 0 0; }
+.recap .adbtns p.note { margin-top: 8px; }

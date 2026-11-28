@@ -5,15 +5,19 @@
        really happened"), and the team page (the real roster of this season and where they are now).
    F7  Milestones, records and franchise legends: news lines for league records, career milestones and moves up this
        league's career points list; franchise leaders on the team page (G.legends), and Honor him for retired greats.
+   P2  Season in review: a one-time page after the Finals, before the draft (SHEETS.review), with the real season
+       and Honor him for your retired greats.
    Private names start with HI_. NOTES-pending/history.md has the details. */
 
 const HI = {
 	realOn: false, rosterOn: false, gone: null,                 // F3: player-page toggle, team-page toggle, retirements read from KEEP
 	f7: null, recG: null, recS: null, cp: new Map(), top: null, // F7: whose caches these are, game / season records, careers, top 10
 	memo: new Map(), leave: null, leg: 1,                       // F7: season|ab -> tid, players who may leave the league, stat shown
+	rev: null, revLoad: null, pend: null, cap: null             // P2: the review, its loading state, the one-time flag, owner lines
 };
 const HI_dash = (r) => String(r == null ? "" : r).replace(/-/g, "–");
 const HI_off = (ph) => ph === "draft" || ph === "resign" || ph === "fa";
+const HI_yours = '<span class="tag ok">yours</span>';
 
 /* ---------- F3: real results (window.REAL_SEASONS from real-seasons.js) ---------- */
 function HI_realRow(S) { if (!G || G.fake) return null; const R = window.REAL_SEASONS; return (R && R[S]) || null; }
@@ -251,3 +255,93 @@ function HI_legendsHtml(tid) {
 ACTS.hileg = (d) => { HI.leg = Math.max(0, Math.min(HI_STATS.length - 1, +d.k || 0)); };
 addSlot("roster-mine", (tid) => HI_legendsHtml(tid));
 addSlot("roster-team", (tid) => HI_legendsHtml(tid));
+
+/* ---------- P2: Season in review ---------- */
+// The owner's lines written while the season closes (ownerReview runs inside endSeason) are the verdict if there are any.
+on("playoffsEnd", () => { HI.cap = []; });
+on("news", (t) => { if (HI.cap && /^The owner/.test(t)) HI.cap.push(t); });
+on("seasonEnd", (S) => {
+	const x = typeof LASTSNAP !== "undefined" && LASTSNAP && LASTSNAP.id === G.id && LASTSNAP.s === S ? LASTSNAP.x : null;
+	HI.rev = { id: G.id, s: S, x, own: HI.cap && HI.cap.length ? HI.cap.join(" ") : "" }; HI.revLoad = x ? { id: G.id, s: S, done: true } : null; HI.cap = null;
+	// One time, before the draft; not during auto-play and not when the owner has just fired you.
+	HI.pend = !UI.autoN && !G.fired ? { id: G.id, s: S } : null;
+});
+on("load", () => { HI.pend = null; HI.cap = null; });
+on("render", () => {
+	const p = HI.pend; if (!p) return;
+	if (!G || p.id !== G.id || G.season !== p.s || G.phase !== "draft") { HI.pend = null; return; }
+	if (UI.sheet || UI.autoN || G.fired) return;
+	HI.pend = null; UI.sheet = { k: "review", s: p.s };
+});
+// The review's facts: the season snapshot kept at the end of the season (from memory, or KEEP after a reload).
+// Returns null while it is loading; d.x is null for a season played before snapshots were kept.
+function HI_revData(S) {
+	if (HI.rev && HI.rev.id === G.id && HI.rev.s === S && HI.revLoad && HI.revLoad.id === G.id && HI.revLoad.s === S && HI.revLoad.done) return HI.rev;
+	if (!HI.revLoad || HI.revLoad.id !== G.id || HI.revLoad.s !== S) {
+		const id = G.id, st = { id, s: S, done: false }; HI.revLoad = st;
+		KEEP.get("season", S).then((x) => {
+			if (HI.revLoad !== st || !G || G.id !== id) return;
+			HI.rev = { id, s: S, x: x || null, own: HI.rev && HI.rev.id === id && HI.rev.s === S ? HI.rev.own : "" }; st.done = true;
+			if (UI.sheet && UI.sheet.k === "review") { UI.keepScroll = true; render(); }
+		});
+	}
+	return null;
+}
+function HI_ownerLine(o, own) {
+	if (own) return own; if (!o) return "";
+	const t = o.total != null ? o.total : o.w + o.p + o.m;
+	return t < -2.5 ? "The owner is furious with how things are going." : t < -1.5 ? "The owner is losing patience. Your job is at risk." : t < 0 ? "The owner wants to see more from the team." : t < 1.5 ? "The owner is satisfied with the season." : "The owner is thrilled with the job you are doing.";
+}
+function HI_review(S) {
+	const H = G.history.find((h) => h.s === S); if (!H) return "";
+	const d = HI_revData(S); if (!d) return `<h2 class="d">Season in review <small>${seasonName(S)}</small></h2><p class="mute">Loading…</p>`;
+	const x = d.x, cur = S === G.season && HI_off(G.phase), utid = x ? x.user.tid : G.userTid, tm = (tid) => (x && x.teams[tid]) || team(tid);
+	const mineByName = cur ? new Set(roster(G.userTid).map((p) => p.n)) : new Set(), isMine = (w) => (w.tid != null ? w.tid === utid : mineByName.has(w.n));
+	const who = (w) => `${esc(w.n)}${w.ab ? ` <span class="mute">${esc(w.ab)}</span>` : ""}${isMine(w) ? " " + HI_yours : ""}`;
+	const aw = (label, f) => (x && x.awards && x.awards[label] ? x.awards[label] : (Array.isArray(H[f]) ? H[f] : H[f] ? [H[f]] : []).map((n) => ({ n })));
+	const out = [];
+	// The champion
+	const ct = x ? x.champ : G.teams.find((t) => t.ab === H.champ), cobj = ct ? team(ct.tid) : null, fin = x && x.finals, fm = aw("Finals MVP", "fmvp")[0];
+	out.push(`<h2 class="d">Season in review <small>${seasonName(S)}</small></h2>`);
+	out.push(`<section class="hi-champ"><div class="hi-champ-top">${cobj ? badge(cobj, 52) : ""}<div><span class="hi-kick">Champions</span><b class="d">${esc(ct ? ct.region + " " + ct.name : H.champ)}</b></div></div>${fin ? `<p>They beat the ${esc(tm(fin.l).region + " " + tm(fin.l).name)} ${fin.wins[0]}–${fin.wins[1]} in the Finals.</p>` : ""}${fm ? `<p>Finals MVP: <b>${who(fm)}</b></p>` : ""}</section>`);
+	// Your season
+	const ut = x ? x.teams[utid] : null, rank = ut && ut.rank ? `, ${ORD(ut.rank)} in the ${ut.cid ? "West" : "East"}` : "", ol = HI_ownerLine(x ? x.owner : S === G.season ? G.owner : null, d.own);
+	out.push(`<section><h2 class="d hi-h3">Your season</h2><div class="list"><div><span class="mute">Record</span><b class="hi-r">${esc(H.rec)}${rank}</b></div><div><span class="mute">How far you went</span><b class="hi-r">${esc(H.res || "–")}</b></div></div>${ol ? `<p><b>${esc(ol)}</b></p>` : ""}</section>`);
+	// Awards, your players marked
+	const rows = [["MVP", "MVP", "mvp"], ["Defensive Player", "Defensive Player of the Year", "dpoy"], ["Rookie of the Year", "Rookie of the Year", "roy"], ["Sixth Man", "Sixth Man", "six"], ["Most Improved", "Most Improved", "mip"], ["All-League first team", "All-League", "all"], ["Second team", "All-League 2nd team", "all2"], ["Third team", "All-League 3rd team", "all3"]].map(([l, k, f]) => [l, aw(k, f)]).filter((r) => r[1].length);
+	if (rows.length) out.push(`<section><h2 class="d hi-h3">Awards</h2><div class="list">${rows.map(([l, ws]) => `<div class="${ws.length > 1 ? "hi-stack" : ""}"><span class="mute">${l}</span><span class="hi-r">${ws.map(who).join(", ")}${l === "MVP" && H.line ? `<span class="sub">${esc(H.line)}</span>` : ""}</span></div>`).join("")}</div></section>`);
+	// Retirements: yours first
+	if (x && x.retired && x.retired.length) {
+		const rk = (r) => (r.tid === utid ? 0 : r.mine ? 1 : 2), shown = x.retired.filter((r) => r.tid === utid || r.mine || r.pts >= 10000 || r.mvp || r.hof).sort((a, b) => rk(a) - rk(b) || b.pts - a.pts).slice(0, 10), more = x.retired.length - shown.length;
+		out.push(`<section><h2 class="d hi-h3">Retiring</h2>${shown.length ? `<div class="list">${shown.map((r) => `<div><span><b>${esc(r.n)}</b>${r.tid === utid ? " " + HI_yours : r.mine ? ' <span class="tag q">you drafted him</span>' : ""}<span class="sub">age ${r.age}${r.ab ? " · " + esc(r.ab) : " · free agent"} · ${(r.pts || 0).toLocaleString()} career points${r.mvp ? ` · ${r.mvp}× MVP` : ""}${r.hof ? " · Hall of Fame" : ""}</span></span>${HI_honorBtn(r.id)}</div>`).join("")}</div>` : ""}${more > 0 ? `<p class="note">${shown.length ? "And " : ""}${more} other player${more === 1 ? "" : "s"} retired.</p>` : ""}</section>`);
+	}
+	// Contracts ending and the draft: only for the season that just ended
+	if (cur && (G.phase === "draft" || G.phase === "resign")) {
+		const ex = roster(G.userTid).filter((p) => p.exp <= S).sort((a, b) => b.ovr - a.ovr);
+		out.push(`<section><h2 class="d hi-h3">Contracts ending</h2>${ex.length ? `<div class="list">${ex.map((p) => `<div><span><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · age ${age(p) + 1} next season · ${money(p.sal)} a year</span></span><span class="ovr">${p.ovr}</span></div>`).join("")}</div><p class="note">You can re-sign them after the draft. Anyone you don't keep becomes a free agent.</p>` : '<p class="note">None of your contracts end this summer.</p>'}</section>`);
+	}
+	if (cur) { const dl = HI_draftLine(S, x); if (dl) out.push(`<section><h2 class="d hi-h3">The draft</h2><p>${dl}</p></section>`); }
+	out.push(HI_realHtml(S));
+	if (S === G.season && G.phase === "draft") out.push('<button class="btn go" data-a="hirevgo">On to the draft</button>');
+	out.push(slot("review-bottom", S, x));
+	return out.join("");
+}
+function HI_draftLine(S, x) {
+	const u = G.userTid, d = G.draft;
+	if (G.phase === "draft" && d && !d.fantasy && G.season === S) {
+		const mine = []; d.order.forEach((t, i) => { if (t === u) mine.push(i + 1); });
+		const took = (n) => { const r = (d.log || []).find((y) => y.n === n); return r ? ` (you took ${esc(r.name)})` : ""; };
+		let s = mine.length ? `Your pick${mine.length > 1 ? "s" : ""}: ${mine.map((n) => `number ${n}${n > d.n ? " in the second round" : ""}${took(n)}`).join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "You have no picks in this draft.";
+		const lot = (d.lot || []).find((r) => r[0] === u);
+		if (lot && d.order[lot[2]] === u) s += lot[2] < lot[1] ? ` The lottery moved you up from ${ORD(lot[1] + 1)} to ${ORD(lot[2] + 1)}.` : lot[2] > lot[1] ? ` The lottery dropped you from ${ORD(lot[1] + 1)} to ${ORD(lot[2] + 1)}.` : ` You kept the ${ORD(lot[2] + 1)} spot in the lottery.`;
+		return s;
+	}
+	const ps = x && x.draft && x.draft.picks ? x.draft.picks.filter((k) => k.tid === u) : [];
+	return ps.length ? `You drafted ${ps.map((k) => `${esc(k.name)} (pick ${k.n})`).join(", ")}.` : "";
+}
+SHEETS.review = (s) => HI_review(+s.s);
+addSlot("history-season", (s) => `<button class="btn alt" data-a="hirev" data-s="${+s}">Season in review</button>`);
+ACTS.hirev = (d) => { UI.sheet = { k: "review", s: +d.s }; };
+ACTS.hirevgo = () => { UI.sheet = null; UI.tab = "moves"; UI.moves = "draft"; };
+// Open it again from the offseason steps, for the season that just ended.
+addSlot("offsteps", () => (G.history.some((h) => h.s === G.season) ? `<div class="row"><button class="chip" data-a="hirev" data-s="${G.season}">${seasonName(G.season)} season in review ›</button></div>` : ""));

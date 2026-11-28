@@ -30,6 +30,11 @@ check(s1.gone && cr && cr[2] === cu.gp && cr[6] === 1998 && cr[7] === 1998 && cr
 const pruned = Object.values(s1.L.ret).every((l) => l.length <= 20) && Object.keys(s1.L.ret).length >= 5;
 check(pruned, "retired players kept per franchise: at most the top five in each stat", JSON.stringify(Object.values(s1.L.ret).map((l) => l.length)));
 
+// ---------- the season in review offers Honor him for him ----------
+await ev(() => { window.HG.render(); });
+const rv = await ev(() => { const H = window.HG, s = document.querySelector(".sheet"); return { k: H.UI.sheet && H.UI.sheet.k, btn: s ? [...s.querySelectorAll('[data-a="hihonor"]')].map((b) => b.closest("div").querySelector("b").textContent) : [] }; });
+check(rv.k === "review" && rv.btn.includes("Michael Jordan"), "the review offers Honor him for him", JSON.stringify(rv));
+if (rv.btn.length) { await ev(() => { const s = document.querySelector(".sheet"), b = s.querySelector('[data-a="hihonor"]'); s.scrollTop = b.closest("div").offsetTop - 200; }); await shot("review-honor"); }
 // ---------- Honor him, from the team page ----------
 await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.viewTid = null; H.render(); });
 const can = await ev(() => [...document.querySelectorAll('.hi-leg [data-a="hihonor"]')].map((b) => b.closest("div").querySelector("b").textContent));

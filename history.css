@@ -12,3 +12,11 @@
 /* Franchise legends (F7) */
 .hi-leg .list > div > span:first-child { min-width: 0; }
 .hi-hon { flex: none; width: auto !important; white-space: nowrap; }
+/* Season in review (P2) */
+.list > .hi-stack { flex-direction: column; align-items: flex-start; gap: 2px; }
+.hi-stack .hi-r { text-align: left; }
+.hi-champ { border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--paper)); padding: 12px 12px 12px 14px; gap: 6px; }
+.hi-champ-top { display: flex; align-items: center; gap: 12px; }
+.hi-champ-top b { display: block; font-size: 30px; }
+.hi-kick { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 2px; }
+.hi-champ p { font-size: 15px; }

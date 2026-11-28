@@ -121,3 +121,65 @@ legends from season rows, plays on into 2005 and survives another reload. In `ru
 **On the phone.** Roster tab: "Franchise legends" under the real roster card; tap the chips. When a long-time player of
 yours retires, "Retired greats" appears there with "Honor him". Records, milestones and passes show up in Home > News
 during the second season on.
+
+## P2 Season in review
+
+A one-time page after the Finals, before the draft (`SHEETS.review`, `UI.sheet = { k: "review", s: season }`).
+
+- **When it opens.** `seasonEnd` sets `HI.pend = { id, s }` unless auto-play is running (`UI.autoN`) or the owner has
+  just fired you (`G.fired`, set by ownerReview before seasonEnd). The new `render` event (one line in app.js, below)
+  opens it on the first full render with no sheet open while the league is that season's draft phase; anything else
+  (another league, the draft over) drops it. So after "Finish the playoffs" it opens at once; after a coached or
+  watched last game it opens when that sheet is closed; it never covers the fired sheet. Memory only: a reload during
+  the draft does not open it again.
+- **What it shows** (`HI_review(S)`), from the season snapshot (KEEP `season`; `LASTSNAP` straight after the season,
+  `KEEP.get` after a reload, "Loading…" meanwhile; seasons from before snapshots fall back to the `G.history` row):
+  the champion card (badge, "Champions", the Finals opponent and series score, Finals MVP); your season (record and
+  conference rank, how far you went, the owner's verdict: the owner's own news lines written while the season closed,
+  captured from `playoffsEnd` to `seasonEnd`, else a sentence from the owner's total using the Office thresholds);
+  awards (MVP with his line, Defensive Player, Rookie of the Year, Sixth Man, Most Improved, All-League first, second,
+  third teams; your players tagged "yours" by team at season end); retirements (yours first, then players you drafted,
+  then the notable: 10,000+ points, an MVP or the Hall of Fame; up to 10, then "And N other players retired"), with
+  Honor him (F7) for your franchise's greats; for the season just ended: contracts ending (yours with `exp <= season`,
+  draft and re-sign phases only) and the draft (your pick numbers, second-round marked, who you took, and the lottery
+  move of your own pick; after the draft, "You drafted …" from the snapshot); "In real life" (F3); the button "On to
+  the draft" (draft phase only: closes it and shows Moves > Draft); then slot `review-bottom` (args `S`, the snapshot or
+  null) for other features.
+- **Open it again:** a chip "2015–16 season in review ›" in the offseason steps (slot `offsteps`: draft, re-sign, free
+  agency) and a "Season in review" button on every season sheet (slot `history-season`, under "In real life").
+- No save-shape change.
+
+**app.js, outside my ownership (one line):** in `render()`, right after the `progPending` line:
+`emit("render"); // every full render, before the screen is drawn: a feature may open a one-time sheet here (UI.sheet)`.
+New event `render`, no arguments, only when a league is loaded; a listener may set `UI.sheet` and it shows in that same
+render. Listeners must be cheap (render runs after every tap).
+
+**New slot (in history.js):** `review-bottom` (`S`, snapshot or null), end of the season review.
+
+**Tests.** `tests/history-review.mjs` (2016 Warriors league): nothing during the season; a sheet open when the Finals
+end stays open and the review follows when it closes; title, champion and Finals result, Finals MVP, record and result,
+owner, awards (your winners tagged), retirements, contracts ending, your first pick, the real 2015-16 Finals; On to
+the draft closes it and it does not come back by itself; the offseason chip reopens it; after the draft it lists your
+picks and has no draft button; after a reload it comes back from KEEP; the season sheet has "In real life" and the
+button; auto-play never opens it; being fired shows the job offers, not the review. `tests/history-legends.mjs` also
+checks that the review offers Honor him for a retired great. In `run-all` (LIST end).
+
+**For other tests:** a test that plays through the Finals and then renders will now find this sheet open (on the
+first render with no other sheet open). Close it (`UI.sheet = null`) or expect it.
+
+**On the phone.** Play a season to the end ("Finish the playoffs"): the review opens; scroll it; tap "On to the
+draft". Reopen it from the chip at the top of Moves during the offseason, or from League > History > the season.
+
+## Notes for part 2 (F8, F12)
+
+- F8 (playoff history and rivalries) can take every series from the KEEP season snapshot (`series: [{ r, a, b, wa,
+  wb, n, w, l }]`, all seasons since the snapshot arrived) instead of a new save field, or add a compact list in the
+  save via `MIGRATIONS` (G.po.done is thrown away at startSeason). `seriesEnd` gives each series as it ends. The team page
+  slots `roster-mine` / `roster-team` already carry the real roster card and Franchise legends from this file: add
+  playoff history after them. `HI_tidOf(S, ab)` maps an old abbreviation to a tid if needed.
+- F12 (team stats page) needs per-team counters updated per game: `gameEnd` gives `h, a, hs, as, kind, dk, gi` and
+  `BX.day(dk)[gi]` holds the box score lines (`b[0]` home, `b[1]` away); game plans for computer teams are not stored
+  anywhere today (only your own in `G.log[i].pl`), so plan usage needs an app.js hook in the sim (Builder 1's area) or
+  a one-line `emit`. Real pace per team: `DATA["s"+season].teams[i][9]`. League > Teams has slot `league-bottom`
+  (`UI.league === "teams"`).
+- The `HI` object and `HI_` prefix are this file's; add new state there.

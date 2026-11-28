@@ -56,6 +56,8 @@ await sleep(100);
 const t2 = await ev(() => { const H = window.HG; H.UI.sheet = { k: "review", s: H.G.season }; H.render(); return document.querySelector(".sheet").innerText; });
 check(/You drafted /.test(t2) || !(await ev(() => window.HG.G.draft)), "after the draft it says who you drafted", (t2.match(/You drafted[^\n]*/) || [""])[0]);
 check(!/On to the draft/.test(t2), "no draft button once the draft is done");
+const ph2 = await ev(() => window.HG.G.phase);
+check(ph2 !== "resign" || !r.nexp.length || (/Re-sign them now in Moves > Re-sign\./.test(t2) && !/after the draft/.test(t2)), "during re-signing the contracts note says to re-sign them now", ph2);
 
 // ---------- after a reload: from KEEP ----------
 await ev(() => { window.HG.UI.sheet = null; window.HG.save(); });

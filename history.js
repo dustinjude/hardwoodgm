@@ -23,6 +23,8 @@ const HI = {
 const HI_dash = (r) => String(r == null ? "" : r).replace(/-/g, "–");
 const HI_off = (ph) => ph === "draft" || ph === "resign" || ph === "fa";
 const HI_yours = '<span class="tag ok">yours</span>';
+// Work done when a stored read comes back runs outside app.js's guards: a throw there is logged the same way and skipped.
+const HI_later = (where, fn) => (...a) => { try { return fn(...a); } catch (e) { console.error(`Hardwood GM: a feature failed (history, ${where}): ${(e && e.stack) || e}`); } };
 // The team page, under the roster: this season's team stats first (F12, below), then the real roster (F3), franchise
 // legends (F7) and playoff history (F8), each registered in its own section.
 addSlot("roster-mine", (tid) => HI_tsCard(tid));
@@ -79,7 +81,7 @@ on("load", () => { HI.gone = null; });
 function HI_goneMap() {
 	if (HI.gone && HI.gone.id === G.id) return HI.gone.m;
 	const st = { id: G.id, m: null }; HI.gone = st;
-	KEEP.list("gone").then((rows) => { if (HI.gone !== st) return; const m = new Map(); for (const r of rows) for (const k of r.value || []) m.set(k, +r.key); st.m = m; if (G && G.id === st.id && UI.tab === "roster" && HI.rosterOn) { UI.keepScroll = true; render(); } });
+	KEEP.list("gone").then(HI_later("retired players", (rows) => { if (HI.gone !== st) return; const m = new Map(); for (const r of rows) for (const k of r.value || []) m.set(k, +r.key); st.m = m; if (G && G.id === st.id && UI.tab === "roster" && HI.rosterOn) { UI.keepScroll = true; render(); } }));
 	return null;
 }
 on("seasonEnd", (S, champ, gone) => {
@@ -295,11 +297,11 @@ function HI_revData(S) {
 	if (HI.rev && HI.rev.id === G.id && HI.rev.s === S && HI.revLoad && HI.revLoad.id === G.id && HI.revLoad.s === S && HI.revLoad.done) return HI.rev;
 	if (!HI.revLoad || HI.revLoad.id !== G.id || HI.revLoad.s !== S) {
 		const id = G.id, st = { id, s: S, done: false }; HI.revLoad = st;
-		KEEP.get("season", S).then((x) => {
+		KEEP.get("season", S).then(HI_later("season in review", (x) => {
 			if (HI.revLoad !== st || !G || G.id !== id) return;
 			HI.rev = { id, s: S, x: x || null, own: HI.rev && HI.rev.id === id && HI.rev.s === S ? HI.rev.own : "" }; st.done = true;
 			if (UI.sheet && UI.sheet.k === "review") { UI.keepScroll = true; render(); }
-		});
+		}));
 	}
 	return null;
 }
@@ -334,7 +336,7 @@ function HI_review(S) {
 	// Contracts ending and the draft: only for the season that just ended
 	if (cur && (G.phase === "draft" || G.phase === "resign")) {
 		const ex = roster(G.userTid).filter((p) => p.exp <= S).sort((a, b) => b.ovr - a.ovr);
-		out.push(`<section><h2 class="d hi-h3">Contracts ending</h2>${ex.length ? `<div class="list">${ex.map((p) => `<div><span><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · age ${age(p) + 1} next season · ${money(p.sal)} a year</span></span><span class="ovr">${p.ovr}</span></div>`).join("")}</div><p class="note">You can re-sign them after the draft. Anyone you don't keep becomes a free agent.</p>` : '<p class="note">None of your contracts end this summer.</p>'}</section>`);
+		out.push(`<section><h2 class="d hi-h3">Contracts ending</h2>${ex.length ? `<div class="list">${ex.map((p) => `<div><span><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · age ${age(p) + 1} next season · ${money(p.sal)} a year</span></span><span class="ovr">${p.ovr}</span></div>`).join("")}</div><p class="note">${G.phase === "resign" ? "Re-sign them now in Moves &gt; Re-sign." : "You can re-sign them after the draft."} Anyone you don't keep becomes a free agent.</p>` : '<p class="note">None of your contracts end this summer.</p>'}</section>`);
 	}
 	if (cur) { const dl = HI_draftLine(S, x); if (dl) out.push(`<section><h2 class="d hi-h3">The draft</h2><p>${dl}</p></section>`); }
 	out.push(HI_realHtml(S));
@@ -535,7 +537,7 @@ on("seasonEnd", (S) => { const T = G.tstat; if (T && T.s === S) KEEP.put("tstats
 function HI_tsFill() {
 	const T = G && G.tstat; if (!T || T.part !== 1 || T.s !== G.season) return;
 	const id = G.id, S = G.season; if (HI.tsFill === id + "|" + S) return; HI.tsFill = id + "|" + S;
-	BX.loadSeason().then(() => {
+	BX.loadSeason().then(HI_later("team stats from box scores", () => {
 		if (!G || G.id !== id || G.season !== S || G.tstat !== T || T.part !== 1) return;
 		const fresh = { r: [], p: [] };
 		for (const k of Object.keys(G.sc || {})) {
@@ -544,7 +546,7 @@ function HI_tsFill() {
 		}
 		for (const k of ["r", "p"]) { const out = [], n = Math.max(fresh[k].length, T[k].length); for (let tid = 0; tid < n; tid++) { const a = fresh[k][tid], b = T[k][tid]; if (!a && !b) continue; const x = a || HI_tsZero(); if (b) for (let j = 30; j < 40; j++) x[j] = b[j]; out[tid] = x; } T[k] = out; }
 		T.part = 2; save(); if (UI.tab === "league" || (UI.sheet && UI.sheet.k === "hits")) { UI.keepScroll = true; render(); }
-	});
+	}));
 }
 on("load", () => { HI.tsFill = null; HI_tsFill(); });
 

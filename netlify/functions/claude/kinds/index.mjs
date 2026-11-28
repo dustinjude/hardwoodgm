@@ -19,5 +19,6 @@ export { default as pregame } from './pregame.mjs';
 export { default as progress } from './progress.mjs';
 export { default as recap } from './recap.mjs';
 export { default as scout } from './scout.mjs';
+export { default as timeout } from './timeout.mjs';
 export { default as trade } from './trade.mjs';
 export { default as tradefind } from './tradefind.mjs';

@@ -153,9 +153,41 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
 - On the phone: Home > Tonight > Scout tonight's opponent > wait for the practice games > read the plan > pick a
   button (or Read the report first).
 
+## C21 Assistant coach at timeouts (kind `timeout`)
+
+- Where: coach mode, right under the bold pause message and above Resume (new slot `coach-pause`, see below), only
+  while a started coached game is stopped (`C.started && C.paused && !C.done`): quarter breaks, two minutes left, an
+  opponent run, a fifth foul, your Timeout or Pause. Button "Ask your assistant coach".
+- Key `timeout:<season>:<d day | p playoff day>:<home>:<away>:<minute>` (`C.game.slice`). When the clock moves the key
+  changes, so earlier advice is never shown again, and a reply that arrives after Resume is never drawn.
+- Facts (`AIF.timeout`, about 4.6 KB): why it stopped (`C.msg`), the clock in words and minutes left in the period,
+  whether you are in a timeout now, and for both teams: points, quarter lines, timeouts left, a run of 4+, tactics
+  (pace, offense with the featured player's name, defense, coach or hand subs), every player with his number `k`, on
+  the floor or bench (for you: the five who will play the next minute, `us.lock` under hand subs), minutes, points,
+  rebounds, assists, shooting lines, turnovers, fouls, energy and free-throw %; the scouting notes; the last 14 plays.
+- Reply (schema): `{ say, pace, off, star, def, subs: [{ out, in }], timeout }` with nulls for "leave it", effort low
+  (the game is waiting; the rules are spelled out in the prompt). The system prompt holds the engine's rules (energy
+  and the tired-player penalty, six fouls, what a timeout does, the computer's own timeouts and late fouling, the
+  momentum boost, who shoots late) and the measured coaching effects from NOTES stage 9.
+- Game's checks (`AD_toCheck`): allowed values only; a featured player must exist and have fewer than 6 fouls; at most
+  two subs, the one going out must be on the floor (the five for the next minute), the one coming in on the bench with
+  fewer than 6 fouls, no player twice; a timeout only with timeouts left and not while already in one. Settings that
+  are already in place are not listed. Everything left out is named in one plain line ("Left out by the game: …").
+- Make these changes (`adto`): checked again at the tap, then the same steps as the Tactics chips (`cset`, `cstar`),
+  the Lineup swap (`csel`: hand subs on, `us.lock` = the new five) and the Timeout button (`cto`: `game.timeout`, the
+  game stays paused with the timeout message). A note says a substitution takes over subs from the coach. Afterwards
+  the box lists what was made ("Made:") and says to tap Resume. Nothing changes without the tap.
+- Test: `tests/advisors-timeout.mjs` (no box before the start or while running, placement under the message, facts,
+  checks, the changes made exactly like the buttons, timeouts with none left, the key moving with the clock, stale
+  advice can't be applied, 390 px).
+- On the phone: Play > Coach your next game > Start; at a stop (or after Pause / Timeout) tap "Ask your assistant
+  coach", read it, tap "Make these changes" if you agree, then Resume.
+
 ## Extension points added to app.js (one line each)
 
 - `slot("prog-top")` in `progHtml()`, right after the summary numbers (before the filter chips). No args.
+- `slot("coach-pause", C)` in `coachHtml()`, right after the bold pause message (`C.msg`), before the Start / Resume
+  row. Arg: `UI.coach`. Redrawn on full renders only, like `coach-side`.
 
 ## Function tests (`tests/fn-claude.mjs`, section 10)
 
@@ -164,4 +196,5 @@ with all properties required). Per kind: effort, a line of the prompt, a reply. 
 both players and hyphenated minus signs reach the prompt. progress: low, streamed, reasons and the rebalance reach the
 prompt, the one-player form. tradefind: medium, picks by deal number, the game's deals and numbers and the earlier
 rounds reach the prompt. pregame: medium, the plan's allowed values, ids, injuries, the coach's plan and its practice
-result reach the prompt, the measured effects and "never name a real coach" are in the rules.
+result reach the prompt, the measured effects and "never name a real coach" are in the rules. timeout: low, the controls' allowed values, numbered players with energy and fouls, the run and the
+plays reach the prompt, the engine's rules and measured effects are in the system prompt.

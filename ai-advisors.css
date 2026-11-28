@@ -12,3 +12,6 @@
 /* Tonight's plan: its buttons stack, full width. */
 .adbtns .btn { display: block; width: 100%; margin: 8px 0 0; }
 .recap .adbtns p.note { margin-top: 8px; }
+/* The assistant coach: compact, the game is waiting. */
+.adv-coach .recap { margin: 6px 0 10px; }
+.adv-coach .recap p { margin: 0 0 4px; }

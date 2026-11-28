@@ -225,7 +225,7 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 		for (const x of s.anyOf || []) bad.push(...schemaOk(x, path + "|"));
 		return bad;
 	};
-	for (const k of ["compare", "tradefind", "pregame"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
+	for (const k of ["compare", "tradefind", "pregame", "timeout"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
 
 	check("compare: medium effort, pick is first / second / even", fn.settings("compare").effort === "medium" && fn.KINDS.compare.schema.properties.pick.enum.join() === "first,second,even", fn.settings("compare").effort);
 	reply = { text: JSON.stringify({ pick: "even", headline: "Close.", reasons: ["One.", "Two.", "Three."] }) };
@@ -250,6 +250,11 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	r = await call("pregame", { season: "2015-16", home: false, today: true, us: { name: "Houston Rockets", rk: { three: 3, rim: 20 }, rot: [{ id: 184, n: "A Guard", pos: "G", ovr: 93, min: 36, ft: 86, style: ["Go-to scorer"] }] }, them: { name: "Denver Nuggets", rot: [{ n: "B Center", min: 30 }], out: [{ n: "C Wing", inj: "sore knee", g: 4 }] }, coach: { text: "attack the rim", off: "in", offWhy: "their rim protection ranks 28th", def: "norm", defWhy: "no clear weakness" }, test: { n: 500, w: 60, m: 2.8 } });
 	check("pregame: one JSON reply with the plan", r.json && r.json.data && r.json.data.plan.off === "star" && !last().stream, r);
 	check("pregame: ranks, ids, injuries, the coach's plan and its practice result in the prompt; the measured effects and no real coach in the rules", /\[id 184\] A Guard/.test(last().messages[0].content) && /their rim protection ranks 28th/.test(last().messages[0].content) && /C Wing \(sore knee, 4 games\)/.test(last().messages[0].content) && /In 500 practice games with the coach's plan, your team won 60% by 2.8/.test(last().messages[0].content) && /about -3 against good ones/.test(last().system) && /never name a real coach/.test(last().system), last().messages[0].content.slice(0, 600));
+	check("timeout: low effort, the game's controls only", fn.settings("timeout").effort === "low" && fn.KINDS.timeout.schema.properties.def.anyOf[0].enum.join() === "norm,press,pack,foul" && fn.KINDS.timeout.schema.properties.timeout.type === "boolean", fn.settings("timeout").effort);
+	reply = { text: JSON.stringify({ say: "Rest Harden.", pace: null, off: null, star: null, def: "pack", subs: [{ out: 0, in: 7 }], timeout: false }) };
+	r = await call("timeout", { why: "End of the first quarter.", clock: "end of the first quarter", us: { name: "Houston Rockets", pts: 27, q: [27], to: 6, c: { pace: 0, off: "in", def: "norm", auto: true }, pl: [{ k: 0, n: "A Guard", on: true, min: 12, pts: 9, pf: 2, en: 0.85, ftp: 86, ovr: 93 }] }, them: { name: "Brooklyn Nets", pts: 21, run: 8, pl: [] }, notes: ["Rim protection: they rank 29th."], plays: ["Q1 0:08 BKN: a three (21-27)"] });
+	check("timeout: one JSON reply with the changes", r.json && r.json.data && r.json.data.def === "pack" && r.json.data.subs[0].in === 7 && !last().stream, r);
+	check("timeout: players with numbers, energy and fouls, the run and the plays in the prompt; the engine's rules in the system prompt", /#0 A Guard ON FLOOR, 12 min/.test(last().messages[0].content) && /energy 0.85/.test(last().messages[0].content) && /on a 8-0 run/.test(last().messages[0].content) && /BKN: a three/.test(last().messages[0].content) && /Six fouls and a player is out/.test(last().system) && /about 1.6 points/.test(last().system), last().messages[0].content.slice(0, 600));
 }
 
 api.close();

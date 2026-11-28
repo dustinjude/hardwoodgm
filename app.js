@@ -554,7 +554,7 @@ function coachPanel() {
 function coachHtml() {
 	const C = UI.coach, g = C.game, us = g.T[C.side];
 	if (C.done) return `<div id="cscore">${coachScore()}</div>${C.final != null ? `<div class="row"><button class="btn go" style="flex:1" data-a="box" data-i="${C.final}">See the box score</button></div>` : ""}`;
-	return `<div id="cscore">${coachScore()}</div>${C.msg ? `<p class="note"><b>${esc(C.msg)}</b></p>` : ""}
+	return `<div id="cscore">${coachScore()}</div>${C.msg ? `<p class="note"><b>${esc(C.msg)}</b></p>` : ""}${slot("coach-pause", C)}
 	<div class="row"><button class="btn ${C.paused ? "go" : "alt"}" style="flex:1" data-a="cgo">${C.paused ? (C.started ? "Resume" : "Start") : "Pause"}</button><button class="btn alt" style="flex:1" data-a="cfast">${C.fast ? "Normal speed" : "Faster"}</button><button class="btn alt" style="flex:1" data-a="cto" ${us.to && C.started ? "" : "disabled"}>Timeout</button></div>
 	<div class="chips">${[["tac", "Tactics"], ["line", "Lineup"], ["plays", "Plays"], ["box", "Box"]].map(([k, l]) => `<button class="chip" aria-pressed="${C.tab === k}" data-a="ctab" data-k="${k}">${l}</button>`).join("")}</div>
 	<div id="cpanel">${coachPanel()}</div>${slot("coach-side", C)}`;

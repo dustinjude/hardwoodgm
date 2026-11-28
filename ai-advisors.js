@@ -10,6 +10,7 @@
      C11 progress       "Explain this for my team" on the development report, and "Why did he change?" on a player page
      C4  tradefind      "Find me a trade" at the top of Moves > Trade
      C17 pregame        "Tonight" on Home and the Play sheet: scouting report and a plan tested in practice games
+     C21 timeout        "Ask your assistant coach" while a coached game is stopped
    NOTES-pending/advisors.md has the details: facts, checks, slots, tests. */
 
 /* ---------- shared helpers ---------- */
@@ -532,5 +533,86 @@ addSlot("play-sheet", (ph) => {
 	const n = AD_next(); return n ? `<div class="adv">${AD_pgBox(n)}</div>` : "";
 });
 
+/* ---------- C21 timeout: the assistant coach while a coached game is stopped ----------
+   Coach mode, right under the bold pause message (new slot coach-pause), whenever your coached game has started and is
+   stopped (a quarter break, two minutes left, a run, a fifth foul, your Timeout or Pause). Facts come from UI.coach:
+   why it stopped, the clock, score and quarters, timeouts and runs, both teams' tactics, every player's line, energy and
+   free-throw rate, the scouting notes and the last plays. Claude answers with changes made only of the game's own
+   controls ({ say, pace, off, star, def, subs: [{ out, in }], timeout }). The game checks each one (numbers exist, the
+   player going out is on the floor, the one coming in is on the bench with fewer than 6 fouls, a featured player has not
+   fouled out, a timeout only if one is left) and lists what it left out. "Make these changes" runs the same steps as the
+   Tactics chips, the Lineup swap and the Timeout button. Key: timeout:<season>:<day>:<home>:<away>:<minute>, so advice
+   for an earlier minute is never shown once the clock moves. */
+const AD_TO = {};   // key -> { applied }
+const AD_toKey = (C) => `timeout:${G.season}:${C.po ? "p" + ((G.po && G.po.pd) || 0) : "d" + G.day}:${C.h}:${C.a}:${C.game.slice}`;
+const AD_onFloor = (us) => (!us.c.auto && us.lock ? us.lock : us.on);
+function AD_clock(sl) {
+	if (sl < 48) return sl > 0 && sl % 12 === 0 ? `end of the ${["first", "second", "third"][sl / 12 - 1]} quarter` : `${ORD(Math.floor(sl / 12) + 1)} quarter, about ${12 - (sl % 12)} minutes left in it`;
+	const o = sl - 48; return o % 5 === 0 ? `tied at the end of ${o ? "overtime " + o / 5 : "regulation"}, overtime next` : `overtime ${Math.floor(o / 5) + 1}, about ${5 - (o % 5)} minutes left`;
+}
+const AD_clk = (t) => { const ot = t >= 2880, q = Math.min(4, 1 + Math.floor(t / 720)), left = ot ? 300 - ((t - 2880) % 300) : 720 - (t % 720); return `${ot ? "OT" : "Q" + q} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; };
+AIF.timeout = (key) => {
+	const C = UI.coach; if (!C || C.done || !C.started || !C.paused || AD_toKey(C) !== key) return null;
+	const g = C.game, us = g.T[C.side], th = g.T[1 - C.side], on = AD_onFloor(us);
+	const side = (t, mine) => ({ name: tFull(team(t.tid)), pts: t.pts, q: t.q, to: t.to, run: t.run >= 4 ? t.run : 0,
+		c: { pace: t.c.pace, off: t.c.off, star: t.c.off === "star" && t.pl[t.c.star] ? t.pl[t.c.star].p.n : null, def: t.c.def, auto: t.c.auto },
+		pl: t.pl.map((x) => ({ k: x.k, n: x.p.n, on: mine ? on.includes(x) : x.isOn, min: x.min, pts: x.L[0], reb: x.L[1], ast: x.L[2], fg: `${x.L[6]}-${x.L[7]}`, tp: `${x.L[5]}-${x.L[8]}`, ft: `${x.L[9]}-${x.L[10]}`, tov: x.L[12], pf: x.L[13], en: Math.round(x.en * 100) / 100, ftp: Math.round(x.pf * 100), ovr: x.p.ovr })) });
+	return { why: C.msg || "Paused.", clock: `${AD_clock(g.slice)}; ${g.lateLeft()} minutes left in this period`, inTimeout: /^Timeout/.test(C.msg || ""), us: side(us, true), them: side(th, false),
+		notes: (C.notes || []).slice(0, 6), plays: g.ev.slice(Math.max(0, C.shown - 14), C.shown).map((e) => `${AD_clk(e.t)} ${e.ab ? e.ab + ": " : ""}${e.txt} (${e.s[0]}-${e.s[1]})`) };
+};
+// Claude's changes, checked against the game's own rules right now. Returns what can be done and what was left out.
+function AD_toCheck(C, d) {
+	const us = C.game.T[C.side], c = us.c, on = AD_onFloor(us), pl = us.pl, ch = [], left = [], who = (k) => (Number.isInteger(k) && pl[k] ? pl[k] : null);
+	if (!d || typeof d !== "object") return null;
+	if (d.pace != null) { if (![-1, 0, 1].includes(d.pace)) left.push("a pace the game doesn't have"); else if (d.pace !== c.pace) ch.push({ k: "pace", v: d.pace, t: ["Slow it down", "Normal pace", "Push the pace"][d.pace + 1] }); }
+	if (d.off != null) {
+		if (!["bal", "in", "three", "star"].includes(d.off)) left.push("an offense the game doesn't have");
+		else if (d.off === "star") { const s = who(d.star); if (!s) left.push("running plays for a player who isn't on your team"); else if (s.L[13] >= 6) left.push(`running plays for ${s.p.n}: he has fouled out`); else if (c.off !== "star" || c.star !== s.k) ch.push({ k: "off", v: "star", star: s.k, t: `Run plays for ${s.p.n}` }); }
+		else if (d.off !== c.off) ch.push({ k: "off", v: d.off, t: { bal: "Balanced offense", in: "Attack inside", three: "Shoot threes" }[d.off] });
+	}
+	if (d.def != null) { if (!["norm", "press", "pack", "foul"].includes(d.def)) left.push("a defense the game doesn't have"); else if (d.def !== c.def) ch.push({ k: "def", v: d.def, t: { norm: "Normal defense", press: "Pressure the ball", pack: "Pack the paint", foul: "Foul on purpose" }[d.def] }); }
+	const subs = [], used = new Set();
+	for (const s of (Array.isArray(d.subs) ? d.subs : []).slice(0, 4)) {
+		if (subs.length >= 2) { left.push("more than two substitutions"); break; }
+		const o = who(s && s.out), i = who(s && s.in);
+		if (!o || !i) { left.push("a substitution naming a player who isn't on your team"); continue; }
+		if (!on.includes(o)) { left.push(`taking out ${o.p.n}: he isn't on the floor`); continue; }
+		if (on.includes(i)) { left.push(`bringing in ${i.p.n}: he is already on the floor`); continue; }
+		if (i.L[13] >= 6) { left.push(`bringing in ${i.p.n}: he has fouled out`); continue; }
+		if (used.has(o.k) || used.has(i.k)) { left.push("the same player in two substitutions"); continue; }
+		used.add(o.k); used.add(i.k); subs.push({ out: o.k, in: i.k, t: `Bring in ${i.p.n} for ${o.p.n}` });
+	}
+	let to = false;
+	if (d.timeout === true) { if (us.to <= 0) left.push("a timeout: you have none left"); else if (/^Timeout/.test(C.msg || "")) left.push("another timeout: you are in one now"); else to = true; }
+	return { say: AD_cut(d.say, 360), ch, subs, to, left };
+}
+function AD_toShow(key, r) {
+	const C = UI.coach; if (!C || C.done || AD_toKey(C) !== key) return AD_note("That advice was for an earlier moment of the game.");
+	// Once made, the list shown is what was made (checking it again now would only find it already done).
+	const done = AD_TO[key] && AD_TO[key].applied, v = done ? AD_TO[key].v : AD_toCheck(C, r.data); if (!v) return AD_unusable(key);
+	const items = AD_toItems(C, v);
+	return `${v.say ? `<p>${esc(v.say)}</p>` : ""}${items.length ? `<p><strong>${done ? "Made:" : "Suggested:"}</strong></p>${items.map((x) => `<p>· ${esc(x)}</p>`).join("")}` : `<p>Nothing to change right now.</p>`}
+	${v.left.length ? AD_note(`Left out by the game: ${esc(v.left.join("; "))}.`) : ""}
+	${items.length ? (done ? AD_note("Done. The changes start with the next minute. Tap Resume when you're ready.") : `<button class="btn go" data-a="adto" data-k="${esc(key)}">Make these changes</button>${v.subs.length ? AD_note("Making a substitution takes over subs from your coach (Lineup tab).") : ""}`) : ""}`;
+}
+const AD_toItems = (C, v) => [...v.ch.map((x) => x.t), ...v.subs.map((x) => x.t), ...(v.to ? [v.toT || `Call a timeout (${C.game.T[C.side].to} left)`] : [])];
+ACTS.adto = (d) => {
+	const C = UI.coach, r = AI[d.k]; if (!C || C.done || !r || !r.data || AD_toKey(C) !== d.k) { toast("That advice was for an earlier moment of the game."); return false; }
+	const v = AD_toCheck(C, r.data); if (!v) return;
+	const us = C.game.T[C.side], c = us.c; if (v.to) v.toT = `Call a timeout (${us.to} left)`;
+	// The same steps as the Tactics chips (cset, cstar), the Lineup swap (csel) and the Timeout button (cto).
+	coachFlush();
+	for (const x of v.ch) { if (x.k === "pace") c.pace = x.v; else if (x.k === "off") { c.off = x.v; if (x.v === "star") c.star = x.star; } else if (x.k === "def") c.def = x.v; }
+	if (v.subs.length) { let five = AD_onFloor(us).slice(); for (const s of v.subs) five = five.map((z) => (z === us.pl[s.out] ? us.pl[s.in] : z)); c.auto = false; us.lock = five; C.sel = null; }
+	if (v.to) { coachFlush(); if (C.game.timeout(C.side)) { coachFlush(); C.paused = true; stopCoach(); C.msg = "Timeout. Your players on the floor get a short rest. Make your changes, then tap Resume."; } }
+	AD_TO[d.k] = { applied: true, v };
+	toast("Changes made. They start with the next minute."); return false;
+};
+addSlot("coach-pause", (C) => {
+	if (!G || !C || C.done || !C.started || !C.paused) return "";
+	const key = AD_toKey(C);
+	return `<div class="adv adv-coach">${aiBox(key, { btn: "Ask your assistant coach", about: "", wait: "Your assistant is checking the box score…", by: "Your assistant's view. Nothing changes until you tap; the game decides what happens.", show: (r) => AD_toShow(key, r) })}</div>`;
+});
+
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan };
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck };

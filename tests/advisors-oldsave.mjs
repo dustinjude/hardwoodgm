@@ -40,6 +40,8 @@ for (const [name, url, make] of [["v20 free agency", OLD20, inFA], ["v21 mid-sea
 		if (AD.AD_dbOn()) try1("draftboard", AD.AD_dbKey());
 		if (AD.AD_faOn()) try1("fashop", AD.AD_faKey());
 		if (AD.AD_dlOn()) try1("deadline", AD.AD_dlKey());
+		try1("summer", AD.AD_suKey(!G.phase || !["draft", "resign", "fa"].includes(G.phase)));
+		UI.asks = [{ q: "Could we trade for someone from the Kings, or sign a free agent?", key: "ask:1" }]; try1("ask", "ask:1"); r.home2 = draw(() => { UI.sheet = null; UI.tab = "home"; }); UI.asks = [];
 		// contract talks on a free agent: an offer is made and saved (a save-shape addition: p.talk)
 		let fp = G.players.filter((p) => p.tid === -1 && p.ask != null && HG.askFor(p, p.askY) > 2 && p.ovr < 85).sort((a, b) => b.ovr - a.ovr)[0];
 		if (!fp) { fp = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr).find((p) => p.ovr < 85); fp.ask = 6; fp.askY = 2; }

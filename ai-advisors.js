@@ -3,7 +3,8 @@
 /* Claude advisor features: Claude suggests or explains, the game checks and decides.
    Every feature here runs only on a tap, sends only its own league facts through /api/claude (AIF[kind] builds them),
    and shows nothing that changes the league until the game has checked it with its own rules and the player taps.
-   Replies live in memory (AI, from app.js). Nothing here changes the save's shape.
+   Replies live in memory (AI, from app.js). One save-shape addition: contract talks keep p.talk on a player (C24, with
+   its migration step in MIGRATIONS).
    Private names start with AD_ so they never clash with app.js or another feature file. Sections:
      shared helpers
      C10 compare        "Which one helps us more?" under the side-by-side table on a player page
@@ -13,6 +14,14 @@
      C21 timeout        "Ask your assistant coach" while a coached game is stopped
      C14 locker         "Locker room" on Home: messages from players the game has flagged
      C23 owner          "Meet the owner" in Office
+     C15 draftboard     "Build my draft board" on Moves > Scouting / Draft, with the game's odds and labels, not names
+     C19 deadline       "Buy, sell or hold?" on Home before the trade deadline, moves into the game's trade tools
+     C20 fashop         "Make me a shopping list" on Moves > Free agents, every list signed on paper by the game
+     C22 counter        "Ask for a counteroffer" on the trade screen, from counters the game found
+     C22 agenttalk      the agent's follow-ups under his reply ("What about 2 years?")
+     C24 talks          "Make him an offer" in the contract box: the game's rule answers, the agent explains (p.talk)
+     C27 summer         "Plan my summer" in the offseason steps, a checklist the game ticks; "Cap outlook" on the cap sheet
+     C28 ask            the assistant GM on Home: the game's lookups before the call, its checks of every idea after
    NOTES-pending/advisors.md has the details: facts, checks, slots, tests. */
 
 /* ---------- shared helpers ---------- */
@@ -1590,7 +1599,7 @@ addSlot("ai-actions", (key, r) => {
 });
 const AD_suBox = (out) => {
 	const key = AD_suKey(out);
-	return aiBox(key, { btn: out ? "Cap outlook" : "Plan my summer", about: out ? "Sends your contracts and what you owe in the next three seasons to Claude, which writes a short outlook. The amounts are the game's." : "Sends your roster, the contracts that are up with the game's prices, what you owe for three seasons, your picks, the free agents and the owner's mood to Claude, which writes a short plan. The game checks every step, works out every amount and ticks the plan off as you go. Takes up to half a minute.", wait: out ? "Looking ahead…" : "Your front office is meeting. This can take up to half a minute.", by: "Claude's plan. Every amount and every tick is the game's, worked out again each time you look. Kept for this summer.", show: (x) => AD_suShow(key, x) });
+	return aiBox(key, { btn: out ? "Cap outlook" : "Plan my summer", about: out ? "Sends your contracts and what you owe in the next three seasons to Claude, which writes a short outlook. The amounts are the game's." : "Sends your roster, the contracts that are up with the game's prices, what you owe for three seasons, your picks, the free agents and the owner's mood to Claude, which writes a short plan. The game checks every step, works out every amount and ticks the plan off as you go. Takes up to half a minute.", wait: out ? "Looking ahead…" : "Your front office is meeting. This can take up to half a minute.", by: out ? "Claude's notes. Every amount is the game's." : "Claude's plan. Every amount and every tick is the game's, worked out again each time you look. Kept for this summer.", show: (x) => AD_suShow(key, x) });
 };
 addSlot("offsteps", (ph) => {
 	if (!AD_suOff() || (G.draft && G.draft.fantasy && ph === "draft")) return "";
@@ -1609,7 +1618,7 @@ addSlot("home-top", () => {
 });
 addSlot("cap-bottom", () => {
 	if (!G || AD_suOff()) return "";
-	return `<section class="adv"><h2 class="d" style="font-size:22px">The next three seasons</h2>${AD_suBox(true)}</section>`;
+	return `<section class="adv"><h2 class="d" style="font-size:22px">This season and the next two</h2>${AD_suBox(true)}</section>`;
 });
 
 /* ---------- C28 ask: the assistant GM looks things up and checks its ideas ----------

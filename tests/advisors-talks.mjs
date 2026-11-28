@@ -79,6 +79,8 @@ const p3 = await page.evaluate((id) => window.HG.askFor(window.HG.G.players.find
 if (af.mode !== "followup" || !af.answer.includes("$" + p3 + "M a year") || !/knows his worth/.test(af.before)) fail("follow-up facts wrong");
 let at = await text(".adat"); console.log("follow-up shown:", at.replace(/\n+/g, " | "));
 if (!new RegExp("3 years: \\$" + p3 + "M a year").test(at) || !/Here's the thing about followup/.test(at)) fail("follow-up not shown with the game's number");
+await page.evaluate(() => document.querySelector(".adat").scrollIntoView({ block: "center" })); await sleep(120);
+await page.screenshot({ path: SHOTS + "/advisors-talks-agent.png" });
 
 /* ---------- contract talks ---------- */
 const rule = await page.evaluate(() => {

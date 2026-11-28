@@ -531,7 +531,7 @@ made independent of the random parts of a new league (which goal has offers, the
 - Where: in the offseason (draft, re-signing, free agency; not a fantasy draft) inside the steps banner on Moves (slot
   `offsteps`): "Plan my summer", then the checklist (Hide / Show folds it to "Summer plan: 3 of 7 done"). Home gets a
   one-line copy while a plan exists ("Summer plan: 3 of 7 done, 1 can't happen now. Open it", slot `home-top`).
-  Outside the offseason the cap sheet (slot `cap-bottom`) gets "The next three seasons" with "Cap outlook" (same kind,
+  Outside the offseason the cap sheet (slot `cap-bottom`) gets "This season and the next two" with "Cap outlook" (same kind,
   mode outlook).
 - One ordinary call at effort low with a short plan (at most eight steps, one sentence each), not a background job:
   the build plan's binding note preferred that to parking replies in Netlify Blobs. Nothing is kept on Netlify. The

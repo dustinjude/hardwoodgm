@@ -27,6 +27,8 @@ await tap('[data-a="ai"][data-k*=":out:"]');
 let f = ctl.last().facts; console.log("outlook facts:", f.mode, JSON.stringify(f.committed));
 let t = await planText(); console.log("outlook shown:", t && t.replace(/\n+/g, " | ").slice(0, 300));
 if (f.mode !== "outlook" || f.committed.length !== 3 || !/already owed\. Room is tight/.test(t || "")) fail("outlook facts or rows wrong");
+await page.evaluate(() => { const b = document.querySelector('[data-aikey^="summer:"]'); if (b) b.scrollIntoView({ block: "center" }); }); await sleep(120);
+await page.screenshot({ path: SHOTS + "/advisors-summer-outlook.png" });
 // the draft
 await page.evaluate(() => { const H = window.HG; H.UI.sheet = null; H.playDays(999); H.playPlayoffs("all"); H.UI.tab = "moves"; H.UI.moves = "draft"; H.render(); });
 const inBanner = await page.evaluate(() => { const b = document.querySelector('.steps'); const s = b && b.closest("section"); return !!(s && s.querySelector('[data-a="ai"][data-k^="summer:"]')); });
@@ -93,9 +95,10 @@ if (ph === "resign") {
 	if (l1 && l1[1] !== "done") fail("let-go row didn't tick when he left");
 }
 // free agency: sign a guard within the budget, the free-agency row ticks
-const signed = await page.evaluate(() => { const H = window.HG, G = H.G; if (G.phase !== "fa") return null; const p = G.players.filter((x) => x.tid === -1 && x.ask != null && /G/.test(x.pos) && H.askFor(x, x.askY) <= 1.5).sort((a, b) => b.ovr - a.ovr)[0] || G.players.filter((x) => x.tid === -1 && x.ask != null && /G/.test(x.pos)).sort((a, b) => a.ask - b.ask)[0]; if (!p) return null; G.set = G.set || {}; G.set.cap = 300; H.act("sign", { id: String(p.id), y: String(p.askY) }, null); return { n: p.n, tid: p.tid, sal: p.sal }; });
+const signed = await page.evaluate(() => { const H = window.HG, G = H.G; if (G.phase !== "fa") return null; const p = G.players.filter((x) => x.tid === -1 && x.ask != null && /G/.test(x.pos) && H.askFor(x, x.askY) <= 1.5).sort((a, b) => b.ovr - a.ovr)[0] || G.players.filter((x) => x.tid === -1 && x.ask != null && /G/.test(x.pos)).sort((a, b) => a.ask - b.ask)[0]; if (!p) return null; G.set = G.set || {}; G.set.cap = 300; const drop = G.players.filter((x) => x.tid === G.userTid).sort((a, b) => a.ovr - b.ovr).slice(0, 2); for (const q of drop) { q.tid = -1; q.ask = 1; q.askY = 1; } G.order = G.order.filter((id) => !drop.some((q) => q.id === id)); H.act("sign", { id: String(p.id), y: String(p.askY) }, null); return { n: p.n, tid: p.tid, sal: p.sal, me: G.userTid }; });
 rs = await rows(); console.log("after signing a guard:", JSON.stringify(signed), JSON.stringify(rs.find((x) => x[0] === "sign")));
-if (signed && signed.sal <= 10 && rs.find((x) => x[0] === "sign")[1] !== "done") fail("free-agency row didn't tick");
+if (signed && signed.tid !== signed.me) fail("the test couldn't sign a guard");
+if (signed && signed.tid === signed.me && signed.sal <= 10 && rs.find((x) => x[0] === "sign")[1] !== "done") fail("free-agency row didn't tick");
 // Plan again: a new call
 const c0 = ctl.calls.length; await page.evaluate(() => { const H = window.HG; H.UI.tab = "moves"; H.UI.moves = "fa"; H.render(); });
 await tap('[data-a="adsuagain"]');

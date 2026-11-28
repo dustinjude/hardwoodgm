@@ -250,11 +250,12 @@ function AD_tfCands(key) {
 	const others = G.players.filter((p) => p.tid >= 0 && p.tid !== me && AD_live(p) && !not.has(p.id) && (p.inj || 0) <= 10 && AD_fits(p, pos));
 	// allow(q, p): may we send our player q to get their player p?
 	const raw = [], buy = (targets, allow) => { for (const p of targets) { const d = AD_buy({ tid: p.tid, A: [], B: [p.id], PA: [], PB: [] }, (q) => allow(q, p), ex); if (d) raw.push({ d, s: p.ovr + (goal === "young" ? p.pot - p.ovr + (30 - age(p)) : 0) }); } };
-	const byOvr = (a, b) => b.ovr - a.ovr;
-	// An upgrade never sends someone as good as the player coming back; win-now sends youth and bench players.
-	if (goal === "upgrade") buy(others.filter((p) => p.ovr > bar).sort(byOvr).slice(0, 24), (q, p) => q.ovr < p.ovr - 2);
+	// Targets the other team might actually part with: a real step up (2 to 12 better than the bar), cheapest in trade
+	// value first. An upgrade never sends someone as good as the player coming back; win-now sends youth and bench players.
+	const val = new Map(others.map((p) => [p.id, asset(p)])), cheap = (a, b) => val.get(a.id) - val.get(b.id);
+	if (goal === "upgrade") buy(others.filter((p) => p.ovr >= bar + 2 && p.ovr <= bar + 12).sort(cheap).slice(0, 30), (q, p) => q.ovr < p.ovr - 2);
 	else if (goal === "young") buy(others.filter((p) => age(p) <= 23 && p.pot >= Math.max(70, bar)).sort((a, b) => b.pot - a.pot).slice(0, 24), (q) => age(q) >= 26);
-	else if (goal === "now") buy(others.filter((p) => age(p) >= 25 && p.ovr > bar).sort(byOvr).slice(0, 24), (q, p) => (age(q) <= 24 || mine.indexOf(q) >= 5) && q.ovr < p.ovr);
+	else if (goal === "now") buy(others.filter((p) => age(p) >= 25 && p.ovr >= bar + 1 && p.ovr <= bar + 14).sort(cheap).slice(0, 30), (q, p) => (age(q) <= 24 || mine.indexOf(q) >= 5) && q.ovr < p.ovr);
 	else if (goal === "cap") {
 		for (const x of mine.filter((p) => AD_live(p) && p.exp >= nextY && p.sal >= 2 && !ex.has(p.id)).sort((a, b) => b.sal - a.sal).slice(0, 5)) {
 			for (const t of G.teams) {
@@ -273,7 +274,7 @@ function AD_tfCands(key) {
 	for (const x of raw.sort((a, b) => b.s - a.s)) { const g = AD_sig(x.d); if (seen.has(g) || AD_TF.shown.has(g) || (per[x.d.tid] || 0) >= 2) continue; seen.add(g); per[x.d.tid] = (per[x.d.tid] || 0) + 1; pre.push(x); if (pre.length >= 16) break; }
 	const r0 = teamRating(me);
 	for (const x of pre) { x.d.after = AD_after(x.d, r0); x.gain = x.d.after.rating[1] - x.d.after.rating[0]; }
-	const order = goal === "cap" ? (a, b) => (a.d.after.next[1] - b.d.after.next[1]) || b.gain - a.gain : goal === "young" ? (a, b) => b.s - a.s : (a, b) => b.gain - a.gain || b.s - a.s;
+	const order = goal === "cap" ? (a, b) => (a.d.after.next[1] - b.d.after.next[1]) || b.gain - a.gain : goal === "young" ? (a, b) => (b.s + b.gain / 2) - (a.s + a.gain / 2) : (a, b) => b.gain - a.gain || b.s - a.s;
 	return { deals: pre.sort(order).slice(0, 10).map((x) => x.d), at: Date.now() };
 }
 const AD_rules = () => (capFree() ? "There is no salary cap for you in this league." : hardCap() ? "Hard cap: no team may go over the cap, even to re-sign its own players." : "Soft cap: you may go over it to re-sign your own players, sign anyone at $1.5M or less, and take back up to 125% of outgoing salary in trades when over it.");

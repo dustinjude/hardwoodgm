@@ -24,7 +24,7 @@ const before = await snap();
 const t0 = Date.now();
 if (!(await tap('[data-a="adpg"]'))) fail("no scout button");
 console.log("while practising:", await page.evaluate(() => (document.querySelector("section.adv") || {}).innerText.includes("practice games")));
-if (!(await waitFor(() => { const k = Object.keys(window.HG.AI).find((x) => x.startsWith("pregame:")); const S = k && window.HG.AD.AD_PG[k]; return k && window.HG.AI[k].st === "done" && S && S.plan; }))) fail("the plan was never tested");
+if (!(await waitFor(() => { const AD = window.HG.AD, k = AD.AD_pgKey(AD.AD_next()), S = AD.AD_PG[k], r = window.HG.AI[k]; return r && r.st === "done" && S && S.plan; }))) fail("the plan was never tested");
 const secs = ((Date.now() - t0) / 1000).toFixed(1);
 const f = ctl.last().facts;
 console.log("facts:", JSON.stringify({ home: f.home, today: f.today, h2h: f.h2h, usRot: f.us.rot.length, usIds: f.us.rot.every((x) => x.id != null), themIds: f.them.rot.some((x) => x.id != null), rk: f.them.rk, coach: f.coach, test: f.test, mine: f.mine, oppPlan: f.oppPlan, last10: f.us.last10 }));
@@ -69,10 +69,12 @@ await page.evaluate(() => { const HG = window.HG, G = HG.G; let k = 0; while (!(
 plan = (f) => ({ pace: -1, off: "in", star: null, def: "pack", rot: "deep" });
 console.log("a fresh card for the next game:", await page.evaluate(() => !!document.querySelector('[data-a="adpg"]')));
 await tap('[data-a="adpg"]');
-await waitFor(() => { const ks = Object.keys(window.HG.AI).filter((x) => x.startsWith("pregame:")), k = ks[ks.length - 1], S = window.HG.AD.AD_PG[k]; return window.HG.AI[k].st === "done" && S && S.plan; });
+if (!(await waitFor(() => { const AD = window.HG.AD, k = AD.AD_pgKey(AD.AD_next()), S = AD.AD_PG[k], r = window.HG.AI[k]; return r && r.st === "done" && S && S.plan; }))) fail("the second plan was never tested");
+const ready2 = await page.evaluate(() => { const AD = window.HG.AD, k = AD.AD_pgKey(AD.AD_next()), S = window.HG.AD.AD_PG[k] || {}; return { k, st: (window.HG.AI[k] || {}).st, phase: S.phase, plan: !!S.plan, failed: !!S.failed, testing: !!S.testing, btn: !!document.querySelector('[data-a="adpgcoach"]'), day: window.HG.G.day }; });
+if (!ready2.btn) console.log("second card not ready:", JSON.stringify(ready2));
 await tap('[data-a="adpgcoach"]');
 const co = await page.evaluate(() => { const C = window.HG.UI.coach, us = C && C.game.T[C.side]; return C ? { c: { pace: us.c.pace, off: us.c.off, def: us.c.def }, note: C.notes[0], st: window.HG.G.teams[window.HG.G.userTid].st, sheet: window.HG.UI.sheet && window.HG.UI.sheet.k } : null; });
-console.log("coach mode from the plan:", JSON.stringify(co));
+console.log("coach mode from the plan:", JSON.stringify(co), "toast:", await page.evaluate(() => window.HG.UI.toast));
 if (!co || co.c.pace !== -1 || co.c.off !== "in" || co.c.def !== "pack" || co.st.off !== "auto" || !/scouting report/.test(co.note)) fail("coached game did not start from the plan");
 await page.evaluate(() => { const HG = window.HG; HG.UI.sheet = null; HG.UI.coach = null; HG.render(); });
 

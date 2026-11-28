@@ -64,9 +64,10 @@ console.log("cooldowns kept:", JSON.stringify(kept));
 if (kept.length < setup.flags.length) fail("cooldowns not kept");
 await page.evaluate(() => { window.HG.save(true); });
 await page.reload({ waitUntil: "networkidle2" }); await sleep(1200);
-const after = await page.evaluate(() => { const HG = window.HG, G = HG.G; HG.playDays(8); return HG.AD.AD_lkFlags().map((f) => [f.p.id, f.trig]); });
-console.log("a week later, after a reload:", JSON.stringify(after));
-if (after.some(([id, trig]) => setup.flags.some(() => false) || (id === setup.hurt && trig === "inj"))) fail("the same player wrote about the same thing within three weeks");
+// a week later he is hurt again: still within three weeks, so he doesn't write about it again
+const after = await page.evaluate((id) => { const HG = window.HG, G = HG.G; HG.playDays(8); G.players.find((x) => x.id === id).inj = 9; return HG.AD.AD_lkFlags().map((f) => [f.p.id, f.trig]); }, setup.hurt);
+console.log("a week later, after a reload, hurt again:", JSON.stringify(after));
+if (after.some(([id, trig]) => id === setup.hurt && trig === "inj")) fail("the same player wrote about the same thing within three weeks");
 const later = await page.evaluate((id) => { const HG = window.HG, G = HG.G, p = G.players.find((x) => x.id === id); HG.playDays(16); p.inj = 9; return HG.AD.AD_lkFlags().some((f) => f.p.id === id && f.trig === "inj"); }, setup.hurt);
 console.log("over three weeks later he can write again:", later);
 if (!later) fail("cooldown never ended");

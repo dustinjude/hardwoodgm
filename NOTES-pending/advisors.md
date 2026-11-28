@@ -78,20 +78,22 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
     "What would it take?" search), at most four rounds; players and our tradable picks worth more than 0.5.
     `AD_sell(d, allow, ex)`: their best pieces while they still say yes, at most three (the "Shop what I send" search).
     `AD_sweeten(d)`: up to two of our cheapest picks.
-  - Goals. Upgrade: their players (fitting the position, healthy within 10 games) better than your worst healthy
-    starter at that position (top 24 by overall); we never send someone within 2 of the player coming back. Younger:
-    their players 23 and under with potential at least max(70, that bar), paid for with our players 26 and older. Win
-    now: their players 25 and older better than the bar, paid for with our players 24 and under or outside the top five,
-    always worse than him. Cap room: each of our five biggest contracts that run past next season (salary 2+) for one
-    of their expiring players (cheapest first), with a sweetener if needed. Expiring: each of our four biggest
-    expiring contracts (1.5+) sold to every team.
+  - Goals. Upgrade: their players (fitting the position, healthy within 10 games) 2 to 12 better than your worst
+    healthy starter at that position (the bar), cheapest in trade value first (30); we never send someone within 2 of
+    the player coming back. Younger: their players 23 and under with potential at least max(70, bar), highest
+    potential first (24), paid for with our players 26 and older. Win now: their players 25 and older, 1 to 14 better
+    than the bar, cheapest first (30), paid for with our players 24 and under or outside the top five, always worse
+    than him. Cap room: each of our five biggest contracts that run past next season (salary 2+) for one of their
+    expiring players (cheapest first), with a sweetener if needed. Expiring: each of our four biggest expiring
+    contracts (1.5+) sold to every team. (A first version took the 24 best players above the bar: those were the
+    league's stars, out of reach, and upgrades came back with 0 to 4 offers; the band and cheapest-first order fixed it.)
   - Never offered: players you keep or left out (Not …), players whose contracts ran out (`exp < capYear()`), deals an
     earlier round showed. At most two deals a team; the best 16 get the game's numbers (`AD_after`: payroll now, next
     season's commitments `committed(capYear()+1)`, team rating before and after, with the players' `tid`s and
     `G.order` changed for a moment and put back in a `finally`; incoming players slot into the order by overall), then
-    the best 10 are sent (by rating gain; cap room by next season's payroll; younger by youth and potential).
-  - Measured (2016 Houston, day 10, Chrome on Linux): 18-36 ms per goal; 4-10 offers per goal (Win now sometimes 0-1:
-    Houston has little youth). Every built offer passes `tradeCheck`; the trade screen, every player's team and the
+    the best 10 are sent (by rating gain; cap room by next season's payroll; younger by youth and potential, with half
+    the rating change counted).
+  - Measured (2016 Houston, day 10, Chrome on Linux, five runs): 8-41 ms per goal; 9-10 offers for every goal. Every built offer passes `tradeCheck`; the trade screen, every player's team and the
     lineup order are unchanged afterwards (test).
 - Nothing built: a plain line ("The game couldn't build an offer…") and no call.
 - Facts (`AIF.tradefind`, about 3-5 KB): goal, position, kept and left-out names, your team (record, rank, rating,

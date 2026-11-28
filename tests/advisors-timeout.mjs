@@ -25,14 +25,17 @@ console.log("box right under the pause message, above the panel:", order);
 if (!order) fail("box not under the pause message");
 // one bench player has fouled out; the advice tries to bring him in, take out someone on the bench, and more
 const setup = await page.evaluate(() => { const C = window.HG.UI.coach, us = C.game.T[C.side], on = us.on, bench = us.pl.filter((x) => !on.includes(x)); bench[2].L[13] = 6; return { on: on.map((x) => x.k), bench: bench.map((x) => x.k), fouledOut: bench[2].k, to: us.to }; });
-answer = (f) => ({ say: "Slow them down and get fresh legs in.", pace: -1, off: "star", star: setup.on[0], def: "pack", subs: [{ out: setup.on[1], in: setup.bench[0] }, { out: setup.bench[1], in: setup.bench[3] }, { out: setup.on[2], in: setup.fouledOut }], timeout: true });
+// every suggested setting differs from what the coach is using now, so each one shows up as a change
+const pick = (f) => ({ pace: f.us.c.pace === -1 ? 1 : -1, def: f.us.c.def === "pack" ? "press" : "pack" });
+answer = (f) => ({ say: "Slow them down and get fresh legs in.", pace: pick(f).pace, off: "star", star: setup.on[0], def: pick(f).def, subs: [{ out: setup.on[1], in: setup.bench[0] }, { out: setup.bench[1], in: setup.bench[3] }, { out: setup.on[2], in: setup.fouledOut }], timeout: true });
 if (!(await tap('.sheet [data-a="ai"][data-k^="timeout:"]'))) fail("no ask button");
 const f = ctl.last().facts;
 console.log("facts:", JSON.stringify({ why: f.why, clock: f.clock, us: { pts: f.us.pts, to: f.us.to, players: f.us.pl.length, onFloor: f.us.pl.filter((p) => p.on).length, p0: f.us.pl[0] }, them: f.them.pl.length, notes: f.notes.length, plays: f.plays.length, lastPlay: f.plays[f.plays.length - 1] }));
 console.log("bytes sent:", JSON.stringify(ctl.last().body).length);
 if (f.us.pl.filter((p) => p.on).length !== 5 || !f.plays.length || !f.notes.length || !/first quarter/.test(f.why) || typeof f.us.pl[0].en !== "number") fail("facts missing");
 let t = await box(); console.log("shown:", t.replace(/\n+/g, " | "));
-for (const w of ["Slow it down", "Run plays for", "Pack the paint", "Bring in", "Call a timeout (6 left)", "isn't on the floor", "has fouled out", "Make these changes", "takes over subs"]) if (!t.includes(w)) fail("missing: " + w);
+const want = pick(f);
+for (const w of [want.pace === -1 ? "Slow it down" : "Push the pace", "Run plays for", want.def === "pack" ? "Pack the paint" : "Pressure the ball", "Bring in", "Call a timeout (6 left)", "isn't on the floor", "has fouled out", "Make these changes", "takes over subs"]) if (!t.includes(w)) fail("missing: " + w);
 await page.evaluate(() => document.querySelector('.sheet [data-aikey^="timeout:"]').scrollIntoView({ block: "center" })); await sleep(150);
 await page.screenshot({ path: SHOTS + "/advisors-timeout.png" });
 console.log("sideways scroll:", await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
@@ -40,7 +43,7 @@ console.log("sideways scroll:", await page.evaluate(() => document.documentEleme
 await tap('[data-a="adto"]');
 const after = await page.evaluate((s) => { const C = window.HG.UI.coach, us = C.game.T[C.side], c = us.c; return { pace: c.pace, off: c.off, star: c.star, def: c.def, auto: c.auto, lock: us.lock && us.lock.map((x) => x.k), to: us.to, paused: C.paused, msg: C.msg }; }, setup);
 console.log("after Make these changes:", JSON.stringify(after));
-if (after.pace !== -1 || after.off !== "star" || after.star !== setup.on[0] || after.def !== "pack" || after.auto !== false || !after.lock.includes(setup.bench[0]) || after.lock.includes(setup.on[1]) || after.lock.includes(setup.fouledOut) || after.to !== setup.to - 1 || !after.paused || !/^Timeout/.test(after.msg)) fail("changes not made the way the coach buttons make them");
+if (after.pace !== want.pace || after.off !== "star" || after.star !== setup.on[0] || after.def !== want.def || after.auto !== false || !after.lock.includes(setup.bench[0]) || after.lock.includes(setup.on[1]) || after.lock.includes(setup.fouledOut) || after.to !== setup.to - 1 || !after.paused || !/^Timeout/.test(after.msg)) fail("changes not made the way the coach buttons make them");
 t = await box(); console.log("after:", t.replace(/\n+/g, " | ").slice(0, 300));
 if (!/Done\. The changes start with the next minute/.test(t)) fail("no done line");
 // no timeouts left: a suggested timeout is left out

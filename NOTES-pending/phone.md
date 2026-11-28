@@ -314,7 +314,10 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
 ## H6: the name column fits again (821c90e)
 - `tags()` shows one style word (the first of styleOf); the player page keeps them all. phone.css:
   `td:first-child .sub { max-width: min(46vw, 330px); white-space: normal }` (the line under a name wraps within the
-  name's width), and at 480px or narrower table cells have 5px side padding instead of 7.
+  name's width), and at 480px or narrower table cells have 5px side padding instead of 7. Roster tables (playerRows
+  option `fit`, `tr.fit`) also let a long name or a name with its OUT tag wrap, so the browser gives the name column
+  what the numbers leave (without it, an injured player's tag pushed Ast off the screen in about one league in five).
+  Free agents keep one line per name (their second line is already two lines of price).
 - Measured at 390px (2023-24 Lakers): name column 127px (was about 280 with two style words), and Ovr, Pot, Min, Pts,
   Reb and Ast all in view; free agents 157px with Ovr to Pts in view (that table has two lines of price).
 - Phone: Roster: all six number columns show next to the names without sliding.

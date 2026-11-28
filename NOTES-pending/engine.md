@@ -1,7 +1,7 @@
 # Engine and league rules (builder 1)
 
-To be folded into NOTES.md as a stage entry. Part 1 of 2: R1, B5, R3, R2, R4, P1, R5, R6. Part 2 (R7, F9, B1, B3, B4,
-P4, P5) is still to do; see "For part 2" at the end.
+To be folded into NOTES.md as a stage entry. Part 1: R1, B5, R3, R2, R4, P1, R5, R6. Part 2: B1, R7/F9, B4, B3, P4,
+P5 (section "Part 2" after part 1's).
 
 Commits: `ef4c91b` R1/B5/R3, `4991323` R2, `4685962` R4/P1, `96e52af` R5, `d5fa0cf` R6 (and the free-agent part of R3),
 then `69a2492`, a calibration commit that widens the age ranges (same means).
@@ -197,17 +197,242 @@ new was emitted for them.
 - After the Finals, if one of your players retires: the Moves screen says so under the offseason steps, with the money
   it frees.
 
-## For part 2 (R7, F9, B1, B3, B4, P4, P5)
+## Calibration knobs (part 1)
 
-- R7/F9 names: `genPlayer` takes `FIRST[rnd] + " " + LAST[rnd]` (40 × 40) and a position from
-  `["G","G","GF","F","FC","C"]`. With R1, roster fills almost never create players (0 fillers in 10 auto seasons from
-  2016 and from 2024); duplicates come from generated draft classes after 2026 (`addClass`, 75 a year) and
-  `fakePlayers`: a 2024 league had 2 duplicate names in 2027, 21 in 2031, 43 in 2034.
-- B1: `makeSchedule` alternates home/away by `(r + i) % 2`.
-- P4: the play-in is played inside `startPlayoffs` (`simGame(x, y, dayCtx(), true)`, day key 999, `gameEnd` kind
-  "playin"); `simGame` takes a finished coached game from `COACH` when `COACH.h/a` match; `coachMatch(po)` only knows
-  series.
-- B4 (speed): `bestRoom()`/`aiWants` run `roster()` (a filter over all players) per team per free agent; cheap so far
-  (a full 30-day FA is well under a second), but a roster map would help if B4 profiles FA.
-- Calibration knobs added here: `AGE` (curve table, `sd`, `top`), `RET_AGE`, `CEIL`, `OCX`, `DROP`/`DROPF`. They are
-  plain objects/arrays, so a test or harness can change them from `page.evaluate` (`AGE.top = …`, `CEIL.at = …`).
+`AGE` (curve table, `sd`, `top`), `RET_AGE`, `CEIL`, `OCX`, `DROP`/`DROPF` are plain objects/arrays, so a test or
+harness can change them from `page.evaluate` (`AGE.top = …`, `CEIL.at = …`).
+
+# Part 2: B1, R7/F9, B4, B3, P4, P5
+
+Commits: `d6e70ad` B1, `08984fe` R7/F9, `e0319cc` B4, `b57df25` B3, `4fba763` P4, `1b75e95` P5, then the notes.
+
+## B1: 41 home games for every team (commit d6e70ad)
+
+`makeSchedule` now ends with `homeAway(G.sched)`. Each pair of teams takes turns at home in date order. A pair that meets
+an odd number of times gives one of them an extra home game; those extras are handed out along closed walks through the
+pairs (Euler-style: a spare stop joins every team with an odd number of such pairs, so every stop has an even number and a
+walk from s can only end at s), which gives every team as many extras as it hands out. Result: home − road is 0 for an
+even number of games and ±1 for an odd one, for every league size and games setting. `g[0]` stays the home team. Saved
+schedules are left as they are (no migration).
+
+Before (review, in JavaScriptCore): 30 teams, 82 games: 29 to 53 home games; 30% of teams 35 or fewer. After:
+`tests/engine-schedule.mjs`: 2024 (30 teams), 1990 (27) and 1996 (29) with 82/72/66/58/50/41 games, three schedules each:
+every team within one game of even (82: 41-41; 41 games: 20-21), every pair takes turns, nobody plays twice a day; a
+played 2024 season gives 41 home games to all 30 teams; the user's longest home or road stretch was 5 games.
+Not changed: with 27 or 29 teams and 41 games one team still plays 42 (an older game-count matter; the settings hint is in
+the settings screen, not engine code).
+
+## R7, F9: unique names and real positions for invented players (commit 08984fe)
+
+- Name lists written for this game: `FIRST` 212, `LAST` 323 (68,476 combinations; the old 40 + 40 are kept in them).
+  `newName()` draws until the name is not in `namesInUse()`: every player in the league (prospects and free agents
+  too), the Hall of Fame, the award winners in `G.history`, the draft logs, record holders, and every real player in
+  `data.json` (11 combinations are real players, e.g. Malik Ellison, Emeka Okafor, Shane Larkin). After 50 draws it adds
+  a middle initial ("Ziv C. Quarry"). The set is built once per league and visit (`NAMES`, keyed by the `G` object) and
+  every new name is added to it.
+- Positions: `GPOS` = PG 18%, SG 25%, SF 20%, PF 19%, C 18% (data.json's mix with G, GF, F, FC split in half), each
+  with its own shape: three-point shooting, passing and rebounding against his level, rim share and height (PG 72-76,
+  SG 75-79, SF 78-81, PF 80-83, C 82-87 in). `genPlayer(…, pos)` takes an optional position; `fakePlayers` gives each
+  invented team three of each (14 of the 15). Measured heights by position in an invented league: 74.0, 76.7, 79.6,
+  81.9, 84.2.
+- The "MVP maker" achievement (`checkAch`) checks the award itself (`p.aws` has `[season, "MVP"]`), not the name.
+- History rows still store names only (display; the check called the id half optional).
+
+Before: a new invented league had 87 of 420 players sharing a name; a 2024 league had 2 repeated names in 2027, 21 in
+2031, 43 in 2034 (part 1 measurement). After: `tests/engine-names.mjs`: invented league 520 players, all different, none
+real, at least 2 at every position on every team; 4,000 new names in one league all different and none from the Hall of
+Fame, history or the league; a 2025-26 league auto-played to 2028 (120 invented players) has no repeated name; the MVP
+maker ignores a namesake. Long run: see "Part 2 measurements".
+
+## B4: faster seasons, same results (commit e0319cc)
+
+- Play-by-play: `PBP` holds the phrases. In `makeGame` every `say(...)` is behind `if (rec)`, but the phrase index is
+  still drawn (`rnd(0, n - 1)`, exactly what `one()` drew), so the random numbers a game uses, and every result, are
+  the same whether it is watched or not. `one` is gone from `makeGame` (the feed builder has its own).
+- Free agency: `roster()` reads from `RC` while `withRosters(fn)` runs (`rcRoster`: players grouped by team in
+  `G.players` order, so answers match the plain filter exactly; rebuilt when dropped or when a player was added).
+  `rcDrop()` is called by `sign()` (before and after its event), by the cut in `aiSign` and by the trim in
+  `fillTeams`. `aiFreeAgencyDay` (now `withRosters(aiDay)` then the `faDay` event), `aiFreeAgency` (`aiRounds`),
+  `fillRosters` (`fillTeams`) and `autoMine` (`autoMine0`) run inside it. Code inside must call `rcDrop()` whenever it
+  moves a player or changes a salary.
+- `aiPickTeam`: the most-room pick took a sort with `Math.random() - .5` as tie-break. Chrome does not always sort the
+  same input the same way with such a comparator (1 in 20,000 small sorts in a test; it made two seeded free-agency runs
+  differ), so it now picks at random among the teams with the fewest players.
+- Seeded checks (scratch harness, Math.random replaced by a seeded generator): a 2016 league over 3 seasons and a 2024
+  league over 4 seasons came out exactly the same as before, by phase (before the `aiPickTeam` change, which changes
+  the draws).
+- Timing, Chrome on this Linux box (noisy, shared), 8 auto-played seasons from 2016, totals: per season 1.08 s → 0.59 s;
+  `aiFreeAgencyDay` 1.26 s → 0.10 s; `aiFreeAgency` 2.28 s → 0.09 s; `startSeason` 2.66 s → 0.46 s; `playDays`
+  3.72 s → 3.13 s (−16%; the review measured about −30% for the play-by-play guard in Safari's engine, which is what the
+  iPhone runs; not measured here).
+- `tests/engine-speed.mjs`: 12 games played watched and unwatched with the same seed give identical box scores; 30
+  free-agency days + `aiFreeAgency` + roster fill with and without the roster pass give the same league for five seeds
+  and take about a tenth of the time (e.g. 26 ms vs 295 ms); inside the pass every roster matches the plain filter
+  after signings and releases; the pass is off afterwards.
+
+## B3: auto-play stays in its own league and can be stopped (commit b57df25)
+
+`autoPlay(n)`: `UI.autoN = { n, i, id: G.id, stop }`; each step checks that the run is still `UI.autoN` and that `G` is
+the league it started in. If another league is open: "Auto-play stopped because you opened another league. Nothing was
+played in this one." No league (start screen): stops quietly (used to throw on `G.fired`). `ACTS.autostop` sets
+`stop`; the next pause ends the run: "Auto-play stopped after 1 season." A second auto-play tap while one runs is refused
+("Auto-play is already running. Tap Stop after this season to end it.") instead of starting a second loop on the same
+counter. Anything that sets `UI.autoN = null` (builder 2's failed-save stop) still ends it.
+Slot `leagues-box` (the Leagues box at the top of Office, where the screen lands after each season): "Auto-playing
+season 3 of 10 in this league. Opening another league stops auto-play first; nothing is played there." and a "Stop after
+this season" button ("Auto-play stops after this season (2 of 10 played)." once tapped). The league buttons are not
+greyed out (they are in builder 2's leagues box); they are safe instead.
+`tests/engine-auto.mjs` taps between seasons from a `seasonStart` listener (a deterministic "tap in the pause"): Play
+on another league (it opens unplayed, the first league stops after one season), Start a new league (no error), the Stop
+button (exactly one season), two auto-play calls (two seasons, not seven). Screenshot looked at: `auto-office.png`.
+
+## P4: coach or watch your play-in game (commit 4fba763)
+
+- `startPlayoffs` builds `G.po = { round: 0, series: [], seeds: [], pin: { r0, at, cf } }` (`cf` per conference: `cid`,
+  `top` seeds 1-6, `t` seeds 7-10, then `a78`, `a910`, `last` as [winner, loser]). With no play-in it seeds at once
+  (`seedPlayoffs`). If the user's team is 7th-10th it stops there ("The Lakers are in the play-in: at Portland (42–40).
+  The winner is the seventh seed; …" in the news; the end-of-season toast adds "Next: the play-in, at Portland
+  (42–40)."). Otherwise both play-in days are played at once, as before.
+- `playoffDay` → `pinDay()` while `G.po.pin`: day 1 is 7 v 8 and 9 v 10, day 2 the last game; fresh `dayCtx()` each day
+  (an injury carries over); `G.po.pd` counts the play-in days (so builder 2's long-sim loop sees progress; the first
+  round starts a new `G.po` at 0); news for the user's result ("You beat the Trail Blazers in the play-in and take the
+  seventh seed." / "One more chance…" / "Season over: the Spurs beat you in the play-in." with `G.ures` set at once). After
+  day 2, `seedPlayoffs` builds the bracket exactly as before. No `dayEnd` for play-in days (as before).
+- `pinMatch()` = the user's next play-in game `[home, away]`; `coachMatch(true)` and `nextOpp` use it, so Coach and
+  Watch (`startCoach(true)`, `watchNext(true)`, `endCoach` → `playPlayoffs("day")`) work unchanged. Auto-play and
+  `playPlayoffs("all"/"round")` run straight through ("round" = the play-in).
+- `simGame`: a play-in game is still day key 999 and `gameEnd` kind "playin" (history.js relies on both); its stats go
+  into a spare line that is thrown away (`p.pis`), so it counts in neither the regular season nor the playoffs (Reaves'
+  6 playoff games become 5).
+- Words: `ROUND[0]` = "Play-in" (Play sheet title, header "2023–24 playoffs · Play-in", Home "Play-in"). Slot
+  `home-top`: "Play-in" card: "Your game: at Portland (42–40). The winner is the seventh seed; the loser gets one more
+  game for the eighth." with Coach this game / Watch it live / Just play it ("You are the seventh seed." card while the
+  others play). Slot `play-sheet`: "Coach your play-in game", "Watch your play-in game live". League > Playoffs during
+  the play-in: `pinTab()` (both conferences' games with seeds, "Winner: 7th seed", "Loser is out", results). Labels:
+  player game log "· play-in", team results sheet "play-in", Home's Last games "play-in".
+- Save: `G.po.pin` exists only while paused; older saves never have it (no migration). A save in the middle reloads and
+  carries on (tested).
+- `tests/engine-playin.mjs`: 8th place stops before the play-in (round 0, no series), Home card, Play sheet and League >
+  Playoffs texts; coaching the 7 v 8 game; after a win, the "seventh seed" card and the bracket; a weak 7th-place team
+  loses both, watches the second live, `G.ures` "Missed the playoffs" at once; labels; `gameEnd` "playin:999"; the
+  play-in game is in no stat line; a mid-play-in save survives a reload; 5th place does not stop (6 games on day 999);
+  auto-play runs through. Screenshots looked at: `playin-home.png`, `playin-playsheet.png`, `playin-league.png`.
+- `tests/engine-injury.mjs` finishes a paused play-in first (`playPlayoffs("round")`).
+- Side effect: play-in games are now played with `G.phase` already "playoffs", so "Coach decides" rotations are tight
+  in them (before, the play-in ran while the phase was still "regular").
+
+## P5: real-looking skills for the 2026 class, and a potential cap (commit 1b75e95)
+
+- In `data.json`, all 87 of `c2026` (and 174 rows across earlier classes, most undrafted) share one set of skills
+  r[1..15]; only overall, potential, scoring r[0] and shot volume r[16] follow the slot. `addClass` → `estClass(ps,
+  season)`: a skill set shared by `EST_SAME` = 3 or more prospects of a class is a stand-in, and `estShape(p)` replaces
+  it with a real prospect like him: `estPool()` = every class row in data.json with its own skills (rim share > 0, not a
+  stand-in), same position (`posKey`: G, GF, F, FC split by height), within an inch of his height (else any height),
+  the 8 closest in overall; one of them, blended 60/40 with the average of the 8, moved half a point per point of
+  overall difference, ±3 noise; rim share and the two tendencies are not moved; r[0] and r[16] stay his. Seeded by name
+  and birth year (FNV hash, the draw swaps `Math.random` for a seeded generator only inside `estShape`), so a prospect
+  is the same in every league and after every reload. `p.est = 1` (optional field).
+- First version used `genPlayer`'s shapes (as the item said); its centers had rim protection 42 against 46-56 for real
+  big prospects, passing and rebounding gaps twice the real ones, and Aday Mara drew 35. Real prospects as donors (only
+  those with their own stats) fit: 2026 class, 83+ in vs 75- in: rim protection 47 vs 33 (real classes 2022-2025: 46-56
+  vs 34), rebounding 55 vs 45 (57-63 vs 47), passing 35 vs 50 (38-42 vs 45-47). Aday Mara: rim protection 74,
+  rebounding 64 (was 38 and the class template).
+- Draft list (Moves > Scouting, top 22): scorer 17, shooter 7, passer 7, rebounder 3, shot blocker 3, defender 3 (was
+  scorer on all 22).
+- `potCap(p, season)`: for a prospect 24 or older at the draft, potential ≤ overall + Σ over each age from his draft age
+  to 27 of `AGE.c`'s top yearly gain while below potential (8 / 6 / 4). E.g. Yaxel Lendeborg (25, 69) 85 → 81, Alex
+  Karaban (25, 63) 78 → 75; a 24-year-old 64 can still reach 82.
+- Player page: "Both are estimates, not real stats, and decide what he does in games." for `p.est` and invented players
+  (`p.gen`), "Both come from his real stats…" otherwise.
+- Migration (`MIGRATIONS`): `estClass` on prospects still waiting for the draft (tid −2, no career games). Idempotent:
+  reshaped skills are no longer shared; the cap only lowers.
+- `tests/engine-prospects.mjs`: 87 prospects reshaped and marked, slot/overall/scoring/shot volume/height kept; bigs and
+  small guards differ the real way; Aday Mara plays like a center; caps hold; the same skills in a second league; draft
+  list shows 4+ kinds of strengths; player page wording; a v21 2025-26 save (template skills) reshaped on load to the
+  same skills as a new league, unchanged by a reload, and the class drafts into the league. Screenshot looked at:
+  `prospects-draft.png`.
+
+## Part 2 measurements
+
+Long runs with the part-1 harness (2024 league, CHI; averages over seasons 4+):
+
+| | real | part 1 by hand (25) | part 2 by hand (25) | part 1 auto (20) | part 2 auto (20) | part 2 auto, 2nd run |
+|---|---|---|---|---|---|---|
+| best record, average | | 63.5 | 64.6 | 65.6 | 65.4 | 62.4 |
+| seasons with a 70+ win team | 2 of 37 | 2 of 25 | 1 of 25 | 2 of 20 | 4 of 20 | 0 of 20 |
+| best record ever | 73 | 73 | 71 | 71 | 73 | 68 |
+| players 90+ | 13-16 | 16.3 | 16.0 | 16.2 | 16.1 | 16.1 |
+| 30th / 100th best | 85.9 / 77.9 | 86.9 / 79.7 | 86.8 / 79.7 | 86.7 / 79.6 | 86.8 / 79.6 | 86.8 / 79.7 |
+| players 35+ rated 65+ | 22.1 | 16.3 | 17.0 | 18.2 | 16.5 | 17.3 |
+| top-30 average age | 28.2 | 26.6 | 26.8 | 26.8 | 26.8 | 26.7 |
+| points per game | | 115.7 | 115.6 | 115.6 | 115.7 | 115.7 |
+| free agents 85+ unsigned at season start | | 0 | 0 | 0 | 0 | 0 |
+
+Development by age (part 2 by hand): +1.60, +0.18, −1.43, −2.46, −3.24, −3.66 (part 1: +1.87, −0.07, −1.43, −2.45,
+−3.19, −3.48). The first auto run's four 70+ seasons (2025: 73, 2028: 70, 2029: 70, 2034: 73) were noise: a second run of
+the same code had none (best 68), so 4 of 40 over both; the averages did not move. Nothing in part 2 changes ratings or the margin; B1 evens out home games, R7 and P5 change
+invented and 2026-class players' skill shapes, which the skill-spread step pulls back to the league's starting spread.
+
+Names and speed, 12 auto-played seasons from 2024 (scratch run): no repeated name in the league in any season (461
+invented players by 2036; part 1 measured 43 repeated names by 2034), no invented player with a real player's name or a
+past award winner's or Hall of Famer's name; invented positions in the league by 2036: SG 124, SF 95, PF 92, PG 78, C 72.
+Each auto-played season took 0.45-0.69 s in Chrome here.
+
+`node tests/test.mjs 2016 2` (part 2 / part 1 final; real 2015-16): 2016 ppg 102.5 / 102.6 (102.7), FG% 44.9 / 45.0,
+3P% 33.9 / 34.1, FT% 75.9 / 75.8, 3PM 8.7 / 8.7, FTA 24.2 / 24.0, TOV 14.6 / 14.6, win SD 12.3 / 12.2, best 67 / 64;
+2017 ppg 105.7 / 105.7, 90+ players 15 / 15, best 59 / 61. Engine stats unchanged.
+`mc.mjs` was not run again: part 2 does not touch tactics, and the only change inside the possession engine (B4's
+play-by-play guard) gives the same random draws, so the same games (seeded check above).
+
+## Changes outside the sim/schedule/development/FA code, part 2 (for the merge)
+
+No new slot names and no new events. Registered from engine code: `addSlot("leagues-box")` (B3), `addSlot("home-top")`
+and `addSlot("play-sheet")` (P4), `ACTS.autostop` (B3), one `MIGRATIONS.push` (P5). Small edits in shared code:
+- Top helpers: `roster()` reads the free-agency roster pass when `RC` is set (`let RC = null;` and one changed line).
+- `sign()`: `rcDrop()` before and after its `sign` event.
+- `checkAch`: the MVP maker checks the award (`p.aws`), not the name.
+- Views, labels only: `glHtml` game log ("· play-in" for day 999), the team results sheet ("play-in"), Home's Last games
+  (adds "play-in"), and `vLeague`'s return line shows `pinTab()` on the Playoffs tab during the play-in (not the
+  playoffs-tab line itself, which builder 2 changed). The player sheet's tendencies note says "Both are estimates, not
+  real stats," for `p.est` / `p.gen` players.
+- Not changed, for the merge: the "schedule" sheet line (`g.po ? " · playoffs" : ""`) is also edited by builder 4, so
+  it still says playoffs for a play-in game; make it `g.d === 999 ? " · play-in" : g.po ? " · playoffs" : ""`. The
+  Claude recap facts say `playoffs: !!g.po`, which is true for a play-in game (G.log entries keep `po: 1`; `d === 999`
+  marks the play-in); a `playin: g.d === 999` fact would let the recap say so.
+- Tests: `engine-schedule`, `engine-names`, `engine-speed`, `engine-auto`, `engine-playin`, `engine-prospects` appended
+  to LIST in `tests/run-all.mjs`; `engine-injury` and `engine-age` adjusted (paused play-in; a robust skill for the
+  free-agent rebalance check).
+
+For other areas:
+- foundation.md: `gameEnd` kind "playin" and day key 999 are unchanged for play-in games, but a play-in the user is in
+  now happens in `playoffDay` calls after the regular season, not inside `startPlayoffs`; `dayEnd` is still not fired
+  for play-in days. While it is paused, `G.phase` is "playoffs" with `G.po = { round: 0, series: [], seeds: [], pin }`
+  (`ROUND[0]` = "Play-in"); code that assumes a bracket must allow an empty `series`. `playDays(999)` therefore can end
+  with no series yet; `playPlayoffs("round")` finishes the play-in. Builder 2's long-sim loop sees `G.po.pd` advance
+  per play-in day. Tests elsewhere that read `G.po.series` right after `playDays(999)` in a 2021+ league can meet this
+  (builder 2's `phone-sims` uses LAL 2024 with a seed).
+- `tests/t31.mjs` "release and sign events" fails about 1 run in 12 (seen once here): after the draft the user's 2016
+  Warriors can have 16 players, so one release still leaves 15 and the signing is refused. Not caused by these items
+  (the draft adds the picks); a robust test would release down to 14 first.
+- `tests/t17.mjs` fails about 1 run in 20 (twice in this part's runs, passed on retry): it coaches ORL's game on day 4 of
+  a 1996 league, and with 29 teams ORL has no game that day in about 5% of schedules (measured 3 of 60), so there is no
+  Coach button. B1 does not change which days a team plays, only who is at home.
+- B3 relies on `UI.autoN` being the run object; setting it to null (builder 2's failed-save stop) still ends auto-play.
+- Trial merge of app.js (git merge-file against the groundwork, each other builder's committed HEAD at the time): phone,
+  history, stories and advisors merge cleanly; office has 4 conflicts, all small: `roster`/`payroll` (keep this
+  branch's `RC` lines and office's `payroll … + deadPay(tid)`), `canSign`, `committed`/`canSignAt` and the `dealBox`
+  fit sentence (part 1's `|| ocFits(...)` and over-the-cap line next to office's dead-money and challenge changes; keep
+  both).
+
+## How Dustin checks part 2 on his phone
+
+- Schedule: Home or League > Teams > his team: about half the games say "vs", half "at"; after a season, 41 home games.
+- Long leagues: past 2026 no two players share a name; invented players show PG, SG, SF, PF or C.
+- Office > Auto-play 5 seasons: the Leagues box says "Auto-playing season 2 of 5 in this league" with "Stop after this
+  season"; tapping it stops after the current season; tapping Play on another league opens it without playing it.
+- Finishing the regular season 7th-10th in a 2021+ league: Home shows the play-in card (Coach this game, Watch it live,
+  Just play it); League > Playoffs lists the play-in games; afterwards the game says "play-in", not "playoffs".
+- A 2025-26 league: Moves > Scouting lists shooters, passers, rebounders and shot blockers, not "scorer" on everyone;
+  Aday Mara's page shows a rim protector, and its tendencies note says they are estimates.
+- Speed: "Finish free agency" and a 10-season auto-play feel quicker (not measured on an iPhone).
+

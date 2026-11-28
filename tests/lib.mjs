@@ -30,11 +30,12 @@ export function watchErrors(page, errors, { prefix = "", ignore = /Failed to loa
    they need no API key and nothing leaves the computer.
 
    Streamed replies are newline-delimited JSON (content type application/x-ndjson), one object per line:
-     {"t":"text","v":"Some words"}      a piece of the reply, in order; the reply is all the v's joined
+     {"t":"text","x":"Some words"}      a piece of the reply, in order; the reply is all the x's joined
      {"t":"done","stop":"end_turn"}     the last line; stop is Claude's stop_reason (end_turn, max_tokens, refusal)
      {"t":"error","msg":"…","code":"…"} instead of done when the reply failed part way
    A stream that ends with no done or error line was cut off (screen lock, lost connection).
-   Unstreamed replies stay plain JSON, as today: {"text":"…"}.
+   Unstreamed replies are plain JSON: {"stop":"end_turn","text":"…"} or, for a kind with a schema, {"stop":…,"data":{…}}.
+   Refused calls are JSON with a status: {"error":"…","code":"signin" | "budget" | "slow" | "setup" | …}.
 
    stubClaude(page, handler, { live }) answers every POST /api/claude with handler(call), where call is
    { kind, facts, body, n } (n counts calls from 1). handler returns (or resolves to):
@@ -53,7 +54,7 @@ export function watchErrors(page, errors, { prefix = "", ignore = /Failed to loa
    (default 60), so a test can watch text appear. Call stubClaude before the page's first goto.
    Returns { calls, last(), kinds() } so a test can check what was sent. */
 export const NDJSON_TYPE = "application/x-ndjson; charset=utf-8";
-export const textLine = (v) => ({ t: "text", v });
+export const textLine = (x) => ({ t: "text", x });
 export const doneLine = (stop = "end_turn", extra = {}) => ({ t: "done", stop, ...extra });
 export const errorLine = (msg, code = "") => ({ t: "error", msg, code });
 // The NDJSON lines (objects) for a reply text: pieces of about chunk characters, cut at spaces when possible.

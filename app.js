@@ -1173,10 +1173,18 @@ function watchNext(po) { const n = G.log.length; UI.record = true; if (po) playP
 /* ---------- Claude features ----------
    Game recaps, the weekly newsletter, scouting reports, the agent, the other GM in a trade and the assistant GM are all
    written by Claude, and only when you tap for one. The game sends that feature's facts to this site's own /api/claude
-   function (netlify/functions/claude.mjs), which holds the API key and asks Claude. Replies are kept in memory for this
+   function (netlify/functions/claude/), which holds the API key and asks Claude. Replies are kept in memory for this
    visit only, never in the save, so the save shape doesn't change.
-   Each reply has a key: its kind, then what it is about (recap:season:game, scout:season:id, ...). aiBox(key) draws
-   the button, the waiting line or the reply; tapping the button calls AIF[kind](key) for the facts. */
+   Each reply has a key: its kind, then what it is about (recap:season:game, scout:season:id, ...).
+     AIF[kind](key)   builds that kind's facts from the league (null when there is nothing to send)
+     aiBox(key, o)    draws the reply's box: the button, then waiting, the text as it is written, the finished reply
+                      (with slot("ai-actions", key, r) under it) or a plain line saying what went wrong.
+                      o: { btn, about, wait, by, head, show } - show(r) draws a finished reply instead of the text
+                      (for kinds that answer with data)
+     aiFetch(key)     asks for it (tapping the box's button does this through the "ai" action). Prose comes back as a
+                      stream and is painted into the box a few times a second without a full render; the screen renders
+                      once at the end. AI[key] = { st, text, data }: st is wait, writing, done, cut (cut short, with
+                      Try again), declined, budget, signin (with Reload), offline, slow, setup, nofn or err. */
 const AI = {};
 const pInfo = (p, price) => { const st = off() && p.ls ? p.ls : p.s, gp = st && st[0]; return { n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, ...(price != null ? { sal: price, exp: capYear() + (p.askY || 1) - 1 } : p.tid >= 0 ? { sal: p.sal, exp: p.exp } : {}), ...(gp ? { ppg: st[2] / gp, rpg: st[3] / gp, apg: st[4] / gp } : {}) }; };
 const tFull = (t) => t.region + " " + t.name;
@@ -1216,29 +1224,95 @@ const AIF = {
 			standings: standings().map((x) => ({ n: tFull(x), w: x.w, l: x.l })) };
 	},
 };
+const AIO = {};   // key -> the options its box was last drawn with, so a stream can repaint just that box
+const aiBusy = (r) => !!r && (r.st === "wait" || r.st === "writing");
+const aiBoxes = (key) => document.querySelectorAll(`[data-aikey="${CSS.escape(key)}"]`);
+function aiPaint(key) { const o = AIO[key] || {}; for (const el of aiBoxes(key)) el.innerHTML = aiInner(key, o); }
+// Repaint the box at most about four times a second while text arrives.
+function aiSoon(key) { const r = AI[key]; if (!r || r.paint) return; r.paint = setTimeout(() => { r.paint = 0; if (AI[key] === r) aiPaint(key); }, 250); }
+// The end of a reply: one full render (keeping the scroll and whatever is half typed in the question box).
+function aiEnd(key, r, st, extra) {
+	if (AI[key] !== r) return;
+	clearTimeout(r.paint); r.paint = 0; r.st = st; Object.assign(r, extra || {});
+	if (!aiBoxes(key).length) return;
+	const q = $("#askq"), typed = q ? q.value : null, focused = q && document.activeElement === q, at = q ? [q.selectionStart, q.selectionEnd] : null;
+	if (q) UI.askQ = typed;
+	UI.keepScroll = true; render();
+	const q2 = $("#askq"); if (q2 && focused) { q2.focus(); try { q2.setSelectionRange(at[0], at[1]); } catch (e) { /* not a text field */ } }
+}
+// What a refused call means for the player, from its status and the function's code.
+const aiRefused = (status, code) => status === 401 || code === "signin" ? "signin" : code === "budget" ? "budget" : status === 429 ? "slow" : status === 503 ? "setup" : status === 404 ? "nofn" : "err";
 function aiFetch(key) {
-	const kind = key.split(":")[0]; if (!AIF[kind] || (AI[key] && (AI[key].wait || AI[key].text))) return;
+	const kind = key.split(":")[0], old = AI[key];
+	if (!AIF[kind] || aiBusy(old) || (old && old.st === "done")) return;
 	let facts = null; try { facts = AIF[kind](key); } catch (e) { facts = null; }
-	if (!facts) { AI[key] = { err: 1 }; return; }
-	AI[key] = { wait: true };
+	if (!facts) { AI[key] = { st: "err" }; return; }
+	if (navigator.onLine === false) { AI[key] = { st: "offline" }; return; }
+	const r = AI[key] = { st: "wait", text: "" };
+	let end = null;
+	// The stream ended (or broke): what Claude's stop_reason, or its absence, means for the reply.
+	const fin = () => {
+		if (AI[key] !== r || !aiBusy(r)) return;
+		const text = r.text.trim();
+		if (end && end.stop === "refusal") return aiEnd(key, r, "declined", { text: "" });   // a declined reply's partial text is dropped
+		if (end && end.stop && end.stop !== "max_tokens" && text) return aiEnd(key, r, "done", { text });
+		if (text) return aiEnd(key, r, "cut", { text });   // max_tokens, an error part way, or a connection that dropped
+		aiEnd(key, r, navigator.onLine === false ? "offline" : "err");
+	};
 	fetch("/api/claude", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, facts }) })
-		.then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-		.then((d) => { AI[key] = d && d.text ? { text: d.text } : { err: 1 }; })
-		.catch(() => { AI[key] = { err: 1 }; })
-		.then(() => { if (document.querySelector(`[data-aikey="${CSS.escape(key)}"]`)) { UI.keepScroll = true; render(); } });
+		.then(async (res) => {
+			if (!res.ok) { let code = ""; try { code = (await res.json()).code || ""; } catch (e) { code = ""; } return aiEnd(key, r, aiRefused(res.status, code)); }
+			if (!/ndjson/.test(res.headers.get("content-type") || "") || !res.body) {
+				// one JSON reply: { stop, text } or { stop, data } (and { text } from older versions of the function)
+				const d = await res.json().catch(() => null), stop = d && d.stop;
+				if (stop === "refusal") return aiEnd(key, r, "declined", { text: "" });
+				if (d && d.data != null && stop !== "max_tokens") return aiEnd(key, r, "done", { data: d.data });
+				if (d && typeof d.text === "string" && d.text.trim()) return aiEnd(key, r, stop === "max_tokens" ? "cut" : "done", { text: d.text.trim() });
+				return aiEnd(key, r, stop === "max_tokens" ? "cut" : "err");
+			}
+			const rd = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+			const line = (l) => {
+				let o; try { o = JSON.parse(l); } catch (e) { return; }
+				if (o.t === "text" && typeof o.x === "string") { if (AI[key] !== r) return; r.text += o.x; if (r.st === "wait") { r.st = "writing"; aiPaint(key); } else aiSoon(key); }
+				else if (o.t === "done") end = { stop: o.stop };
+				else if (o.t === "error") end = { error: o.code || "err" };
+			};
+			for (;;) {
+				const { value, done } = await rd.read(); if (done) break;
+				buf += dec.decode(value, { stream: true }); let i;
+				while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) line(l); }
+			}
+			if (buf.trim()) line(buf.trim());
+			fin();
+		})
+		.catch(() => fin());   // a network error: fin keeps any text that arrived
 }
 // A reply as paragraphs. With head, the first line is a headline; short lines without an ending stop are section headings.
-function aiText(text, head) {
-	return text.split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x, i) => (head && i === 0) || (head && x.length < 48 && !/[.!?:,]$/.test(x)) ? `<b>${esc(x)}</b>` : `<p>${esc(x)}</p>`).join("");
+// partial: the reply is still arriving, so its last line may be half a paragraph (never a heading, unless it's the first).
+function aiText(text, head, partial) {
+	const ls = String(text || "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
+	return ls.map((x, i) => (head && i === 0) || (head && x.length < 48 && !/[.!?:,]$/.test(x) && !(partial && i === ls.length - 1)) ? `<b>${esc(x)}</b>` : `<p>${esc(x)}</p>`).join("");
 }
-// The button, the waiting line or the reply for one key. o: { btn, about, wait, by, head }.
-function aiBox(key, o) {
-	const r = AI[key];
-	const inner = r && r.text ? `<div class="recap">${aiText(r.text, o.head)}<p class="note">${esc(o.by || "Written by Claude.")}</p></div>`
-		: r && r.wait ? `<p class="note">${esc(o.wait || "Writing…")}</p>`
-		: `<button class="btn alt" data-a="ai" data-k="${esc(key)}">${esc(o.btn)}</button><p class="note">${r && r.err ? "That couldn't be written. These work on the online version, with a connection." : esc(o.about)}</p>`;
-	return `<div data-aikey="${esc(key)}">${inner}</div>`;
+// The inside of one reply's box, for its state.
+function aiInner(key, o) {
+	const r = AI[key], again = (label) => `<button class="btn alt" data-a="ai" data-k="${esc(key)}">${esc(label || "Try again")}</button>`, note = (t) => `<p class="note">${t}</p>`;
+	const st = r ? r.st : "";
+	if (st === "done") { let body = ""; try { body = o.show ? o.show(r) : aiText(r.text, o.head); } catch (e) { featureFailed("reply " + key, e); body = ""; } return `<div class="recap">${body}${note(esc(o.by || "Written by Claude."))}</div>${slot("ai-actions", key, r)}`; }
+	if (st === "writing") return `<div class="recap" aria-busy="true">${aiText(r.text, o.head, true)}${note("Still writing…")}</div>`;
+	if (st === "wait") return note(esc(o.wait || "Writing…"));
+	if (st === "cut") return `<div class="recap">${aiText(r.text, o.head)}${note("This was cut short before the end.")}</div>${again("Try again")}`;
+	if (st === "declined") return note("Claude chose not to write this one. Nothing in your league changed.");
+	if (st === "budget") return note("Today's Claude budget is used up. It comes back tomorrow.");
+	if (st === "signin") return `${note("Your sign-in to the site has run out. Reload the page to sign in again; your league is saved.")}<button class="btn alt" data-a="aireload">Reload</button>`;
+	if (st === "offline") return `${again(o.btn)}${note("You're offline. Claude needs a connection: try again once you're back online.")}`;
+	if (st === "slow") return `${again(o.btn)}${note("Too many at once. Wait a minute, then try again.")}`;
+	if (st === "setup") return `${again(o.btn)}${note("That couldn't be written: Claude isn't set up on this site yet.")}`;
+	if (st === "nofn") return `${again(o.btn)}${note("That couldn't be written. These work on the online version, with a connection.")}`;
+	if (st === "err") return `${again(o.btn)}${note("That couldn't be written just now. Try again in a moment.")}`;
+	return `${again(o.btn)}${o.about ? note(esc(o.about)) : ""}`;
 }
+// The box for one key: the button, the waiting line, the reply as it is written, or the finished reply.
+function aiBox(key, o) { AIO[key] = o; return `<div data-aikey="${esc(key)}">${aiInner(key, o)}</div>`; }
 const recapHtml = (i) => aiBox(`recap:${G.season}:${i}`, { btn: "Write a game recap", about: "Sends this box score to Claude, which writes a short story of the game.", wait: "Writing the recap…", by: "Written by Claude from this box score.", head: true });
 const newsHtml = () => `<section><h2 class="d">Around the League</h2>${aiBox(`news:${G.season}:${G.phase}:${G.phase === "regular" ? Math.floor(G.day / 7) : G.phase === "playoffs" ? G.po.round : G.faDay || 0}`, { btn: "Read this week's newsletter", about: "Sends the standings, the league leaders and this season's news to Claude, which writes a newsletter about the week.", wait: "Writing the newsletter…", by: "Written by Claude from this league's standings, leaders and news.", head: true })}</section>`;
 const scoutHtml = (p) => aiBox(`scout:${G.season}:${p.id}`, { btn: "Read the scouting report", about: "Sends his ratings and draft position to Claude, which writes a scout's report.", wait: "Writing the report…", by: "Written by Claude from his ratings." });
@@ -1788,6 +1862,7 @@ function act(a, d, el) {
 	}
 	else if (a === "scday") { if (d.k !== "") UI.scDay = +d.k; UI.keepScroll = true; }
 	else if (a === "ai") aiFetch(d.k);
+	else if (a === "aireload") { save(true); location.reload(); return; }
 	else if (a === "askgm") { const q = (($("#askq") || {}).value || "").trim().slice(0, 300); if (!q) return toast("Type a question first."); UI.askQ = ""; const key = "ask:" + Date.now(); UI.asks = [...(UI.asks || []), { q, key }].slice(-4); aiFetch(key); }
 	else if (a === "gbox") { stopLive(); UI.sheet = { k: "gbox", d: +d.d, i: +d.i, id: d.d + "-" + d.i }; }
 	else if (a === "tlog") { UI.sheet = { k: "tlog", tid: +d.tid, id: +d.tid }; }
@@ -1857,4 +1932,4 @@ function act(a, d, el) {
 	else if (a === "go") { UI.sheet = null; const [k, v] = d.k.split(":"); if (k === "days") return playDays(+v); if (k === "coach") return startCoach(false); if (k === "coachpo") return startCoach(true); if (k === "watch") return watchNext(false); if (k === "watchpo") return watchNext(true); if (k === "po") return playPlayoffs(v); if (k === "simdraft") return simDraft(!!v); if (k === "autopick") { aiPick(); save(); } else if (k === "finishresign") return finishResign(); else if (k === "startseason") return startSeason(); else if (k === "fa") return faAdvance(+v); }
 	render();
 }
-window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, on, emit, KEEP, seasonSnap, act, vSheet, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings };
+window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, on, emit, KEEP, seasonSnap, act, vSheet, AI, AIF, aiFetch, aiBox, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings };

@@ -109,9 +109,14 @@ function stFolded(text, link, more) {
 // Names in a finished reply: the ones the game knows become links; capitalised full names it does not know are logged
 // (ST.unknown and console.info), which the tests check to catch invented people.
 const ST_STOP = new Set("The A An And Of In On At To For With From By After Before His Her Their Your Our Its This That These Those It He She They We You I But Or So Yet As Is Was Were Be Been All East West Eastern Western Conference Conferences Finals Final MVP Most Valuable Player Players Rookie Rookies Year Defensive Defense Improved Sixth Man Men League Leagues First Second Third Team Teams Game Games Season Seasons Round Rounds Draft Night Champions Champion Championship Title Playoffs Playoff Semifinals Series Star Stars Hall Fame Award Awards Race Look Back Week Weeks Day Days Rise Fall Goodbyes Contenders Mix Long Shots Steal Reach Winners Losers Pick Picks Lottery One Two Three Four Five Six Seven Eight Nine Ten Saturday Sunday Monday Tuesday Wednesday Thursday Friday January February March April May June July August September October November December Opening Preview Yearbook Story Edition Front Office Coach Coaches General Manager Owner Free Agency Agent Agents Inside Outside Point Guard Forward Center Bench Starter Starters Box Score Home Road Court Up Down No Not Still Then When Where What Who Why How Just Only Even Now Once Twice Over Under Around Between Against Across Behind Beyond While Despite Through Without Within New Old Big Little Late Early Best Worst Last Next Top Bottom Record Records Points Rebounds Assists Steals Blocks Threes Minutes Odds Turning Goodbye".split(" "));
-// Runs of capitalised words (initials and Jr. allowed); a run is split at headline words, and each part of two or more
-// words is checked as a name.
-const ST_NAME_RX = /(?<![\p{L}])(?:\p{Lu}[\p{L}'’-]+|\p{Lu}\.)(?:\s+(?:\p{Lu}[\p{L}'’-]+|\p{Lu}\.|Jr\.|III|II|IV))*(?![\p{L}])/gu;
+// Runs of capitalised words (initials such as "A.J.", and "Jr." / "Sr." allowed); a run is split at headline words, and
+// each part of two or more words is checked as a name. Names are compared without their full stops, so "Gary Trent Jr."
+// and "Gary Trent Jr" (or "A.J. Green" and "AJ Green") are the same player.
+const ST_TOK = String.raw`(?:[JS]r\.|(?:\p{Lu}\.){2,}|\p{Lu}[\p{L}'’-]+|\p{Lu}\.)`;
+const ST_NAME_RX = new RegExp(String.raw`(?<![\p{L}.])${ST_TOK}(?:\s+${ST_TOK})*(?![\p{L}])`, "gu");
+const stNk = (n) => String(n || "").toLowerCase().replace(/\./g, "").replace(/’/g, "'").replace(/\s+/g, " ").trim();
+const ST_NKS = new WeakMap();   // a known-names map -> its names without full stops (and those with a space)
+function stNkOf(known) { let x = ST_NKS.get(known); if (!x) { const keys = new Set([...known.keys()].map(stNk)); x = { keys, full: [...keys].filter((n) => n.includes(" ")) }; ST_NKS.set(known, x); } return x; }
 function stNames(extra) {
 	const known = new Map();   // lower-case name -> { id } (a player page), { tid } (a team page) or {} (known, no page)
 	for (const t of G.teams) { known.set((t.region + " " + t.name).toLowerCase(), { tid: t.tid }); known.set(t.name.toLowerCase(), { tid: t.tid }); if (!known.has(t.region.toLowerCase())) known.set(t.region.toLowerCase(), {}); }
@@ -120,15 +125,15 @@ function stNames(extra) {
 	for (const n of extra || []) if (n && !known.has(String(n).toLowerCase())) known.set(String(n).toLowerCase(), {});
 	return known;
 }
-// The capitalised full names in a line that the game does not know (known: stNames(); full: its names with a space).
-function stScan(s, known, full) {
-	const out = [];
+// The capitalised full names in a line that the game does not know (known: stNames(), a Map keyed by lower-case name).
+function stScan(s, known) {
+	const out = [], K = stNkOf(known);
 	for (const m of String(s || "").matchAll(ST_NAME_RX)) {
 		const runs = [[]];
-		for (const x of m[0].split(/\s+/)) { const y = x.replace(/['’]s$/, ""); if (ST_STOP.has(y) || (!/\p{Ll}/u.test(y) && !/^\p{Lu}\.$/u.test(y))) runs.push([]); else runs[runs.length - 1].push(y); }
+		for (const x of m[0].split(/\s+/)) { const y = x.replace(/['’]s$/, ""); if (ST_STOP.has(y) || (!/\p{Ll}/u.test(y) && !/^(?:\p{Lu}\.)+$/u.test(y))) runs.push([]); else runs[runs.length - 1].push(y); }
 		for (const parts of runs) {
 			if (parts.length < 2) continue;
-			const w = parts.join(" "), lw = w.toLowerCase(); if (known.has(lw) || full.some((n) => n.startsWith(lw + " ") || n.endsWith(" " + lw))) continue;
+			const w = parts.join(" "), lw = stNk(w); if (K.keys.has(lw) || K.full.some((n) => n.startsWith(lw + " ") || n.endsWith(" " + lw))) continue;
 			if (!out.includes(w)) out.push(w);
 		}
 	}
@@ -139,25 +144,25 @@ function stScan(s, known, full) {
 function stChecker(extra, only) {
 	let known; try { known = only ? new Map() : stNames(extra); } catch (e) { stErr("names", e); known = new Map(); }
 	if (only) for (const n of [...(extra || []), ...G.teams.flatMap((t) => [t.region + " " + t.name, t.name, t.region])]) if (n) known.set(String(n).toLowerCase(), {});
-	const full = [...known.keys()].filter((n) => n.includes(" "));
-	return (text) => { try { return stScan(text, known, full); } catch (e) { stErr("name check", e); return []; } };
+	return (text) => { try { return stScan(text, known); } catch (e) { stErr("name check", e); return []; } };
 }
 // A function that escapes one line of a reply and links the names in it. key labels the unknown-name log.
 function stLinker(key, extra) {
 	let known; try { known = stNames(extra); } catch (e) { stErr("names", e); return esc; }
-	const full = [...known.keys()].filter((n) => n.includes(" "));
 	const linkable = [...known.entries()].filter(([n, v]) => (v.id != null || v.tid != null) && n.includes(" ")).map(([n]) => n).sort((a, b) => b.length - a.length).slice(0, 800);
-	const rx = linkable.length ? new RegExp("(^|[^\\p{L}])(" + linkable.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![\\p{L}])", "giu") : null;
+	// (full stops optional, so "Gary Trent Jr" links like "Gary Trent Jr."; a match is looked up without them)
+	const rx = linkable.length ? new RegExp("(^|[^\\p{L}])(" + linkable.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\./g, "\\.?")).join("|") + ")(?![\\p{L}])", "giu") : null;
+	const byNk = new Map(); for (const [n, v] of known) if ((v.id != null || v.tid != null) && !byNk.has(stNk(n))) byNk.set(stNk(n), v);
 	return (line) => {
 		const s = String(line || "");
 		try {
-			for (const w of stScan(s, known, full)) if (!ST.unknown.some((u) => u.key === key && u.name === w)) { ST.unknown.push({ key, name: w }); if (ST.unknown.length > 200) ST.unknown.shift(); try { console.info("Hardwood GM stories: a name the game doesn't know in " + key + ": " + w); } catch (e) { /* ignore */ } }
+			for (const w of stScan(s, known)) if (!ST.unknown.some((u) => u.key === key && u.name === w)) { ST.unknown.push({ key, name: w }); if (ST.unknown.length > 200) ST.unknown.shift(); try { console.info("Hardwood GM stories: a name the game doesn't know in " + key + ": " + w); } catch (e) { /* ignore */ } }
 		} catch (e) { stErr("name check", e); }
 		if (!rx) return esc(s);
 		let out = "", last = 0; rx.lastIndex = 0;
 		for (let m = rx.exec(s); m; m = rx.exec(s)) {
-			const at = m.index + m[1].length, name = m[2], v = known.get(name.toLowerCase()) || {};
-			out += esc(s.slice(last, at)) + (v.id != null ? `<button class="linkbtn" data-a="player" data-id="${v.id}">${esc(name)}</button>` : `<button class="linkbtn" data-a="stteam" data-tid="${v.tid}">${esc(name)}</button>`);
+			const at = m.index + m[1].length, name = m[2], v = known.get(name.toLowerCase()) || byNk.get(stNk(name)) || {};
+			out += esc(s.slice(last, at)) + (v.id != null ? `<button class="linkbtn" data-a="player" data-id="${v.id}">${esc(name)}</button>` : v.tid != null ? `<button class="linkbtn" data-a="stteam" data-tid="${v.tid}">${esc(name)}</button>` : esc(name));
 			last = at + name.length;
 		}
 		return out + esc(s.slice(last));

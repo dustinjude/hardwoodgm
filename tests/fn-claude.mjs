@@ -344,6 +344,20 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("advisor kinds registered (part 2)", ["agenttalk", "counter", "deadline", "draftboard", "fashop", "offerwords", "summer"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
+// 12. the advisor review fixes (builder 6): the owner's goals for this season or next, the goals part of his mood and
+// a longer job rule kept whole; the no-real-life rule in offerwords; compare's headline gives a reason.
+{
+	const last = () => seen[seen.length - 1].body, prompt = () => last().messages[0].content;
+	reply = { text: "Para one.\nWhat I expect this season: make the playoffs." };
+	const rule = "This is a Win now job: if the team misses the playoffs, the general manager is fired at the season review. The general manager cannot be fired in his first five seasons (1 done so far). After that he is fired at a season review if the owner's total falls below -2.5.";
+	r = await call("owner", { meeting: "a check-in during the season", team: "Houston Rockets", owner: { w: 0.2, p: -0.4, m: 0.1, g: -0.8, total: -0.9, label: "Wants to see more", yrs: 1 }, rule, goals: ["Make the playoffs"], goalsFor: "this" });
+	check("owner: this season's goals, the goals part of his mood and the whole job rule in the prompt", r.status === 200 && /Goals for this season: Make the playoffs/.test(prompt()) && /Goals met -0.8/.test(prompt()) && prompt().includes("below -2.5") && /What I expect this season:/.test(last().system), prompt());
+	r = await call("owner", { meeting: "the season review", team: "Houston Rockets", owner: { w: 0.2, p: -0.4, m: 0.1, total: -0.1, label: "Wants to see more", yrs: 2 }, rule: "x", goals: ["Make the playoffs"] });
+	check("owner: next season's goals in the offseason, no goals line without one", /Goals for next season:/.test(prompt()) && !/Goals met/.test(prompt()), prompt());
+	check("offerwords: the no-real-life rule", fn.KINDS.offerwords.system.includes(lib.NO_REAL), fn.KINDS.offerwords.system);
+	check("compare: the headline gives a reason (the game names the pick itself)", !/For your team: Jones/.test(fn.KINDS.compare.system) && /the game shows its own line naming the pick/.test(fn.KINDS.compare.system), fn.KINDS.compare.system);
+}
+
 api.close();
 console.log("ERRORS", JSON.stringify(errors));
 process.exit(errors.length ? 1 : 0);

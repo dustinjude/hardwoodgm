@@ -1809,4 +1809,5 @@ if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, 
 	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds,
 	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan,
 	AD_SU, AD_suKey, AD_suPlan, AD_suRow, AD_suRoom, AD_suPrice, AD_suUp,
-	AD_GM, AD_gmLook, AD_gmCheck, AD_gmHistory };
+	AD_GM, AD_gmLook, AD_gmCheck, AD_gmHistory,
+	AD_faWhyNot, AD_norm, AD_jobRule, AD_owTot, AD_ctValue, AD_dbSlots };

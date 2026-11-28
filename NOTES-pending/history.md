@@ -327,8 +327,8 @@ the "Team stats" card under the roster after five games. Coach your next game: t
   insert inside each existing line). New slot **`opp-tag`** (`tid` whose list it is, `opponent tid`): small inline
   HTML after the opponent's name.
 - `vLeague`, Teams tab, a new line between Power rankings and the old team stats table: `${slot("league-teams")}`.
-  New slot **`league-teams`** (no args). At the merge the old "from current rosters" section could be deleted from
-  app.js and the `.hi-ts + section` rule from history.css; until then CSS hides it while the new table shows.
+  New slot **`league-teams`** (no args). Integration (item 14) deleted the old "from current rosters" section from
+  app.js and the `.hi-ts + section` rule from history.css; before a season's first game the Teams tab has no team stats.
 
 ## Checked
 

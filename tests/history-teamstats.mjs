@@ -31,7 +31,7 @@ check(c1.s === 2016 && c1.part === 0 && c1.n === 30 && c1.p === 0 && !c1.bad.len
 await teamsTab();
 const t1 = await table(), oldHidden = await ev(() => { const h = [...document.querySelectorAll("h2")].find((x) => /from current rosters/.test(x.textContent)); return h ? getComputedStyle(h.closest("section")).display : "missing"; });
 check(t1 && t1.rows.length === 30 && t1.head.join() === "Team,Pace,Real,Off,Def,Net,3PA%,FT rate,TOV%,OReb%", "the table: 30 teams, pace next to the real pace, offense and defense per 100 trips", t1 && t1.head.join());
-check(oldHidden === "none", "the old table that added up current players' stats is hidden", oldHidden);
+check(oldHidden === "missing", "the old table that added up current players' stats is gone", oldHidden);
 const nets = t1.rows.map((r) => parseFloat(r.v[4].replace("−", "-")));
 check(nets.every((v, i) => i === 0 || v <= nets[i - 1]), "sorted by net rating, best first", nets.slice(0, 5).join());
 const want1 = await ev(() => { const G = window.HG.G, x = G.tstat.r[G.userTid], P = (x[9] + .44 * x[12] - x[13] + x[14] + x[23] + .44 * x[26] - x[27] + x[28]) / 2, d = window.HG.DATA.s2016.teams.find((t) => t[8] === G.teams[G.userTid].fr); return { ab: G.teams[G.userTid].ab, pace: (48 * P / (x[1] / 5)).toFixed(1), off: (100 * x[2] / P).toFixed(1), def: (100 * x[16] / P).toFixed(1), real: (PACE[2016] * d[9] / 1000).toFixed(1) }; });
@@ -106,7 +106,7 @@ check(kp, "the finished season is kept in KEEP (tstats, 2016)");
 const ns = await ev(() => { const H = window.HG; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G; const ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); const T = H.G.tstat; return { s: T.s, n: T.r.length + T.p.length, part: T.part, season: H.G.season }; });
 check(ns.season === 2017 && ns.s === 2017 && ns.n === 0 && ns.part === 0, "a new season starts the counters again", JSON.stringify(ns));
 await teamsTab();
-check(await ev(() => !document.querySelector(".hi-ts") && [...document.querySelectorAll("h2")].some((h) => /from current rosters/.test(h.textContent))), "before the first game: no table yet, the old one shows");
+check(await ev(() => !document.querySelector(".hi-ts") && ![...document.querySelectorAll("h2")].some((h) => /from current rosters/.test(h.textContent)) && /Power rankings/i.test(document.querySelector("main").innerText)), "before the first game: no team stats table yet (and not the old one), Power rankings still there");
 
 // ---------- a save from before this, on this device: the season so far comes from the box scores ----------
 await ev(() => { const H = window.HG; H.playDays(12); const G = H.G; delete G.tstat; H.save(); });

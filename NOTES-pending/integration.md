@@ -320,6 +320,17 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   advisors-deadline, -locker, -pregame. No check was loosened. Found by advisors-deadline: the days left vanished
   when the card was opened (only in the hidden line), hence `small` stays next to the title.
 
+## D. Other clean-ups
+
+### 14. The old "from current rosters" team table was only hidden
+
+- Cause: history's new Team stats table (slot `league-teams`) replaced the old table in League > Teams, which added up
+  the stats of each team's current players; history.css hid it with `.hi-ts + section { display: none }`, so it still
+  showed whenever the new table was empty (before a season's first game) and was built on every visit to the tab.
+- Fix: the section is deleted from `vLeague` (app.js) and the rule from history.css.
+- Test: history-teamstats now checks the old table is gone (it checked it was hidden) and, before the first game, that
+  there is no team stats table and Power rankings still shows (it checked the old one showed).
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

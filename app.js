@@ -897,7 +897,8 @@ function ageProj(p, y, start) {
 }
 // The line under a contract offer: "What to expect. Players his age (30) usually lose about 1 point a year. In the last
 // season of each deal he would likely be: 1 yr 79 · 2 yrs 78 …".
-function ageLine(p, yMax, start) {
+function ageLine(p, yMax, start) { return ofSafe("what to expect", () => ofAgeLineBody(p, yMax, start)); }
+function ofAgeLineBody(p, yMax, start) {
 	const shown = age(p) + (off() ? 1 : 0), ps = [1, 2, 3, 4].slice(0, yMax).map((y) => [y, ageProj(p, y, start)]), last = ps[ps.length - 1][1], rate = last.n ? (last.mid - p.ovr) / last.n : 0, k = Math.round(Math.abs(rate));
 	const trend = last.n === 0 ? "Ratings change once a year, before each new season." : Math.abs(rate) < .5 ? `Players his age (${shown}) usually hold steady from one season to the next.` : `Players his age (${shown}) usually ${rate > 0 ? "gain" : "lose"} about ${k || 1} point${(k || 1) === 1 ? "" : "s"} a year${last.n > 1 ? ` over the next ${last.n} seasons` : ""}${rate > 0 && p.ovr < p.pot ? `, while still short of their potential (${p.pot} for him)` : ""}.`;
 	const spread = Math.max(1, Math.round((last.hi - last.lo) / 2));
@@ -911,7 +912,8 @@ function releaseBtn(p) {
 	return relArmed(p) ? `<button class="btn alt of-danger" data-a="release" data-id="${p.id}">Tap again to release ${esc(p.n)}</button><p class="note">Releasing him: ${esc(cost)}.${parts.length ? " This league's rule: released players are still paid." : ""}</p>` : `<button class="btn alt" data-a="release" data-id="${p.id}">Release (${esc(cost)})</button>`;
 }
 // The extension box on your player's page during the season (F10), or the extension he has signed.
-function extBox(p) {
+function extBox(p) { return ofSafe("extension box", () => ofExtBoxBody(p)); }
+function ofExtBoxBody(p) {
 	if (p.ext) return `<section><h2 class="d">Contract extension</h2><p class="note"><b>${money(p.ext.sal)} a year from ${seasonName((p.exp || G.season) + 1)} through ${seasonName(p.ext.exp)}.</b> It takes over from his current deal (${money(p.sal)} through ${seasonName(p.exp)}) when this season's draft is over.</p></section>`;
 	if (!extOpen(p)) return "";
 	const m = mood(p), y0 = extY(p), yMax = age(p) + 1 >= 32 ? 2 : 4, ny = G.season + 1, ask = extAsk(p, y0), pay = committed(ny), after = pay + ask, cap = opt("cap"), tax = TAXL(), left = DL() - G.day;
@@ -1393,7 +1395,7 @@ function ownerReview() {
 	o.w = .6 * o.w + clamp((pct(t) - .5) * 5, -1.5, 1.5); o.m = .6 * o.m + clamp((f.rev - f.exp) / 20, -1.5, .8); o.yrs++;
 	o.p = .6 * o.p + (r === "Champions" ? 2 : /the Finals/.test(r) ? 1.2 : /conference finals/.test(r) ? .8 : /semifinals/.test(r) ? .4 : /first round/.test(r) ? .1 : -.4);
 	// This season's goals, if the owner set any for this team.
-	const gl = o.goals && o.goals.s === G.season && o.goals.tid === G.userTid ? o.goals.list : null, x = { t, f, code: h && h[0] === G.season ? h[3] || 0 : 0 }, res = gl ? gl.map((g) => [g.k, goalLabel(g), !!(GOALS[g.k] && GOALS[g.k].met(x, g))]) : null;
+	const gl = o.goals && o.goals.s === G.season && o.goals.tid === G.userTid && Array.isArray(o.goals.list) ? o.goals.list : null, x = { t, f, code: h && h[0] === G.season ? h[3] || 0 : 0 }, res = gl ? ofSafe("owner goals", () => gl.map((g) => [g.k, goalLabel(g), !!(GOALS[g.k] && GOALS[g.k].met(x, g))]), null) : null;
 	const gd = res ? res.reduce((s, g) => s + (g[2] ? GOALW : -GOALW), 0) : 0; o.g = .6 * (o.g || 0) + gd;
 	if (row) { row.ut = t.tid; row.uab = t.ab; row.un = `${t.region} ${t.name}`; if (res) { row.goals = res; row.gd = Math.round(gd * 10) / 10; } }
 	if (res) { const ok = res.filter((g) => g[2]), no = res.filter((g) => !g[2]); news(`The owner's review of ${seasonName(G.season)}: ${ok.length} of ${res.length} goal${res.length === 1 ? "" : "s"} met${ok.length ? ` (${ok.map((g) => g[1].toLowerCase()).join("; ")})` : ""}${no.length ? `${ok.length ? ";" : ""} missed: ${no.map((g) => g[1].toLowerCase()).join("; ")}` : ""}. That moves the owner's mood ${gd > 0 ? "up" : gd < 0 ? "down" : "neither way"}${gd ? " " + Math.abs(Math.round(gd * 10) / 10) : ""}.`); }
@@ -1404,12 +1406,16 @@ function ownerReview() {
 	if (!G.god && ((o.yrs >= ownerGrace() && tot < -2.5) || missNow)) { G.fired = true; if (row) row.fired = missNow ? "now" : 1; news(missNow ? `The owner has fired you: the ${t.name} missed the playoffs, and this was a Win now job.` : `The owner has fired you after ${o.yrs} seasons with the ${t.name}.`); }
 	else if (tot < -1.5) news("The owner is losing patience. Win, go deeper in the playoffs, make money or meet the goals, or your job is at risk.");
 	else if (tot > 2.5) news("The owner is thrilled with the job you are doing.");
-	const foy = foyAward(); if (row && foy) row.foy = foy;
-	chalReview(!!G.fired, f);
+	const foy = ofSafe("front office of the year", foyAward, null); if (row && foy) row.foy = foy;
+	ofSafe("challenge review", () => chalReview(!!G.fired, f));
 }
+// The front office's newer pieces run inside built-in screens and the end of a season: a throw there is logged and
+// skipped, as for feature files (goals, the award and the challenge never stop a season from ending).
+function ofSafe(where, f, d = "") { try { return f(); } catch (e) { featureFailed(where, e); return d; } }
 // The owner on the Office tab: mood, the four things judged, this season's goals with progress and last season's review.
 // Slots owner-top / owner-bottom (front office features: challenge, GM career).
-function ownerHtml() {
+function ownerHtml() { return ofSafe("owner", ofOwnerBody); }
+function ofOwnerBody() {
 	const o = G.owner, tot = ownerTot(o) + (chalOn("thrift") ? o.m : 0), bar = (l, v) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${Math.round(clamp((v + 3) / 6, 0, 1) * 100)}%"></i></div><b>${v > .5 ? "+" : v < -.5 ? "−" : "="}</b></div>`, grace = ownerGrace();
 	const live = G.phase === "regular" || G.phase === "playoffs", gl = live && o.goals && o.goals.s === G.season && o.goals.tid === G.userTid ? o.goals.list : null, last = G.history.find((x) => x.goals && x.ut === G.userTid && x.s === (live ? G.season - 1 : G.season));
 	return `${slot("owner-top")}<section><h2 class="d">The owner <small>${o.yrs} season${o.yrs === 1 ? "" : "s"} together</small></h2><p><b class="${tot < -1.5 ? "bad" : tot > 1 ? "good" : ""}">${tot < -2.5 ? "Furious." : tot < -1.5 ? "Losing patience. Your job is at risk." : tot < 0 ? "Wants to see more." : tot < 1.5 ? "Satisfied." : "Thrilled."}</b> The owner judges you on four things, and recent seasons count most. Mood now: <b>${Math.abs(tot) < .05 ? "0" : (tot > 0 ? "+" : "−") + Math.abs(Math.round(tot * 10) / 10)}</b>; ${grace > 0 ? `after your ${ORD(grace)} season, ` : ""}below −2.5 you are fired.</p>${bar("Winning", o.w)}${bar("Playoffs", o.p)}${bar("Money", o.m)}${bar("Goals", o.g || 0)}

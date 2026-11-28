@@ -88,6 +88,19 @@ const j = await page.evaluate(() => {
 	return { goals: G.owner.goals && G.owner.goals.tid === third && G.owner.goals.s === G.season, g: G.owner.g };
 });
 check(j.goals && j.g === 0, "taking a job during the season starts fresh goals for the new team", JSON.stringify(j));
+// ---------- a throwing piece never stops a season from ending or breaks Office ----------
+const iso = await page.evaluate(() => {
+	const H = window.HG, G = H.G, keep = [GOALS.po.met, GOALS.wins.met, window.foyAward, window.chalReview, window.ofOwnerBody], boom = () => { throw new Error("office boom"); };
+	H.takeJob(G.userTid); G.owner.goals = { s: G.season, tid: G.userTid, rank: 10, list: [{ k: "po" }, { k: "wins", n: 25 }] };
+	GOALS.po.met = boom; GOALS.wins.met = boom; window.foyAward = boom; window.chalReview = boom; window.ofOwnerBody = boom;
+	H.playDays(999); H.playPlayoffs("all"); const out = { phase: G.phase, row: G.history[0].s === G.season && G.history[0].uab };
+	H.UI.sheet = null; G.fired = false; H.UI.tab = "more"; H.render(); out.office = !!document.querySelector('[data-a="settings"]');
+	[GOALS.po.met, GOALS.wins.met, window.foyAward, window.chalReview, window.ofOwnerBody] = keep; H.render(); out.back = /The owner/.test(document.querySelector("main").textContent);
+	return out;
+});
+const booms = errors.filter((e) => /office boom/.test(e)); for (let i = errors.length - 1; i >= 0; i--) if (/office boom/.test(errors[i])) errors.splice(i, 1);
+check(iso.phase === "draft" && !!iso.row, "a goal, the award or the challenge throwing does not stop the season from ending", JSON.stringify(iso));
+check(iso.office && iso.back && booms.length >= 4 && booms.every((e) => /a feature failed/.test(e)), "nor does the owner section break Office; each failure is logged", `${booms.length} logged`);
 await page.close();
 
 // ---------- old saves ----------

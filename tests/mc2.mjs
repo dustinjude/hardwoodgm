@@ -1,7 +1,8 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); const errors = []; page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await new Promise((r) => setTimeout(r, 900));
+await page.goto(GAME, { waitUntil: "networkidle2" }); await new Promise((r) => setTimeout(r, 900));
 const out = await page.evaluate(() => {
   const HG = window.HG; HG.newGame(1996, 0); const G = HG.G, ctx = HG.dayCtx(), orl = G.teams.findIndex((t) => t.ab === "ORL"), N = 3000;
   const shaq = ctx.rots[orl].find((x) => x.p.n === "Shaquille O'Neal");

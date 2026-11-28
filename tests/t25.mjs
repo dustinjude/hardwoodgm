@@ -1,5 +1,6 @@
 import puppeteer from "puppeteer";
-const [port = "3400", season = "2005", n = "6"] = process.argv.slice(2);
+import { PORT } from "./lib.mjs";
+const [port = String(PORT), season = "2005", n = "6"] = process.argv.slice(2);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); const errors = []; page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
 await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "networkidle2" }); await new Promise((r) => setTimeout(r, 900));

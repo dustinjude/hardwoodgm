@@ -1,9 +1,10 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(400);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(400);
 const click = async (sel, n = 0) => { const ok = await page.evaluate((sel, n) => { const e = document.querySelectorAll(sel)[n]; if (!e) return false; e.click(); return true; }, sel, n); await sleep(40); return ok; };
 const [season, ab, n] = [+(process.argv[2] || 1996), process.argv[3] || "VAN", +(process.argv[4] || 6)];
 const rows = await page.evaluate((season, ab, n) => { const HG = window.HG, out = []; HG.newGame(season, HG.DATA["s" + season].teams.findIndex((t) => t[0] === ab));

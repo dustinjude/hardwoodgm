@@ -2,6 +2,7 @@
 // agent on a free agent's page, and the other GM on the trade screen. The function is stubbed (no API key needed): each
 // reply names its kind, so the test checks that every button sends the right kind and facts and shows what comes back.
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -13,7 +14,7 @@ page.on("request", (rq) => {
 	const b = JSON.parse(rq.postData()); sent.push(b);
 	setTimeout(() => rq.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ text: `Stand-in ${b.kind} title\nShort heading\nA stand-in paragraph for ${b.kind}.` }) }), 300);
 });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(800);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 await page.evaluate(() => { const HG = window.HG; HG.UI.season = 2016; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.playDays(10); HG.UI.tab = "home"; HG.render(); });
 const tap = async (sel) => { const ok = await page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return false; e.click(); return true; }, sel); await sleep(500); return ok; };
 const shown = (kind) => page.evaluate((kind) => [...document.querySelectorAll(".recap")].some((e) => e.innerText.includes("stand-in paragraph for " + kind)), kind);

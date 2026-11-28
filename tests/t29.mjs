@@ -1,6 +1,7 @@
 // Game recaps: the box score shows "Write a game recap"; tapping it posts the game's facts to /api/claude and shows the
 // story that comes back. The function is stubbed here, so this needs no API key; a failed call shows a plain message.
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -13,7 +14,7 @@ page.on("request", (rq) => {
 	if (fail) return rq.respond({ status: 503, body: "Not set up" });
 	setTimeout(() => rq.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ text: "Rockets hold off the visitors\nA stand-in first paragraph.\nA stand-in second paragraph." }) }), 400);
 });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(800);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 await page.evaluate(() => { const HG = window.HG; HG.UI.season = 2016; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.playDays(3); });
 const n = await page.evaluate(() => window.HG.G.log.length);
 await page.evaluate((i) => { window.HG.UI.sheet = { k: "box", i }; window.HG.render(); }, n - 1); await sleep(200);

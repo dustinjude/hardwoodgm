@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
-const page = await browser.newPage(); await page.goto(`http://127.0.0.1:3400/index.html`, { waitUntil: "networkidle2" }); await new Promise((r) => setTimeout(r, 800));
+const page = await browser.newPage(); await page.goto(GAME, { waitUntil: "networkidle2" }); await new Promise((r) => setTimeout(r, 800));
 const out = await page.evaluate(() => {
   const HG = window.HG, res = {};
   for (const y of [1996, 2016, 2025]) { HG.UI.season = y; const snap = HG.DATA["s" + y]; HG.newGame(y, 0); const G = HG.G, ctx = HG.dayCtx(), c = {}; let n = 0;

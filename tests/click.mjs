@@ -1,9 +1,10 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(500);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(500);
 const click = async (sel, n = 0) => { const ok = await page.evaluate((sel, n) => { const e = document.querySelectorAll(sel)[n]; if (!e) return false; e.click(); return true; }, sel, n); await sleep(30); return ok; };
 const st = () => page.evaluate(() => { const G = window.HG.G; return G ? `${G.season} ${G.phase} roster ${G.players.filter((p) => p.tid === G.userTid).length} pay ${Math.round(G.players.filter((p) => p.tid === G.userTid).reduce((s, p) => s + p.sal, 0))}` : "no game"; });
 const log = async (l) => console.log(l, "|", await st(), "| toast:", await page.evaluate(() => document.querySelector(".toast")?.innerText || ""));

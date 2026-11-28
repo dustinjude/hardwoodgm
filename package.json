@@ -4,8 +4,9 @@
   "type": "module",
   "description": "Hardwood GM: a personal basketball GM game. Plain HTML/JS, no build step.",
   "scripts": {
-    "start": "node serve.mjs . 3400",
-    "serve:old": "node serve.mjs old/v20 3420 & node serve.mjs old/v21 3421",
+    "start": "node serve.mjs .",
+    "serve:old": "node tests/servers.mjs old",
+    "serve:all": "node tests/servers.mjs",
     "test:all": "node tests/run-all.mjs",
     "test:season": "node tests/test.mjs 2016 2"
   },

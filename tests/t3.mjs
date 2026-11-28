@@ -1,9 +1,10 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(400);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(400);
 const click = async (sel, n = 0) => { const ok = await page.evaluate((sel, n) => { const e = document.querySelectorAll(sel)[n]; if (!e) return false; e.click(); return true; }, sel, n); await sleep(40); return ok; };
 console.log(JSON.stringify(await page.evaluate(() => { const HG = window.HG; HG.newGame(1996, HG.DATA.s1996.teams.findIndex((t) => t[0] === "CHI")); HG.playDays(30); const G = HG.G, f = G.fin, by = (o) => G.players.filter((p) => p.tid >= 0).sort((a, b) => Math.abs(a.ovr - o) - Math.abs(b.ovr - o))[0];
   const g = G.log[G.log.length - 1], ev = HG.buildFeed(g), lastE = ev[ev.length - 1];

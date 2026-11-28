@@ -1069,7 +1069,12 @@ function develop() {
 	}
 	// Keep the league's spread of talent where real seasons have it: pull each rostered player toward the rating
 	// that his rank in the league normally carries, so the top never fills up with 99s and the bottom never sinks.
-	const f = 30 / G.teams.length; G.players.filter((p) => p.tid >= 0 && !fresh(p)).sort((a, b) => b.ovr - a.ovr).forEach((p, i) => { p.ovr = clamp(Math.round(.5 * p.ovr + .5 * rankOvr((i + 1) * f)), 40, 99); });
+	// The top of the league is pulled most of the way (AGE.top at rank 40 and above, easing to half by rank 80), so about 15
+	// players are 90+ as in every real season. Unsigned free agents go on the same ladder at the rank their rating would have.
+	const f = 30 / G.teams.length, ros = G.players.filter((p) => p.tid >= 0 && !fresh(p)).sort((a, b) => b.ovr - a.ovr), raw = ros.map((p) => p.ovr);
+	const pull = (r) => (r <= 40 ? AGE.top : r >= 80 ? .5 : AGE.top - (AGE.top - .5) * (r - 40) / 40), toRank = (v, r) => clamp(Math.round((1 - pull(r)) * v + pull(r) * rankOvr(r)), 40, 99);
+	ros.forEach((p, i) => { p.ovr = toRank(p.ovr, (i + 1) * f); });
+	for (const p of G.players) if (p.tid === -1 && p.o0 != null) p.ovr = toRank(p.ovr, (raw.filter((v) => v > p.ovr).length + 1) * f);
 	for (const p of G.players) {
 		if (p.o0 == null) continue;
 		const a = age(p), k = clamp((p.ovr - 40) / Math.max(5, p.o0 - 40), .7, 1.4), r = p.r, up = (x, w) => clamp(Math.round(25 + (x - 25) * (1 + (k - 1) * w)), 25, 99);
@@ -1079,7 +1084,12 @@ function develop() {
 		if (r.length >= 17) { r[15] = up(r[15], .5); r[16] = up(r[16], .8); }
 		delete p.o0;
 	}
-	if (G.dist) for (let k = 0; k < 17; k++) { const d = G.dist[k]; if (!d) continue; const v = G.players.filter((p) => p.tid >= 0 && !fresh(p) && p.r[k] != null).sort((a, b) => b.r[k] - a.r[k]); v.forEach((p, i) => { const x = i / Math.max(1, v.length - 1) * 50, lo = Math.floor(x), t = d[lo] + (d[Math.min(50, lo + 1)] - d[lo]) * (x - lo); p.r[k] = clamp(Math.round(.5 * p.r[k] + .5 * t), 25, 99); }); }
+	if (G.dist) for (let k = 0; k < 17; k++) {
+		const d = G.dist[k]; if (!d) continue; const v = G.players.filter((p) => p.tid >= 0 && !fresh(p) && p.r[k] != null).sort((a, b) => b.r[k] - a.r[k]), n = Math.max(1, v.length - 1), rv = v.map((p) => p.r[k]);
+		const to = (p, i) => { const x = Math.min(i, n) / n * 50, lo = Math.floor(x), t = d[lo] + (d[Math.min(50, lo + 1)] - d[lo]) * (x - lo); p.r[k] = clamp(Math.round(.5 * p.r[k] + .5 * t), 25, 99); };
+		for (const p of G.players) if (p.tid === -1 && !fresh(p) && p.r[k] != null) to(p, rv.filter((x) => x > p.r[k]).length);
+		v.forEach(to);
+	}
 	// Remember what changed, for the development report.
 	G.prog = { s: S + 1, rows: [] };
 	for (const p of G.players) { const b = before.get(p.id); if (!b) continue; const ch = RLAB.map(([, k]) => [k, (p.r[k] || 0) - (b[2][k] || 0)]).filter((x) => x[1]).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 3); G.prog.rows.push([p.id, b[0], p.ovr, b[1], p.pot, ch, b[3], p.oMid != null ? p.oMid : p.ovr, p.dvWhy || []]); p.dv = p.ovr - b[0]; p.dvS = S + 1; delete p.oMid; delete p.dvWhy; }

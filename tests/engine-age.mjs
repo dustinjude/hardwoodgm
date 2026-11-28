@@ -1,4 +1,4 @@
-// Aging and retirement (R4, P1).
+// Aging, retirement and the top of the league (R4, P1, R6).
 // node tests/engine-age.mjs (server on PORT). SHOTS=<folder> also saves a phone screenshot of the retirement notice.
 import { GAME, launch, phonePage, watchErrors, sleep } from "./lib.mjs";
 const SHOTS = process.env.SHOTS || "";
@@ -39,6 +39,22 @@ const freed = r2.ret ? r2.ret.rows.reduce((s, x) => s + x[1], 0) : 0;
 if (!(r2.screen.includes(r2.name) && r2.screen.includes(`That takes $${Math.round(freed * 10) / 10}M a year off your books.`) && freed >= 6.5)) fail("draft screen notice: " + r2.screen);
 if (SHOTS) { await page.evaluate(() => window.scrollTo(0, 0)); await sleep(150); await page.screenshot({ path: `${SHOTS}/retire-draft.png` }); }
 
+// 3. Development: about 15 players 90+ after an offseason, the 30th best about 86, and unsigned free agents are
+// rebalanced with everyone else.
+const r3 = await page.evaluate(() => {
+	const HG = window.HG, G = HG.G; HG.simDraft(false); if (G.phase === "resign") HG.finishResign();
+	const mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (mine.length > 15) { const p = mine.shift(); p.tid = -1; p.ask = 1; p.askY = 1; }
+	HG.fillMine(); for (let d = 0; d < 29; d++) HG.faAdvance(1);
+	const fa = G.players.filter((p) => p.tid === -1 && p.r.length >= 15).sort((a, b) => b.ovr - a.ovr)[0]; fa.fresh = undefined; delete fa.fresh; fa.r[0] = 99; const id = fa.id;
+	HG.faAdvance(1);
+	const ros = G.players.filter((p) => p.tid >= 0).sort((a, b) => b.ovr - a.ovr), f = G.players.find((p) => p.id === id);
+	return { phase: G.phase, season: G.season, n90: ros.filter((p) => p.ovr >= 90).length, r30: ros[29].ovr, r100: ros[99].ovr, faR0: f ? f.r[0] : null };
+});
+console.log("after the offseason:", JSON.stringify(r3));
+if (r3.phase !== "regular") fail("season did not start: " + r3.phase);
+if (r3.n90 < 11 || r3.n90 > 19) fail(`${r3.n90} players rated 90+ (real seasons: 13-16)`);
+if (r3.r30 < 84 || r3.r30 > 88) fail(`30th best player rated ${r3.r30} (real: 85-86)`);
+if (r3.faR0 != null && r3.faR0 >= 99) fail("an unsigned free agent's 99 scoring rating was not rebalanced");
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));
 await browser.close();
 process.exit(errors.length ? 1 : 0);

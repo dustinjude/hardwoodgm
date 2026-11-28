@@ -12,13 +12,16 @@
 //   stream     optional, default true; a kind with a schema is never streamed
 //   schema     optional JSON schema: the reply is one JSON object of this shape ({stop, data}), checked by the game
 export { default as agent } from './agent.mjs';
+export { default as agenttalk } from './agenttalk.mjs';
 export { default as ask } from './ask.mjs';
 export { default as compare } from './compare.mjs';
+export { default as counter } from './counter.mjs';
 export { default as deadline } from './deadline.mjs';
 export { default as draftboard } from './draftboard.mjs';
 export { default as fashop } from './fashop.mjs';
 export { default as locker } from './locker.mjs';
 export { default as news } from './news.mjs';
+export { default as offerwords } from './offerwords.mjs';
 export { default as owner } from './owner.mjs';
 export { default as pregame } from './pregame.mjs';
 export { default as progress } from './progress.mjs';

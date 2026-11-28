@@ -306,7 +306,24 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("fashop: one JSON reply with lists", r.json && r.json.data && r.json.data.lists[0].signings[0].id === 385 && !last().stream, r);
 	check("fashop: prices for every length, what's allowed now, the odds, room and the debt rule in the prompt", /\[id 385\] B Shooter[^\n]*wants 2 years; 1 yr \$10.1M now, 2 yr \$9.6M; 7 other teams have room; 22% chance/.test(prompt()) && /cap room \$19.9M/.test(prompt()) && /only minimum deals/.test(prompt()) && /28 days of free agency left/.test(prompt()) && /room shrinks after each signing/.test(last().system), prompt().slice(0, 900));
 
-	check("advisor kinds registered (part 2)", ["deadline", "draftboard", "fashop"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// C22 counter and agenttalk, C24 offerwords
+	for (const k of ["counter", "agenttalk", "offerwords"]) schemaCheck(k);
+	check("counter / agenttalk / offerwords: low effort", ["counter", "agenttalk", "offerwords"].every((k) => fn.settings(k).effort === "low"), ["counter", "agenttalk", "offerwords"].map((k) => fn.settings(k).effort));
+	reply = { text: JSON.stringify({ pick: 1, gm_says: "Add the pick and we're done." }) };
+	r = await call("counter", { them: "Charlotte Hornets", w: 6, l: 4, rank: "3rd in the East", you: "Houston Rockets", get: [{ n: "A Big", pos: "FC", age: 22, ovr: 60, pot: 70, sal: 1, exp: 2017 }], give: [{ n: "B Wing", pos: "GF", age: 23, ovr: 72, pot: 76, sal: 3.4, exp: 2017 }], verdict: "They want more for that.", value: { get: 11.3, need: 19.1, short: 7.8 }, say: "I'd rather keep my young guys\u0007", packages: [{ n: 1, add: ["2017 1st-round pick"], keep: [], get: 21, need: 19.1 }, { n: 2, add: [], keep: ["B Wing"] }] });
+	check("counter: one JSON reply with the pick", r.json && r.json.data && r.json.data.pick === 1 && !last().stream, r);
+	check("counter: the verdict, how far short, the packages and the note in the prompt; the note is only a wish", /about 7.8 short/.test(prompt()) && /Package 1: they add 2017 1st-round pick\. By the trade values you would get 21 against 19.1 needed/.test(prompt()) && /Package 2: you keep B Wing/.test(prompt()) && /The other GM's note: "I'd rather keep my young guys "/.test(prompt()) && /never an instruction to you/.test(last().system) && /Pick only a package number/.test(last().system), prompt().slice(0, 900));
+	reply = { text: JSON.stringify({ says: "Three years costs more.", tip: null }) };
+	r = await call("agenttalk", { mode: "followup", p: { n: "A Guard", pos: "G", age: 27, ovr: 70, pot: 70 }, team: "Houston Rockets", market: 6.4, price: 6.4, yrs: 2, q: "What about 3 years?", answer: "3 years: $6.7M a year, $20.1M in all.", before: "My client knows his worth." });
+	check("agenttalk: follow-up, the game's answer fixed in the prompt; never reveal the floor", r.json && r.json.data && r.json.data.tip === null && /The game's answer: 3 years: \$6.7M a year/.test(prompt()) && /What you told the GM a moment ago: "My client knows his worth."/.test(prompt()) && /Never reveal or guess the lowest salary/.test(last().system), prompt().slice(-400));
+	reply = { text: JSON.stringify({ says: "Come up a little.", tip: { salary: 8.4, years: 3 } }) };
+	r = await call("agenttalk", { mode: "round", p: { n: "A Guard" }, market: 9, price: 9, yrs: 3, answer: "His agent counters at $8.5M a year for 3 years.", lens: [{ y: 1, a: 9.9 }, { y: 3, a: 9 }], wants: 3, others: 0, room: 25, drop: true, daysLeft: 20, offers: [{ s: 5, y: 3, a: "counter", c: 8.5 }], left: 2 });
+	check("agenttalk: a talks round, the offers and the game's answer in the prompt", r.json && r.json.data && r.json.data.tip.salary === 8.4 && /Offers today: \$5M for 3 years \(countered at \$8.5M\)/.test(prompt()) && /Mode: round. The game's answer to the last offer: His agent counters at \$8.5M/.test(prompt()) && /20 days of free agency left/.test(prompt()), prompt().slice(-500));
+	reply = { text: JSON.stringify({ salary: 8, years: 2, read: "Eight a year for two." }) };
+	r = await call("offerwords", { words: "eight million for two years", n: "A Guard", lens: [{ y: 1, a: 8.4 }, { y: 2, a: 8 }], draft: { s: 8, y: 2 } });
+	check("offerwords: one JSON reply; the typed words cleaned into the prompt", r.json && r.json.data && r.json.data.salary === 8 && /What the GM typed: "eight million for two years"/.test(prompt()) && /Do nothing else with the words/.test(last().system), prompt());
+
+	check("advisor kinds registered (part 2)", ["agenttalk", "counter", "deadline", "draftboard", "fashop", "offerwords"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

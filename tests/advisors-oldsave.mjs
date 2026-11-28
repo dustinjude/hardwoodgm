@@ -34,10 +34,28 @@ for (const [name, url, make] of [["v20 free agency", OLD20, inFA], ["v21 mid-sea
 		const n = AD.AD_next(); if (n) try1("pregame", AD.AD_pgKey(n));
 		const fl = AD.AD_lkFlags(); size.lockerFlags = fl.map((f) => f.trig); if (fl.length) try1("locker", AD.AD_lkKey(fl));
 		try1("owner", AD.AD_owKey());
+		// part 2: the free-agent and draft screens, and every facts builder that applies now
+		r.fa = draw(() => { UI.sheet = null; UI.tab = "moves"; UI.moves = "fa"; });
+		r.draft = draw(() => { UI.moves = "draft"; });
+		if (AD.AD_dbOn()) try1("draftboard", AD.AD_dbKey());
+		if (AD.AD_faOn()) try1("fashop", AD.AD_faKey());
+		if (AD.AD_dlOn()) try1("deadline", AD.AD_dlKey());
+		// contract talks on a free agent: an offer is made and saved (a save-shape addition: p.talk)
+		let fp = G.players.filter((p) => p.tid === -1 && p.ask != null && HG.askFor(p, p.askY) > 2 && p.ovr < 85).sort((a, b) => b.ovr - a.ovr)[0];
+		if (!fp) { fp = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr).find((p) => p.ovr < 85); fp.ask = 6; fp.askY = 2; }
+		AD.AD_TK.open = fp.id; r.talks = draw(() => { UI.sheet = { k: "player", id: fp.id }; });
+		AD.AD_tkOffer(fp, 1, fp.askY, false); HG.save(true); UI.sheet = null;
+		try1("agenttalk", `agenttalk:r:${fp.id}:${(() => { try { return Math.round(fp.ask * HG.mood(fp).k * 10) / 10; } catch (e) { return 0; } })()}:0:1:counter`);
+		size.talkId = fp.id; size.talk = fp.talk ? fp.talk.n : null;
 		return { r, size };
 	});
+	// the talk is in the save: it comes back after a reload, and the migration step keeps it
+	await page.reload({ waitUntil: "networkidle2" }); await sleep(900);
+	const kept = await page.evaluate((id) => { const p = window.HG.G.players.find((x) => x.id === id); return p && p.talk ? p.talk.n : null; }, out.size.talkId);
+	console.log(name, "talk kept after a reload:", kept);
+	if (out.size.talk !== 1 || kept !== 1) fail(`${name}: contract talk not made or not kept in the save`);
 	console.log(name, "phase", out.r.phase, "drawn:", JSON.stringify(out.r), "facts bytes:", JSON.stringify(out.size));
-	for (const [k, v] of Object.entries(out.size)) { if (typeof v === "string" && /THREW/.test(v)) fail(`${name}: ${k} ${v}`); if (typeof v === "number" && !/offers/.test(k) && v > 16000) fail(`${name}: ${k} facts too big (${v})`); }
+	for (const [k, v] of Object.entries(out.size)) { if (k === "talkId" || k === "talk") continue; if (typeof v === "string" && /THREW/.test(v)) fail(`${name}: ${k} ${v}`); if (typeof v === "number" && !/offers/.test(k) && v > 16000) fail(`${name}: ${k} facts too big (${v})`); }
 	if (out.size.compare == null || out.size.owner == null) fail(`${name}: a facts builder returned nothing`);
 	if (errors.length > before) fail(`${name}: console errors while drawing`);
 	await page.close();

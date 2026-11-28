@@ -36,3 +36,19 @@
 .adsign { border-top: 1px solid var(--rule); padding: 6px 0; }
 .adsign .btn { display: block; width: 100%; margin: 6px 0 4px; }
 .recap .adsign p { margin: 4px 0; }
+/* Their GM's counteroffer and the agent's follow-ups. */
+.adct { margin: 6px 0 10px; }
+.adct .row input, .adtk .row input { flex: 1; min-width: 0; font-size: 16px; }
+.adat { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--rule); }
+/* Contract talks: a big stepper with the yearly and total money in view. */
+.adtk { border-top: 1px solid var(--rule); margin-top: 10px; padding-top: 8px; }
+.adtkh { font-size: 17px; margin: 4px 0 6px; }
+.adtkrow { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.adtkrow .btn.adtkstep { flex: none; width: auto; min-width: 54px; min-height: 48px; padding: 0 8px; }
+.adtkamt { flex: 1; text-align: center; min-width: 0; }
+.adtkamt strong { display: block; font-size: 20px; }
+.adtkamt .sub { display: block; }
+.adtkans { font-size: 16px; }
+
+.adtkmore { padding-left: 10px; border-left: 3px solid var(--rule); }
+.adtk .linkbtn { min-height: 44px; }

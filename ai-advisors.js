@@ -214,13 +214,14 @@ function AD_after(d, r0) {
 	} finally { for (const [p, t] of tids) p.tid = t; G.order = order; }
 	return { pay: [AD_r1(pay0), AD_r1(pay1)], next: [AD_r1(nx0), AD_r1(nx1)], rating: [was, r1] };
 }
-// Our side, cheapest first, the way "What would it take?" tries it: at most four rounds of adding.
-function AD_buy(d, allow, ex) {
+// Our side, cheapest first, the way "What would it take?" tries it: at most four rounds of adding (ex: player ids and
+// pick keys to leave out; noPicks: players only).
+function AD_buy(d, allow, ex, noPicks) {
 	const me = AD_me();
 	for (let n = 0; n < 4; n++) {
 		if (AD_ok(d)) return d;
 		const c = [...roster(me).filter((p) => AD_live(p) && !d.A.includes(p.id) && !ex.has(p.id) && allow(p)).map((p) => ({ v: asset(p), l: "A", x: p.id })),
-			...tradablePicks(me).filter((k) => !d.PA.includes(pkKey(k))).map((k) => ({ v: pickVal(k), l: "PA", x: pkKey(k) }))].filter((x) => x.v > .5).sort((a, b) => a.v - b.v);
+			...(noPicks ? [] : tradablePicks(me)).filter((k) => !d.PA.includes(pkKey(k)) && !ex.has(pkKey(k))).map((k) => ({ v: pickVal(k), l: "PA", x: pkKey(k) }))].filter((x) => x.v > .5).sort((a, b) => a.v - b.v);
 		if (!c.length) return null;
 		let done = false;
 		for (const x of c) { d[x.l].push(x.x); if (AD_ok(d)) { done = true; break; } d[x.l].pop(); }
@@ -1171,7 +1172,270 @@ addSlot("fa-top", () => {
 	return `<section class="adv"><h2 class="d">Spend my cap room</h2>${aiBox(key, { btn: "Make me a shopping list", about: `Sends your cap room, roster and the free agents with the game's prices for every length to Claude, which builds up to three lists and says who can wait. The game prices every list and signs it on paper with its own rules before you see it.${G.phase === "fa" ? " A new day of free agency brings a fresh list." : ""}`, wait: "Your front office is shopping…", by: "Claude built these lists from the game's prices. Totals, room, fits and odds are the game's, checked again each time you look.", show: (x) => AD_faShow(key, x) })}</section>`;
 });
 
+/* ---------- C22 counter and agenttalk: talk back to their GM and to the agent ----------
+   Their GM (kind counter): under the "Ask the … GM" box on the trade screen (new slot trade-talk, args c = tradeCheck()),
+   when the game says they want more (or aren't interested). The game finds the counteroffers itself, always on a copy
+   of the trade screen that is put back (AD_withTrade): what it would take from you (the "What would it take?" search),
+   the same without each piece that search added, picks only, and the deal with one of their pieces taken out. Every
+   one passes tradeCheck. Claude, as their GM, picks one by number (it may read a short note from you, "I'd rather keep
+   Harden") and says two sentences ({ pick, gm_says }). A pick that isn't on the list gets the game's own first answer
+   with a note. Load their counter fills the trade screen after the game checks it again; you still tap Make this trade.
+   Key: counter:<trade signature>:<round>.
+   The agent (kind agenttalk, mode followup): under his agent's finished reply (slot ai-actions on agent: keys),
+   "What about N years?" for every length he would take, "Why so high?" and "Who else wants him?". The game works out
+   the numbers (askFor for that length, the mood factors, the teams with room, the daily price drop) and shows them in
+   bold; Claude only voices them ({ says, tip } with tip ignored here). Key: agenttalk:f:<id>:<price>:<re>:<question>. */
+const AD_CT = { c: {}, round: {}, say: {} };
+on("load", () => { AD_CT.c = {}; AD_CT.round = {}; AD_CT.say = {}; });
+const AD_tsig = () => [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.tradeB.slice().sort().join(","), UI.tradePA.slice().sort().join(","), UI.tradePB.slice().sort().join(",")].join("|");
+const AD_ctDeal = (sig) => { const [tid, A, B, PA, PB] = sig.split("|"), ns = (x) => (x ? x.split(",").map(Number) : []), ks = (x) => (x ? x.split(",") : []); return { tid: +tid, A: ns(A), B: ns(B), PA: ks(PA), PB: ks(PB) }; };
+const AD_ctKey = () => { const s = AD_tsig(); return `counter:${s}:${AD_CT.round[s] || 0}`; };
+// The game's counteroffers for a deal, each passing its trade check. Built on copies; the trade screen is never touched.
+function AD_ctCands(d0) {
+	const keep = new Set(AD_TF.keep), out = [], seen = new Set([AD_sig(d0)]), cp = () => ({ tid: d0.tid, A: d0.A.slice(), B: d0.B.slice(), PA: d0.PA.slice(), PB: d0.PB.slice() });
+	const add = (d, how) => { if (!d) return; const g = AD_sig(d); if (seen.has(g) || AD_dealProblem(d) || !AD_ok(d)) return; seen.add(g); out.push({ d, how }); };
+	const w = AD_buy(cp(), (q) => !keep.has(q.id), keep); add(w, "more");
+	if (w) for (const x of [...w.A.filter((id) => !d0.A.includes(id)), ...w.PA.filter((k) => !d0.PA.includes(k))]) add(AD_buy(cp(), (q) => !keep.has(q.id), new Set([...keep, x])), "more");
+	add(AD_buy(cp(), () => false, keep), "picks");
+	add(AD_buy(cp(), (q) => !keep.has(q.id), keep, true), "players");
+	for (const id of d0.B) { const d = cp(); d.B = d.B.filter((x) => x !== id); if (d.B.length + d.PB.length) add(d, "less"); }
+	for (const k of d0.PB) { const d = cp(); d.PB = d.PB.filter((x) => x !== k); if (d.B.length + d.PB.length) add(d, "less"); }
+	return out.slice(0, 6);
+}
+// What changes from the offer on the table, in names.
+function AD_ctDiff(d0, d) {
+	const nm = (id) => (byId(id) || {}).n, pk = (k) => AD_pkL(k);
+	return { add: [...d.A.filter((x) => !d0.A.includes(x)).map(nm), ...d.PA.filter((x) => !d0.PA.includes(x)).map(pk)].filter(Boolean), keep: [...d0.B.filter((x) => !d.B.includes(x)).map(nm), ...d0.PB.filter((x) => !d.PB.includes(x)).map(pk)].filter(Boolean) };
+}
+const AD_ctText = (x) => [x.add.length ? `you add ${x.add.join(", ")}` : "", x.keep.length ? `they keep ${x.keep.join(", ")}` : ""].filter(Boolean).join("; ");
+// How the other team sees the value, from the trade check's own sums (read only).
+function AD_ctValue(d) {
+	const A = d.A.map(byId).filter(Boolean), B = d.B.map(byId).filter(Boolean), PA = d.PA.map(pkFind).filter(Boolean), PB = d.PB.map(pkFind).filter(Boolean);
+	const get = packageVal([...A.map(asset), ...PA.map(pickVal)]), give = B.reduce((s, p) => s + asset(p) * (p.ovr >= 92 ? 1.25 : 1), 0) + PB.reduce((s, k) => s + pickVal(k), 0), need = give * [.98, 1.08, 1.22][G.diff == null ? 1 : G.diff] + .5;
+	return { get: AD_r1(get), need: AD_r1(need), short: AD_r1(Math.max(0, need - get)) };
+}
+AIF.counter = (key) => {
+	const parts = key.split(":"), sig = parts[1]; if (sig !== AD_tsig() || tradeShut()) return null;
+	const d0 = AD_ctDeal(sig), c = AD_CT.c[key] || (AD_CT.c[key] = AD_ctCands(d0)); if (!c.length) return null;
+	const o = team(d0.tid), j = AD_judge(d0), v = AD_ctValue(d0), pp = (ids) => ids.map(AD_pp).filter(Boolean), pk = (ks) => ks.map(AD_pkL).filter(Boolean);
+	return { them: tFull(o), w: o.w, l: o.l, rank: confRank(o), you: tFull(team(AD_me())), verdict: j.msg, value: v,
+		get: pp(d0.A), getPk: pk(d0.PA), give: pp(d0.B), givePk: pk(d0.PB), say: AD_CT.say[sig] || "",
+		theirs: sortRoster(o.tid).slice(0, 8).map((p) => AD_pp(p.id)),
+		packages: c.map((x, i) => { const df = AD_ctDiff(d0, x.d), v = AD_ctValue(x.d); return { n: i + 1, add: df.add, keep: df.keep, get: v.get, need: v.need }; }) };
+};
+function AD_ctShow(key, r) {
+	const c = AD_CT.c[key], d0 = AD_ctDeal(key.split(":")[1]); if (!c || !c.length) return AD_unusable(key, "This counteroffer is out of date. Ask again.");
+	const d = (r && r.data) || {}, k = Number(d.pick), ok = Number.isInteger(k) && k >= 1 && k <= c.length, x = c[ok ? k - 1 : 0], j = AD_judge(x.d), a = j.gone ? null : AD_after(x.d), t = team(x.d.tid);
+	return `<div class="adcard"><p class="adhead"><strong>Their counter: ${esc(AD_ctText(AD_ctDiff(d0, x.d)))}.</strong></p>
+	<p><span class="adl">You send</span>${AD_side(x.d.A, x.d.PA)}</p><p><span class="adl">The ${esc(t.name)} send</span>${AD_side(x.d.B, x.d.PB)}</p>
+	<p class="${j.ok ? "good" : "bad"}"><strong>The game says: ${esc(j.msg)}</strong></p>${a ? `<p class="note">Payroll ${money(a.pay[0])} → ${money(a.pay[1])} · team rating ${a.rating[0]} → ${a.rating[1]}</p>` : ""}
+	${d.gm_says ? `<p>${esc(AD_cut(d.gm_says, 400))}</p>` : ""}${ok ? "" : AD_note("Their GM's choice wasn't one of the counters the game found, so this is the game's own answer.")}
+	${j.gone ? "" : `<button class="btn ${j.ok ? "go" : "alt"}" data-a="adctload" data-k="${esc(key)}" data-i="${ok ? k - 1 : 0}">Load their counter</button>`}</div>`;
+}
+ACTS.adctask = (d) => {
+	const s = AD_tsig(), q = document.getElementById("adctsay"), say = q ? q.value.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+	if (AI[AD_ctKey()]) AD_CT.round[s] = (AD_CT.round[s] || 0) + 1;
+	AD_CT.say[s] = say; const key = AD_ctKey();
+	let c; try { c = AD_CT.c[key] = AD_ctCands(AD_ctDeal(s)); } catch (e) { featureFailed("advisors counteroffer", e); c = []; }
+	if (!c.length) { AD_CT.c[key] = []; toast("The game found nothing that would get this done. Try another player or pick."); return; }
+	aiFetch(key);
+};
+ACTS.adctload = (d) => {
+	const c = AD_CT.c[d.k], x = c && c[+d.i]; if (!x) return;
+	const j = AD_judge(x.d); if (j.gone) { toast(j.msg); return false; }
+	UI.tradeTid = x.d.tid; UI.tradeA = x.d.A.slice(); UI.tradeB = x.d.B.slice(); UI.tradePA = x.d.PA.slice(); UI.tradePB = x.d.PB.slice(); UI.block = null;
+	toast(`Loaded their counter. ${j.ok ? "Check it, then tap Make this trade." : j.msg}`);
+};
+addSlot("trade-talk", (c) => {
+	if (!G || !c || c.ok || tradeShut()) return "";
+	const key = AD_ctKey(), r = AI[key], name = team(UI.tradeTid).name, none = AD_CT.c[key] && !AD_CT.c[key].length;
+	const ask = `<div class="row"><input type="text" id="adctsay" maxlength="200" placeholder="Optional: what you'd rather do" aria-label="A note for their GM" value="${esc(AD_CT.say[AD_tsig()] || "")}"><button class="btn alt" style="width:auto" data-a="adctask">${r ? "Ask again" : "Ask for a counteroffer"}</button></div>`;
+	if (!r || none) return `<div class="adv adct">${ask}${none ? AD_note("The game found nothing that would get this done.") : AD_note(`The game finds offers the ${esc(name)} would accept; their GM picks one and tells you why.`)}</div>`;
+	return `<div class="adv adct">${aiBox(key, { btn: "Ask for a counteroffer", wait: "Waiting on their GM…", by: `Claude speaking as their GM, choosing from counters the game found. The verdict is the game's.`, show: (x) => AD_ctShow(key, x) })}${r.st === "done" ? ask : ""}</div>`;
+});
+
+// The agent's follow-ups: the game's numbers first, his words after.
+const AD_AT = { asked: {} };   // agent key -> [question]
+on("load", () => { AD_AT.asked = {}; });
+const AD_atBase = (ak) => { const p = byId(+ak.split(":")[1]); return p && p.ask != null ? p : null; };
+// The game's answer to a follow-up, as a line for the screen and for Claude.
+function AD_atFact(p, q, re) {
+	if (/^y\d$/.test(q)) { const y = +q.slice(1), a = askFor(p, y), ok = re ? canResignAt(p, y) : canSignAt(p, y); return `${y} year${y > 1 ? "s" : ""}: ${money(a)} a year, ${money(a * y)} in all. He wants ${p.askY}; every year away from that adds 5%.${ok ? "" : re ? " The hard cap leaves no room for it." : " You couldn't sign him at that today."}`; }
+	if (q === "why") { const m = mood(p); return `Market value ${money(p.ask)} a year (what other teams would pay a player of his rating and age). ${m.f.length ? m.f.map(([t, d]) => `He ${t}: ${d > 0 ? "+" : "-"}${Math.round(Math.abs(d) * 100)}%`).join("; ") + "." : ""} His price to you: ${money(userAsk(p))}.`; }
+	if (q === "others") { const ts = G.teams.filter((t) => t.tid !== AD_me() && canSign(t.tid, p)); return re ? "He is yours to re-sign until you finish re-signing; then he becomes a free agent if you don't." : `${ts.length ? `${ts.length} other team${ts.length === 1 ? " has" : "s have"} room for him now${ts.length <= 5 ? ` (${ts.map((t) => t.name).join(", ")})` : ""}.` : "No other team has room for him right now."}${G.phase === "fa" ? ` His price drops about 1.5% a day while he is unsigned; ${FA_DAYS - (G.faDay || 0)} days of free agency are left.` : ""}`; }
+	return "";
+}
+const AD_atQ = (p, re) => [...[1, 2, 3, 4].slice(0, AD_yMax(p)).filter((y) => y !== p.askY).map((y) => [`y${y}`, `What about ${y} year${y > 1 ? "s" : ""}?`]), ["why", "Why so high?"], ...(re ? [] : [["others", "Who else wants him?"]])];
+AIF.agenttalk = (key) => {
+	const [, mode, id, price, re] = key.split(":"), p = byId(+id); if (!p || p.ask == null) return null;
+	const ak = `agent:${id}:${price}:${re}`, base = AIF.agent(ak); if (!base) return null;
+	if (mode === "f") { const q = key.split(":")[5], first = AI[ak]; return { ...base, mode: "followup", q: (AD_atQ(p, re === "1").find((x) => x[0] === q) || [])[1] || "", answer: AD_atFact(p, q, re === "1"), before: first && first.text ? AD_cut(first.text, 900) : "" }; }
+	return AD_tkFacts ? AD_tkFacts(key, base, p) : null;
+};
+// The agent's words for a follow-up: the game's numbers stand out above them.
+const AD_atShow = (key) => (r) => { const p = byId(+key.split(":")[2]), q = key.split(":")[5], d = (r && r.data) || {}; return `<p><strong>${esc(p ? AD_atFact(p, q, key.split(":")[4] === "1") : "")}</strong></p>${d.says ? `<p>${esc(AD_cut(d.says, 700))}</p>` : r.text ? `<p>${esc(AD_cut(r.text, 700))}</p>` : ""}`; };
+ACTS.adat = (d) => { const l = AD_AT.asked[d.ak] || (AD_AT.asked[d.ak] = []); if (!l.includes(d.q)) l.push(d.q); aiFetch(d.k); };
+addSlot("ai-actions", (key) => {
+	if (!/^agent:/.test(key)) return "";
+	const [, id, price, re] = key.split(":"), p = byId(+id); if (!p || p.ask == null || String(userAsk(p)) !== price) return "";
+	const asked = AD_AT.asked[key] || [], fk = (q) => `agenttalk:f:${id}:${price}:${re}:${q}`;
+	const boxes = asked.map((q) => `<div class="adat">${aiBox(fk(q), { btn: "Ask again", wait: "His agent is answering…", by: "Claude speaking as his agent. The numbers in bold are the game's.", show: AD_atShow(fk(q)) })}</div>`).join("");
+	const left = AD_atQ(p, re === "1").filter(([q]) => !asked.includes(q));
+	return `${boxes}${left.length ? `<p class="note"><strong>Ask his agent</strong></p><div class="chips">${left.map(([q, l]) => `<button class="chip" data-a="adat" data-ak="${esc(key)}" data-q="${q}" data-k="${esc(fk(q))}">${esc(l)}</button>`).join("")}</div>` : ""}`;
+});
+
+/* ---------- C24 talks: make him an offer ----------
+   In the contract box on a player's page (new slot deal-box, args p, re), for a free agent you could sign or one of your
+   players up for re-signing. Instead of paying his price you may offer your own salary and length, up to three times
+   a day. The game alone answers, at once, from a small rule-based discount (AD_tkRule): his price for that length
+   (askFor) less at most AD_TK_MAX (8%) when no other team has room for him, 5% when one or two do, 2% when more do,
+   half that for players rated 85+, none at the minimum or when he won't re-sign. Where in that range his lowest price
+   sits is fixed for the season by his id and the league (AD_tkFrac), so reloading can't move it. An offer at or above
+   that floor is accepted; below it his agent counters halfway between your offer and his last number (never under the
+   floor); the third offer below it ends talks until the next day (for the rest of re-signing, or the next day of the
+   season). His asking price always stays on the normal buttons. The talk lives on the player in the save as
+   p.talk = { k, n, c, x, ok, log } (k: the day it is for, n: offers made, c: the counter on the table { s, y },
+   x: talks off, ok: the agreed deal { s, y }, log: up to three [salary, years, answer, counter]); a talk from another
+   day counts as none, sign() ends it, and a migration step (AD_tkMigrate) keeps old or broken talks out of the save.
+   Claude only voices it (kind agenttalk: { says, tip }): the agent explains the game's answer, never its floor, and may
+   suggest a next offer, which the game clamps to the minimum and his price and checks before it fills the offer.
+   "Say it in your words" (kind offerwords: { salary, years, read }) turns a typed sentence into an offer for the
+   stepper; nothing is sent until you tap Send offer. Sign him (adtksign) signs at the agreed salary after the game's
+   own legality checks, like the built-in sign and re-sign buttons. */
+const AD_TK_MAX = .08;
+const AD_TK = { draft: {}, words: {}, open: null, more: null, wkey: "" };   // per player id: the offer being put together, and the typed words
+on("load", () => { AD_TK.draft = {}; AD_TK.words = {}; AD_TK.open = null; AD_TK.more = null; AD_TK.wkey = ""; });
+on("sign", (p) => { if (p && p.talk) delete p.talk; });
+on("seasonStart", () => { for (const p of G.players) if (p.talk) delete p.talk; });
+// Old saves have no talks; anything malformed or from an earlier season is dropped. Idempotent.
+function AD_tkMigrate(g) {
+	for (const p of (g && g.players) || []) {
+		if (p.talk == null) continue;
+		const t = p.talk, ok = t && typeof t === "object" && typeof t.k === "string" && Number.isInteger(t.n) && t.n >= 0 && t.n <= 3 && +t.k.split(":")[0] === g.season;
+		if (!ok) delete p.talk;
+	}
+}
+MIGRATIONS.push(AD_tkMigrate);
+const AD_tkDay = () => `${G.season}:${G.phase}:${G.phase === "fa" ? G.faDay || 0 : G.phase === "regular" ? G.day : 0}`;
+const AD_tkTalk = (p) => (p.talk && p.talk.k === AD_tkDay() ? p.talk : null);
+// A number from 0 to 1 fixed by the league, the player and the season: where his lowest price sits in the range.
+function AD_tkFrac(p) { let h = 2166136261; for (const ch of `${G.id}|${p.id}|${G.season}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return (h % 1000) / 999; }
+// Teams other than yours that could pay him now (re-signing: room under the cap and a roster spot).
+const AD_tkOthers = (p, re) => G.teams.filter((t) => t.tid !== AD_me() && (re ? roster(t.tid).length < RMAX && payroll(t.tid) + p.ask <= opt("cap") + 1e-9 : canSign(t.tid, p))).length;
+// The rule: the most he would come down, as a share of his price. 0 means no talks.
+function AD_tkRule(p, re) {
+	if (p.ask == null || (re && mood(p).no) || userAsk(p) <= 1.5) return 0;
+	const n = AD_tkOthers(p, re), d = n === 0 ? AD_TK_MAX : n <= 2 ? .05 : .02;
+	return p.ovr >= 85 ? d / 2 : d;
+}
+const AD_r1up = (x) => Math.ceil(x * 10 - 1e-9) / 10;
+const AD_tkFloor = (p, y, re) => Math.max(MINSAL, AD_r1up(askFor(p, y) * (1 - AD_tkRule(p, re) * (.5 + .5 * AD_tkFrac(p)))));
+// Can you sign him at this salary today? The game's own rules (canSignAt / canResignAt) with that salary.
+function AD_tkCan(p, s, y, re) {
+	const n = roster(AD_me()).length;
+	if (re) return !mood(p).no && !(hardCap() && !G.noCap && committed(capYear()) + s > opt("cap") + 1e-9);
+	return G.phase !== "resign" && n < RMAX && ((s <= 1.5 && (!hardCap() || n < 13)) || capFree() || (payroll(AD_me()) + s <= opt("cap") + 1e-9 && !broke()));
+}
+const AD_tkOn = (p, re) => !!G && !!p && p.ask != null && (re ? G.phase === "resign" && p.tid === AD_me() && G.resign.includes(p.id) : p.tid === -1 && G.phase !== "resign") && AD_tkRule(p, re) > 0;
+const AD_tkDraft = (p) => { const t = AD_tkTalk(p), d = AD_TK.draft[p.id]; if (d) return d; return (AD_TK.draft[p.id] = t && t.c ? { s: t.c.s, y: t.c.y } : { s: askFor(p, p.askY), y: p.askY }); };
+// The game's answer to an offer. Changes only p.talk.
+function AD_tkOffer(p, s, y, re) {
+	const day = AD_tkDay(); let t = AD_tkTalk(p);
+	if (!t) t = p.talk = { k: day, n: 0, c: null, x: false, ok: null, log: [] };
+	if (t.x || t.ok || t.n >= 3) return t;
+	const a = askFor(p, y), f = AD_tkFloor(p, y, re); s = Math.min(a, Math.max(MINSAL, Math.round(s * 10) / 10));
+	t.n++;
+	if (s >= f - 1e-9) { t.ok = { s, y }; t.c = null; t.log.push([s, y, "yes", null]); }
+	else if (t.n >= 3) { t.x = true; t.c = null; t.log.push([s, y, "off", null]); }
+	else { const last = t.c && t.c.y === y ? t.c.s : a, c = Math.min(last, Math.max(f, AD_r1up((s + last) / 2))); t.c = { s: c, y }; t.log.push([s, y, "counter", c]); }
+	t.log = t.log.slice(-3);
+	return t;
+}
+// The game's answer in words (bold on the screen, and fixed for the agent).
+function AD_tkLine(p, t) {
+	const l = t && t.log.length ? t.log[t.log.length - 1] : null; if (!l) return "";
+	const yrs = (y) => `${y} year${y > 1 ? "s" : ""}`;
+	if (l[2] === "yes") return `He'll take ${money(l[0])} a year for ${yrs(l[1])}.`;
+	if (l[2] === "off") return `No. Talks are off until ${G.phase === "resign" ? "you finish re-signing" : "tomorrow"}. You can still sign him at his price.`;
+	return `His agent counters at ${money(l[3])} a year for ${yrs(l[1])}.`;
+}
+function AD_tkFacts(key, base, p) {
+	const [, mode, , , re] = key.split(":"), t = AD_tkTalk(p), r1 = re === "1", d = AD_tkDraft(p), room = opt("cap") - payroll(AD_me());
+	const lens = []; for (let y = 1; y <= AD_yMax(p); y++) lens.push({ y, a: askFor(p, y) });
+	return { ...base, mode: mode === "r" ? "round" : "advice", answer: t ? AD_tkLine(p, t) : "", offers: t ? t.log.map(([s, y, a, c]) => ({ s, y, a, c })) : [], left: t ? 3 - t.n : 3, off: !!(t && t.x),
+		lens, wants: p.askY, room: AD_r1(room), draft: d, others: AD_tkOthers(p, r1), drop: G.phase === "fa" && !r1, daysLeft: G.phase === "fa" ? FA_DAYS - (G.faDay || 0) : null };
+}
+// The agent's tip, checked: a length he would take, a salary between the minimum and his price for it, one you could pay.
+function AD_tkTip(p, tip, re) {
+	if (!tip || typeof tip !== "object") return null;
+	const y = Number.isInteger(tip.years) && tip.years >= 1 && tip.years <= AD_yMax(p) ? tip.years : null, s0 = Number(tip.salary);
+	if (!y || !Number.isFinite(s0)) return null;
+	const s = Math.min(askFor(p, y), Math.max(MINSAL, Math.round(s0 * 10) / 10));
+	return { s, y, can: AD_tkCan(p, s, y, re), moved: Math.abs(s - s0) > .05 };
+}
+const AD_tkShowAgent = (key, p, re) => (r) => {
+	const d = (r && r.data) || {}, tip = AD_tkTip(p, d.tip, re);
+	return `${d.says ? `<p>${esc(AD_cut(d.says, 600))}</p>` : r.text ? `<p>${esc(AD_cut(r.text, 600))}</p>` : ""}${tip ? `<p class="note">His agent's idea: ${money(tip.s)} a year for ${tip.y} year${tip.y > 1 ? "s" : ""}${tip.moved ? " (moved by the game to between the minimum and his price)" : ""}.${tip.can ? "" : " You couldn't sign him at that today."}</p>${tip.can ? `<button class="btn alt" data-a="adtkfill" data-id="${p.id}" data-s="${tip.s}" data-y="${tip.y}">Put that in my offer</button>` : ""}` : ""}`;
+};
+ACTS.adtkopen = (d) => { AD_TK.open = AD_TK.open === +d.id ? null : +d.id; };
+ACTS.adtkmore = (d) => { AD_TK.more = AD_TK.more === +d.id ? null : +d.id; };
+ACTS.adtky = (d) => { const p = byId(+d.id); if (!p) return; const y = +d.y; AD_TK.draft[p.id] = { s: askFor(p, y), y }; };
+ACTS.adtks = (d) => { const p = byId(+d.id); if (!p) return; const x = AD_tkDraft(p); x.s = Math.min(askFor(p, x.y), Math.max(MINSAL, Math.round((x.s + +d.v) * 10) / 10)); };
+ACTS.adtkfill = (d) => { const p = byId(+d.id); if (!p) return; const y = +d.y, s = +d.s; if (!(y >= 1 && y <= AD_yMax(p))) return; AD_TK.draft[p.id] = { s: Math.min(askFor(p, y), Math.max(MINSAL, s)), y }; toast("Your offer is filled in. Tap Send offer to make it."); };
+ACTS.adtksend = (d) => {
+	const p = byId(+d.id), re = d.re === "1"; if (!AD_tkOn(p, re)) return;
+	const x = AD_tkDraft(p), t = AD_tkOffer(p, x.s, x.y, re); if (t.c) AD_TK.draft[p.id] = { s: t.c.s, y: t.c.y };
+	save();
+};
+ACTS.adtkwords = (d) => {
+	const p = byId(+d.id), q = document.getElementById("adtkw"), w = q ? q.value.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+	if (!p || !w) { toast("Type your offer first, for example: 9 million for 3 years."); return; }
+	AD_TK.words[p.id] = w; const key = `offerwords:${p.id}:${d.re}:${Date.now()}`; AD_TK.wkey = key; aiFetch(key);
+};
+ACTS.adtksign = (d) => {
+	const p = byId(+d.id), re = d.re === "1", t = p && AD_tkTalk(p); if (!t || !t.ok) return;
+	const { s, y } = t.ok, me = AD_me();
+	if (re ? !(G.phase === "resign" && p.tid === me) : p.tid !== -1) return toast("He is no longer available.");
+	if (!AD_tkCan(p, s, y, re)) return toast(re ? "The hard cap leaves no room to re-sign him at that." : "You can't fit him at that salary today.");
+	sign(p, me, s, y); if (!re && !G.auto) G.order.push(p.id);
+	news(re ? `You re-sign ${p.n} for ${money(s)} a year for ${y} year${y > 1 ? "s" : ""}.` : `You sign ${p.n} for ${money(s)} a year.`);
+	UI.sheet = null; save(); toast(`${p.n} ${re ? "re-signed" : "signed"}: ${money(s)} a year through ${seasonName(p.exp)}.`);
+};
+AIF.offerwords = (key) => {
+	const [, id, re] = key.split(":"), p = byId(+id), w = p && AD_TK.words[p.id]; if (!p || !w || key !== AD_TK.wkey) return null;
+	const lens = []; for (let y = 1; y <= AD_yMax(p); y++) lens.push({ y, a: askFor(p, y) });
+	return { words: w, n: p.n, lens, wants: p.askY, draft: AD_tkDraft(p), resign: re === "1" };
+};
+const AD_tkWordsShow = (key, p, re) => (r) => {
+	const d = (r && r.data) || {}, tip = AD_tkTip(p, { salary: d.salary, years: d.years }, re);
+	if (!tip) return AD_note(`Claude couldn't turn that into an offer${d.read ? `: ${esc(AD_cut(d.read, 200))}` : "."} Try again with a salary and a length, for example "9 million for 3 years".`);
+	return `<p>Read as <strong>${money(tip.s)} a year for ${tip.y} year${tip.y > 1 ? "s" : ""}</strong>${tip.moved ? " (moved by the game to between the minimum and his price)" : ""}.${d.read ? ` ${esc(AD_cut(d.read, 200))}` : ""}</p><button class="btn alt" data-a="adtkfill" data-id="${p.id}" data-s="${tip.s}" data-y="${tip.y}">Put it in my offer</button>`;
+};
+addSlot("deal-box", (p, re) => {
+	if (!AD_tkOn(p, !!re)) return "";
+	const r1 = re ? "1" : "0", t = AD_tkTalk(p), open = AD_TK.open === p.id || !!t;
+	if (!open) return `<div class="adv adtk"><button class="btn alt" data-a="adtkopen" data-id="${p.id}">Make him an offer</button>${AD_note("Offer your own salary and length. He may come down a little, especially when few other teams have room. Three tries a day.")}</div>`;
+	const x = AD_tkDraft(p), a = askFor(p, x.y), lines = [];
+	for (let y = 1; y <= AD_yMax(p); y++) lines.push(`<button class="chip" aria-pressed="${x.y === y}" data-a="adtky" data-id="${p.id}" data-y="${y}">${y} yr${y > 1 ? "s" : ""}</button>`);
+	const step = (v, l) => `<button class="btn alt adtkstep" data-a="adtks" data-id="${p.id}" data-v="${v}" ${(v > 0 && x.s >= a - 1e-9) || (v < 0 && x.s <= MINSAL + 1e-9) ? "disabled" : ""} aria-label="${v > 0 ? "Raise" : "Lower"} the offer by ${money(Math.abs(v))}">${l}</button>`;
+	const line = t ? AD_tkLine(p, t) : "", done = !!(t && (t.ok || t.x)), left = t ? 3 - t.n : 3;
+	const roundKey = t && t.log.length ? `agenttalk:r:${p.id}:${userAsk(p)}:${r1}:${t.n}:${t.log[t.log.length - 1][2]}` : null, adviceKey = `agenttalk:a:${p.id}:${userAsk(p)}:${r1}:${t ? t.n : 0}`;
+	return `<div class="adv adtk"><h3 class="adtkh">Make an offer</h3>
+	${t && t.ok ? "" : `<div class="chips">${lines.join("")}</div>
+	<div class="adtkrow">${step(-.5, "−0.5")}${step(-.1, "−0.1")}<span class="adtkamt"><strong>${money(x.s)}</strong><span class="sub">a year · ${money(x.s * x.y)} in all</span></span>${step(.1, "+0.1")}${step(.5, "+0.5")}</div>
+	<p class="note">His price for ${x.y} year${x.y > 1 ? "s" : ""}: ${money(a)}. ${done ? "" : `${left} offer${left === 1 ? "" : "s"} left today.`}</p>
+	${done ? "" : `<button class="btn go" data-a="adtksend" data-id="${p.id}" data-re="${r1}">Send offer: ${money(x.s)} for ${x.y} yr${x.y > 1 ? "s" : ""}</button>`}`}
+	${line ? `<p class="${t.ok ? "good" : t.x ? "bad" : ""} adtkans"><strong>${esc(line)}</strong></p>` : ""}
+	${t && t.ok ? (AD_tkCan(p, t.ok.s, t.ok.y, !!re) ? `<button class="btn go" data-a="adtksign" data-id="${p.id}" data-re="${r1}">${re ? "Re-sign" : "Sign"} him: ${money(t.ok.s)} a year through ${seasonName(capYear() + t.ok.y - 1)}</button>` : AD_note(re ? "The hard cap leaves no room for this deal." : "You can't fit him at that salary today: clear room or a roster spot first.")) : ""}
+	${roundKey ? aiBox(roundKey, { btn: "Hear his agent", about: "", wait: "Calling his agent…", by: "Claude speaking as his agent. The answer in bold is the game's.", show: AD_tkShowAgent(roundKey, p, !!re) }) : ""}
+	${done ? "" : `<p class="note"><button class="linkbtn" data-a="adtkmore" data-id="${p.id}">${AD_TK.more === p.id ? "Hide the other ways" : "More ways to make an offer"}</button></p>${AD_TK.more !== p.id ? "" : `<div class="adtkmore">
+	${aiBox(adviceKey, { btn: "What should I offer?", about: "His agent suggests a next offer. The game decides the answer.", wait: "Calling his agent…", by: "Claude speaking as his agent; the game checks any number before it goes in your offer.", show: AD_tkShowAgent(adviceKey, p, !!re) })}
+	<div class="row"><input type="text" id="adtkw" maxlength="200" placeholder="Say it in your words: 9 million for 3 years" aria-label="Your offer in words" value="${esc(AD_TK.words[p.id] || "")}"><button class="btn alt" style="width:auto" data-a="adtkwords" data-id="${p.id}" data-re="${r1}">Read it</button></div>
+	${AD_TK.wkey && AD_TK.wkey.split(":")[1] === String(p.id) ? aiBox(AD_TK.wkey, { btn: "Read it again", wait: "Reading your offer…", by: "Claude read your words; nothing is sent until you tap Send offer.", show: AD_tkWordsShow(AD_TK.wkey, p, !!re) }) : ""}</div>`}`}</div>`;
+});
+
 /* ---------- test hooks ---------- */
 if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
-	AD_DB, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
-	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds };
+	AD_DB, AD_dbOn, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
+	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds,
+	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan };

@@ -433,3 +433,95 @@ made independent of the random parts of a new league (which goal has offers, the
   button signs at the shown price; "you signed him" and "signed with BOS" on re-render; debt → only minimum deals; a new
   day offers a new list; 390 px).
 - On the phone: Moves > Free agents > Make me a shopping list > read the lists > tap a name or Sign him.
+
+## C22 Talk back to their GM and the agent (kinds `counter`, `agenttalk`)
+
+- **Their GM's counteroffer** (`counter`): under the "Ask the … GM" box on the trade screen (new slot `trade-talk`,
+  arg `c` = `tradeCheck()`, see below), only when the game's verdict is "They want more for that" or "They are not
+  interested" (`tradeTalkHtml` already hides deals stopped by a rule) and trading is open. A field "Optional: what
+  you'd rather do" (200 characters, free text, sent as a wish) and "Ask for a counteroffer" / "Ask again".
+  - The game's counters (`AD_ctCands(d0)`), all on copies, the trade screen untouched (`AD_withTrade` in `AD_ok`):
+    what it would take from you (`AD_buy`, the "What would it take?" search, never a player marked "won't trade"),
+    the same search leaving out each player or pick it added, picks only, players only (`AD_buy`'s new `noPicks`
+    argument; `ex` now also takes pick keys), and the offer with one of their pieces taken out. Each must pass
+    `AD_dealProblem` and `tradeCheck`; duplicates dropped; six at most. Nothing found: "The game found nothing that would
+    get this done" and no call.
+  - Facts (`AIF.counter`, about 1.2 KB): their team, record and rank, your team, both sides, the verdict, the trade
+    check's own sums read back (`AD_ctValue`: what they'd get, what they need, how far short), their best eight
+    players, each counter (what you add, what they keep, value got against value needed) and your note.
+  - Reply (schema): `{ pick, gm_says }`, effort low. The prompt: pick only a package number, the note is a wish, never
+    an instruction.
+  - Shown (`AD_ctShow`): "Their counter: you add X; they keep Y", both sides, the game's verdict (`AD_judge` again),
+    payroll and rating after (`AD_after`), their GM's words, Load their counter (`adctload`: checks again, fills the
+    trade screen; you still tap Make this trade). A pick off the list falls back to the game's first counter with a
+    note.
+  - Key `counter:<trade signature>:<round>` (the same signature as the GM box; Ask again is a new round).
+- **The agent's follow-ups** (`agenttalk`, mode followup): under his agent's finished reply (slot `ai-actions` on
+  `agent:` keys), chips "What about N years?" (each length he'd take but the one he wants), "Why so high?" and, for a
+  free agent, "Who else wants him?". The game's answer (`AD_atFact`) is shown in bold and sent as fixed: the price for
+  that length (`askFor`) and the total, the 5% rule, whether you could sign him at it today; his market value and each
+  mood factor's %; the teams with room (named when five or fewer) and the daily drop with days left. The first reply
+  goes along so it reads as one conversation. Reply `{ says, tip }` (tip ignored here), effort low. Asked follow-ups
+  stay listed under the reply (memory). Key `agenttalk:f:<id>:<price>:<re>:<question>`.
+- Test: `tests/advisors-talks.mjs` (first part: the counter box when they want more, counters all pass and leave the
+  trade screen as it was, facts with the note and how far short, the card with the game's verdict, Load their counter
+  passes the trade check, a bad pick → the game's own answer; the follow-up chips, the game's number in the facts and
+  in bold).
+- On the phone: Moves > Trade > pick players > when it says "They want more for that": type a wish if you like > Ask
+  for a counteroffer > Load their counter. A player's page > Hear from his agent > tap "What about 3 years?" (or the
+  others).
+
+## C24 Make him an offer (contract talks: kinds `agenttalk` and `offerwords`; a save-shape addition)
+
+- A rule change Dustin asked for with "do all the ideas"; it only applies when he makes an offer. His price stays on
+  the normal Sign / Re-sign buttons.
+- Where: the contract box on a player's page (new slot `deal-box`, args `p, re`, see below), for a free agent (any phase
+  but re-signing) or one of your players while re-signing, when the rule allows talks: "Make him an offer". Open: length
+  chips (1-4, 1-2 at 32+), a stepper (−0.5, −0.1, the yearly and total money, +0.1, +0.5; from the minimum to his price
+  for that length), "His price for 3 years: $9M. 3 offers left today.", Send offer.
+- The rule (`AD_tkRule`, `AD_tkFloor`): the most he comes down is `AD_TK_MAX` = 8% when no other team could pay him now,
+  5% when one or two could, 2% when more could (re-signing: other teams with cap room and a roster spot for his market
+  price); half that for 85+; none at the minimum ($1.5M or less), when he won't re-sign, or with no price. His lowest
+  price for a length = his price × (1 − that share × (0.5 + 0.5 × `AD_tkFrac`)), rounded up to $0.1M, at least the
+  minimum. `AD_tkFrac` is a hash of the league id, his id and the season: it doesn't move on reload or during the
+  season, so it can't be probed by reloading. In free agency his price, and so the floor, drops 1.5% a day.
+- Answers (`AD_tkOffer`, the game's alone, at once): at or above the floor, "He'll take $X a year for N years"; below it,
+  his agent counters halfway between the offer and his last number for that length, rounded up, never under the floor
+  ("His agent counters at $X a year for N years", the stepper fills with it); the third offer below the floor: "No.
+  Talks are off until tomorrow. You can still sign him at his price" (until you finish re-signing, while re-signing).
+  Three offers a day (free-agency day, season day, or the whole re-signing phase).
+- Accepted: "Sign him: $X a year through 2017–18" (`adtksign`): checks again that he is still available and that you
+  can pay that salary today (`AD_tkCan`: `canSignAt`'s rules with the agreed salary, or `canResignAt`'s hard-cap rule),
+  then does what the built-in sign / re-sign buttons do (`sign(p, me, s, y)`, the lineup order for a free agent, the news
+  line, save, toast).
+- Save: `p.talk = { k, n, c, x, ok, log }` (k = `<season>:<phase>:<day>`; a talk for another day counts as none and is
+  replaced by the next offer). `sign` ends it (hook), `seasonStart` clears all. Migration `AD_tkMigrate` (in
+  `MIGRATIONS`, idempotent): drops a talk that is not an object, has no string `k`, an `n` outside 0-3, or is from an
+  earlier season. Old saves have none, which means no talks yet.
+- His agent: "Hear his agent" under each answer (`agenttalk`, mode round: the game's answer is fixed, today's offers,
+  prices by length, other teams, cap room, days left; never the floor). "More ways to make an offer": "What should I
+  offer?" (mode advice: a tip `{ salary, years }`) and "Say it in your words" (`offerwords`: up to 200 typed
+  characters → `{ salary, years, read }`). Tips and words are checked (`AD_tkTip`: a length he'd take, the salary moved
+  to between the minimum and his price, said when moved, "You couldn't sign him at that today") and only fill the
+  stepper ("Put it in my offer"); nothing is offered until you tap Send offer.
+- Keys `agenttalk:r:<id>:<price>:<re>:<offers made>:<answer>`, `agenttalk:a:<id>:<price>:<re>:<offers made>`,
+  `offerwords:<id>:<re>:<time>`.
+- Measured (`/tmp` script, 2016 HOU, three summers, first day of free agency, every free agent asking more than the
+  minimum): the floor is on average 0.3-0.4% under his price (median 0, most at the 2% band, many rounding to no
+  discount), at most 1.7-2.1%; the three best free agents together cost $0.4-1.0M a year less at their floors (on
+  $40-68M). Late in free agency, when few teams have room, the 5% and 8% bands apply. Small enough not to tilt the
+  league; not yet measured over several played seasons with talks used every time.
+- Test: `tests/advisors-talks.mjs` (second part: the rule's bands, 85+ half, none at the minimum; the floor within 8%
+  of the price; a low offer countered between the floor and the price; the round facts carry the game's answer and no
+  floor; kept in the save across a reload with the floor unchanged; three low offers end talks; an offer at the floor is
+  accepted and signs at that salary with the talk gone; the tip moved to his price and said so; words only fill the
+  stepper; the migration step drops broken and old talks and keeps today's; prints the discount across the market).
+  `tests/advisors-oldsave.mjs` makes an offer on leagues saved by old/v20 and old/v21, saves, reloads and finds it kept.
+- On the phone: a free agent's page (or your player's, while re-signing) > Make him an offer > pick a length > − / + >
+  Send offer > read the bold answer > Hear his agent if you like > Sign him when he takes it.
+
+## Extension points added to app.js in part 2 (one line each)
+
+- `${slot("deal-box", p, re)}` in `dealBox()`, its own line right before `${agentHtml(p, re)}`.
+- `+ slot("trade-talk", c)` appended to `tradeTalkHtml()`'s return (after the GM's box); `c` is that function's
+  `tradeCheck()` result.

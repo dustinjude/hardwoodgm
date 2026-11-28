@@ -38,3 +38,6 @@
 
 /* contracts with consequences: the second tap to release */
 .btn.of-danger { color: var(--bad); border-color: var(--bad); border-width: 2px; }
+
+/* what to expect as he ages: keep "2 yrs 78" together */
+.of-age .nw { white-space: nowrap; }

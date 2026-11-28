@@ -870,9 +870,33 @@ function dealBox(p, re) {
 	<div class="list"><div><span>Market value <span class="sub">what other teams would pay</span></span><b>${money(p.ask)}</b></div>${m.f.map(([t, d]) => `<div><span>He ${esc(t)}</span><b class="${d > 0 ? "bad" : "good"}">${pctx(d)}</b></div>`).join("")}<div><span><b>His price to you</b></span><b>${money(ask)}</b></div></div>
 	<p class="note">${esc(fit)}${re ? "" : ` ${others ? `${others} other team${others === 1 ? " has" : "s have"} room for him right now.` : "No other team has room for him right now."}${G.phase === "fa" && p.ask > MINSAL ? " His price drops about 1.5% a day while he is unsigned." : ""}`}</p>
 	<p class="note"><b>Offer a contract.</b> He wants ${y0} year${y0 > 1 ? "s" : ""}, through ${seasonName(cy + y0 - 1)}; other lengths cost 5% more for each year of difference.</p>
+	${ageLine(p, yMax, off() ? "next" : "now")}
 	<div class="row" style="flex-wrap:wrap">${[1, 2, 3, 4].slice(0, yMax).map(btn).join("")}</div>
 	${agentHtml(p, re)}
 	<div class="row"><button class="btn alt" style="flex:1" data-a="cap">Your cap and contracts</button></div></section>`;
+}
+/* What to expect as he ages (P6): the average yearly change in overall rating that develop() gives, by the age develop()
+   uses (his age in the season just played; the screen shows one more in the offseason), for players still below their
+   potential and for the rest, with the spread (one standard deviation). [up to age, below: mean, sd, at potential: mean,
+   sd]; from 27 on potential equals overall. Measured on fresh leagues from 1995 to 2023 (tests/office-age.mjs measures it
+   again and fails when develop() drifts from these numbers by more than a point). */
+const AGEDEV = [[21, 5.5, 3.2, 1.5, 2.5], [24, 3.7, 3.3, -.7, 2.5], [27, 1.5, 2.8, -.6, 2.4], [30, -1.15, 2.4], [33, -2.85, 2.8], [36, -4.55, 2.6], [99, -6, 2.6]];
+const ageDev = (a, below) => { const r = AGEDEV.find((x) => a <= x[0]) || AGEDEV[AGEDEV.length - 1]; return below && r.length > 3 ? [r[1], r[2]] : r.length > 3 ? [r[3], r[4]] : [r[1], r[2]]; };
+// His likely overall in the last season of a deal of y seasons: start "now" (in season, through this season and y − 1
+// more), "next" (the deal starts next season: offseason deals and extensions). Returns { mid, lo, hi, n } (n = rating
+// updates before that season).
+function ageProj(p, y, start) {
+	let a = age(p), r = p.ovr, pot = p.pot, v = 0, n = start === "next" ? y : y - 1; if (p.fresh === G.season && n > 0) n--;
+	for (let i = 0; i < n; i++, a++) { const [m, sd] = ageDev(a, r < pot - .5), [m2] = ageDev(a, false); r = r < pot - .5 ? Math.min(r + m, Math.max(pot, r + m2)) : r + m; v += sd * sd; pot = a >= 27 ? r : Math.max(pot, r); }
+	const sd = Math.sqrt(v), c = (x) => clamp(Math.round(x), 40, 99); return { mid: c(r), lo: c(r - sd), hi: c(r + sd), n };
+}
+// The line under a contract offer: "What to expect. Players his age (30) usually lose about 1 point a year. In the last
+// season of each deal he would likely be: 1 yr 79 · 2 yrs 78 …".
+function ageLine(p, yMax, start) {
+	const shown = age(p) + (off() ? 1 : 0), ps = [1, 2, 3, 4].slice(0, yMax).map((y) => [y, ageProj(p, y, start)]), last = ps[ps.length - 1][1], rate = last.n ? (last.mid - p.ovr) / last.n : 0, k = Math.round(Math.abs(rate));
+	const trend = last.n === 0 ? "Ratings change once a year, before each new season." : Math.abs(rate) < .5 ? `Players his age (${shown}) usually hold steady from one season to the next.` : `Players his age (${shown}) usually ${rate > 0 ? "gain" : "lose"} about ${k || 1} point${(k || 1) === 1 ? "" : "s"} a year${rate > 0 && p.ovr < p.pot ? `, while still short of their potential (${p.pot} for him)` : ""}.`;
+	const spread = Math.max(1, Math.round((last.hi - last.lo) / 2));
+	return `<p class="note of-age"><b>What to expect.</b> ${esc(trend)} His likely overall in the last season of each deal: ${ps.map(([y, x]) => `<span class="nw">${y} yr${y > 1 ? "s" : ""} <b>${x.mid}</b></span>`).join(" · ")}${last.n ? `. Most players end up within ${spread} point${spread === 1 ? "" : "s"} of that.` : "."}</p>`;
 }
 // Release takes two taps, a few seconds apart at most, so a slip of the finger can't cost a player (F10).
 const relArmed = (p) => UI.relId === p.id && Date.now() - (UI.relT || 0) < 10000;
@@ -892,7 +916,7 @@ function extBox(p) {
 	return `<section><h2 class="d">Extend his contract</h2><p class="note">His contract ends after this season. You can extend it now, until the trade deadline (${left} day${left === 1 ? "" : "s"} left), instead of waiting for the summer. The new deal starts in ${seasonName(ny)}.</p>
 	<div class="kv"><div><b>${money(ask)}</b><span>a year</span></div><div><b>${y0} yr${y0 > 1 ? "s" : ""}</b><span>wanted</span></div><div><b>${money(ask * y0)}</b><span>in total</span></div></div>
 	<div class="list"><div><span>Market value <span class="sub">what he could get next summer</span></span><b>${money(mk)}</b></div>${m.f.map(([t, d]) => `<div><span>He ${esc(t)}</span><b class="${d > 0 ? "bad" : "good"}">${pctx(d)}</b></div>`).join("")}<div><span><b>His price to you</b></span><b>${money(ask)}</b></div></div>
-	<p class="note">${esc(fit)} Other lengths cost 5% more for each year of difference.</p>${slot("extend-box", p)}
+	<p class="note">${esc(fit)} Other lengths cost 5% more for each year of difference.</p>${ageLine(p, yMax, "next")}${slot("extend-box", p)}
 	<div class="row" style="flex-wrap:wrap">${[1, 2, 3, 4].slice(0, yMax).map(btn).join("")}</div></section>`;
 }
 // The user's cap sheet: payroll against the cap and tax line, the rules, every contract and future commitments.

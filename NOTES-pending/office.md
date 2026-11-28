@@ -301,3 +301,38 @@ owed, two-tap release frees salary, extensions work, migration idempotent. `test
 turn on "Released players are still paid", release someone with years left, then Office > Cap and contracts (or the cap
 button on a contract box): Released players. During the season, open a player whose contract ends this season: Extend
 his contract.
+
+## P6 Contract offers say what to expect as he ages
+
+**For the player.** Every contract box (re-signing, free agents, extensions) has a line above the length buttons:
+"What to expect. Players his age (33) usually lose about 3 points a year. His likely overall in the last season of each
+deal: 1 yr 74 · 2 yrs 71. Most players end up within 4 points of that." A young player short of his potential: "…
+usually gain about 4 points a year, while still short of their potential (96 for him)." In the season a one-year deal
+covers only this season, so "1 yr" shows today's rating.
+
+**Code (app.js, contracts).**
+- `AGEDEV` = `[up to age, below potential: mean, sd, at potential: mean, sd]` by the age `develop()` uses (his age in the
+  season just played; the screen shows one more in the offseason), the same bands as develop(): ≤21 +5.5 (sd 3.2) / +1.5
+  (2.5); 22–24 +3.7 (3.3) / −0.7 (2.5); 25–27 +1.5 (2.8) / −0.6 (2.4); 28–30 −1.15 (2.4); 31–33 −2.85 (2.8); 34–36 −4.55
+  (2.6); 37+ −6 (2.6). Measured by calling develop() on fresh leagues (1995, 2002, 2009, 2016, 2023; 6 each): e.g. 28–30
+  −1.06 to −1.15, 31–33 −2.85 to −3.0. Close to Stage 15's multi-season numbers (29–31 −1.9 there is by a different age
+  grouping).
+- `ageDev(a, below)`, `ageProj(p, y, start)` → `{ mid, lo, hi, n }`: steps the yearly mean (below potential: up to his
+  potential, then the at-potential mean), potential = overall from 27 as in develop(), spread = √(sum of variances),
+  `n` = rating updates before the deal's last season (`"next"`: y, offseason deals and extensions; `"now"`: y − 1, in-season
+  signings; one less for a player who just entered the league). `ageLine(p, yMax, start)`: the line; "his age" is the
+  age the screen shows (`age + 1` in the offseason), the yearly rate is the average over the longest deal offered.
+- Called from `dealBox` (start `off() ? "next" : "now"`) and `extBox` ("next").
+
+**Measured (tests/office-age.mjs).** One-year projections over 6,042 players: mean miss 0.04–0.05; 82% land inside the
+stated "within N points" (±1 sd, rounded, inclusive).
+
+**Tests.** `tests/office-age.mjs` (in run-all): measures develop() on fresh leagues by AGEDEV band and fails if any band
+is off by more than a point (it prints the measured table in AGEDEV's format: **if builder 1's aging changes (R4, P1)
+move develop(), paste that table into AGEDEV**); projections right on average and about two thirds inside the spread;
+the re-sign box line uses the age the screen shows (+1 in the offseason), each length's number, a veteran's numbers fall
+with length; an in-season free agent's 1-year number is today's rating and uses today's age; the extension box has the
+line; a young player grows toward his potential.
+
+**Phone check.** In the re-sign phase or free agency, open a player: "What to expect" sits just above the length
+buttons. During the season, an extension box has it too.

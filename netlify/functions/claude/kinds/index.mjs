@@ -17,3 +17,4 @@ export { default as news } from './news.mjs';
 export { default as recap } from './recap.mjs';
 export { default as scout } from './scout.mjs';
 export { default as trade } from './trade.mjs';
+export { default as yearbook } from './yearbook.mjs';

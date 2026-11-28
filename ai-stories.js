@@ -17,7 +17,7 @@
    Private names start with st / ST_. */
 
 /* ---------- shared ---------- */
-const ST = { cache: new Map(), pend: new Set(), scrap: null, unknown: [], odds: Object.create(null), ed: Object.create(null), soon: 0, del: "" };
+const ST = { cache: new Map(), pend: new Set(), lists: new Map(), unknown: [], odds: Object.create(null), ed: Object.create(null), soon: 0, del: "" };
 const ST_SEASONED = new Set(["recap", "news", "scout", "yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace"]);
 const ST_LABEL = { recap: "Game recap", news: "Newsletter", scout: "Scouting report", agent: "Agent", trade: "Trade talk", ask: "Assistant GM", yearbook: "Yearbook", preseason: "Season preview", series: "Series preview", seriesstory: "Series story", draftdesk: "Draft night", draftlookback: "Draft look-back", awardrace: "Award race" };
 const ST_SHOW = Object.create(null);   // kind -> (piece) => html: how a kept piece of that kind is drawn again
@@ -49,9 +49,23 @@ function stKept(kind, key) {
 	}
 	return undefined;
 }
-function stPut(kind, key, v) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, v); return KEEP.put(kind, key, v); }
-function stDel(kind, key) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, null); return KEEP.del(kind, key); }
-function stForget(id) { const pre = id == null ? "" : id + "|"; for (const k of [...ST.cache.keys()]) if (k.startsWith(pre)) ST.cache.delete(k); if (id == null || (ST.scrap && ST.scrap.id === id)) ST.scrap = null; }
+// Every kept value of one kind for the current league, as a Map (key -> value); undefined while they are read.
+function stList(kind) {
+	if (!G) return null;
+	const L = ST.lists.get(kind); if (L && L.id === G.id) return L.ready ? L.rows : undefined;
+	const id = G.id, box = { id, rows: new Map(), ready: false }; ST.lists.set(kind, box);
+	KEEP.list(kind, id).then((rows) => { if (ST.lists.get(kind) !== box) return; for (const r of rows) if (r.value && !box.rows.has(r.key)) box.rows.set(r.key, r.value); box.ready = true; stRender(); }, (e) => { box.ready = true; stErr("list " + kind, e); });
+	return undefined;
+}
+// Resolves once every [kind, key] is read into the cache (for actions that need them before they can start).
+function stNeed(pairs) {
+	if (!G) return Promise.resolve();
+	const id = G.id;
+	return Promise.all(pairs.map(([kind, key]) => { const k = id + "|" + kind + "|" + key; return ST.cache.has(k) ? null : KEEP.get(kind, key, id).then((v) => { if (!ST.cache.has(k)) ST.cache.set(k, v === undefined ? null : v); }, () => { ST.cache.set(k, null); }); })).then(() => undefined);
+}
+function stPut(kind, key, v) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, v); const L = ST.lists.get(kind); if (L && L.id === G.id) L.rows.set(String(key), v); return KEEP.put(kind, key, v); }
+function stDel(kind, key) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, null); const L = ST.lists.get(kind); if (L && L.id === G.id) L.rows.delete(String(key)); return KEEP.del(kind, key); }
+function stForget(id) { const pre = id == null ? "" : id + "|"; for (const k of [...ST.cache.keys()]) if (k.startsWith(pre)) ST.cache.delete(k); for (const [k, L] of [...ST.lists]) if (id == null || L.id === id) ST.lists.delete(k); }
 on("load", () => { stForget(null); ST.odds = Object.create(null); ST.ed = Object.create(null); });
 on("leagueDelete", (id) => stForget(id));
 // A new league can reuse the id of a deleted one ("1"); KEEP forgets it, so must this.
@@ -87,7 +101,9 @@ function stFolded(text, link, more) {
 // Names in a finished reply: the ones the game knows become links; capitalised full names it does not know are logged
 // (ST.unknown and console.info), which the tests check to catch invented people.
 const ST_STOP = new Set("The A An And Of In On At To For With From By After Before His Her Their Your Our Its This That These Those It He She They We You I But Or So Yet As Is Was Were Be Been All East West Eastern Western Conference Conferences Finals Final MVP Most Valuable Player Players Rookie Rookies Year Defensive Defense Improved Sixth Man Men League Leagues First Second Third Team Teams Game Games Season Seasons Round Rounds Draft Night Champions Champion Championship Title Playoffs Playoff Semifinals Series Star Stars Hall Fame Award Awards Race Look Back Week Weeks Day Days Rise Fall Goodbyes Contenders Mix Long Shots Steal Reach Winners Losers Pick Picks Lottery One Two Three Four Five Six Seven Eight Nine Ten Saturday Sunday Monday Tuesday Wednesday Thursday Friday January February March April May June July August September October November December Opening Preview Yearbook Story Edition Front Office Coach Coaches General Manager Owner Free Agency Agent Agents Inside Outside Point Guard Forward Center Bench Starter Starters Box Score Home Road Court Up Down No Not Still Then When Where What Who Why How Just Only Even Now Once Twice Over Under Around Between Against Across Behind Beyond While Despite Through Without Within New Old Big Little Late Early Best Worst Last Next Top Bottom Record Records Points Rebounds Assists Steals Blocks Threes Minutes Odds Turning Goodbye".split(" "));
-const ST_NAME_RX = /(?<![\p{L}])\p{Lu}[\p{L}'’.-]+(?:\s+(?:\p{Lu}[\p{L}'’.-]+|\p{Lu}\.|III|II|IV)){1,2}(?![\p{L}])/gu;
+// Runs of capitalised words (initials and Jr. allowed); a run is split at headline words, and each part of two or more
+// words is checked as a name.
+const ST_NAME_RX = /(?<![\p{L}])(?:\p{Lu}[\p{L}'’-]+|\p{Lu}\.)(?:\s+(?:\p{Lu}[\p{L}'’-]+|\p{Lu}\.|Jr\.|III|II|IV))*(?![\p{L}])/gu;
 function stNames(extra) {
 	const known = new Map();   // lower-case name -> { id } (a player page), { tid } (a team page) or {} (known, no page)
 	for (const t of G.teams) { known.set((t.region + " " + t.name).toLowerCase(), { tid: t.tid }); known.set(t.name.toLowerCase(), { tid: t.tid }); if (!known.has(t.region.toLowerCase())) known.set(t.region.toLowerCase(), {}); }
@@ -106,10 +122,13 @@ function stLinker(key, extra) {
 		const s = String(line || "");
 		try {
 			for (const m of s.matchAll(ST_NAME_RX)) {
-				const w = m[0].replace(/['’]s$/, "").replace(/\.+$/, ""), parts = w.split(/\s+/);
-				if (parts.length < 2 || parts.some((x) => ST_STOP.has(x) || !/\p{Ll}/u.test(x))) continue;
-				const lw = w.toLowerCase(); if (known.has(lw) || full.some((n) => n.startsWith(lw + " ") || n.endsWith(" " + lw))) continue;
-				if (!ST.unknown.some((u) => u.key === key && u.name === w)) { ST.unknown.push({ key, name: w }); if (ST.unknown.length > 200) ST.unknown.shift(); try { console.info("Hardwood GM stories: a name the game doesn't know in " + key + ": " + w); } catch (e) { /* ignore */ } }
+				const runs = [[]];
+				for (const x of m[0].split(/\s+/)) { const y = x.replace(/['’]s$/, ""); if (ST_STOP.has(y) || (!/\p{Ll}/u.test(y) && !/^\p{Lu}\.$/u.test(y))) runs.push([]); else runs[runs.length - 1].push(y); }
+				for (const parts of runs) {
+					if (parts.length < 2) continue;
+					const w = parts.join(" "), lw = w.toLowerCase(); if (known.has(lw) || full.some((n) => n.startsWith(lw + " ") || n.endsWith(" " + lw))) continue;
+					if (!ST.unknown.some((u) => u.key === key && u.name === w)) { ST.unknown.push({ key, name: w }); if (ST.unknown.length > 200) ST.unknown.shift(); try { console.info("Hardwood GM stories: a name the game doesn't know in " + key + ": " + w); } catch (e) { /* ignore */ } }
+				}
 			}
 		} catch (e) { stErr("name check", e); }
 		if (!rx) return esc(s);
@@ -142,13 +161,7 @@ function stWatch(key, done) {
    Deleting a league drops them with it (KEEP.dropLeague). Nothing is sent anywhere. */
 const ST_AUTO = Object.create(null);   // kind -> (key, r) => html shown instead of Keep (pieces kept on their own)
 // The current league's kept pieces as a Map (key -> piece); undefined while they are read.
-function stScraps() {
-	if (!G) return null;
-	if (ST.scrap && ST.scrap.id === G.id) return ST.scrap.ready ? ST.scrap.rows : undefined;
-	const id = G.id, box = ST.scrap = { id, rows: new Map(), ready: false };
-	KEEP.list("scrap", id).then((rows) => { if (ST.scrap !== box) return; for (const r of rows) if (r.value && !box.rows.has(r.key)) box.rows.set(r.key, r.value); box.ready = true; stRender(); }, (e) => { box.ready = true; stErr("scrapbook list", e); });
-	return undefined;
-}
+const stScraps = () => stList("scrap");
 // The text of a reply drawn from data (a kind this file doesn't draw itself): its box's lines, without the last note.
 function stDomText(key) {
 	const el = aiBoxes(key)[0], rc = el && el.querySelector(".recap"); if (!rc) return "";
@@ -172,8 +185,7 @@ function stPiece(key, r) {
 }
 function stKeepNow(key) {
 	const r = AI[key]; if (!G || !r || r.st !== "done") return false;
-	const piece = stPiece(key, r); stScraps(); if (ST.scrap && ST.scrap.id === G.id) ST.scrap.rows.set(key, piece);
-	KEEP.put("scrap", key, piece); return true;
+	stScraps(); stPut("scrap", key, stPiece(key, r)); return true;
 }
 addSlot("ai-actions", (key, r) => {
 	const kind = key.split(":")[0];
@@ -182,11 +194,11 @@ addSlot("ai-actions", (key, r) => {
 	return `<div class="st-keep">${kept ? `<span class="note">Kept in your scrapbook (League › History).</span><button class="btn alt st-small" data-a="stunkeep" data-k="${esc(key)}">Undo</button>` : `<button class="btn alt st-small" data-a="stkeep" data-k="${esc(key)}" aria-label="Keep this in your scrapbook">Keep</button><span class="note">Saves it to your scrapbook on this phone.</span>`}</div>`;
 });
 ACTS.stkeep = (d) => { if (!stKeepNow(d.k)) return; toast("Kept in your scrapbook. Find it under League › History."); return false; };
-ACTS.stunkeep = (d) => { const rows = stScraps(); if (rows) rows.delete(d.k); KEEP.del("scrap", d.k); };
+ACTS.stunkeep = (d) => { stDel("scrap", d.k); };
 ACTS.stscrap = (d) => { ST.del = ""; UI.sheet = { k: "stscrap", key: d.k, id: d.k }; };
 ACTS.stunscrap = (d) => {
 	if (ST.del !== d.k) { ST.del = d.k; return; }
-	ST.del = ""; const rows = stScraps(); if (rows) rows.delete(d.k); KEEP.del("scrap", d.k); UI.sheet = null; toast("Removed from your scrapbook."); return false;
+	ST.del = ""; stDel("scrap", d.k); UI.sheet = null; toast("Removed from your scrapbook."); return false;
 };
 function stScrapBody(piece) {
 	let body = "";
@@ -212,6 +224,110 @@ function stScrapSection() {
 	return `<section><h2 class="d">Scrapbook <small>${all.length} piece${all.length === 1 ? "" : "s"}</small></h2><p class="note">Claude pieces you kept with the Keep button, newest season first. They are saved on this phone, in this browser.</p>
 	${[...by.entries()].map(([s, ps], i) => `<details class="st-fold st-season"${i === 0 ? " open" : ""}><summary>${seasonName(s)} · ${ps.length} piece${ps.length === 1 ? "" : "s"}</summary><div class="list">${ps.map(row).join("")}</div></details>`).join("")}</section>`;
 }
-addSlot("league-bottom", (tab) => (tab === "history" ? stScrapSection() : ""));
+addSlot("league-bottom", (tab) => (tab === "history" ? stYearList() + stScrapSection() : ""));
 
-window.STORIES = { ST, stKept, stScraps, stParse, stLinker, stPiece, stFolded };
+/* ---------- season yearbook (C1) ----------
+   One tap on a season's sheet (League > History > a season), or on the Home card after the Finals, and Claude writes
+   that season's yearbook from the KEEP season snapshot (seasonSnap): the champion's run, the awards, rise and fall, the
+   draft and retirements, and the user's season. When it is finished it is kept on its own (KEEP "yearbook", key = the
+   season) and the season sheet shows it from then on, with "Write a new edition". Seasons played before snapshots were
+   kept get a thinner yearbook from G.history and the teams' t.hist rows, and the button says so. */
+const ST_RES = ["missed the playoffs", "lost in the first round", "lost in the conference semifinals", "lost in the conference finals", "lost in the Finals", "won the title"];
+const ST_NOTABLE = /^Trade|title|scores \d|triple-double|retires|lottery|All-Star|signs with|You draft|Expansion|Achievement|fired|general manager|beat you|You beat|are in the playoffs|Play-in|thrilled|losing patience/;
+const stOwnerWord = (o) => (!o ? "" : o.fired ? "fired you after this season" : o.total > 2.5 ? "thrilled with the job you are doing" : o.total > .5 ? "pleased" : o.total > -1.5 ? "mixed" : "losing patience");
+// The names a season's facts mention (retired players are gone from G.players), so the name check knows them.
+function stYearNames(S) {
+	const snap = stKept("season", S) || null, H = (snap && snap.history) || G.history.find((h) => h.s === S) || {}, out = [];
+	for (const k of ["mvp", "fmvp", "dpoy", "roy", "six", "mip"]) if (H[k]) out.push(H[k]);
+	for (const k of ["all", "all2", "all3", "alld", "allr"]) out.push(...(H[k] || []));
+	if (H.as) out.push(H.as.mvp, H.as.three, H.as.dunk);
+	if (snap) { for (const r of snap.retired || []) out.push(r.n); for (const c of Object.values(snap.leaders || {})) for (const r of c) out.push(r.n); for (const r of snap.records || []) out.push(r.n); for (const t of snap.teams || []) out.push(t.region + " " + t.name, t.name); for (const p of (snap.draft && snap.draft.picks) || []) out.push(p.name); }
+	for (const d of (G.drafts || []).find((x) => x.s === S) ? G.drafts.find((x) => x.s === S).p : []) out.push(d[2]);
+	return out.filter(Boolean);
+}
+function stYearFacts(S) {
+	const snap = stKept("season", S); if (snap === undefined) return null;
+	const H = (snap && snap.history) || G.history.find((h) => h.s === S); if (!H && !snap) return null;
+	const T = snap ? new Map(snap.teams.map((t) => [t.tid, t])) : null, name = (tid) => { const t = T && T.get(tid); return t ? t.region + " " + t.name : stFull(tid); };
+	const row = (tid, s) => ((team(tid) && team(tid).hist) || []).find((x) => x[0] === s), rec = (x) => (x ? x[1] + "-" + x[2] : "");
+	const f = { season: seasonName(S), nteams: snap ? snap.teams.length : G.teams.length, thin: !snap };
+	if (snap) {
+		f.champ = name(snap.champ.tid);
+		if (snap.finals) f.finals = { w: name(snap.finals.w), l: name(snap.finals.l), score: snap.finals.wins.join("-") };
+		f.series = snap.series.slice().sort((a, b) => a.r - b.r).map((x) => ({ r: ROUND[x.r] || "Playoffs", w: name(x.w), l: name(x.l), score: Math.max(x.wa, x.wb) + "-" + Math.min(x.wa, x.wb) }));
+		f.teams = snap.teams.slice().sort((a, b) => b.w - a.w || a.l - b.l).map((t) => ({ n: t.region + " " + t.name, me: t.tid === snap.user.tid, w: t.w, l: t.l, rank: t.rank, conf: t.cid ? "West" : "East", res: ST_RES[t.reached] || "", prev: rec(row(t.tid, S - 1)) }));
+		const A = snap.awards || {}, one = (k, l, line) => { const w = (A[k] || [])[0]; return w ? { a: l, n: w.n, t: w.ab, ...(line ? { line } : {}) } : null; };
+		f.awards = [one("MVP", "MVP", H && H.line), one("Finals MVP", "Finals MVP"), one("Defensive Player of the Year", "Defensive Player of the Year"), one("Rookie of the Year", "Rookie of the Year"), one("Sixth Man", "Sixth Man"), one("Most Improved", "Most Improved")].filter(Boolean);
+		f.all1 = (A["All-League"] || []).map((w) => w.n); f.all2 = (A["All-League 2nd team"] || []).map((w) => w.n); f.alld = (A["All-Defensive"] || []).map((w) => w.n); f.allr = (A["All-Rookie"] || []).map((w) => w.n);
+		const L = snap.leaders || {}; f.leaders = [["pts", "Points"], ["reb", "Rebounds"], ["ast", "Assists"], ["stl", "Steals"], ["blk", "Blocks"], ["tp", "Threes"]].filter(([k]) => L[k] && L[k].length).map(([k, l]) => ({ cat: l, rows: L[k].slice(0, 3).map((r) => ({ n: r.n, t: r.ab, v: r.v })) }));
+		const SL = { pts: "points", reb: "rebounds", ast: "assists", stl: "steals", blk: "blocks", tp: "threes" };
+		f.records = (snap.records || []).map((r) => (r.kind === "game" ? `Single-game record for ${SL[r.stat]}: ${r.v} by ${r.n} (${r.ab})` : `Season record for ${SL[r.stat]} per game: ${r.v} by ${r.n} (${r.ab})`));
+		f.retired = (snap.retired || []).filter((r) => r.gp >= 300 || r.hof || r.mvp || r.mine).sort((a, b) => b.pts - a.pts).slice(0, 10).map((r) => ({ n: r.n, t: r.ab, age: r.age, gp: r.gp, pts: r.pts, reb: r.reb, ast: r.ast, mvp: r.mvp, hof: r.hof }));
+		f.news = (snap.news || []).filter((t) => ST_NOTABLE.test(t) && !/^The books for|^Player development|Draft order set/.test(t)).slice(-40);
+		const u = snap.user || {}, fin = u.fin;
+		f.you = { team: name(u.tid), w: u.w, l: u.l, res: u.res || (H && H.res) || "", money: fin ? `${money(fin.rev)} in, ${money(fin.exp)} out, ${fin.rev - fin.exp >= 0 ? "a profit of " + money(fin.rev - fin.exp) : "a loss of " + money(fin.exp - fin.rev)}` : "", owner: stOwnerWord(snap.owner) };
+		const dp = snap.draft && snap.draft.picks;
+		if (dp && dp.length) f.draft = dp.slice(0, 5).map((p) => ({ n: p.n, t: p.ab, name: p.name, ovr: p.ovr, pot: p.pot }));
+	} else {
+		const ct = G.teams.find((t) => row(t.tid, S) && row(t.tid, S)[3] === 5);
+		f.champ = ct ? stFull(ct.tid) : H.champ;
+		f.teams = G.teams.filter((t) => row(t.tid, S)).map((t) => { const x = row(t.tid, S); return { n: stFull(t.tid), me: t.tid === G.userTid, w: x[1], l: x[2], rank: 0, conf: t.cid ? "West" : "East", res: ST_RES[x[3]] || "", prev: rec(row(t.tid, S - 1)) }; }).sort((a, b) => b.w - a.w);
+		f.awards = [["mvp", "MVP", H.line], ["fmvp", "Finals MVP"], ["dpoy", "Defensive Player of the Year"], ["roy", "Rookie of the Year"], ["six", "Sixth Man"], ["mip", "Most Improved"]].filter(([k]) => H[k]).map(([k, l, line]) => ({ a: l, n: H[k], ...(line ? { line } : {}) }));
+		f.all1 = H.all || []; f.all2 = H.all2 || []; f.alld = H.alld || []; f.allr = H.allr || [];
+		f.you = { team: stFull(G.userTid), w: +String(H.rec || "0").split(/[–-]/)[0] || 0, l: +String(H.rec || "0").split(/[–-]/)[1] || 0, res: H.res || "" };
+	}
+	if (H && H.as) f.allStar = `East ${H.as.sc[0]}, West ${H.as.sc[1]}. MVP: ${H.as.mvp}${H.as.three ? `. Three-point contest: ${H.as.three}` : ""}${H.as.dunk ? `. Dunk contest: ${H.as.dunk}` : ""}`;
+	if (!f.draft) { const d = (G.drafts || []).find((x) => x.s === S); if (d) f.draft = d.p.slice(0, 5).map((y) => ({ n: y[0], t: y[1], name: y[2] })); else if (G.season === S && ["regular", "playoffs", "draft"].includes(G.phase)) f.draftLater = true; }
+	const pv = stKept("preseason", S); if (pv && pv.tiers) f.preview = pv.tiers.flatMap((t) => t.tids.map((tid) => ({ n: name(tid), tier: t.name })));
+	const race = stKept("awardrace", S), last = race && race.cols && race.cols[race.cols.length - 1];
+	if (last) { f.race = Object.entries(last.top).map(([a, top]) => ({ a, top })); f.raceWhen = "week " + (Math.floor(last.day / 7) + 1); }
+	return stFit("yearbook", f, [(x) => { x.news = x.news && x.news.slice(-20); }, (x) => { delete x.preview; }, (x) => { x.series = x.series && x.series.filter((s) => s.r !== ROUND[1]); }, (x) => { x.news = []; }, (x) => { x.teams = x.teams.slice(0, 16); }]);
+}
+AIF.yearbook = (key) => stYearFacts(+key.split(":")[1]);
+const stYearKey = (S, kept) => `yearbook:${S}:${ST.ed[S] || (kept ? kept.ed : 1)}`;
+function stYearKeep(key, r) {
+	const [, s, ed] = key.split(":"), S = +s, kept = stKept("yearbook", S);
+	if (!r || r.st !== "done" || !r.text || (kept && kept.ed === +ed && kept.text === r.text)) return;
+	stPut("yearbook", S, { v: 1, s: S, ed: +ed, text: r.text, thin: !stKept("season", S), made: Date.now() });
+}
+ST_AUTO.yearbook = (key, r) => { stYearKeep(key, r); return '<p class="note">Kept in your yearbooks on this phone. League › History lists every season that has one.</p>'; };
+ST_SHOW.yearbook = (piece) => stFolded(piece.text, stLinker(piece.key));
+const stYearOpts = (S, thin) => ({ btn: "Write the yearbook", about: "", wait: "Writing the yearbook. It takes about half a minute…", by: "Written by Claude from this season's results, awards, playoffs, draft and news.", head: true, show: (r) => stFolded(r.text, stLinker(stYearKey(S), stYearNames(S))) });
+function stYearBox(S) {
+	const snap = stKept("season", S), kept = stKept("yearbook", S); stKept("preseason", S); stKept("awardrace", S);
+	if (snap === undefined || kept === undefined) return '<section class="st-yb"><h2 class="d">Yearbook</h2><p class="note">Looking for this season’s yearbook…</p></section>';
+	const key = stYearKey(S, kept), thin = !snap, H = G.history.find((h) => h.s === S);
+	if (!snap && !H) return "";
+	let body;
+	if (AI[key]) body = aiBox(key, stYearOpts(S, thin));
+	else if (kept && kept.ed === +key.split(":")[2]) body = `<div class="recap">${stFolded(kept.text, stLinker(key, stYearNames(S)))}<p class="note">Written by Claude from this season's facts. Kept in your yearbooks on this phone.</p></div><button class="btn alt" data-a="styb" data-s="${S}" data-new="1">Write a new edition</button><p class="note">A new edition replaces this one once it is finished.</p>`;
+	else body = `<button class="btn" data-a="styb" data-s="${S}">Write the yearbook</button><p class="note">${thin ? "This season was played before the game kept full season records, so this yearbook is thinner: the champion, the awards and every team's record, but no playoff bracket, news or retirements." : "Sends this season's results, awards, playoff series, draft, retirements and news to Claude, which writes a yearbook of the season. It is kept on this phone."}</p>`;
+	return `<section class="st-yb"><h2 class="d">Yearbook</h2>${body}</section>`;
+}
+ACTS.styb = (d) => {
+	const S = +d.s, id = G.id;
+	if (d.open) UI.sheet = { k: "season", s: S };
+	stNeed([["yearbook", S], ["season", S], ["preseason", S], ["awardrace", S]]).then(() => {
+		if (!G || G.id !== id) return;
+		const kept = stKept("yearbook", S);
+		if (d.new) ST.ed[S] = (kept ? kept.ed : 1) + 1; else if (!ST.ed[S]) ST.ed[S] = kept ? kept.ed : 1;
+		const key = stYearKey(S, kept);
+		if (!(kept && !d.new && !AI[key])) { stAsk(key); stWatch(key, (r) => stYearKeep(key, r)); }   // (already written: just show it)
+		stRender();
+	});
+};
+addSlot("history-season", (s) => stYearBox(s));
+// Home, after the Finals until the next season starts: the season that just ended.
+addSlot("home-top", () => {
+	if (!off() || !G.history[0] || G.history[0].s !== G.season) return "";
+	const S = G.season, kept = stKept("yearbook", S), key = stYearKey(S, kept), busy = AI[key] && aiBusy(AI[key]);
+	if (kept === undefined) return "";
+	return `<section><h2 class="d">The ${seasonName(S)} yearbook</h2>${kept ? `<p class="note">Kept in your yearbooks.</p><button class="btn alt" data-a="hist" data-s="${S}">Read the yearbook</button>` : busy ? `<p class="note">Claude is writing it now.</p><button class="btn alt" data-a="hist" data-s="${S}">Read it as it is written</button>` : `<p class="note">The season is over. Claude can write its yearbook: the champions, the awards, the draft, who retired and your season. It is kept on this phone.</p><button class="btn" data-a="styb" data-s="${S}" data-open="1">Write the yearbook</button>`}</section>`;
+});
+function stYearList() {
+	const rows = stList("yearbook"); if (!rows || !rows.size) return "";
+	const all = [...rows.values()].sort((a, b) => b.s - a.s);
+	return `<section><h2 class="d">Yearbooks <small>${all.length}</small></h2><p class="note">Every season with a yearbook, kept on this phone. Tap one to read it.</p><div class="list">${all.map((y) => `<button class="st-row" data-a="hist" data-s="${y.s}"><span><b>${esc(String(y.text || "").split("\n")[0].slice(0, 90))}</b><span class="sub">${seasonName(y.s)}${y.ed > 1 ? " · edition " + y.ed : ""}</span></span><span class="mute">›</span></button>`).join("")}</div></section>`;
+}
+
+window.STORIES = { ST, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts };

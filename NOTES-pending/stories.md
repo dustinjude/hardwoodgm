@@ -55,3 +55,40 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   a reload (back from IndexedDB), Remove with two taps, a deleted league dropping its pieces.
 - **On the phone**: play a few days, open a box score from Home › Last games, tap Write a game recap, then Keep. Go to
   League › History: the Scrapbook section at the bottom lists it; tap it to read it again.
+
+## C1 Season yearbook
+
+- **Kind** `yearbook` (`kinds/yearbook.mjs`): streamed prose, effort `low`, `maxChars` 9000. Prompt: a headline, then
+  five headed sections (the champions and their run; the awards and best players; rise and fall against the season
+  before; the draft and retirements; your season), 600 to 900 words; only the facts given; a missing fact is left out,
+  not guessed; the game's preseason tiers (when kept) are its projection; `NO_REAL` plus "No real-life titles, teams,
+  records or events either"; `PLAIN`.
+- **Facts** (`stYearFacts(S)`, `AIF.yearbook`), from the KEEP season snapshot: champion and Finals score, every series
+  (round, winner, loser, games), every team (record, conference rank, how far it went from the round codes, last
+  season's record from `t.hist`), the six awards (MVP with his line), All-League first and second teams, All-Defensive,
+  All-Rookie, the All-Star Game, the top 3 in six stat categories, league records set, retirees (300+ games, a Hall of
+  Famer, an MVP or yours; top 10 by points), the top 5 picks (snapshot, else `G.drafts`, else "the draft has not
+  happened yet"), notable news (`ST_NOTABLE`: trades, the title, 50-point games, retirements, the lottery, signings,
+  playoff results...; injuries are already out of the snapshot; last 40), your season with money (revenue, costs,
+  profit or loss) and the owner's mood in words (`stOwnerWord`: thrilled > 2.5, pleased > 0.5, mixed > -1.5, else
+  losing patience; fired). Also the game's preseason tiers (KEEP `preseason`, C5) and the last award race ladder (KEEP
+  `awardrace`, C9) when they exist. Trimmed by `stFit` (news to 20, then no tiers, no first-round series, no news,
+  16 teams). Measured: 2016 league, 9.4 KB.
+- **Thin seasons** (no snapshot: played before the groundwork): champion and every team's record and round from
+  `t.hist`, awards and All-League from the `G.history` row. The button's note says the yearbook will be thinner.
+- **Where**: the season sheet (League › History › a season, slot `history-season`), section "Yearbook": "Write the
+  yearbook"; and a Home card (slot `home-top`) from the end of the Finals until the next season starts ("The 2015–16
+  yearbook", which opens the season sheet and starts writing). League › History lists every season with a yearbook
+  (slot `league-bottom`, above the Scrapbook).
+- **Drawn**: headline and first section open, the other sections folded under their headings (`stFolded`); player
+  names the game knows link to their page, team names to their roster; unknown full names are logged (`ST.unknown`).
+- **Kept on its own** (`ST_AUTO.yearbook`, `stWatch`): KEEP `yearbook` [season] `{ v, s, ed, text, thin, made }` as
+  soon as it is finished, so it has no Keep button ("Kept in your yearbooks on this phone"). Once kept, the season sheet
+  shows it without asking again, with "Write a new edition" (key `yearbook:<season>:<edition>`), which replaces it
+  when finished. `ACTS.styb` reads the snapshot, yearbook, preview and race from KEEP first (`stNeed`).
+- **Test**: `tests/stories-yearbook.mjs` (in run-all): a full 2016 season, the Home card, the facts (snapshot fields,
+  draft still to come, size under 15 000), the folded drawing, links, the unknown-name log, KEEP, the History list, a
+  reload (no new call), a new edition, and a season without a snapshot (thin facts). `tests/fn-claude.mjs` case 10.
+- **On the phone**: finish a season (Play › Finish the playoffs). Home shows "The 2015–16 yearbook" › Write the
+  yearbook; it opens the season and writes for about half a minute. Later: League › History › Yearbooks, or tap the
+  season row.

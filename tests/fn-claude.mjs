@@ -213,6 +213,18 @@ for (const k of Object.keys(fn.KINDS)) {
 }
 check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 
+// 10. stories (builder 5): the story kinds' settings, shared rules and facts
+{
+	const rq = (k, f) => { const p = fn.request(k, f); return { p, c: p.messages[0].content, sys: p.system, K: fn.settings(k) }; };
+	const rules = (sys) => /share names with real NBA players/.test(sys) && /Plain text only/.test(sys);
+	let x = rq("yearbook", { season: "2015–16", nteams: 30, champ: "Golden State Warriors", finals: { w: "Golden State Warriors", l: "Cleveland Cavaliers", score: "4-2" }, series: [{ r: "Finals", w: "Golden State Warriors", l: "Cleveland Cavaliers", score: "4-2" }], teams: [{ n: "Boston Celtics", me: true, w: 48, l: 34, rank: 3, conf: "East", res: "lost in the first round", prev: "40-42" }], awards: [{ a: "MVP", n: "A Guard", t: "GSW", line: "30.1 pts, 5.4 reb, 6.7 ast" }], news: ["Trade: the Celtics get A Wing from the Nets for B Big."], retired: [{ n: "Old Center", t: "SAS", age: 39, gp: 1392, pts: 26496, reb: 15091, ast: 3832, hof: true }], you: { team: "Boston Celtics", w: 48, l: 34, res: "Lost in the first round", money: "$150M in, $140M out", owner: "pleased" } });
+	check("yearbook: low effort, streamed, room for a long piece", x.p.output_config.effort === "low" && x.K.stream && x.K.maxChars >= 8000 && !x.K.schema, x.K);
+	check("yearbook: keeps the shared rules and no real-life titles", rules(x.sys) && /No real-life titles/.test(x.sys) && /leave it out rather than guess/.test(x.sys), x.sys.slice(-300));
+	check("yearbook: facts carry the champion, Finals, standings, awards, retirements and your season", /Champion: Golden State Warriors\. Finals: Golden State Warriors beat Cleveland Cavaliers 4-2/.test(x.c) && /Boston Celtics \(your team\): 48-34, 3 in the East, lost in the first round; last season 40-42/.test(x.c) && /MVP: A Guard \(GSW\), 30\.1 pts/.test(x.c) && /Old Center, last with SAS, age 39: 1392 games, 26496 points/.test(x.c) && /Hall of Fame/.test(x.c) && /Your team: Boston Celtics, 48-34, Lost in the first round\. Money: \$150M in/.test(x.c), x.c);
+	check("yearbook: a season without a snapshot says so", /played before the game kept full season records/.test(rq("yearbook", { season: "1999–00", thin: true }).c));
+	check("stories kinds registered", ["yearbook"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+}
+
 api.close();
 console.log("ERRORS", JSON.stringify(errors));
 process.exit(errors.length ? 1 : 0);

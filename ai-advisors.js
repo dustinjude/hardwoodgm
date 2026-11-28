@@ -854,7 +854,7 @@ function AD_dbOrder() {
 	if (G.phase !== "regular" || G.day >= 15) all = G.teams.slice().sort((a, b) => dp(a) - dp(b) || (a.pf - a.pa) - (b.pf - b.pa));
 	else { const r = allRatings(); all = G.teams.slice().sort((a, b) => r[a.tid] - r[b.tid]); }
 	const r1 = seeds.size ? [...all.filter((t) => !seeds.has(t.tid)), ...all.filter((t) => seeds.has(t.tid))] : all;
-	const own = (o, rd) => { const k = G.picks.find((x) => x.y === y && x.r === rd && x.o === o); return k ? k.t : -1; };
+	const own = (o, rd) => { const k = G.picks.find((x) => x.y === y && x.r === rd && x.o === o); return k ? k.t : o; };   // as startDraft: no record, the team keeps its pick
 	return { order: [...r1.map((t) => own(t.tid, 1)), ...all.map((t) => own(t.tid, 2))], orig: [...r1, ...all].map((t) => t.tid), n: r1.length, from: 0, real: false, lot: opt("lot") !== "none" };
 }
 const AD_dbSlots = (o) => o.order.map((t, i) => (t === AD_me() && i >= o.from ? i : -1)).filter((i) => i >= 0);

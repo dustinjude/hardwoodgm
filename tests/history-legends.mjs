@@ -78,6 +78,17 @@ const once = await newsLike(/reaches 20,000 career points/); check(once.length =
 await ev(() => { const H = window.HG; H.playDays(999); H.playPlayoffs("all"); });
 const sr = await newsLike(/^Season record: /);
 check(sr.some((t) => /averaged [\d.]+ points a game in 1998–99, the best since this league began\. The old mark was 3, by Old Average in 1997–98\./.test(t)), "a season record makes the news", sr[0]);
+// Moving into 10th past someone is a pass too (the list keeps an eleventh), and the same pass is news once a season
+// even when two players trade places back and forth.
+const p10 = await ev(() => {
+	const H = window.HG, G = H.G, L0 = HI_list(), inTop = new Set(L0.map((e) => e[0])), p = G.players.filter((x) => x.tid >= 0 && !inTop.has("p" + x.id)).sort((a, b) => b.c[1] - a.c[1])[0];
+	const tenth = L0[9], set = (v) => { p.c[1] = v - (p.s[2] || 0); }, day = () => H.emit("dayEnd", G.day, "regular");
+	set(tenth[1] - 1); HI.top = HI_list().map((e) => e[0]);
+	set(tenth[1] + 1); day(); set(tenth[1] - 1); day(); set(tenth[1] + 1); day();
+	const lines = G.news.filter((x) => x.s === G.season && x.t.startsWith(`${p.n} passes `)).map((x) => x.t);
+	return { n: p.n, tenth: tenth[2], lines, rank: HI_list().findIndex((e) => e[0] === "p" + p.id) };
+});
+check(p10.rank === 9 && p10.lines.length === 1 && p10.lines[0].startsWith(`${p10.n} passes ${p10.tenth} for 10th on this league's career points list`), "moving into 10th is a pass, and the same pass is news once", JSON.stringify(p10));
 await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "home"; H.UI.nf = ""; H.render(); window.scrollTo(0, 0); });
 
 // ---------- an old save (old/v20): MIGRATIONS gives it G.legends ----------

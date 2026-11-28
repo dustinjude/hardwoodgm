@@ -114,9 +114,11 @@ const HI_SV = ["points", "rebounds", "assists"];
 const HI_MS = [[0, "points", [20000, 30000, 40000]], [1, "rebounds", [10000, 15000]], [2, "assists", [10000, 15000]]];
 const HI_cp = (p) => [p.c[1] + (p.s[2] || 0), p.c[2] + (p.s[3] || 0), p.c[3] + (p.s[4] || 0)];
 // This league's career points list: active players (free agents included) and the Hall of Fame, as History shows it.
-// Runs every day, so it keeps the best ten in one pass instead of sorting everyone.
+// Runs every day, so it keeps the best eleven in one pass instead of sorting everyone: the list is the top ten, and the
+// eleventh is there so that moving into 10th past someone is seen as a pass.
+const HI_TOPN = 10;
 function HI_list() {
-	const top = [], add = (k, v, n) => { if (top.length === 10 && v <= top[9][1]) return; let i = top.length; while (i > 0 && top[i - 1][1] < v) i--; top.splice(i, 0, [k, v, n]); if (top.length > 10) top.pop(); };
+	const N = HI_TOPN + 1, top = [], add = (k, v, n) => { if (top.length === N && v <= top[N - 1][1]) return; let i = top.length; while (i > 0 && top[i - 1][1] < v) i--; top.splice(i, 0, [k, v, n]); if (top.length > N) top.pop(); };
 	for (const p of G.players) if (p.tid >= -1) add("p" + p.id, p.c[1] + (p.s[2] || 0), p.n);
 	for (const h of G.hof || []) add("h" + h.n + "|" + h.y, h.pts, h.n);
 	return top;
@@ -147,9 +149,12 @@ on("dayEnd", (day, kind) => {
 	}
 	const L = HI_list(), prev = HI.top || [];
 	L.forEach((e, i) => {
-		if (e[0][0] !== "p") return; const was = prev.indexOf(e[0]); if (was >= 0 && was <= i) return;
+		if (i >= HI_TOPN || e[0][0] !== "p") return; const was = prev.indexOf(e[0]); if (was >= 0 && was <= i) return;
 		const passed = L.slice(i + 1).filter((f) => { const j = prev.indexOf(f[0]); return j >= 0 && (was < 0 || j < was); });
-		if (passed.length) news(`${e[2]} passes ${passed[0][2]} for ${ORD(i + 1)} on this league's career points list, with ${e[1].toLocaleString()}.`);
+		if (!passed.length) return;
+		// Two players close on the list can trade places back and forth: each pass of the same man is news once a season.
+		const lead = `${e[2]} passes ${passed[0][2]} for `;
+		if (!G.news.some((x) => x.s === G.season && x.t.startsWith(lead))) news(`${lead}${ORD(i + 1)} on this league's career points list, with ${e[1].toLocaleString()}.`);
 	});
 	HI.top = L.map((e) => e[0]);
 });

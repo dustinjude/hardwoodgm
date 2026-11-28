@@ -1682,16 +1682,19 @@ const AD_gmT = (key) => +String(key).split(":")[1] || 0;
 const AD_gmP = (p) => ({ id: p.id, ...pInfo(p, p.tid === -1 && p.ask != null ? userAsk(p) : null) });
 const AD_gmPk = (k) => ({ k: pkKey(k), l: pkLabel(k) });
 // The game's lookups for a question: teams and players it names, the position and topic it asks about.
+// Names as typed on a phone: any case, accents left off (Jokic for Jokić), curly or straight apostrophes, possessives
+// ("the Kings' roster", "Harden's contract") and punctuation all match.
+const AD_norm = (x) => ` ${String(x || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’`]s\b/g, "").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim()} `;
 function AD_gmLook(q) {
-	const me = AD_me(), s = ` ${String(q || "").toLowerCase()} `, words = s.replace(/[^\p{L}\p{N}' ]/gu, " "), has = (w) => new RegExp(`\\b${w}`, "i").test(words);
-	const teams = G.teams.filter((t) => t.tid !== me && (words.includes(` ${t.name.toLowerCase()} `) || words.includes(` ${t.name.toLowerCase()}s `) || words.includes(` ${t.region.toLowerCase()} `) || new RegExp(`\\b${t.ab}\\b`).test(q))).slice(0, 2);
-	const last = (p) => p.n.split(" ").slice(-1)[0].toLowerCase(), pool = G.players.filter((p) => p.tid >= -1);
+	const me = AD_me(), words = AD_norm(q), has = (w) => new RegExp(`\\b${w}`, "i").test(words);
+	const teams = G.teams.filter((t) => t.tid !== me && (words.includes(AD_norm(t.name)) || words.includes(AD_norm(t.name + "s")) || words.includes(AD_norm(t.region)) || new RegExp(`\\b${t.ab}\\b`).test(q))).slice(0, 2);
+	const last = (p) => AD_norm(p.n).trim().split(" ").slice(-1)[0], pool = G.players.filter((p) => p.tid >= -1);
 	const byLast = new Map(); for (const p of pool) { const l = last(p); byLast.set(l, byLast.has(l) ? null : p); }
-	const players = pool.filter((p) => words.includes(` ${p.n.toLowerCase()} `) || (last(p).length >= 4 && byLast.get(last(p)) === p && words.includes(` ${last(p)} `))).slice(0, 4);
+	const players = pool.filter((p) => words.includes(AD_norm(p.n)) || (last(p).length >= 4 && byLast.get(last(p)) === p && words.includes(` ${last(p)} `))).slice(0, 4);
 	const pos = has("guard|point|ball.?handler|shooter") ? "G" : has("center|big|rim|post|rebound") ? "C" : has("forward|wing") ? "F" : "";
 	const tradeQ = has("trade|deal|acquire|target|get |swap|upgrade") || players.some((p) => p.tid >= 0 && p.tid !== me) || teams.length > 0, signQ = has("sign|free.?agent|cap|room|afford|money|budget|contract");
 	const look = [], out = {};
-	if (teams.length) { out.teams = teams.map((t) => ({ name: tFull(t), w: t.w, l: t.l, rank: confRank(t), pay: AD_r1(payroll(t.tid)), roster: sortRoster(t.tid).map((p) => ({ ...AD_gmP(p), value: AD_r1(asset(p)) })), picks: tradablePicks(t.tid).map(AD_gmPk) })); look.push(...teams.map((t) => `the ${t.name}' roster`)); }
+	if (teams.length) { out.teams = teams.map((t) => ({ name: tFull(t), w: t.w, l: t.l, rank: confRank(t), pay: AD_r1(payroll(t.tid)), roster: sortRoster(t.tid).map((p) => ({ ...AD_gmP(p), value: AD_r1(asset(p)) })), picks: tradablePicks(t.tid).map(AD_gmPk) })); look.push(...teams.map((t) => `the ${t.name}${/s$/i.test(t.name) ? "'" : "'s"} roster`)); }
 	if (players.length) { out.players = players.map((p) => ({ ...AD_gmP(p), where: AD_where(p), value: p.tid >= 0 ? AD_r1(asset(p)) : null, r: RLAB.filter(([, k]) => p.r[k] != null).map(([l, k]) => [l, p.r[k]]), style: styleOf(p).map(([l]) => l), inj: p.inj ? `${p.inj} games (${p.injN || "injury"})` : "" })); look.push(...players.map((p) => p.n)); }
 	if (signQ || pos || !tradeQ) {
 		const fa = G.players.filter((p) => p.tid === -1 && p.ask != null && AD_fits(p, pos)).sort((a, b) => b.ovr - a.ovr).slice(0, 10);
@@ -1797,7 +1800,7 @@ addSlot("ask-box", () => {
 	return `<section><h2 class="d">Ask your assistant GM</h2><p class="note">Ask about your roster, the cap, free agents or trade targets. The game looks up the teams and players you name, and checks every trade or signing suggested before it becomes a button. Your question and your team's facts go to Claude.</p>
 	<div class="row"><input type="text" id="askq" maxlength="300" placeholder="Who could fix our defense under $10M?" value="${esc(UI.askQ || "")}" aria-label="Your question"><button class="btn go" style="width:auto" data-a="askgm">Ask</button></div>
 	${conv ? `<p class="note">Follow-up questions include your last three exchanges. <button class="linkbtn" data-a="adgmnew">Start a new conversation</button></p>` : ""}
-	${asks.map((a) => `<p class="note" style="margin-top:12px"><b>You asked:</b> ${esc(a.q)}</p>${aiBox(a.key, { btn: "Try again", about: "", wait: "Looking things up and thinking it over…", by: "Claude, from your league's facts and the game's lookups. Every button was checked by the game.", show: AD_gmShow(a.key) })}`).join("")}</section>`;
+	${asks.map((a) => `<p class="note" style="margin-top:12px"><b>You asked:</b> ${esc(a.q)}</p>${aiBox(a.key, { btn: "Try again", about: "", wait: (AD_GM.look[a.key] || []).length ? `The game looked up ${AD_GM.look[a.key].join(", ")}. Thinking it over…` : "Thinking it over…", by: "Claude, from your league's facts and the game's lookups. Every button was checked by the game.", show: AD_gmShow(a.key) })}`).join("")}</section>`;
 });
 
 /* ---------- test hooks ---------- */

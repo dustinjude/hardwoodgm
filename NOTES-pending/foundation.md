@@ -166,7 +166,7 @@ seasons: readers must handle `undefined` and fall back to `G.history`.
   news:   ["…", …],                                        // this season's lines, oldest first, injuries left out,
                                                            //   up to 400 (collected past the 150-line G.news cap)
   user:   { tid, ab, w, l, res, fin: { s, rev, exp, tax, cash } | null },
-  owner:  { w, p, m, yrs, total, fired },                  // after this season's review
+  owner:  { w, p, m, g, yrs, total, fired },               // after this season's review; total = ownerTot + money again under Shoestring
   draft:  null → { lot: [{ tid, seed, pick, w, l }], order: [tid per pick], picks: null → [{ n, tid, ab, name, ovr, pot }] }
                                                            //   lot = lottery teams (seed/pick from 1); filled at
                                                            //   draftStart and draftEnd (not for fantasy drafts)

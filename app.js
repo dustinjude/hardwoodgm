@@ -1785,7 +1785,7 @@ function seasonSnap(S, champ, gone) {
 		finals: fs ? { w: fs.w, l: fs.l, wins: [Math.max(fs.wa, fs.wb), Math.min(fs.wa, fs.wb)] } : null,
 		series, teams, awards, history: H ? JSON.parse(JSON.stringify(H)) : null, leaders, records, retired, news,
 		user: { tid: G.userTid, ab: u.ab, w: u.w, l: u.l, res: G.ures || "", fin: fin ? { ...fin } : null },
-		owner: { w: o.w, p: o.p, m: o.m, yrs: o.yrs, total: Math.round((o.w + o.p + o.m) * 100) / 100, fired: !!G.fired },
+		owner: { w: o.w, p: o.p, m: o.m, g: o.g || 0, yrs: o.yrs, total: Math.round((ownerTot(o) + (chalOn("thrift") ? o.m : 0)) * 100) / 100, fired: !!G.fired },
 		draft: null
 	};
 	LASTSNAP = { id: G.id, s: S, x: snap }; KEEP.put("season", S, snap); return snap;

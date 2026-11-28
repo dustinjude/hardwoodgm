@@ -308,8 +308,10 @@ function HI_revData(S) {
 	return null;
 }
 function HI_ownerLine(o, own) {
-	if (own) return own; if (!o) return "";
-	const t = o.total != null ? o.total : o.w + o.p + o.m;
+	// The captured lines may hold only the owner's goals review (front office): then the mood verdict goes first.
+	if (own && /The owner (is|has) /.test(own)) return own; if (!o) return own || "";
+	const t = o.total != null ? o.total : ownerTot(o) + (chalOn("thrift") ? o.m : 0);
+	if (own) return `${HI_ownerLine(o, "")} ${own}`;
 	return t < -2.5 ? "The owner is furious with how things are going." : t < -1.5 ? "The owner is losing patience. Your job is at risk." : t < 0 ? "The owner wants to see more from the team." : t < 1.5 ? "The owner is satisfied with the season." : "The owner is thrilled with the job you are doing.";
 }
 function HI_review(S) {

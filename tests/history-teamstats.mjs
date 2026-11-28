@@ -97,6 +97,9 @@ check(po.ok && po.teams === 16 && po.rg && po.phase === "draft", "playoff games 
 await teamsTab();
 const pt = await ev(() => { const b = document.querySelector('.hi-ts [data-a="hitspo"][data-k="1"]'); if (b) b.click(); const t = document.querySelector(".hi-ts"); return { has: !!b, rows: t ? t.querySelectorAll("tr").length - 1 : 0, h: t ? t.querySelector("h2").textContent : "" }; });
 check(pt.has && pt.rows === 16 && /2015–16 · playoffs/.test(pt.h), "in the offseason the table still shows 2015-16, with a Playoffs choice", JSON.stringify(pt));
+// With Playoffs chosen, a team that missed the playoffs still opens its full line (from its team page): the regular season.
+const np = await ev(() => { const H = window.HG, G = H.G, t = G.teams.find((x) => !(G.tstat.p[x.tid] && G.tstat.p[x.tid][0])); H.act("hits", { tid: String(t.tid) }); const s = document.querySelector(".sheet"), h = s ? s.querySelector("h2").textContent : ""; H.UI.sheet = null; H.render(); return h; });
+check(/regular season/.test(np), "a team with no playoff games opens its regular-season line while Playoffs is chosen", np);
 await ev(() => { document.querySelector('.hi-ts [data-a="hitspo"][data-k="0"]').click(); });
 const kp = await ev(async () => { const x = await window.HG.KEEP.get("tstats", 2016); return x && x.r.filter(Boolean).length === 30 && x.p.filter(Boolean).length === 16; });
 check(kp, "the finished season is kept in KEEP (tstats, 2016)");
@@ -129,6 +132,10 @@ const ov = await ev(() => { const H = window.HG, G = H.G; H.playDays(10); H.UI.s
 const want2 = [ov.g.reduce((a, b) => a + b, 0) / 2, ov.wl.reduce((a, b) => a + b, 0) / 2];
 check(ov.part === 2 && ov.s === 2004 && Math.max(...ov.g) <= 10 && ov.note.includes(`These numbers count ${want2[0]} of the ${want2[1]} games played`), "old/v20 save: counts from the update and says how many games it covers", JSON.stringify({ part: ov.part, want2 }));
 await ev(() => { const s = document.querySelector(".hi-ts"); window.scrollTo(0, s.getBoundingClientRect().top + window.scrollY - 70); }); await shot("f12-old");
+
+// ---------- an invented-player league: no Real column, and the note does not mention one ----------
+const fk = await ev(() => { const H = window.HG; localStorage.clear(); H.newGame(2016, 0, { fake: true }); H.playDays(6); H.UI.sheet = null; H.UI.tab = "league"; H.UI.league = "teams"; H.UI.keepScroll = false; H.render(); const s = document.querySelector(".hi-ts"); return s ? { heads: [...s.querySelectorAll("th")].map((x) => x.textContent), note: s.querySelectorAll(".note")[0].textContent } : null; });
+check(fk && !fk.heads.includes("Real") && !/Real is/.test(fk.note) && /^Pace is trips down the floor \(possessions\) a game\. Offense/.test(fk.note), "invented players: no Real column and no word of one", JSON.stringify(fk));
 
 console.log("FAILS", JSON.stringify(fails));
 console.log("ERRORS", JSON.stringify([...errors, ...fails.map((f) => "FAIL " + f)]));

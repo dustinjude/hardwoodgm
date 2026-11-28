@@ -619,7 +619,7 @@ function HI_tsTable() {
 	return `<section class="hi-ts"><h2 class="d">Team stats <small>${seasonName(G.season)} · ${po ? "playoffs" : "regular season"}</small></h2>
 	<div class="chips">${HI_TSV.map((v) => `<button class="chip" aria-pressed="${v[0] === V[0]}" data-a="hitsm" data-k="${v[0]}">${v[1]}</button>`).join("")}</div>
 	${hasPo ? `<div class="chips">${[[0, "Regular season"], [1, "Playoffs"]].map(([v, l]) => `<button class="chip" aria-pressed="${!!po === !!v}" data-a="hitspo" data-k="${v}">${l}</button>`).join("")}</div>` : ""}
-	<p class="note">${V[2]} Tap a column to sort, or a team for its full line.</p>
+	<p class="note">${cols.some((c) => c[1] === "real") ? V[2] : V[2].replace("; Real is the real team's pace that season.", ".")} Tap a column to sort, or a team for its full line.</p>
 	${T.part === 1 ? '<p class="note">Adding this season\'s earlier games from the box scores on this device…</p>' : gm ? `<p class="note">These numbers count ${gm[0]} of the ${gm[1]} games played: games from before this page arrived were not all kept on this device.</p>` : ""}
 	${planGap ? '<p class="note">Game plans are counted from when this page arrived.</p>' : ""}
 	<div class="scroll"><table class="hi-tst"><tr><th>Team</th>${cols.map((c, i) => `<th><button class="thb" data-a="hitssort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${rows.map((x) => `<tr data-a="hits" data-tid="${x.t.tid}" class="${x.t.tid === G.userTid ? "me" : ""}"><td>${tname(x.t)}</td>${cols.map((c) => cell(x, c)).join("")}</tr>`).join("")}</table></div></section>`;
@@ -647,7 +647,11 @@ const HI_paceWord = (r, n) => (r === 1 ? "the fastest" : r === n ? "the slowest"
 function HI_tsSummary(A, x) { return { off: HI_rank(A, x, "me.rtg", 1), def: HI_rank(A, x, "op.rtg", -1), pace: HI_rank(A, x, "pace", 1) }; }
 SHEETS.hits = (s) => {
 	const tid = +s.tid, t = team(tid), T = G.tstat; if (!t || !T || T.s !== G.season) return "";
-	const po = !!HI.tsPo && T.p.some((y) => y && y[0]), A = HI_tsAll(po), x = A && A.rows.find((y) => y.t.tid === tid); if (!x) return "";
+	// The playoff numbers when the table shows the playoffs, unless this team has played no playoff games (its team page
+	// links here too): then the regular season.
+	let po = !!HI.tsPo && T.p.some((y) => y && y[0]), A = HI_tsAll(po), x = A && A.rows.find((y) => y.t.tid === tid);
+	if (!x && po) { po = false; A = HI_tsAll(false); x = A && A.rows.find((y) => y.t.tid === tid); }
+	if (!x) return "";
 	const c = x.c, sm = HI_tsSummary(A, x), w = HI_tsWords(A, x), rp = HI_realPace(tid, G.season), cap = (z) => z.charAt(0).toUpperCase() + z.slice(1);
 	const pl = (keys, from, names) => keys.map((k, i) => [names[k], c.plan[from + i]]).filter((y) => y[1] > 0).sort((a, b) => b[1] - a[1]).map(([l, v], i) => `${l} ${v}${i ? "" : ` game${v === 1 ? "" : "s"}`}`).join(", ");
 	const line = (r) => { const own = HI_rank(A, x, "me." + r[1], r[2] || 1), opp = HI_rank(A, x, "op." + r[1], -r[2] || 1); return `<tr><td>${r[0]}</td><td><b>${HI_fx(c.me[r[1]], r[3], r[4])}</b></td><td>${ORD(own)}</td><td>${HI_fx(c.op[r[1]], r[3], r[4])}</td><td>${ORD(opp)}</td></tr>`; };

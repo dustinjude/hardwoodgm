@@ -27,8 +27,17 @@ check(s1.rec === 0 && s1.recG === 6, "no record news in the league's first seaso
 check(s1.L && Array.isArray(s1.L.ab[1998]) && s1.L.ab[1998].length === 29 && s1.L.since === null, "G.legends: this season's abbreviations kept", JSON.stringify(s1.L && s1.L.ab[1998] && s1.L.ab[1998].slice(0, 4)));
 const cr = (s1.L.ret[String(s1.tid)] || []).find((r) => r[1] === "Michael Jordan");
 check(s1.gone && cr && cr[2] === cu.gp && cr[6] === 1998 && cr[7] === 1998 && cr[8] >= 800, "a retired franchise great is kept with his real games for the team", JSON.stringify(cr));
-const pruned = Object.values(s1.L.ret).every((l) => l.length <= 20) && Object.keys(s1.L.ret).length >= 5;
-check(pruned, "retired players kept per franchise: at most the top five in each stat", JSON.stringify(Object.values(s1.L.ret).map((l) => l.length)));
+// (how many franchises have a retiree after one season is random: 4 to 8 in twelve runs)
+check(Object.keys(s1.L.ret).length >= 1 && Object.values(s1.L.ret).every((l) => l.length >= 1 && l.length <= 20), "retired players are kept per franchise", JSON.stringify(Object.values(s1.L.ret).map((l) => l.length)));
+// The pruning itself, checked directly: thirty made-up retirees of one franchise; the top five in each stat stay
+// (twenty at most) and the rest go.
+const pr = await ev(() => {
+	const L = { ret: {}, hon: {} }, rows = [];
+	for (let k = 0; k < 30; k++) { const a = [100 + k, (k * 37) % 1000, (k * 53) % 700, (k * 71) % 500, 2000, 2010]; rows.push([9e6 + k, ...a]); HI_keep(L, 0, { id: 9e6 + k, n: "Made Up " + k, gen: true }, a); }
+	const kept = new Set(L.ret["0"].map((r) => r[0])), top = HI_STATS.every(([, i]) => rows.slice().sort((x, y) => y[1 + i] - x[1 + i]).slice(0, HI_LN).every((r) => kept.has(r[0])));
+	return { n: kept.size, top };
+});
+check(pr.n <= 20 && pr.n < 30 && pr.top, "retired players kept per franchise: at most the top five in each stat", JSON.stringify(pr));
 
 // ---------- the season in review offers Honor him for him ----------
 await ev(() => { window.HG.render(); });

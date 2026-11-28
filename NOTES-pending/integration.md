@@ -201,3 +201,13 @@ engine-fa failed in about 1 run in 8 here and 2 in 16 on the merge commit itself
   than about 45 plays gave 16 good lines before the last bad one was read, so 3 were dropped, not 4. The game is right.
 - Fix: the stand-in sends at most ten good lines, and a new check sends 20 good lines and expects 16 kept.
 - Test: stories-radio passes 10 runs in a row (11 kept, 4 dropped each time).
+
+### Full regression 2: history-legends flaked once ("retired players kept per franchise: at most the top five …")
+
+- Cause: the check also required retirees from at least five franchises after the 1998 season. Retirement is random
+  and rarer with the engine's new odds (P1/R4): 4 to 8 franchises in twelve runs, so 3 runs in 12 failed. And with one
+  or two retirees a franchise, the pruning it was named for was never exercised.
+- Fix: the season check is now "retired players are kept per franchise" (at least one franchise, 1 to 20 each; Michael
+  Jordan is made to retire, so there is always one), and the pruning is checked directly: thirty made-up retirees of
+  one franchise through `HI_keep` leave at most twenty, including the top five in each stat.
+- Test: history-legends passes 10 runs in a row (14 of 30 kept each time).

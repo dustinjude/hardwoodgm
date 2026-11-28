@@ -1253,11 +1253,13 @@ on("liveTick", (L, e) => {
 	for (const l of C.lines) if (l.at === L.pos - 1) feed.insertAdjacentHTML("afterbegin", stRadioLine(l));
 	if (L.pos - 1 === C.st.from || L.pos >= L.ev.length) stRadioStatus();
 });
+// Why a call did not come, in the live sheet's own words (the box score's call uses the usual reply box).
+const ST_RADIO_WHY = { declined: "The announcer passed on this one. Nothing in your league changed.", budget: "Today's Claude budget is used up. It comes back tomorrow.", signin: "Your sign-in to the site has run out. Reload the page after the game to sign in again; your league is saved.", offline: "You're offline. The radio call needs a connection.", cut: "The radio call was cut short." };
 function stRadioStatusText(L) {
 	const key = stRadioKey(L.i), r = AI[key];
 	if (!r) return "";
 	if (aiBusy(r)) return "The announcer is getting ready…";
-	if (r.st !== "done") return "The radio call couldn't be put together just now.";
+	if (r.st !== "done") return ST_RADIO_WHY[r.st] || "The radio call couldn't be put together just now.";
 	const C = stRadioCheck(r.data, L.i); if (!C || !C.lines.length) return "The announcer had nothing to add to this one.";
 	if (L.done || L.pos >= L.ev.length) return `The call is over: ${C.lines.length} lines.`;
 	// (never say when the call starts or which stretch it is: a call that starts early would give away a blowout)

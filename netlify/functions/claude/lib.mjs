@@ -68,10 +68,10 @@ export const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 
 // and the day's total is one listing. When Blobs is not available (local testing, an outage) it is kept in memory for
 // this function instance instead: a softer cap, but never no cap.
 const mem = new Map();   // day -> dollars
-let blobs;               // undefined: not tried yet; null: not available
+// Opened on every call, not kept: getStore reads the Blobs token from the invocation's context when it is called, and a
+// warm instance serves many invocations. Opening a store is cheap (no request); null when Blobs is not configured.
 function spendStore() {
-  if (blobs === undefined) { try { blobs = getStore({ name: 'claude-spend', consistency: 'strong' }); } catch { blobs = null; } }
-  return blobs;
+  try { return getStore({ name: 'claude-spend', consistency: 'strong' }); } catch { return null; }
 }
 export async function spentToday(now) {
   const day = today(now), s = spendStore();
@@ -93,5 +93,5 @@ export async function addSpend(usd, now) {
   mem.set(day, (mem.get(day) || 0) + usd);
   if (mem.size > 7) mem.delete(mem.keys().next().value);
 }
-// For tests: forget the in-memory total and whether Blobs was found.
-export function resetSpend() { mem.clear(); blobs = undefined; }
+// For tests: forget the in-memory total (as a new function instance would).
+export function resetSpend() { mem.clear(); }

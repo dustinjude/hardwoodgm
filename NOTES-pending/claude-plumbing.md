@@ -71,7 +71,9 @@ token per three characters sent.
 Stored in Netlify Blobs, site-wide store `claude-spend` (strong consistency), one empty entry per reply keyed
 `<YYYY-MM-DD>/<cost in millionths of a dollar, 9 digits>-<ms>-<random>`. Adding never rewrites a shared entry (Blobs is
 last-write-wins), and the day's total is one `list({ prefix })` that sums the keys. The store is shared by production
-and deploy previews, which is what a spending cap wants. If `getStore` or a call fails (no Blobs environment, an
+and deploy previews, which is what a spending cap wants. The store is opened with `getStore` on every call, never kept
+in a module variable: it reads the Blobs token from the invocation's context when it is called, and a warm instance
+serves many invocations (independent check). If `getStore` or a call fails (no Blobs environment, an
 outage), the total is kept in memory for that function instance: softer, never no cap. Old days' entries are never
 read again; they are tiny, but can be cleared with `netlify blobs:delete` if ever wanted.
 

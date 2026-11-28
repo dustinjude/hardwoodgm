@@ -52,3 +52,26 @@ addSlot("trade-bar", (tid, c) => {
 	const tone = c.ok ? "ok" : c.why === "value" ? OF_tone(c) : "no";
 	return `<div class="of-bar" id="of-bar"><p class="of-deal"><span class="mute">You send</span> ${OF_short("A")} <span class="mute">· you get</span> ${OF_short("B")}</p><div class="of-bar-row"><div class="of-bar-v">${OF_meter(c, true)}<b class="of-tone-${tone}">${esc(OF_barWords(c))}</b></div><button class="btn go" data-a="trade" ${c.ok ? "" : "disabled"}>Make this trade</button></div></div>`;
 });
+
+/* ---------- draft-day trades (F6) ----------
+   Picks not yet made can be traded during the draft (pickOpen, app.js); the trade screen values them by their exact
+   slot and the draft order follows the trade (syncDraft). This box on the Draft screen opens the trade screen with a
+   pick already ticked: one of yours to trade away, or another team's to trade up for. */
+function OF_tradePick(key) {
+	const k = pkFind(key); if (!k || !pickOpen(k)) return;
+	UI.block = null; UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = [];
+	if (k.t === G.userTid) UI.tradePA = [key]; else { UI.tradeTid = k.t; UI.tradePB = [key]; }
+	UI.tab = "moves"; UI.moves = "trade"; UI.keepScroll = false;
+}
+ACTS.of_dd = () => { UI.ofDD = !UI.ofDD; };
+ACTS.of_trpick = (d) => { OF_tradePick(d.k); };
+addSlot("draft-top", (live) => {
+	if (!live || !draftOn()) return "";
+	const d = G.draft, rows = []; let others = 0;
+	for (let i = d.i; i < d.order.length && rows.length < 12; i++) {
+		const k = G.picks.find((x) => x.y === G.season && x.r === (i < d.n ? 1 : 2) && x.o === d.orig[i]); if (!k) continue;
+		const mine = k.t === G.userTid; if (!mine && (others >= 6 || i >= d.n)) continue; if (!mine) others++;
+		rows.push(`<div class="${mine ? "of-mine" : ""}"><span><b>No. ${i + 1}</b> ${mine ? "Your pick" : esc(team(k.t).region + " " + team(k.t).name)}${k.o !== k.t ? ` <span class="sub" style="display:inline">via ${esc(team(k.o).ab)}</span>` : ""}<span class="sub">${i === d.i ? "on the clock" : `${i - d.i} pick${i - d.i === 1 ? "" : "s"} away`}${i < d.n ? "" : " · round 2"}</span></span><button class="btn ${mine ? "go" : "alt"}" data-a="of_trpick" data-k="${pkKey(k)}">${mine ? "Trade this pick" : "Ask about it"}</button></div>`);
+	}
+	return `<section class="of-dd"><p class="note"><b>Picks can be traded until they are made.</b> A pick's price goes by its exact slot: No. 3 is worth far more than No. 14. <button class="linkbtn" data-a="of_dd">${UI.ofDD ? "Hide picks" : "Trade a pick"}</button></p>${UI.ofDD ? `<div class="list">${rows.join("") || '<div class="mute">No picks left to trade.</div>'}</div>` : ""}</section>`;
+});

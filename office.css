@@ -20,3 +20,7 @@
 .of-bar-v b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .of-bar .btn { flex: none; width: auto; }
 #app:has(.of-bar) .toast { bottom: 150px; }
+
+/* draft-day trades */
+.of-dd .list .btn { flex: none; min-width: 132px; }
+.of-mine { background: color-mix(in srgb, var(--accent) 10%, transparent); }

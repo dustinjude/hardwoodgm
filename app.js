@@ -159,16 +159,56 @@ function genPlayer(ovr, pot, a, tid, slot, rookie) {
 }
 const mkPicks = (y) => G.teams.flatMap((t) => [1, 2].map((r) => ({ y, r, o: t.tid, t: t.tid })));
 const pkKey = (k) => k.y + "-" + k.r + "-" + k.o, pkFind = (key) => G.picks.find((k) => pkKey(k) === key);
-const pkLabel = (k) => `${k.y} ${k.r === 1 ? "1st" : "2nd"}-round pick${k.o !== k.t ? " (from " + team(k.o).ab + ")" : ""}`;
-const pkShort = (k) => `${k.y} ${k.r === 1 ? "1st" : "2nd"}`;
-const pickOpen = (k) => k.y > G.season || !off();
-const tradablePicks = (tid) => G.picks.filter((k) => k.t === tid && pickOpen(k)).sort((a, b) => a.y - b.y || a.r - b.r);
-let PV = { key: "", order: [] };
+// During the draft, a pick of this draft has its exact slot: its index in G.draft.order (orig lists the original team
+// of every slot, round one first). -1 for any other pick, or when no regular draft is on.
+const draftOn = () => G.phase === "draft" && !!G.draft && !G.draft.fantasy && Array.isArray(G.draft.orig);
+const draftSlot = (k) => (!draftOn() || k.y !== G.season ? -1 : k.r === 1 ? G.draft.orig.slice(0, G.draft.n).indexOf(k.o) : G.draft.orig.indexOf(k.o, G.draft.n));
+const pkLabel = (k) => { const s = draftSlot(k), from = k.o !== k.t ? "from " + team(k.o).ab : ""; return `${k.y} ${k.r === 1 ? "1st" : "2nd"}-round pick${s >= 0 || from ? ` (${[s >= 0 ? "No. " + (s + 1) : "", from].filter(Boolean).join(", ")})` : ""}`; };
+const pkShort = (k) => { const s = draftSlot(k); return s >= 0 ? `No. ${s + 1} pick` : `${k.y} ${k.r === 1 ? "1st" : "2nd"}`; };
+// Picks that can change hands: future drafts, this season's draft outside the offseason, and during the draft the
+// picks not yet made.
+const pickOpen = (k) => { if (k.y > G.season || !off()) return true; const s = draftSlot(k); return s >= 0 && s >= G.draft.i; };
+const tradablePicks = (tid) => G.picks.filter((k) => k.t === tid && pickOpen(k)).sort((a, b) => a.y - b.y || a.r - b.r || draftSlot(a) - draftSlot(b));
+// After a pick changes hands during the draft, the draft order follows it (the board then shows "via").
+function syncDraft() { if (!draftOn()) return; const d = G.draft; for (let i = d.i; i < d.order.length; i++) { const k = G.picks.find((x) => x.y === G.season && x.r === (i < d.n ? 1 : 2) && x.o === d.orig[i]); if (k) d.order[i] = k.t; } }
+/* What a draft pick is worth in a trade, in the same units as asset(). A first-round pick is priced from where it will
+   probably land: SLOTV(slot), slot 1 = first pick, about 58 for No. 1, 25 for No. 6, 12 for No. 11, 7 for No. 15 and 3
+   at the end of the round. The slot comes from the original team's place among all teams, worst first (team rating,
+   with this season's record mixed in as the season goes on), and is pulled toward an average pick the further away
+   the draft is, since rosters change and the lottery decides the top three. Picks two or more drafts away are also
+   discounted a little. During the draft a pick is worth its exact slot. Second-round picks are worth 1. */
+const SLOTV = (s) => 3 + 55 * Math.exp(-(s - 1) / 5.5);
+const SLOTAVG = (n) => { let t = 0; for (let s = 1; s <= n; s++) t += SLOTV(s); return t / n; };
+let PV = { key: "" };
+// Teams from worst to best: "now" for the next draft (rating, then record as the season goes on), "later" for drafts
+// after that (rating only). Worked out once a day.
+function pickOrders() {
+	const key = G.season + "|" + G.day + "|" + G.phase + "|" + (G.faDay || 0) + "|" + G.teams.length; if (PV.key === key) return PV;
+	const R = allRatings(), w = G.phase === "regular" ? clamp(G.day / Math.max(1, (G.sched || []).length / 2), 0, 1) : G.phase === "playoffs" ? 1 : 0;
+	const order = (f) => G.teams.map((t) => [t.tid, f(t)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+	PV = { key, now: order((t) => w * (pct(t) + (t.pf - t.pa) / 1e6) + (1 - w) * R[t.tid] / 100), later: order((t) => R[t.tid] / 100), avg: SLOTAVG(G.teams.length) };
+	return PV;
+}
+// Where a pick stands: { exact, slot (1 = first pick of its round), used } during the draft, otherwise { slot (projected,
+// 1 = first), t (seasons until its draft), c (how much the projection counts), disc }.
+function pickInfo(k) {
+	const s = draftSlot(k); if (s >= 0) return { exact: true, slot: s + 1 - (k.r === 2 ? G.draft.n : 0), no: s + 1, used: s < G.draft.i };
+	const played = G.phase === "regular" ? clamp(G.day / Math.max(1, (G.sched || []).length), 0, 1) : G.phase === "playoffs" ? 1 : 0;
+	const t = Math.max(0, off() ? k.y - G.season : k.y - G.season + 1 - played), P = pickOrders(), o = (t <= 1 ? P.now : P.later).indexOf(k.o);
+	return { exact: false, slot: o < 0 ? (G.teams.length + 1) / 2 : o + 1, t, c: (opt("lot") === "none" ? .95 : .85) * Math.exp(-.55 * t), disc: t <= 1 ? 1 : Math.max(.6, 1 - .12 * (t - 1)) };
+}
 function pickVal(k) {
-	if (k.r === 2) return 1; if (k.y !== G.season) return k.y > G.season + 1 ? 8 : 10;
-	const key = G.season + "|" + G.day + "|" + G.phase;
-	if (PV.key !== key) PV = { key, order: G.day >= 15 ? standings().reverse().map((t) => t.tid) : allRatings().map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]) };
-	const o = PV.order.indexOf(k.o); return o < 3 ? 45 : o < 8 ? 24 : o < 14 ? 12 : o < 22 ? 7 : 4;
+	if (k.r === 2) return 1;
+	const P = pickInfo(k); if (P.exact) return SLOTV(P.slot);
+	return P.disc * (P.c * SLOTV(P.slot) + (1 - P.c) * pickOrders().avg);
+}
+// Where a pick will probably land, in a few words (trade screen, draft-day trades).
+function pkProj(k) {
+	const P = pickInfo(k); if (P.exact) { const n = P.no - 1 - G.draft.i; return P.used ? "already made" : n === 0 ? "on the clock now" : `${n} pick${n === 1 ? "" : "s"} away`; }
+	if (k.r === 2) return "";
+	const q = P.slot * 30 / G.teams.length;
+	if (P.t <= 1.2) return q <= 5 ? "likely a top-5 pick" : q <= 10 ? "likely a top-10 pick" : q <= 14 ? "likely a lottery pick" : q <= 20 ? "likely mid first round" : "likely late first round";
+	return q <= 8 ? "could be high: a weak team today" : q >= 23 ? "likely late: a strong team today" : "too early to tell";
 }
 function addClass() {
 	if (G.players.some((p) => p.tid === -2)) return; const cls = G.fake ? null : DATA["c" + G.season];
@@ -1051,7 +1091,7 @@ function tradeCheck(deal) {
 function doTrade(force) {
 	const c = tradeCheck(); if (!c.ok && !force) return toast(c.msg);
 	const S = tradeSel(), { A, B, PA, PB } = S, t = team(S.tid), la = [...A.map((p) => p.n), ...PA.map(pkLabel)], lb = [...B.map((p) => p.n), ...PB.map(pkLabel)];
-	A.forEach((p) => { p.tid = t.tid; }); B.forEach((p) => { p.tid = G.userTid; if (!G.auto) G.order.push(p.id); }); PA.forEach((k) => { k.t = t.tid; }); PB.forEach((k) => { k.t = G.userTid; });
+	A.forEach((p) => { p.tid = t.tid; }); B.forEach((p) => { p.tid = G.userTid; if (!G.auto) G.order.push(p.id); }); PA.forEach((k) => { k.t = t.tid; }); PB.forEach((k) => { k.t = G.userTid; }); syncDraft();
 	G.order = G.order.filter((id) => !UI.tradeA.includes(id));
 	news(`Trade: you send ${la.join(", ")} to the ${t.name} for ${lb.join(", ")}.`); emit("trade", { user: true, a: G.userTid, b: t.tid, toA: B.map((p) => p.id), toB: A.map((p) => p.id), picksToA: PB, picksToB: PA }); UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = []; fillRosters(false); save(); toast("Trade completed.");
 }
@@ -1077,7 +1117,7 @@ const tradeSig = () => [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.trad
 function tradeView() {
 	if (UI.tradeTid == null || UI.tradeTid === G.userTid || !team(UI.tradeTid)) UI.tradeTid = G.teams.find((t) => t.tid !== G.userTid).tid;
 	const o = team(UI.tradeTid), c = tradeCheck();
-	const pks = (tid, sel, side) => `<div class="list">${tradablePicks(tid).map((k) => `<label><span><input type="checkbox" id="k${side}${pkKey(k)}" data-a="tpick" data-side="${side}" data-k="${pkKey(k)}" ${sel.includes(pkKey(k)) ? "checked" : ""}> <b>${esc(pkLabel(k))}</b></span></label>`).join("")}</div>`;
+	const pks = (tid, sel, side) => `<div class="list">${tradablePicks(tid).map((k) => `<label><span><input type="checkbox" id="k${side}${pkKey(k)}" data-a="tpick" data-side="${side}" data-k="${pkKey(k)}" ${sel.includes(pkKey(k)) ? "checked" : ""}> <b>${esc(pkLabel(k))}</b>${pkProj(k) ? `<span class="sub">${esc(pkProj(k))}</span>` : ""}</span></label>`).join("")}</div>`;
 	const pick = (ps, sel, side) => `<div class="list">${ps.map((p) => `<label><span><input type="checkbox" id="t${side}${p.id}" data-a="tsel" data-side="${side}" data-id="${p.id}" ${sel.includes(p.id) ? "checked" : ""}> <b>${esc(p.n)}</b> <span class="sub">${esc(p.pos)} · ${age(p)} · ${money(p.sal)} to ${p.exp}</span></span><span class="ovr">${p.ovr}</span></label>`).join("")}</div>`;
 	if (tradeShut()) return slot("trade-top", o.tid) + `<section><h2 class="d">Trade</h2><p class="mute">${G.phase === "playoffs" ? "Trading reopens after the playoffs." : "The trade deadline has passed. Trading reopens after the playoffs."}</p></section>` + slot("trade-bottom", o.tid);
 	const block = UI.block ? `<div class="list">${UI.block.map((x, i) => `<div><span><b>${esc(team(x.tid).name)}</b> would give <span class="sub">${esc(offerText(x, 0))}</span></span><button class="btn" data-a="blockpick" data-i="${i}">Review</button></div>`).join("") || '<div class="mute">Nobody is offering anything for that.</div>'}</div>` : "";

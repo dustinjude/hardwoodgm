@@ -627,7 +627,7 @@ the roster without names), deadline (medium; stance and move kinds fixed, the ga
 (low; how far short, the packages, the note only a wish), agenttalk (low; a follow-up and a talks round with the
 game's answer fixed, never the floor), offerwords (low; the typed words cleaned in), summer (low; only the game's
 moves, estimates, three seasons owed, expiring players), ask (medium, now with a schema; the conversation with the
-game's checks, ids, pick keys, the looked-up roster, prices and trade price). 131 checks pass in all (section 1's
+game's checks, ids, pick keys, the looked-up roster, prices and trade price). 127 checks pass in all (section 1's
 generic `ask` call now logs "reply was not JSON" from the stand-in's plain text, which is expected: `ask` has a schema).
 
 ## Tests and results (part 2)

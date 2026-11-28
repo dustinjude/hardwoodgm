@@ -461,6 +461,7 @@ function playPoss(h, a, ctx, userSide) { const g = makeGame(h, a, ctx, userSide,
 let COACH = null;
 function coachMatch(po) {
 	if (po) {
+		if (G.po && G.po.pin) return pinMatch();
 		const s = G.po && G.po.series.find((x) => (x.a === G.userTid || x.b === G.userTid) && x.wa < (x.n || 4) && x.wb < (x.n || 4)); if (!s) return null;
 		const g = s.wa + s.wb, need = s.n || 4, hi = pct(team(s.a)) >= pct(team(s.b)) ? s.a : s.b, lo = hi === s.a ? s.b : s.a, h = (need === 2 ? [0, 2] : [0, 1, 4, 6]).includes(g) ? hi : lo;
 		return [h, h === hi ? lo : hi];
@@ -535,6 +536,7 @@ function stratSummary() {
 // The user's next opponent, if there is a game coming.
 function nextOpp() {
 	if (G.phase === "regular") for (let d = G.day; d < G.sched.length; d++) { const g = G.sched[d].find((x) => x.includes(G.userTid)); if (g) return g[0] === G.userTid ? g[1] : g[0]; }
+	if (G.phase === "playoffs" && G.po && G.po.pin) { const m = pinMatch(); return m ? (m[0] === G.userTid ? m[1] : m[0]) : null; }
 	if (G.phase === "playoffs" && G.po) { const s = G.po.series.find((x) => (x.a === G.userTid || x.b === G.userTid) && x.wa < (x.n || 4) && x.wb < (x.n || 4)); if (s) return s.a === G.userTid ? s.b : s.a; }
 	return null;
 }
@@ -664,12 +666,15 @@ function coachHtml() {
 }
 function simGame(h, a, ctx, playoff) {
 	const rh = ctx.rots[h], ra = ctx.rots[a], rosters = ctx.m, mine = h === G.userTid || a === G.userTid, home = h === G.userTid, both = [...rh, ...ra];
-	const swap = () => both.forEach((x) => { const p = x.p; p.ps = p.ps || Z(); [p.s, p.ps] = [p.ps, p.s]; });
+	// Playoff games go into the playoff line (p.ps). Play-in games count in neither line, as in the real league: their
+	// stats go into a spare line that is thrown away afterwards.
+	const pin = playoff && !(G.po && !G.po.pin), K = pin ? "pis" : "ps";
+	const swap = () => both.forEach((x) => { const p = x.p; p[K] = p[K] || Z(); [p.s, p[K]] = [p[K], p.s]; });
 	if (playoff) swap();
 	const pre = COACH && COACH.h === h && COACH.a === a ? COACH.game : null; if (pre) COACH = null;
 	const g = pre ? pre.finish() : playPoss(h, a, ctx, mine ? (home ? 0 : 1) : -1), hs = g.hs, as = g.as, bh = g.bh, ba = g.ba, mins = g.coached ? new Map([...bh, ...ba].map((r) => [r[17], r[1]])) : null;
-	if (playoff) swap();
-	const dk = playoff ? (G.po ? 1000 + (G.po.pd || 0) : 999) : G.day, gi = ((G.sc = G.sc || {})[dk] = G.sc[dk] || []).push([h, a, hs, as]) - 1;
+	if (playoff) swap(); if (pin) both.forEach((x) => { delete x.p.pis; });
+	const dk = playoff ? (pin ? 999 : 1000 + (G.po.pd || 0)) : G.day, gi = ((G.sc = G.sc || {})[dk] = G.sc[dk] || []).push([h, a, hs, as]) - 1;
 	BX.add(dk, { h, a, hs, as, q: [g.qh, g.qa], b: [bh, ba] });
 	if (mine) {
 		G.log.push({ o: home ? a : h, home, us: home ? hs : as, them: home ? as : hs, pl: g.pl ? (home ? g.pl : [g.pl[1], g.pl[0]]) : null, b: home ? [bh, ba] : [ba, bh], q: home ? [g.qh, g.qa] : [g.qa, g.qh], d: dk, gi, ...(playoff ? { po: 1 } : {}) });
@@ -687,7 +692,7 @@ function simGame(h, a, ctx, playoff) {
 		for (const p of rosters[tid]) if (p.inj > 0) p.inj--;
 		for (const x of rt) if (!G.noInj && Math.random() < .0045 * opt("inj") * (mins ? 1 + Math.max(0, (mins.get(x.p.id) || 0) - 38) / 5 : clamp(1 + (x.m - (x.mn == null ? x.m : x.mn)) / 8, .7, 1.6))) { x.p.inj = Math.min(60, Math.ceil(-Math.log(Math.random()) * 9 * (tid === G.userTid ? 1.3 - .1 * G.fin.lv[1] : 1))); x.p.injN = x.p.inj > 35 ? ["broken foot", "torn knee ligament", "broken hand"][rnd(0, 2)] : INJ[rnd(0, INJ.length - 1)]; if (tid === G.userTid || x.p.ovr >= 90) news(`${x.p.n} (${team(tid).ab}) has a ${x.p.injN} and will miss about ${x.p.inj} game${x.p.inj === 1 ? "" : "s"}.`); }
 	}
-	emit("gameEnd", h, a, hs, as, playoff ? (G.po ? "playoffs" : "playin") : "regular", dk, gi);
+	emit("gameEnd", h, a, hs, as, playoff ? (pin ? "playin" : "playoffs") : "regular", dk, gi);
 	return [hs, as];
 }
 function rosterMap() { const m = G.teams.map(() => []); for (const p of G.players) if (p.tid >= 0) m[p.tid].push(p); return m; }
@@ -696,28 +701,85 @@ function playDays(n, quiet) {
 	const bad = rosterProblem(); if (bad) return toast(bad);
 	const t = team(G.userTid), w0 = t.w, l0 = t.l, say = quiet ? () => render() : toast;
 	for (let i = 0; i < n && G.day < G.sched.length; i++) { const m = dayCtx(); let pts = 0, n = 0; for (const [h, a] of G.sched[G.day]) { const r = simGame(h, a, m, false); pts += r[0] + r[1]; n += 2; } if (n) G.cal = clamp((G.cal || 1) * (1 + .1 * (lg()[0] / (pts / n) - 1)), .9, 1.1); G.day++; emit("dayEnd", G.day - 1, "regular"); if (G.day % 7 === 3 && G.day < DL() && Math.random() < .3) aiTrade(); if (G.day % 7 === 5 && G.day < DL() - 2 && Math.random() < .25) aiOffer(); if (opt("deadline") && G.day === DEADLINE() - 7) news("The trade deadline is a week away."); if (opt("deadline") && G.day === DEADLINE()) { G.offers = []; news("The trade deadline has passed. Trading reopens after the playoffs."); } if (G.day === Math.floor(G.sched.length * .55)) allStar(); }
-	if (G.day >= G.sched.length) { startPlayoffs(); say(`Regular season over. You finished ${t.w}–${t.l}.`); } else { const g = t.w - w0 + t.l - l0; say(g ? `${t.w - w0}–${t.l - l0} over the last ${g} game${g === 1 ? "" : "s"}.` : "No game for you today."); }
+	if (G.day >= G.sched.length) { startPlayoffs(); const m = G.po && G.po.pin ? pinMatch() : null; say(`Regular season over. You finished ${t.w}–${t.l}.${m ? ` Next: the play-in, ${pinWhat(m).where}.` : ""}`); } else { const g = t.w - w0 + t.l - l0; say(g ? `${t.w - w0}–${t.l - l0} over the last ${g} game${g === 1 ? "" : "s"}.` : "No game for you today."); }
 	save();
 }
 const pct = (t) => (t.w + t.l ? t.w / (t.w + t.l) : 0);
 const standings = (cid) => G.teams.filter((t) => cid == null || t.cid === cid).sort((a, b) => pct(b) - pct(a) || (b.pf - b.pa) - (a.pf - a.pa));
 
 /* ---------- playoffs ---------- */
+/* The playoffs start with the play-in when the league has one (eight teams a conference): 7 v 8 for the seventh seed and
+   9 v 10, then the loser of 7 v 8 against the winner of 9 v 10 for the eighth. It is two days, kept in G.po.pin while it
+   lasts (G.po.round 0, no series yet): { r0, at (days played), cf: [{ cid, top: seeds 1-6, t: seeds 7-10, a78, a910,
+   last: [winner, loser] }] }. When the user's team is 7th to 10th the game stops before it, so he can coach or watch his
+   game; otherwise both days are played at once, as before. Missing in older saves (no play-in pending). */
 function startPlayoffs() {
-	const series = [], r0 = opt("pot") === 8 ? 1 : opt("pot") === 4 ? 2 : 3;
-	for (const cid of [0, 1]) {
-		const st = standings(cid), nT = opt("pot"); let s = st.slice(0, nT).map((t) => t.tid);
-		if (nT === 8 && (opt("playin") === "on" || (opt("playin") === "auto" && (G.season >= 2021 || G.fake))) && st.length >= 10) { // play-in: 7 v 8 for the seventh seed, then the loser meets the 9 v 10 winner for the eighth
-			const game = (x, y) => { const r = simGame(x, y, dayCtx(), true); return r[0] > r[1] ? [x, y] : [y, x]; }, a78 = game(st[6].tid, st[7].tid), a910 = game(st[8].tid, st[9].tid), last = game(a78[1], a910[0]);
-			s = [...s.slice(0, 6), a78[0], last[0]]; news(`Play-in, ${cid ? "West" : "East"}: the ${team(a78[0]).name} take the seventh seed and the ${team(last[0]).name} the eighth.`);
-		}
-		if (s.length === nT) for (const [x, y] of nT === 8 ? [[0, 7], [3, 4], [2, 5], [1, 6]] : nT === 4 ? [[0, 3], [1, 2]] : [[0, 1]]) series.push({ a: s[x], b: s[y], wa: 0, wb: 0, n: NEED(r0) }); }
-	G.po = { round: r0, series, seeds: series.flatMap((s) => [s.a, s.b]) }; G.phase = "playoffs";
+	const nT = opt("pot"), r0 = nT === 8 ? 1 : nT === 4 ? 2 : 3, has = nT === 8 && (opt("playin") === "on" || (opt("playin") === "auto" && (G.season >= 2021 || G.fake)));
+	const cf = [0, 1].map((cid) => { const st = standings(cid).map((t) => t.tid), pi = has && st.length >= 10; return { cid, top: st.slice(0, pi ? 6 : nT), t: pi ? st.slice(6, 10) : null }; });
+	G.po = { round: 0, series: [], seeds: [], pin: { r0, at: 0, cf } }; G.phase = "playoffs"; G.ures = "";
+	if (!cf.some((c) => c.t)) return seedPlayoffs();
+	if (cf.some((c) => c.t && c.t.includes(G.userTid))) { const m = pinMatch(); if (m) news(`The ${team(G.userTid).name} are in the play-in: ${pinWhat(m).text}`); return; }
+	pinDay(); pinDay();
+}
+// The user's next play-in game as [home, away], or null.
+function pinMatch() {
+	const P = G.po && G.po.pin, u = G.userTid; if (!P) return null;
+	const c = P.cf.find((x) => x.t && x.t.includes(u)); if (!c) return null;
+	if (P.at === 0) return c.t.indexOf(u) < 2 ? [c.t[0], c.t[1]] : [c.t[2], c.t[3]];
+	if (P.at === 1 && (c.a78[1] === u || c.a910[0] === u)) return [c.a78[1], c.a910[0]];
+	return null;
+}
+// A play-in game in words: where ("at Phoenix (44–38)") and what is at stake ("The winner is the seventh seed; …").
+function pinWhat(m) {
+	const P = G.po.pin, u = G.userTid, o = team(m[0] === u ? m[1] : m[0]), c = P.cf.find((x) => x.t && x.t.includes(u)), where = `${m[0] === u ? "at home against" : "at"} ${o.region} (${o.w}–${o.l})`;
+	const stake = P.at === 1 ? "The winner is the eighth seed; the loser's season is over." : c.t.indexOf(u) < 2 ? "The winner is the seventh seed; the loser gets one more game for the eighth." : "The winner plays once more for the eighth seed; the loser's season is over.";
+	return { where, stake, text: `${where}. ${stake}` };
+}
+// One day of the play-in. Each day gets fresh lineups, so an injury in the first game counts in the second.
+function pinDay() {
+	const P = G.po.pin, m = dayCtx(), u = G.userTid, mine = pinMatch();
+	const game = (x, y) => { const r = simGame(x, y, m, true); return r[0] > r[1] ? [x, y] : [y, x]; };
+	for (const c of P.cf) if (c.t) {
+		if (P.at === 0) { c.a78 = game(c.t[0], c.t[1]); c.a910 = game(c.t[2], c.t[3]); }
+		else { c.last = game(c.a78[1], c.a910[0]); news(`Play-in, ${c.cid ? "West" : "East"}: the ${team(c.a78[0]).name} take the seventh seed and the ${team(c.last[0]).name} the eighth.`); }
+	}
+	G.po.pd = (G.po.pd || 0) + 1; P.at++;
+	if (mine) {
+		const c = P.cf.find((x) => x.t && x.t.includes(u)), g = P.at === 1 ? (c.a78.includes(u) ? c.a78 : c.a910) : c.last, won = g[0] === u, o = team(won ? g[1] : g[0]);
+		news(won ? (g === c.a78 ? `You beat the ${o.name} in the play-in and take the seventh seed.` : g === c.a910 ? `You beat the ${o.name} in the play-in. One more win and you are the eighth seed.` : `You beat the ${o.name} in the play-in and take the eighth seed.`)
+			: g === c.a78 ? `You lose to the ${o.name} in the play-in. One more chance: win the next game and you are the eighth seed.` : `Season over: the ${o.name} beat you in the play-in.`);
+		if (!won && g !== c.a78) G.ures = "Missed the playoffs";
+	}
+	if (P.at >= 2) seedPlayoffs();
+}
+// League > Playoffs while the play-in is on: the games, with results so far.
+function pinTab() {
+	const P = G.po.pin, u = G.userTid, sd = (c, tid) => (c.t.indexOf(tid) >= 0 ? c.t.indexOf(tid) + 7 : ""), won = (g) => (g ? `${team(g[0]).ab} won` : "");
+	const row = (c, x, y, what, g) => `<div class="${x === u || y === u ? "me" : ""}"><span>${sd(c, x)} ${tname(team(x))} &nbsp;vs&nbsp; ${sd(c, y)} ${tname(team(y))}</span><span class="mute">${g ? won(g) : what}</span></div>`;
+	return P.cf.filter((c) => c.t).map((c) => `<section><h2 class="d">Play-in, ${c.cid ? "West" : "East"}</h2><div class="list">${row(c, c.t[0], c.t[1], "Winner: 7th seed", c.a78)}${row(c, c.t[2], c.t[3], "Loser is out", c.a910)}${c.a78 ? row(c, c.a78[1], c.a910[0], "Winner: 8th seed", c.last) : '<div><span class="mute">Then the loser of 7 v 8 plays the winner of 9 v 10 for the 8th seed.</span></div>'}</div></section>`).join("")
+		+ '<section><p class="mute">Seeds 1 to 6 wait for the first round, which starts when the play-in is over.</p></section>';
+}
+// Home: the user's play-in game, with the ways to play it.
+addSlot("home-top", () => {
+	if (!G || G.phase !== "playoffs" || !G.po || !G.po.pin) return "";
+	const m = pinMatch(), u = G.userTid;
+	if (!m) { const c = G.po.pin.cf.find((x) => x.t && x.t.includes(u)); return c && c.a78 && c.a78[0] === u ? '<section><h2 class="d">Play-in</h2><p class="note"><b>You are the seventh seed.</b> The last play-in games decide the eighth seeds, then the first round starts.</p><button class="btn go" data-a="go" data-k="po:day">Play the last play-in games</button></section>' : ""; }
+	const w = pinWhat(m);
+	return `<section><h2 class="d">Play-in</h2><p class="note"><b>Your game: ${esc(w.where)}.</b> ${esc(w.stake)}</p><button class="btn go" data-a="go" data-k="coachpo">Coach this game</button><button class="btn alt" data-a="go" data-k="watchpo">Watch it live</button><button class="btn alt" data-a="go" data-k="po:day">Just play it</button></section>`;
+});
+// The Play sheet's own playoff buttons look for a series; during the play-in these offer the user's game.
+addSlot("play-sheet", (ph) => (ph === "playoffs" && G.po && G.po.pin && pinMatch() ? '<button class="btn alt" data-a="go" data-k="coachpo">Coach your play-in game</button><button class="btn alt" data-a="go" data-k="watchpo">Watch your play-in game live</button>' : ""));
+// The bracket, once the play-in (if any) is done.
+function seedPlayoffs() {
+	const P = G.po.pin, nT = opt("pot"), series = [];
+	for (const c of P.cf) { const s = c.t ? [...c.top, c.a78[0], c.last[0]] : c.top; if (s.length === nT) for (const [x, y] of nT === 8 ? [[0, 7], [3, 4], [2, 5], [1, 6]] : nT === 4 ? [[0, 3], [1, 2]] : [[0, 1]]) series.push({ a: s[x], b: s[y], wa: 0, wb: 0, n: NEED(P.r0) }); }
+	G.po = { round: P.r0, series, seeds: series.flatMap((s) => [s.a, s.b]) };
 	G.ures = G.po.seeds.includes(G.userTid) ? "" : "Missed the playoffs";
 	if (!G.ures) news(`The ${team(G.userTid).name} are in the playoffs.`);
 }
-const ROUND = ["", "First round", "Conference semifinals", "Conference finals", "Finals"];
+const ROUND = ["Play-in", "First round", "Conference semifinals", "Conference finals", "Finals"];
 function playoffDay() {
+	if (G.po.pin) return pinDay();
 	const m = dayCtx(), po = G.po; po.pd = (po.pd || 0) + 1;
 	for (const s of po.series) {
 		const need = s.n || 4; if (s.wa === need || s.wb === need) continue;
@@ -1775,7 +1837,7 @@ function vHome() {
 	<div class="kv"><div><b>${t.w}–${t.l}</b><span>Record</span></div><div><b>${rank}${ord(rank)}</b><span>${t.cid ? "West" : "East"}</span></div><div><b>${teamRating(t.tid)}</b><span>Team rating</span></div></div></section>
 	${slot("home-top")}
 	${G.phase === "regular" || G.phase === "playoffs" ? `<section><h2 class="d">Team leaders</h2><div class="list">${[[2, "Points"], [3, "Rebounds"], [4, "Assists"]].map(([k, l]) => { const p = top(k); return p ? `<button class="chip" style="border-radius:0;border-width:0 0 1px;padding:0" data-a="player" data-id="${p.id}"><span>${l}</span><b>${esc(p.n)} · ${f1(p.s[k] / p.s[0])}</b></button>` : ""; }).join("") || '<div class="mute">No games played yet.</div>'}</div></section>` : ""}
-	${last.length ? `<section><h2 class="d">Last games</h2><div class="list">${last.map((g, j) => `<div ${g.b ? `data-a="box" data-i="${G.log.length - 1 - j}" style="cursor:pointer"` : ""}><span><b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}</div></section>` : ""}
+	${last.length ? `<section><h2 class="d">Last games</h2><div class="list">${last.map((g, j) => `<div ${g.b ? `data-a="box" data-i="${G.log.length - 1 - j}" style="cursor:pointer"` : ""}><span><b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}${g.d === 999 ? ' <span class="sub">play-in</span>' : ""}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}</div></section>` : ""}
 	${(G.offers = (G.offers || []).filter(offerLive)).length ? `<section><h2 class="d">Trade offers</h2><div class="list">${G.offers.map((o, i) => `<div><span><b>${esc(team(o.tid).name)}</b> offer ${esc(offerText(o, 0))} <span class="sub">for ${esc(offerText(o, 1))}</span></span><button class="btn" data-a="offer" data-i="${i}">Review</button></div>`).join("")}</div></section>` : ""}
 	${up.length ? `<section><h2 class="d">Coming up</h2><div class="list">${up.map((g) => { const o = team(g[0] === t.tid ? g[1] : g[0]); return `<div data-a="viewteam" data-tid="${o.tid}" style="cursor:pointer"><span>${g[0] === t.tid ? "vs" : "at"} ${tname(o)}</span><span class="mute">${o.w}–${o.l}</span></div>`; }).join("")}</div></section>` : ""}
 	${G.log.length || up.length ? '<button class="btn alt" data-a="sched">Full schedule and results</button>' : ""}
@@ -1844,7 +1906,7 @@ function vLeague() {
 		body = !po ? '<section><h2 class="d">Playoffs</h2><p class="mute">The top ${opt("pot")} teams in each conference qualify once the regular season ends.${opt("pot") === 8 && opt("playin") !== "off" ? (opt("playin") === "on" ? " Seeds seven to ten play in first." : " From 2020-21 on, seeds seven to ten play in first.") : ""} You can change the format in Office, under League settings.</p></section>' : [4, 3, 2, 1].map((r) => { const done = (po.done || []).filter((x) => x.r === r), live = G.phase === "playoffs" && po.round === r ? po.series : []; return done.length + live.length ? `<section><h2 class="d">${ROUND[r]}</h2><div class="list">${(live.length ? live : done).map((x) => row(x, live.length)).join("")}</div></section>` : ""; }).join("") || '<section><h2 class="d">Playoffs</h2><p class="mute">The champion for this season is in the History tab.</p></section>';
 	}
 	else body = `<section><h2 class="d">Season by season</h2>${G.history.length ? `<div class="scroll"><table><tr><th>Season</th><th>Champion</th><th>You</th><th>MVP</th></tr>${G.history.map((h) => `<tr data-a="hist" data-s="${h.s}"><td>${seasonName(h.s)} ›</td><td>${esc(h.champ)}</td><td>${esc(h.rec)} · ${esc(h.res)}</td><td>${esc(h.mvp)}</td></tr>`).join("")}</table></div>` : '<p class="mute">Finish a season and it shows up here.</p>'}</section>${G.hof && G.hof.length ? `<section><h2 class="d">Hall of Fame</h2><div class="list">${G.hof.slice(0, 40).map((x) => `<div><span><b>${esc(x.n)}</b> <span class="sub">retired ${x.y} · ${x.gp} games</span></span><span class="mute">${x.pts.toLocaleString()} pts${x.mvp ? " · " + x.mvp + "× MVP" : ""}</span></div>`).join("")}</div></section>` : ""}${vRecords()}`;
-	return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip" aria-pressed="${UI.league === k}" data-a="league" data-k="${k}">${l}</button>`).join("")}</div>${body}${slot("league-bottom", UI.league)}`;
+	return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip" aria-pressed="${UI.league === k}" data-a="league" data-k="${k}">${l}</button>`).join("")}</div>${UI.league === "playoffs" && G.po && G.po.pin ? pinTab() : body}${slot("league-bottom", UI.league)}`;
 }
 function vRecords() {
 	const r = G.rec || { g: [], s: [] }, row = (l, x, u) => (x ? `<div><span>${l}</span><b style="text-align:right">${x[0]}${u} · ${esc(x[1])} <span class="sub">${esc(x[2])}, ${seasonName(x[3])}</span></b></div>` : "");
@@ -1970,7 +2032,7 @@ function glHtml(p) {
 	if (!G.sc || !Object.keys(G.sc).length || p.tid === -2) return "";
 	if (!bxNeed()) return '<h2 class="d">Game log</h2><p class="mute">Loading…</p>';
 	const gl = gameLog(p.id); if (!gl.length) return "";
-	return `<h2 class="d">Game log <small>${gl.length} game${gl.length === 1 ? "" : "s"}</small></h2><div class="scroll"><table><tr><th>Game</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>FG</th><th>3P</th><th>FT</th><th>+/−</th></tr>${(UI.glAll === p.id ? gl : gl.slice(0, 8)).map(({ dk, i, gm, side, r }) => { const us = side ? gm.as : gm.hs, them = side ? gm.hs : gm.as; return `<tr data-a="gbox" data-d="${dk}" data-i="${i}"><td><span class="nm"><b class="${us > them ? "good" : "bad"}">${us > them ? "W" : "L"}</b> ${side ? "at" : "vs"} ${esc(team(side ? gm.h : gm.a).ab)}</span><span class="sub">${us}–${them}${dk >= 999 ? " · playoffs" : ""}</span></td><td>${r[1]}</td><td><b>${r[2]}</b></td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td><td>${r[8]}-${r[9]}</td><td>${r[7]}-${r[10]}</td><td>${r[11]}-${r[12]}</td><td>${(r[16] > 0 ? "+" : "") + r[16]}</td></tr>`; }).join("")}</table></div>${gl.length > 8 ? `<button class="btn alt" data-a="glall" data-id="${p.id}">${UI.glAll === p.id ? "Show fewer games" : `Show all ${gl.length} games`}</button>` : ""}`;
+	return `<h2 class="d">Game log <small>${gl.length} game${gl.length === 1 ? "" : "s"}</small></h2><div class="scroll"><table><tr><th>Game</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>FG</th><th>3P</th><th>FT</th><th>+/−</th></tr>${(UI.glAll === p.id ? gl : gl.slice(0, 8)).map(({ dk, i, gm, side, r }) => { const us = side ? gm.as : gm.hs, them = side ? gm.hs : gm.as; return `<tr data-a="gbox" data-d="${dk}" data-i="${i}"><td><span class="nm"><b class="${us > them ? "good" : "bad"}">${us > them ? "W" : "L"}</b> ${side ? "at" : "vs"} ${esc(team(side ? gm.h : gm.a).ab)}</span><span class="sub">${us}–${them}${dk === 999 ? " · play-in" : dk > 999 ? " · playoffs" : ""}</span></td><td>${r[1]}</td><td><b>${r[2]}</b></td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td><td>${r[8]}-${r[9]}</td><td>${r[7]}-${r[10]}</td><td>${r[11]}-${r[12]}</td><td>${(r[16] > 0 ? "+" : "") + r[16]}</td></tr>`; }).join("")}</table></div>${gl.length > 8 ? `<button class="btn alt" data-a="glall" data-id="${p.id}">${UI.glAll === p.id ? "Show fewer games" : `Show all ${gl.length} games`}</button>` : ""}`;
 }
 function vSheet() {
 	if (G.fired) { const opts = standings().reverse().filter((t) => t.tid !== G.userTid).slice(0, 5); return `<div class="veil"><div class="sheet" role="dialog" aria-modal="true"><h2 class="d">You have been fired</h2><p>The owner of the ${esc(team(G.userTid).name)} has let you go. These teams want you. Pick your next job.</p>${opts.map((t) => `<button class="btn alt" data-a="takejob" data-tid="${t.tid}">${esc(t.region)} ${esc(t.name)} (${t.w}–${t.l})</button>`).join("")}</div></div>`; }
@@ -2032,7 +2094,7 @@ function vSheet() {
 		const t = team(s.tid), rows = [], opp = {}; if (!t) return "";
 		for (const dk of Object.keys(G.sc || {}).map(Number).sort((a, b) => a - b)) G.sc[dk].forEach((g, i) => { if (g[0] !== t.tid && g[1] !== t.tid) return; const home = g[0] === t.tid, us = home ? g[2] : g[3], them = home ? g[3] : g[2], o = home ? g[1] : g[0]; rows.push({ dk, i, home, us, them, o }); if (dk < 999) (opp[o] = opp[o] || [0, 0])[us > them ? 0 : 1]++; });
 		const all = (o) => { const lo = Math.min(t.tid, o), r = (G.h2h || {})[lo + "_" + Math.max(t.tid, o)] || [0, 0]; return lo === t.tid ? r : [r[1], r[0]]; };
-		h = `<h2 class="d">${esc(t.region)} ${esc(t.name)}</h2><p class="note">${seasonName(G.season)} results, newest first. Tap a game for its box score.</p>${rows.length ? `<div class="list">${rows.slice().reverse().slice(0, UI.tlAll === t.tid ? 999 : 12).map((r) => `<div data-a="gbox" data-d="${r.dk}" data-i="${r.i}" style="cursor:pointer"><span><b class="${r.us > r.them ? "good" : "bad"}">${r.us > r.them ? "W" : "L"}</b> ${r.home ? "vs" : "at"} ${tname(team(r.o))}${r.dk >= 999 ? ' <span class="sub">playoffs</span>' : ""}</span><b>${r.us}–${r.them} ›</b></div>`).join("")}</div>${rows.length > 12 ? `<button class="btn alt" data-a="tlall" data-tid="${t.tid}">${UI.tlAll === t.tid ? "Show fewer" : `Show all ${rows.length} games`}</button>` : ""}` : '<p class="mute">No games yet this season.</p>'}
+		h = `<h2 class="d">${esc(t.region)} ${esc(t.name)}</h2><p class="note">${seasonName(G.season)} results, newest first. Tap a game for its box score.</p>${rows.length ? `<div class="list">${rows.slice().reverse().slice(0, UI.tlAll === t.tid ? 999 : 12).map((r) => `<div data-a="gbox" data-d="${r.dk}" data-i="${r.i}" style="cursor:pointer"><span><b class="${r.us > r.them ? "good" : "bad"}">${r.us > r.them ? "W" : "L"}</b> ${r.home ? "vs" : "at"} ${tname(team(r.o))}${r.dk >= 999 ? ` <span class="sub">${r.dk === 999 ? "play-in" : "playoffs"}</span>` : ""}</span><b>${r.us}–${r.them} ›</b></div>`).join("")}</div>${rows.length > 12 ? `<button class="btn alt" data-a="tlall" data-tid="${t.tid}">${UI.tlAll === t.tid ? "Show fewer" : `Show all ${rows.length} games`}</button>` : ""}` : '<p class="mute">No games yet this season.</p>'}
 		<h2 class="d">Head to head</h2><div class="scroll"><table><tr><th>Opponent</th><th>This season</th><th>All seasons</th></tr>${G.teams.filter((o) => o.tid !== t.tid).sort((a, b) => a.cid - b.cid || a.region.localeCompare(b.region)).map((o) => { const a = opp[o.tid] || [0, 0], b = all(o.tid); return `<tr data-a="tlog" data-tid="${o.tid}"><td>${tname(o)}</td><td>${a[0]}–${a[1]}</td><td class="${b[0] > b[1] ? "good" : b[0] < b[1] ? "bad" : ""}">${b[0]}–${b[1]}</td></tr>`; }).join("")}</table></div><p class="note">Regular-season games. All seasons counts from the start of this league, or from when this feature arrived in an older save.</p>`;
 	} else if (s.k === "prog") {
 		h = progHtml();

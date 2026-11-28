@@ -45,16 +45,19 @@ const r3 = await page.evaluate(() => {
 	const HG = window.HG, G = HG.G; HG.simDraft(false); if (G.phase === "resign") HG.finishResign();
 	const mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (mine.length > 15) { const p = mine.shift(); p.tid = -1; p.ask = 1; p.askY = 1; }
 	HG.fillMine(); for (let d = 0; d < 29; d++) HG.faAdvance(1);
-	const fa = G.players.filter((p) => p.tid === -1 && p.r.length >= 15).sort((a, b) => b.ovr - a.ovr)[0]; fa.fresh = undefined; delete fa.fresh; fa.r[0] = 99; const id = fa.id;
+	const fa = G.players.filter((p) => p.tid === -1 && p.r.length >= 15).sort((a, b) => b.ovr - a.ovr)[0]; fa.fresh = undefined; delete fa.fresh; const id = fa.id;
+	// A skill whose best rating at the league's start was well under 99, so a 99 has to come down toward it.
+	const k = [0, 1, 2, 3, 4, 7, 8, 9, 10].find((i) => G.dist && G.dist[i] && G.dist[i][0] <= 95); if (k != null) fa.r[k] = 99;
 	HG.faAdvance(1);
 	const ros = G.players.filter((p) => p.tid >= 0).sort((a, b) => b.ovr - a.ovr), f = G.players.find((p) => p.id === id);
-	return { phase: G.phase, season: G.season, n90: ros.filter((p) => p.ovr >= 90).length, r30: ros[29].ovr, r100: ros[99].ovr, faR0: f ? f.r[0] : null };
+	return { phase: G.phase, season: G.season, n90: ros.filter((p) => p.ovr >= 90).length, r30: ros[29].ovr, r100: ros[99].ovr, faR0: f && k != null ? f.r[k] : null, k, top: k != null ? G.dist[k][0] : null };
 });
 console.log("after the offseason:", JSON.stringify(r3));
 if (r3.phase !== "regular") fail("season did not start: " + r3.phase);
 if (r3.n90 < 11 || r3.n90 > 19) fail(`${r3.n90} players rated 90+ (real seasons: 13-16)`);
 if (r3.r30 < 84 || r3.r30 > 88) fail(`30th best player rated ${r3.r30} (real: 85-86)`);
-if (r3.faR0 != null && r3.faR0 >= 99) fail("an unsigned free agent's 99 scoring rating was not rebalanced");
+if (r3.k == null) fail("no skill with a top rating under 96 to test the free-agent rebalance with");
+else if (r3.faR0 == null || r3.faR0 >= 99) fail(`an unsigned free agent's 99 rating (skill ${r3.k}, league top ${r3.top}) was not rebalanced: ${r3.faR0}`);
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));
 await browser.close();
 process.exit(errors.length ? 1 : 0);

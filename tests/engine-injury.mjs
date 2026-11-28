@@ -9,8 +9,9 @@ await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 const r = await page.evaluate(() => {
 	const HG = window.HG, out = { seasons: [] };
 	for (const season of [2024, 2016]) {
-		HG.newGame(season, 0); const G = HG.G; HG.playDays(999, true); // the regular season and the play-in
-		if (G.phase !== "playoffs" || G.po.pd) return { bad: G.phase };
+		HG.newGame(season, 0); const G = HG.G; HG.playDays(999, true); // the regular season (and the play-in, unless the user is in it)
+		if (G.po && G.po.pin) HG.playPlayoffs("round"); // the user's team is 7th to 10th: the game stopped before the play-in
+		if (G.phase !== "playoffs" || G.po.pd || G.po.pin) return { bad: G.phase };
 		// the regular season is over: the best player on each of the top four teams of each conference is out 1, 2, 3 or 5 more games
 		const tops = [0, 1].flatMap((c) => HG.standings(c).slice(0, 4)), hurt = tops.map((t, i) => { const p = G.players.filter((x) => x.tid === t.tid).sort((a, b) => b.ovr - a.ovr)[0]; p.inj = [1, 2, 3, 5][i % 4]; p.injN = "sore knee"; return { id: p.id, tid: t.tid, out: p.inj }; });
 		const track = new Map(hurt.map((h) => [h.id, { ...h, teamGames: 0, firstGame: 0, gp: 0 }])), newInj = [];

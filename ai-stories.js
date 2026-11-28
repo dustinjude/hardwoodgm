@@ -1,8 +1,10 @@
 // Claude story features (builder 5). Plugs into app.js through ACTS, SHEETS, slot(), on() and MIGRATIONS; kept pieces go in KEEP.
 "use strict";
 /* Claude story features: the scrapbook (Keep under every finished Claude reply), the season yearbook, the preseason
-   preview, playoff series previews with the game's odds, series stories, the draft-night column and its look-back, and
-   the award race column. Everything here only writes or explains: the game decides every result, rank, grade, pick and
+   preview, playoff series previews with the game's odds, series stories, the draft-night column and its look-back, the
+   award race column, career stories and Hall of Fame plaques, what really happened (a season next to the real one),
+   the franchise story by era, the radio call of the finish, press conferences at big moments, the film room, the fan
+   mailbag and "in his words". Everything here only writes or explains: the game decides every result, rank, grade, pick and
    odds figure before Claude is asked, and Claude is asked only on a tap. Kept pieces live in KEEP (their own IndexedDB
    database), never in the save, so the save shape does not change and old saves need no migration.
 
@@ -14,6 +16,11 @@
      draftrank [season]      the scouts' ranks when the draft started and who went at each pick
      draftdesk [season]      the draft-night column with the game's grades, for the look-back years later
      awardrace [season]      the award ladders at the last race columns, so a column can say who moved
+     career [season:id]      a notable retiree's career, kept before he leaves the league
+     plaque [season:slug]    a Hall of Famer's plaque
+     realline [season]       every real player's league line that season (real-player leagues, up to 2026)
+     franchise [franchise]   a franchise's story, chapter by chapter
+     pressmo [season]        your trades big enough for a press conference
    Private names start with st / ST_. */
 
 /* ---------- shared ---------- */

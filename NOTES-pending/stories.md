@@ -1,4 +1,4 @@
-# Claude story features (builder 5: items C3, C1, C5, C6, C8, C7, C9)
+# Claude story features (builder 5: items C3, C1, C5, C6, C8, C7, C9, C12, C13, C18, C16, C25, C26, C29, C30)
 
 To be folded into NOTES.md as a stage entry. Everything lives in `ai-stories.js` / `ai-stories.css` and new kind files in
 `netlify/functions/claude/kinds/`. No change to the save shape: every kept piece is in KEEP (IndexedDB database
@@ -36,9 +36,15 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   line; `ST_SHOW[kind](piece)` draws a kept scrapbook piece; `ST_INFO[kind](key, r, text)` gives a piece's `title`,
   `about` and `data`. `ST_SEASONED` lists kinds whose key's second part is the season; `ST_LABEL` names kinds.
 - `window.STORIES` – test hooks (state, the helpers above, the facts builders, `ST_LOOKBACK`).
-- **app.js**: not edited. No new slot, event or emit line was needed; everything uses existing slots (`ai-actions`,
-  `league-bottom`, `history-season`, `home-top`, `draft-top`, `draft-bottom`, `awards-bottom`) and events (`news`,
-  `save`, `load`, `seasonStart`, `draftStart`, `draftPick`, `draftEnd`, `leagueDelete`).
+- `stScan(line, known, full)` – the capitalised full names in a line that the game does not know (the scan `stLinker`
+  logs with); `stChecker(names, only)` returns `(text) => [unknown names]`; with `only`, just the names passed and the
+  teams count, so a structured reply's piece naming anyone a feature did not send can be dropped (C13, C16, C26).
+- **app.js** (part 1: not edited). Part 2 added two lines for the radio call (C16), both one-line extension points:
+  `${slot("live-side", L)}` in the live game sheet, between its button row and `#lvbox`, and `emit("liveTick", L, e);`
+  at the end of `liveTick()` (after the score is painted). Every other piece uses existing slots (`ai-actions`,
+  `league-bottom`, `history-season`, `home-top`, `draft-top`, `draft-bottom`, `awards-bottom`, `player-stats`,
+  `roster-mine`, `roster-team`, `box-bottom`, `office-bottom`) and events (`news`, `save`, `load`, `seasonStart`,
+  `seasonEnd`, `draftStart`, `draftPick`, `draftEnd`, `leagueDelete`, `trade`).
 
 ## C3 Scrapbook
 
@@ -280,7 +286,240 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   facts and the request shapes are checked in `fn-claude`; how well Claude follows "one note per team by name" or
   "the odds are fixed" is only known after the first real taps on the deploy preview.
 
-## For part 2 (C12, C13, C18, C16, C25, C26, C29, C30, same worktree)
+## Part 2 at a glance
+
+New KEEP kinds (all per league, all dropped with the league): `career` [`<season>:<id>`] notable retirees' careers,
+`plaque` [`<season>:<name slug>`] Hall of Fame plaques, `realline` [season] every real player's league line, `franchise`
+[franchise id] franchise stories, `pressmo` [season] your big trades. Measured (2016 league): `realline` 350 rows,
+15 KB a season (only seasons up to 2026 in real-player leagues); a `career` record about 0.9 KB, 9 to 12 a season.
+No save-shape change, no `migrate()` step, no MIGRATIONS entry: old saves load as before (`t26`, `t27` pass).
+
+New kinds, one file each (`kinds/index.mjs` sorted): `career`, `plaque`, `realseason` (schema), `franchise`, `radio`
+(schema), `pressq` (schema), `press`, `film` (schema), `mailbag` (schema), `voice`. All effort `low`, model the
+default (Opus 5.5). Prompts keep `NO_REAL` and `PLAIN`; every kind's checks are in `tests/fn-claude.mjs` block 10.
+
+## C12 Career stories and Hall of Fame plaques
+
+- **Kept at the end of a season** (`on("seasonEnd")`, before endSeason removes the retirees): every retiree who passes
+  the game's own test, `stNotable(p)`: the Hall of Fame's (17,000 points, an MVP or 4 All-League teams) or the
+  retirement news line's (more than 12,000 points or an MVP); top 15 by points (`ST_CAREER_MAX`). Record
+  (`stCareerRec`): name, position, born, gen, age, season retired, draft year, real pick (`p.slot`), drafted by you,
+  MVPs, `p.aws`, career totals `p.c`, `p.h` and `p.hp` rows, last team, the Hall of Fame flag and his real rows from
+  `realRows(p)` (hist.json); a record kept while hist.json was still loading gets them when the story is written
+  (`stRealOf`).
+- **Facts** (`stCareerFacts`): status, entered / real pick / drafted by you, the last 12 real seasons (marked real, with
+  the count), up to 22 league seasons and playoff seasons, teams by run of seasons, titles (a season whose
+  `G.history` champion is his row's team), awards grouped by label, best league season, career totals (said to include
+  his real seasons), Hall of Fame. Measured: 1.4 KB.
+- **Kinds**: `career` (streamed, 250 to 350 words, third person, "Never write in his voice, never quote him"; real
+  seasons are numbers only, "no real awards, titles, honours, nicknames, colleges, families, contracts or famous
+  moments"); `plaque` (60 to 80 words, `maxChars` 1200; from his Hall of Fame line only for players who retired before
+  records were kept). The plans' first-person farewells and induction speeches were dropped, as the judges asked.
+- **Where**: a player's page (slot `player-stats`, a "Stories" section) once he has 3 seasons, league plus real
+  ("Tell his career story", key `career:<season>:<id>:<league seasons>`); Home in the offseason after the Finals:
+  "Retiring this year" (up to 6 rows, `SHEETS.stcareer` with the game's career box, the story and, for a Hall of
+  Famer, the plaque; key `career:<season>:<id>:r`); League › History: "Hall of Fame plaques" (up to 40,
+  `SHEETS.stplaque`). Plaques are kept on their own (`ST_AUTO.plaque`); career stories have the Keep button.
+- **Label**: "Written by Claude from his league and real stats. His real seasons are stats only: no real awards or
+  titles." (players the game made: "from his stats in this league").
+- **Test**: `tests/stories-career.mjs`: every notable retiree kept with his season (the game's test, checked against
+  the retirees the game removed), records hold league and real rows, the Hall of Fame flag, Home's list, the sheet's
+  facts (status, real rows marked, totals with real seasons, no real awards), labels, the unknown-name log, plaques
+  kept and read back after a reload without a new call, a veteran's page, no story under 3 seasons, generated
+  players, a record kept before hist.json loaded.
+- **On the phone**: finish a season; Home › Retiring this year › tap a name › Tell his career story. League › History
+  › Hall of Fame plaques › a name › Write his plaque. Any veteran's page › Stories › Tell his career story.
+
+## C13 What really happened
+
+- **Shown** on a season's sheet (slot `history-season`) only for a real-player league (`!G.fake`), seasons up to 2026,
+  when `window.REAL_SEASONS?.[S]` exists (builder 4's table `real-seasons.js`, `{ champ, runnerUp, result, mvp,
+  finalsMvp }`); hidden otherwise. This area does not write the table; the test defines a one-season stand-in.
+- **League lines kept** at `seasonEnd` (KEEP `realline` [S]: `[name, born, team, games, points, rebounds, assists]`
+  for every real player), so players who retire later stay in the comparison; seasons played before this have the
+  players still in the league only, and the screen says so.
+- **Real side** (`stRealSide`): hist.json's row for the season (one row a player a season) and the real team of that
+  season from data.json: hist.json names teams by franchise code, so its codes are mapped onto data.json's teams by
+  who played where (a vote over the season's real rosters). Worked out once a season (6 ms, then cached).
+- **Items** (`stRealItems`, at most 8, a player once): the season (the table's real results next to this league's
+  champion, runner-up, Finals score, MVP and Finals MVP), league scoring (data.json's real points and threes a game
+  against this league's), the two real top scorers (half the games or more), one real star (top 60 by real points)
+  whose league team is neither his real end-of-season team nor his opening-day team, the biggest scoring gap (3+
+  points, 30+ games on both sides), and the real picks 1 and 2 of that year's draft against where they went here.
+- **Kind** `realseason` (one JSON reply, schema `{ headline, intro, items: [{ k, text }] }`): real-life facts are
+  exactly the ones given; no other real result, award, record, title, trade, injury or event; names only from the
+  facts. **Checked** (`stRealCheck`): item ids the game sent, the first note each, 240 characters, and a note (or the
+  headline, or the intro) naming a full name the game did not send is dropped; the screen says how many were left
+  out. The game prints both lines of every item itself (`.st-cmp`), before and after Claude's reply.
+- **Test**: `tests/stories-real.mjs` (with a `REAL_SEASONS` stand-in): kept lines (350 rows) including a retiree, the
+  items and their order, the real scoring leader, real team names, lines shown before asking, the facts, every check
+  (repeat, unknown name, 240 characters, unknown id), Keep and the scrapbook redraw, hidden without a table row, the
+  fallback without kept lines.
+- **On the phone**: League › History › a finished season › What really happened › Compare with real life.
+
+## C18 Franchise story by era
+
+- **Where**: any team's roster page (slots `roster-mine` / `roster-team`, above the built-in Franchise history) once
+  it has 3 seasons in this league.
+- **Eras** (`stEras`): runs of making / missing the playoffs over `t.hist` (round code ≥ 1); a run shorter than 2
+  seasons joins the one before (the first joins the next), runs of the same kind are then joined, at most
+  `ST_ERA_MAX` 6 (the shortest neighbours merged), none longer than `ST_ERA_LONG` 10 (split evenly), and a new era at
+  the season you took over (last `G.owner.yrs` seasons) unless that is the first. A real-player league that started
+  after 1990 adds a first chapter "before this league" (the franchise's real seasons by `t.fr` in data.json).
+- **One call a chapter** (kind `franchise`, streamed, 150 to 300 words, `maxChars` 3500, `timeoutMs` 55000), asked in
+  turn: `ACTS.stfr` plans the chapters (`stFrPlan`), asks the first, and each finished one (`stWatch`, or the box's own
+  Try again through `ST_DONE.franchise`) is kept and the next asked. This keeps every reply short, inside Netlify's 60 s
+  and the 16 KB body limit, so the plan's "body cap above 16 KB" was not needed. Measured: every chapter under 15 KB.
+- **Facts** (`stFrFacts`): the chapter's seasons (the name that season from the KEEP snapshot or data.json, W-L, how
+  it ended, your seasons), its best players (rows for this franchise's abbreviation that season, from players still
+  in the league and the kept careers of C12; awards won here from `G.history`), its top-ten picks, and the earlier
+  chapters' headings (the game's, not Claude's text). Before the league: each real season's real name and its three
+  leading scorers with real stats, no records: the prompt forbids saying how a season ended or whether it won.
+- **Headings** are the game's (`stFrHead`): "2015–16 to 2018–19 · 198–130 · 3 playoff trips · 1 title" from `t.hist`
+  (titles from round code 5, never from `G.history` abbreviations), "… · before this league".
+- **Kept** as each chapter finishes (KEEP `franchise` [fr]: `{ chapters: [{ from, to, before, text }], upto, goal }`),
+  so leaving the page loses nothing; a story that stopped part way (a reload) offers "Finish the story" (only the
+  missing chapters); once `ST_FR.fresh` (5) more seasons are played, "Add the latest chapter". Drawn as folded
+  chapters, Claude's chapter title under the game's heading.
+- **Test**: `tests/stories-franchise.mjs`: the era rules on made-up histories, the plan for a four-season league,
+  a failed chapter stopping the run until Try again, one call a chapter, the facts (real years without records,
+  t.hist records, earlier headings), size, reload, Finish the story, Add the latest chapter, another team's page.
+  (It reloads once first when the keep store fell back to memory: see "For the merge".)
+- **On the phone**: after three seasons, Roster › Franchise story › Tell the franchise story (about half a minute a
+  chapter).
+
+## C16 Radio call of the finish
+
+- **app.js**: `slot("live-side", L)` in the live sheet and `emit("liveTick", L, e)` in `liveTick()` (see Shared pieces).
+- **The stretch** (`stRadioStretch`): the plays from 5:00 left in the fourth quarter to the end (overtime included, at
+  most 60 plays) when the final margin is 10 or less; otherwise the biggest run (the window of up to 40 plays with the
+  largest change in the margin). Measured: 265 to 290 plays a game; a finish stretch 35 plays.
+- **Facts** (`stRadioFacts`): both teams, home, the kind of stretch, the score and clock before it, quarter scores
+  before it, the top three scorers so far (from the play's box snapshot), the series score before this game in the
+  playoffs, and every play (number, clock, team, text, score). No final score of its own.
+- **Kind** `radio` (one JSON reply, `{ lines: [{ at, say }] }`, 8 to 14 lines): each line only about its own play and
+  before, never hinting at the ending; colour only; no real nicknames. **Checked** (`stRadioCheck`): a play inside the
+  stretch, later than the line before (one a play), 180 characters, at most 16, and no full name outside the game.
+- **Shown** only once the replay reaches its play: `liveTick` inserts a line above its play row as it comes up; after
+  a full render (and when the reply lands late) `stRadioPaint` re-places every line whose play is in the feed. The
+  status line never says when the call starts or which stretch it is (an early start would give away a blowout).
+  After the final, "Read the whole call" opens the box score, which shows every line under its play
+  (`box-bottom`, only for the game whose plays this visit still has: `UI.lastEv`). A replay rebuilt from a box score
+  (no recorded plays) gets no call.
+- **Not built**: the plan's switch to a faster model for late taps or a sped-up replay. The function always sends the
+  server-side fallback settings, which the API reference says Haiku 5.5 does not support, and this area does not own
+  the function; a late reply simply shows the lines already passed at once.
+- **Test**: `tests/stories-radio.mjs`: the stretch rule, the facts, every check, nothing shown before its play (feed
+  and box view) over 30 plays, each line right above its play, a full redraw, the whole call, a late reply, the box
+  score's call, Keep, an older game and a rebuilt replay with no call.
+- **On the phone**: Play › Watch your next game live › Radio call of the finish (any time before the end).
+
+## C25 Press conference at big moments
+
+- **Moments** (`stPressMoment`, the most recent wins): one of your playoff series ended (title, won, lost) while no
+  other series of yours is live (playoffs and draft); a trade of yours involving an 80+ player within 7 days
+  (`ST_PRESS_DAYS`) or the same offseason phase (kept in KEEP `pressmo` from the `trade` event, last 5); the trade
+  deadline passed within 7 days (when the deadline rule is on); your season ended without the playoffs. Never after
+  ordinary games.
+- **Subjects** (`stPressSubjects`, up to 3): the moment itself, then the star who came in a trade or the player of the
+  series (C8's facts) or your leading scorer in it, contracts ending this summer (top 2), the owner's mood in words,
+  else your record and payroll, else your best young player.
+- **Kinds**: `pressq` (one JSON reply: three questions, each `{ subject, q, answers: [{ tone, text }] }` with tone from
+  `confident`, `honest`, `deflect`); `press` (streamed story, about 250 words, quotes only the answers picked).
+  **Checked** (`stPressCheck`): a subject the game sent, each once; every tone exactly once; question 220 and answers
+  200 characters; no unknown full names; up to 3 questions. Outlets are invented by the game (`ST_OUTLETS`); reporters
+  are not named.
+- **Shown**: Home card "Face the press" (one line and one button) only while a moment is fresh; `SHEETS.stpress`
+  shows one question at a time with three full-width answer buttons (56 px), the answers already given above it, then
+  "Read tomorrow's story" (Keep available). Nothing you say changes the league (the test compares players, owner and
+  finances before and after). Answers are remembered for this visit (`ST.press`).
+- **Test**: `tests/stories-press.mjs`.
+- **On the phone**: make a trade for an 80+ player, or reach the trade deadline, or finish a playoff series: Home ›
+  Face the press.
+
+## C26 Film room: why you won or lost (the plain version)
+
+- **Where**: your box score (slot `box-bottom`), for the games that keep their box rows (the last 12).
+- **The game's numbers first** (`stFilmFacts`): each team's totals against its season average a game (its players'
+  season lines over its games), and "What stood out" by fixed thresholds: 4+ threes more or fewer, 4+ more turnovers,
+  4+ more offensive rebounds, 8+ more free throws, field-goal percentage 6 points off, a player 10+ points off his
+  average. The facts add every rotation player's line with his season average, the game plans, the opponent's scout
+  ranks and your strategy now.
+- **Kind** `film` (one JSON reply: `verdict`, `reasons`, `next: { pace, off, def }` from fixed values with `keep`,
+  `note`); one game is mostly luck, no blaming players. **Checked** (`stFilmCheck`): 140 / 220 / 200 characters,
+  reasons naming someone not in the game dropped, three at most, the plan only in known values. The plan is shown in
+  the game's words, marked untested, with "Make it your team strategy" (sets only what it changes on `t.st`).
+- **Not built**: replaying a coached game with your calls and with the coach's. It needs a minute-by-minute log of
+  every call inside coach mode (`cset`, `cstar`, `csel`, `cauto`, `cto`) and the tip-off context, which are app.js
+  code this area does not own.
+- **Test**: `tests/stories-film.mjs`. **On the phone**: Home › Last games › a game › Film room › Why we won or lost.
+
+## C29 Fan mailbag
+
+- **Where**: Office, at the end (slot `office-bottom`), under Finances where the ticket price is set; one button.
+- **The game's plan** (`stMailPlan`, up to 4 letters): the last six results (pleased with 4+ wins; 2 or fewer: angry
+  when fan interest `hype()` is under .45, else worried; otherwise joking); the ticket price over 115% of
+  `fairPrice()` (angry) or under 90% (pleased); your moves, injuries and big games in this season's news since the last
+  mailbag (`ST.mail`, this visit only; mood from fan interest); else the team. Fans' first names and descriptions are
+  the game's, from its own short lists, picked by the key.
+- **Kind** `mailbag` (one JSON reply `{ letters: [{ item, text }] }`), unsigned letters in the game's mood; may tease,
+  never insult a player by name. **Checked** (`stMailCheck`): subjects it sent, one letter each, 450 characters, no
+  unknown full names. New letters each week of the season (`mailbag:<season>:w<week>`), each playoff round, the draft,
+  re-signing and every ten days of free agency.
+- **Test**: `tests/stories-voices.mjs`. **On the phone**: Office › Fan mailbag › Read this week's letters.
+
+## C30 In his words
+
+- **Where**: a player's page, the "Stories" section (with C12), not for draft prospects. Label: "Claude imagining his
+  words from this league's facts. Not a real interview."
+- **Facts** (`AIF.voice`): on-court league facts only: this season's line (last season's in the offseason), his role
+  (starter, rotation, end of the bench), styles, best and worst three ratings, development from the `G.prog` row (not
+  `p.dvWhy`, which is gone after develop), awards and up to six seasons in this league, injury, contract or asking
+  price, and for your players and free agents the game's mood reasons. No real seasons.
+- **Kind** `voice` (streamed, about 120 words, `maxChars` 1200): first person, nothing off the court, no real career,
+  nobody else quoted. Key `voice:<season>:<id>:<phase>:<two-week block>`, so a new take every two weeks.
+- **Test**: `tests/stories-voices.mjs`. **On the phone**: any player's page › Stories › Hear from him.
+
+## Regression (end of part 2)
+
+- `CHROME=/opt/pw-browsers/chromium PORT=4800 JOBS=2 RETRY=1 node tests/run-all.mjs`: 45 of 45 passed in 3.5 min
+  (`stories-series` failed once under load and passed on retry; it now waits for its sheet). The new story tests take
+  4 to 9 s each. `fn-claude` passes with every new kind.
+- 390x844 screenshots of every changed screen were taken and looked at (`stories-career-*`, `stories-real`,
+  `stories-franchise*`, `stories-radio-*`, `stories-press-*`, `stories-film`, `stories-mailbag`, `stories-voice`).
+
+## For the merge and other areas (part 2)
+
+- **app.js**: the two lines for C16 above (`live-side` slot, `liveTick` event). No other area touched those lines when
+  this was written.
+- **Builder 1**: C12's notable test copies endSeason's Hall of Fame (17,000 / MVP / 4 All-League) and retirement-news
+  (12,000 / MVP) tests in `stNotable`; if those change, change it too. C18 reads `t.hist` round codes and
+  `G.owner.yrs`.
+- **Builder 2**: export and backups should also carry the new KEEP kinds `career`, `plaque`, `realline`, `franchise`,
+  `pressmo` (`realline` is about 15 KB a season, real-player leagues up to 2026 only).
+- **Builder 4**: C13 is hidden until `real-seasons.js` defines `window.REAL_SEASONS`. It reads `champ`, `runnerUp`,
+  `result`, `mvp` and `finalsMvp` per season.
+- **Builder 6**: their Keep-button note from part 1 still holds; C26 offers "Make it your team strategy" for an
+  untested plan, next to their tested pregame plan (C17) — both set `t.st` through the same strategy values.
+- **The keep store (groundwork)**: `KEEP.open()` gives up on IndexedDB for the whole visit when the open has not
+  answered within 2 s. A fresh browser profile's first open on a busy machine can take longer, and a long synchronous
+  sim right after the first KEEP call can hold the answer back past the timer; everything kept in that visit then lives
+  in memory only and is gone after a reload. `stories-franchise` reloads once to work around it. Worth a look in the
+  merge: let a late success still set `KEEP.db` and write the memory copy through.
+
+## Not verified (part 2)
+
+- Every Claude reply in these tests is a stand-in. How well the real model keeps to "only the real facts given" (C12,
+  C13, C18), "never hint at the ending" (C16), the fixed tones (C25) and the plan values (C26) is only known after the
+  first real taps on the deploy preview. The game's checks drop malformed pieces, but cannot catch real-life facts
+  written without a full name.
+- Real phone hardware (all phone checks were headless Chrome at 390 px), and how long a franchise chapter takes on the
+  real API.
+- A franchise story across many decades: the test league has four seasons; the era rules were checked on made-up
+  30-season histories.
+- C13 with builder 4's real table: only a one-season stand-in was used.
+
+## Handoff written at the end of part 1 (kept for reference)
 
 - Add each feature as a new section at the end of `ai-stories.js`, before `window.STORIES = {…}` (add its hooks there).
   Reuse the shared pieces above: `stKept`/`stPut`/`stList`/`stNeed` for KEEP, `stFit` for the size limit, `stFolded`

@@ -53,7 +53,7 @@ function stKept(kind, key) {
 	if (!ST.pend.has(k)) {
 		ST.pend.add(k);
 		// (a value put while the read was on its way is newer: keep it)
-		KEEP.get(kind, key, id).then((v) => { ST.pend.delete(k); if (!ST.cache.has(k)) ST.cache.set(k, v === undefined ? null : v); if (G && G.id === id) stRender(); }, (e) => { ST.pend.delete(k); if (!ST.cache.has(k)) ST.cache.set(k, null); stErr("read " + kind, e); });
+		KEEP.get(kind, key, id).then((v) => { ST.pend.delete(k); if (!ST.cache.has(k)) ST.cache.set(k, v === undefined ? null : v); if (G && G.id === id) stRender(); }, (e) => { ST.pend.delete(k); if (!ST.cache.has(k)) ST.cache.set(k, null); stErr("read " + kind, e); if (G && G.id === id) stRender(); });
 	}
 	return undefined;
 }
@@ -62,7 +62,7 @@ function stList(kind) {
 	if (!G) return null;
 	const L = ST.lists.get(kind); if (L && L.id === G.id) return L.ready ? L.rows : undefined;
 	const id = G.id, box = { id, rows: new Map(), ready: false }; ST.lists.set(kind, box);
-	KEEP.list(kind, id).then((rows) => { if (ST.lists.get(kind) !== box) return; for (const r of rows) if (r.value && !box.rows.has(r.key)) box.rows.set(r.key, r.value); box.ready = true; stRender(); }, (e) => { box.ready = true; stErr("list " + kind, e); });
+	KEEP.list(kind, id).then((rows) => { if (ST.lists.get(kind) !== box) return; for (const r of rows) if (r.value && !box.rows.has(r.key)) box.rows.set(r.key, r.value); box.ready = true; stRender(); }, (e) => { box.ready = true; stErr("list " + kind, e); stRender(); });
 	return undefined;
 }
 // Resolves once every [kind, key] is read into the cache (for actions that need them before they can start).

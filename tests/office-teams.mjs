@@ -103,6 +103,18 @@ console.log("AI trades", ai.seen.length, "season trades so far", ai.trades, "|",
 check(ai.seen.length > 0 && ai.seen.every(([a, b]) => a === "win" && b === "build"), "computer teams trade from contenders to rebuilders", JSON.stringify(ai.seen.slice(0, 5)));
 check(ai.deadline.length === 1, "deadline week names the buyers and sellers", ai.deadline[0] || "none");
 
+// ---------- extreme teams (ratings bend above 80 and below 20 since phone's P3; F4 mixes rating and record) ----------
+const ext = await ev(() => {
+	const H = window.HG; H.UI.season = 2003; H.newGame(2003, 0); const G = H.G, sup = 1, bad = 2, out = [];
+	for (const p of G.players) { if (p.tid === sup) { p.ovr = 96; p.r = p.r.map(() => 96); } if (p.tid === bad) { p.ovr = 30; p.r = p.r.map(() => 30); } }
+	const at = (tag) => { const m = teamDirs(), R = H.allRatings(); out.push({ tag, sup: [R[sup], m[sup].d], bad: [R[bad], m[bad].d], wrong: G.teams.filter((t) => (R[t.tid] >= 90 && m[t.tid].d === "build") || (R[t.tid] <= 12 && m[t.tid].d === "win")).map((t) => t.ab) }); };
+	at("opening day"); H.playDays(20); at("day 20"); H.playDays(300); H.playPlayoffs(); at("after the Finals");
+	return out;
+});
+console.log("extreme teams:", JSON.stringify(ext));
+check(ext.every((x) => x.sup[0] >= 95 && x.sup[1] === "win" && x.bad[0] <= 5 && x.bad[1] === "build"), "a team rated 95+ chases a title and one rated 5 or less builds, all season and after it");
+check(ext.every((x) => !x.wrong.length), "no team rated 90+ is building and none rated 12 or less is chasing a title", JSON.stringify(ext.map((x) => x.wrong)));
+
 console.log(fails.length ? `${fails.length} failed: ${fails.join("; ")}` : "all checks passed");
 if (fails.length) errors.push(...fails.map((f) => "CHECK " + f));
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));

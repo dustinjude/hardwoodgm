@@ -351,6 +351,19 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   auto-play is still running after the switch. On the merged game: "second league … now 2002–03 regular day 1; on
   screen the second league; auto-play stopped". Runs in `tests/jsc/run.sh` (and so in phone-jsc).
 
+### 17. Team direction labels with phone's bent ratings (P3) and office's rating-and-record blend (F4)
+
+- Checked: `teamDirs` ranks teams by `w × record + (1 − w) × rating / 100` (w grows from 0 on opening day to 1 at the
+  halfway point; 0 in the offseason) and labels the top 30% "Chasing a title", the bottom 30% (and young teams in the
+  bottom half) "Building for later". P3 keeps ratings in the same order and only spreads the ends (1 to 99 instead of a
+  flat 20 or 80), so the blend can only weigh a very strong or very weak roster more, never reverse it.
+- Measured (scratchpad dirs.mjs): 1990, 2003, 2016 and 2024 leagues with one team set to ratings 96 and one to 30, at
+  days 0, 10, 20, 30, 40 and after the Finals: 696 team labels, every one the same as with the old 20-80 clamp; the
+  super team (rated 99) was "Chasing a title" and the hopeless one (rated 1) "Building for later" every time; no team
+  rated 90+ was building and none rated 12 or less was chasing. No change needed.
+- Test: office-teams now builds the two extreme teams in a 2003 league and checks their labels on opening day, at day
+  20 and after the Finals, and that no 90+ team builds and no 12-or-less team chases.
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

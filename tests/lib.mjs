@@ -24,6 +24,18 @@ export function watchErrors(page, errors, { prefix = "", ignore = /Failed to loa
 	page.on("console", (m) => { if (m.type() === "error" && !(ignore && ignore.test(m.text()))) errors.push(prefix + "CONSOLE " + m.text().slice(0, 200)); });
 	return errors;
 }
+// Waits until the screen stops redrawing itself. Features that read kept pieces (KEEP, in IndexedDB) draw the screen
+// again once a read answers, and after a long sim in one page.evaluate those answers all arrive just after it: a tap
+// sent in that moment can land on a button that is replaced under it. Resolves once #app has gone `quiet` ms without
+// a full redraw (or after `max` ms).
+export async function settle(page, { quiet = 250, max = 5000 } = {}) {
+	await page.evaluate((quiet, max) => new Promise((done) => {
+		const app = document.getElementById("app") || document.body, t0 = performance.now(); let last = t0;
+		const mo = new MutationObserver(() => { last = performance.now(); }); mo.observe(app, { childList: true });
+		const tick = () => { const now = performance.now(); if (now - last >= quiet || now - t0 >= max) { mo.disconnect(); done(); } else setTimeout(tick, 40); };
+		setTimeout(tick, 40);
+	}), quiet, max);
+}
 
 /* ---------- a stand-in for the site's Claude function ----------
    Claude replies come from netlify/functions/claude/claude.mjs at POST /api/claude. Tests answer those calls themselves, so

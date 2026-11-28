@@ -2,7 +2,7 @@
 // team's place, pulled toward an average pick the further away the draft is) with no jump when the season starts;
 // pick labels say where a pick will likely land; during the draft, picks not yet made can be traded, are valued by
 // their exact slot, and the draft order follows the trade (the board shows "via"). Prints the measured values.
-import { GAME, launch, phonePage, watchErrors, sleep } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, settle } from "./lib.mjs";
 
 const SHOTS = process.env.SHOTS || "";
 const browser = await launch();
@@ -85,7 +85,8 @@ check(!used.open && !used.list && used.proj === "already made", "picks already m
 // The box on the Draft screen.
 await ev(() => { const H = window.HG; H.UI.tab = "moves"; H.UI.moves = "draft"; H.UI.sheet = null; H.UI.ofDD = false; H.render(); window.scrollTo(0, 0); });
 check(await ev(() => !!document.querySelector(".of-dd [data-a='of_dd']")), "the Draft screen offers draft-day trades");
-await page.tap(".of-dd [data-a='of_dd']"); await sleep(120);
+// (the story and advisor boxes on this screen read what they kept and draw it again a moment later: tap after that)
+await settle(page); await page.tap(".of-dd [data-a='of_dd']"); await sleep(120); await settle(page);
 const box = await ev(() => [...document.querySelectorAll(".of-dd .list > div")].map((r) => r.innerText.replace(/\s+/g, " ")));
 console.log("draft box", JSON.stringify(box.slice(0, 4)));
 check(box.length > 0 && box.some((r) => /Ask about it/.test(r)), "the box lists picks coming up", String(box.length));

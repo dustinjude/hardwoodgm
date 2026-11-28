@@ -156,3 +156,19 @@ series) were already right. Fixed:
   whole note is there and the field still has the focus; it and t30 also wait for the screen to settle before typing
   (as advisors-gm). t29, t30, advisors-gm, advisors-draft, advisors-summer, stories-scrap, stories-preseason,
   stories-yearbook pass.
+
+### 9. Auto-play's roster trim skipped the "Released players are still paid" rule
+
+- Cause: `fillTeams` (inside `fillRosters`) trimmed every roster over 15 by setting `tid = -1` directly; for the
+  user's team (auto-play, a new league, the end of a fantasy draft) that skipped office's `release()`, so under the
+  rule nothing was owed, an in-season extension (`p.ext`) stayed on the released player, and he stayed in the lineup
+  order (`G.order`).
+- Fix: the user's trims go through `release()` (dead money when the rule is on, extension and lineup order cleared,
+  the `release` event), with a news line when money is owed: "<name> is released to keep your roster at 15. You
+  still owe him $2.0M a year through 2017–18." Computer teams' trims are unchanged. With the rule off (every new
+  league starts with it off) nothing is owed, as before.
+- Test: office-contracts plays an auto-play season with 17 players, the lowest-rated one carrying an extension, with
+  the rule on (both owed: salary and extension rows, two news lines) and off (nothing owed); both times the roster is
+  15, the trimmed players are gone from the lineup order and no free agent keeps an extension. With the old trim the
+  checks fail. engine-auto, engine-fa, t31, office-chal, office-teams, t24, phone-sims, engine-speed, t26, t27,
+  advisors-oldsave pass.

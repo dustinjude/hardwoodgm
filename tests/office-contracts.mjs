@@ -145,6 +145,28 @@ const v = await page.evaluate(() => { const H = window.HG, G = H.G, p = G.player
 check(v.a1 < v.a0, "an overpaid extension lowers a player's trade value", JSON.stringify(v));
 await page.close();
 
+// ---------- auto-play's roster trim goes through release ----------
+// A roster over 15 when auto-play plays a season: the lowest-rated go as releases, so under the rule what they are owed
+// stays on the books (with a news line); with the rule off nothing is owed, and an in-season extension goes with him.
+const ap = await open(GAME);
+for (const rule of [1, 0]) {
+	const at = await ap.evaluate((rule) => {
+		const H = window.HG; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "LAL")); const G = H.G; G.set = G.set || {}; G.set.dead = rule;
+		const add = G.players.filter((p) => p.tid === -1 && p.ask != null).sort((a, b) => a.ovr - b.ovr).slice(0, RMAX + 2 - G.players.filter((p) => p.tid === G.userTid).length);
+		for (const p of add) { p.tid = G.userTid; p.sal = 2; p.exp = G.season + 2; delete p.ask; delete p.askY; G.order.push(p.id); }
+		const low = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr).slice(0, 2); low[0].ext = { sal: 3, exp: G.season + 3 };
+		const ids = low.map((p) => p.id), pay0 = payroll(G.userTid);
+		H.autoSeason();
+		const gone = ids.map((id) => G.players.find((p) => p.id === id)).filter(Boolean);
+		return { n: G.players.filter((p) => p.tid === G.userTid).length, left: gone.every((p) => p.tid !== G.userTid || false), ext: gone.some((p) => p.tid === -1 && p.ext), dead: (G.dead || []).filter((d) => ids.includes(d.id)).map((d) => [d.sal, d.y0, d.y1]), news: G.news.map((x) => x.t).filter((t) => / is released to keep your roster at 15\. You still owe him /.test(t)).length, order: G.order.filter((id) => ids.includes(id)).length, season: G.season, pay0 };
+	}, rule);
+	console.log(`auto-play trim, rule ${rule ? "on" : "off"}:`, JSON.stringify(at));
+	check(at.n <= 15 && at.left && !at.ext && at.order === 0, `auto-play trims the roster to 15 through a release (rule ${rule ? "on" : "off"})`, JSON.stringify(at));
+	if (rule) check(at.dead.length >= 2 && at.dead.some((d) => d[0] === 2) && at.dead.some((d) => d[0] === 3) && at.news >= 2, "with the rule on, what they are owed stays on the books, with a news line", JSON.stringify(at.dead));
+	else check(at.dead.length === 0 && at.news === 0, "with the rule off, nothing is owed", JSON.stringify(at.dead));
+}
+await ap.close();
+
 // ---------- old saves ----------
 for (const [url, label] of [[OLD21, "v21"], [OLD20, "v20"]]) {
 	const old = await open(url, label + " ");

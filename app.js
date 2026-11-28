@@ -362,7 +362,9 @@ function fillTeams(includeUser) {
 	for (const t of G.teams) {
 		if (t.tid === G.userTid && !includeUser) continue;
 		const mine = t.tid === G.userTid, price = (p) => (p.ask == null ? MINSAL : mine ? userAsk(p) : p.ask); let ps = roster(t.tid);
-		while (ps.length > RMAX) { const w = ps.sort((a, b) => a.ovr - b.ovr).shift(); w.tid = -1; rcDrop(); setAsk(w); }
+		// Over the limit: the lowest-rated go. Yours (auto-play, a new league) go through release(), as if you had tapped
+		// Release: under "Released players are still paid" what he is owed stays on your books, and a news line says so.
+		while (ps.length > RMAX) { const w = ps.sort((a, b) => a.ovr - b.ovr).shift(); if (mine) { const parts = release(w); if (parts.length) news(`${w.n} is released to keep your roster at ${RMAX}. You still owe him ${deadWords(parts)}.`); } else { w.tid = -1; setAsk(w); } rcDrop(); }
 		if (ps.length >= 13) continue;
 		const pool = G.players.filter((x) => x.tid === -1 && price(x) <= 1.5).sort((a, b) => b.ovr - a.ovr);
 		while (ps.length < 13) {

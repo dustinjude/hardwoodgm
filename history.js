@@ -431,9 +431,10 @@ on("load", () => { HI.riv = null; });
    A rival is a team you keep meeting in the playoffs (twice in the last five seasons, or three times in all with the
    last within six seasons), or an evenly matched division rival (same division, both with a winning record last season,
    at most four wins apart). Two at most, playoff rivals first. Divisions come from the real league's table for the
-   season (today's for invented-player leagues and seasons after 2026). */
+   season (2025-26's after 2026). Teams in invented-player leagues, and real ones with "Follow real league history" off,
+   stay as they were in the league's first season, so they keep that season's divisions. */
 const HI_RIV_N = 2, HI_RIV_WIN = 5, HI_RIV_GAP = 4;
-function HI_div(t) { const s = DATA["s" + (G.fake ? 2026 : Math.min(G.season, 2026))], d = s && t && s.teams.find((x) => x[8] === t.fr); return d && d[5] === t.cid ? d[6] : null; }
+function HI_div(t) { const y = G.fake || !opt("timeline") ? G.start : Math.min(G.season, 2026), s = DATA["s" + y], d = s && t && s.teams.find((x) => x[8] === t.fr); return d && d[5] === t.cid ? d[6] : null; }
 function HI_rivals(tid) {
 	const L = HI_ph(), S = G.season, key = `${G.id}|${S}|${G.phase}|${G.day}|${L.l.length}|${G.history.length}`;
 	if (!HI.riv || HI.riv.key !== key) HI.riv = { key, m: new Map() };

@@ -137,6 +137,17 @@ const ob = await ev(() => { const H = window.HG, G = H.G; H.playDays(999); H.pla
 check(ob.since === 2005 && ob.n === 15 && ob.seasons.join() === "2005", "old save: counting starts with the season it was in", JSON.stringify(ob));
 check(/Series are counted from 2004–05, when this page arrived/.test(ob.note), "old save: the team page says when counting started (the champion's page)");
 
+// ---------- divisions in leagues whose teams never move ----------
+// Invented-player leagues (and real ones with the real league's history turned off) keep their first season's teams,
+// so a division rival is judged by that season's divisions, not today's.
+const dv = await ev(() => {
+	const H = window.HG; localStorage.clear(); H.newGame(1990, 0, { fake: true }); const G = H.G, s = H.DATA.s1990;
+	const want = G.teams.map((t) => { const d = s.teams.find((x) => x[8] === t.fr); return d ? d[6] : null; }), got = G.teams.map((t) => HI_div(t));
+	G.set = G.set || {}; G.fake = false; G.set.timeline = 0; G.season = 2001; const off = G.teams.map((t) => HI_div(t)); G.set.timeline = 1; const on = G.teams.map((t) => HI_div(t)); G.fake = true; G.season = 1990;
+	return { fake: got.join() === want.join() && got.every((x) => x != null), off: off.join() === want.join(), on: on.join() !== want.join() };
+});
+check(dv.fake && dv.off && dv.on, "divisions: the first season's for invented players or with real history off, that season's otherwise", JSON.stringify(dv));
+
 console.log("FAILS", JSON.stringify(fails));
 console.log("ERRORS", JSON.stringify([...errors, ...fails.map((f) => "FAIL " + f)]));
 await browser.close();

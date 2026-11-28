@@ -1,1 +1,53 @@
 /* Front office (builder 3). */
+
+/* trade screen: value meter, salary summary, the bar that keeps the verdict in view */
+.of-verdict { display: flex; flex-direction: column; gap: 6px; }
+.of-meter { height: 12px; background: var(--rule); border-radius: 3px; overflow: hidden; }
+.of-meter.sm { height: 8px; flex: none; }
+.of-meter i { display: block; height: 100%; border-radius: 3px; }
+.of-meter.ok i { background: var(--good); }
+.of-meter.near i { background: #c98a12; }
+.of-meter.no i { background: var(--bad); }
+.of-tone-ok { color: var(--good); }
+.of-tone-near { color: #a86f00; }
+.of-tone-no { color: var(--bad); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .of-tone-near { color: #f0b440; } }
+:root[data-theme="dark"] .of-tone-near { color: #f0b440; }
+.of-bar { position: sticky; bottom: calc(var(--tabs-h, 55px) + env(safe-area-inset-bottom)); z-index: 4; margin: 6px -16px 0; padding: 8px 16px 10px; background: var(--card); border-top: 2px solid var(--rule-strong); box-shadow: 0 -6px 14px rgba(0, 0, 0, .10); display: flex; flex-direction: column; gap: 6px; }
+.of-deal { margin: 0; font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: none; }
+.of-bar-row { display: flex; gap: 10px; align-items: center; }
+.of-bar-v { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.of-bar-v b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.of-bar .btn { flex: none; width: auto; }
+#app:has(.of-bar) .toast { bottom: 150px; }
+
+/* draft-day trades */
+.of-dd .list .btn { flex: none; min-width: 132px; }
+.of-mine { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* team direction, who's selling */
+.of-dir b { color: var(--ink); }
+.of-sell .list > div { gap: 8px; }
+.of-sell .of-who { flex: 1; min-width: 0; }
+.of-sell .of-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.of-sell .list .btn { flex: none; padding: 0 12px; }
+
+/* contracts that ran out (re-sign phase): not tradable */
+.of-off { opacity: .55; }
+.of-off .sub { color: var(--bad); }
+
+/* contracts with consequences: the second tap to release */
+.btn.of-danger { color: var(--bad); border-color: var(--bad); border-width: 2px; }
+
+/* what to expect as he ages: keep "2 yrs 78" together */
+.of-age .nw { white-space: nowrap; }
+
+/* the owner's goals and your career */
+.of-goals .list > div, .of-career .list > div { gap: 10px; }
+.of-goals .of-st { flex: none; font-size: 14px; }
+.of-career .of-title b { color: var(--accent-ink, var(--ink)); }
+
+/* challenges */
+.of-chal-pick .chips { flex-wrap: wrap; }
+.of-rules { margin: 6px 0 0; padding-left: 20px; color: var(--mute); font-size: 14px; line-height: 1.4; }
+.of-rules li { margin: 2px 0; }

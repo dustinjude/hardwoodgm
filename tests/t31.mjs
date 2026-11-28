@@ -129,7 +129,7 @@ await look("free agency", marks);
 const mv = await ev(() => {
 	const H = window.HG, G = H.G, mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr);
 	window.__n.release = 0; window.__n.sign = 0;
-	H.act("release", { id: String(mine[0].id) }, null);
+	H.act("release", { id: String(mine[0].id) }, null); H.UI.relT -= 1000; H.act("release", { id: String(mine[0].id) }, null); // a second tap confirms (F10)
 	const fa = G.players.filter((p) => p.tid === -1).sort((a, b) => a.ovr - b.ovr)[0]; H.act("sign", { id: String(fa.id), y: "1" }, null);
 	return { rel: window.__n.release, sign: window.__n.sign, args: window.__args.sign };
 });

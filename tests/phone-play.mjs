@@ -86,6 +86,32 @@ await click('[data-a="play"]'); await click('.sheet [data-a="go"][data-k="watch"
 check((await ev(() => window.__wake.length)) === 1, "where the screen lock is refused, the game plays on and asks once", await ev(() => window.__wake.join()));
 await click('[data-a="liveskip"]'); await click('.shbar [data-a="close"]');
 
+// ---------- P7: shooting and turnovers while the game runs, and the clock at the breaks ----------
+await ev(() => { window.__wakeMode = "ok"; const H = window.HG, G = H.G; let n = 0; while (!(G.sched[G.day] || []).some((x) => x.includes(G.userTid)) && n++ < 5) H.playDays(1); H.startCoach(false); });
+const toBreak = (m, why) => ev((m, why) => { const H = window.HG, C = H.UI.coach, g = C.game; C.started = true; while (g.slice < m) g.step(); C.shown = g.ev.length; C.p[m] = 1; C.paused = true; C.msg = why + " Make any changes, then tap Resume."; H.render(); }, m, why);
+await toBreak(12, "End of the first quarter.");
+const q1 = await txt("#cscore .kv div:nth-child(3)");
+await click('[data-a="ctab"][data-k="box"]');
+const box = await ev(() => { const tl = [...document.querySelectorAll(".sheet table.ph-tl tr")].slice(1).map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, " "))); const hdr = [...document.querySelectorAll(".sheet table:not(.ph-tl) tr:first-child")][0]?.innerText.replace(/\s+/g, " "); const C = window.HG.UI.coach, e = C.game.ev[C.shown - 1]; const pts = e.bx.map((rows) => rows.reduce((a, r) => a + r[2], 0)), chk = e.bx.map((rows) => rows.reduce((a, r) => a + 2 * r[6] + r[8] + r[10], 0)); return { tl, hdr, s: e.s, pts, chk, row: document.querySelector(".sheet table:not(.ph-tl) tr:nth-child(2)")?.innerText.replace(/\s+/g, " ") }; });
+check(/^Q1 End of Q1$/i.test(q1), "at the first break the clock reads End of Q1, not the time of the last play", q1);
+check(box.tl.length === 2 && box.tl.every((r) => /^\d+-\d+ \d+%$/.test(r[1]) && /^\d+-\d+/.test(r[2]) && /^\d+-\d+$/.test(r[3]) && /^\d+$/.test(r[4])), "coach mode's Box has a team line: FG, threes, free throws, turnovers, offensive rebounds", JSON.stringify(box.tl));
+check(/FG 3P TO PF/i.test(box.hdr) && /\d+-\d+ \d+-\d+/.test(box.row), "and each player's field goals and threes made of tried, and turnovers", box.hdr + " | " + box.row);
+check(box.pts.join() === box.s.join() && box.chk.join() === box.s.join(), "the shooting adds up to the score (2 per field goal, 1 more per three, 1 per free throw)", JSON.stringify(box));
+await shot("p7-coach-box");
+await toBreak(24, "Halftime."); const half = await txt("#cscore .kv div:nth-child(3)");
+await toBreak(36, "End of the third quarter."); const q3 = await txt("#cscore .kv div:nth-child(3)");
+check(/^Half Halftime$/i.test(half) && /^Q3 End of Q3$/i.test(q3), "Halftime and End of Q3 too", `${half} | ${q3}`);
+await click('[data-a="cgo"]'); await sleep(800); const run = await txt("#cscore .kv div:nth-child(3)");
+check(/^Q4 \d+:\d\d left$/i.test(run), "once play resumes, the clock runs again", run);
+await click('.shbar [data-a="close"]'); await sleep(200); await click('.shbar [data-a="close"]');
+await ev(() => { const H = window.HG, G = H.G; let n = 0; while (!(G.sched[G.day] || []).some((x) => x.includes(G.userTid)) && n++ < 5) H.playDays(1); H.render(); });
+await click('[data-a="play"]'); await click('.sheet [data-a="go"][data-k="watch"]'); await sleep(1300); await click('[data-a="livebox"]');
+const lb = await ev(() => ({ tl: document.querySelectorAll("#lvbox table.ph-tl tr").length, hdr: document.querySelector("#lvbox table:not(.ph-tl) tr")?.innerText.replace(/\s+/g, " ") }));
+check(lb.tl === 3 && /FG 3P TO PF/i.test(lb.hdr), "Watch live's Box has the same team line and columns", JSON.stringify(lb));
+await sleep(700); check((await ev(() => document.querySelectorAll("#lvbox table.ph-tl tr").length)) === 3, "and it keeps updating as plays come in");
+await shot("p7-live-box");
+await click('[data-a="liveskip"]'); await click('.shbar [data-a="close"]');
+
 console.log("FAILS", JSON.stringify(fails));
 console.log("ERRORS", JSON.stringify(fails.length ? [...errors, "checks failed: " + fails.join("; ")] : errors));
 await browser.close();

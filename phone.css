@@ -70,3 +70,7 @@ td:first-child .sub { max-width: min(46vw, 330px); white-space: normal; }
 /* Change lineup (H8): the first player tapped. */
 tr.phsel td { background: color-mix(in srgb, var(--accent) 24%, var(--paper)); }
 tr.phsel .nm::before { content: "● "; color: var(--accent-text); }
+
+/* The running team line in coach mode and Watch live (P7). */
+.ph-tl td { height: 38px; }
+.sub.ph-in { display: inline; }

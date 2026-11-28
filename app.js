@@ -259,7 +259,7 @@ function makeGame(h, a, ctx, userSide, opts) {
 	const LG = ctx.LG, gpp = gp * (1 + PF * (T[0].c.pace + T[1].c.pace));
 	const short = (x) => x.p.n.split(" ").slice(1).join(" ") || x.p.n, one = (arr) => arr[rnd(0, arr.length - 1)];
 	let slice = 0, clock = 0, acc = 0, fin = null;
-	const snap = () => (userSide === 0 ? T : [T[1], T[0]]).map((t) => t.pl.map((x) => [x.isOn ? 1 : 0, x.min, x.L[0], x.L[1], x.L[2], x.L[13]]));
+	const snap = () => (userSide === 0 ? T : [T[1], T[0]]).map((t) => t.pl.map((x) => [x.isOn ? 1 : 0, x.min, x.L[0], x.L[1], x.L[2], x.L[13], x.L[6], x.L[7], x.L[5], x.L[8], x.L[9], x.L[10], x.L[11], x.L[12]])); // on, min, pts, reb, ast, pf, fgm, fga, 3pm, 3pa, ftm, fta, or, to
 	const say = (t, pts, txt) => { if (rec) rec.push({ side: t.i === userSide ? 0 : 1, ab: t.ab, pts, txt, t: clock, s: userSide === 0 ? [T[0].pts, T[1].pts] : [T[1].pts, T[0].pts], bx: snap() }); };
 	const mark = (txt) => { if (rec) rec.push({ side: 0, ab: "", pts: 0, txt, t: clock, s: userSide === 0 ? [T[0].pts, T[1].pts] : [T[1].pts, T[0].pts], bx: snap() }); };
 	const score = (t, d, x, pts) => {
@@ -524,7 +524,10 @@ function coachSim() { const C = UI.coach; if (!C || C.done) return; const g = C.
 function coachScore() {
 	const C = UI.coach, g = C.game, e = C.shown ? g.ev[C.shown - 1] : null, s = e ? e.s : [0, 0], t = e ? e.t : 0, us = g.T[C.side], th = g.T[1 - C.side];
 	const ot = t >= 2880, q = Math.min(4, 1 + Math.floor(t / 720)), left = ot ? 300 - ((t - 2880) % 300) : 720 - (t % 720), run = th.run >= 6 ? `${esc(th.ab)} on a ${th.run}–0 run` : us.run >= 6 ? `You are on a ${us.run}–0 run` : "";
-	return `<div class="kv"><div><b>${s[0]}</b><span>${esc(us.ab)}${C.side === 0 ? " · home" : ""}</span></div><div><b>${s[1]}</b><span>${esc(th.ab)}${C.side === 1 ? " · home" : ""}</span></div><div><b>${C.done ? "Final" : ot ? "OT" : "Q" + q}</b><span>${C.done ? (s[0] > s[1] ? "You win" : "You lose") : Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") + " left"}</span></div></div>${C.done ? "" : `<p class="note">Timeouts: you ${us.to}, them ${th.to}${run ? " · " + run : ""}</p>`}`;
+	// Between periods, once every play is on screen, the clock says so instead of the time of the last play (P7).
+	const sl = g.slice, brk = !C.done && C.shown >= g.ev.length && sl > 0 && (sl <= 48 ? sl % 12 === 0 : (sl - 48) % 5 === 0), on = sl > 48 ? Math.round((sl - 48) / 5) : 0;
+	const clk = brk ? [sl === 24 ? "Half" : sl <= 48 ? "Q" + sl / 12 : "OT" + (on > 1 ? on : ""), sl === 24 ? "Halftime" : sl <= 48 ? `End of Q${sl / 12}` : `End of OT${on > 1 ? on : ""}`] : null;
+	return `<div class="kv"><div><b>${s[0]}</b><span>${esc(us.ab)}${C.side === 0 ? " · home" : ""}</span></div><div><b>${s[1]}</b><span>${esc(th.ab)}${C.side === 1 ? " · home" : ""}</span></div><div><b>${C.done ? "Final" : clk ? clk[0] : ot ? "OT" : "Q" + q}</b><span>${C.done ? (s[0] > s[1] ? "You win" : "You lose") : clk ? clk[1] : Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") + " left"}</span></div></div>${C.done ? "" : `<p class="note">Timeouts: you ${us.to}, them ${th.to}${run ? " · " + run : ""}</p>`}`;
 }
 function tacticNote(c, worst, late) {
 	const out = [];
@@ -538,7 +541,7 @@ function coachPanel() {
 	if (C.tab === "plays") return `<div class="list" id="cfeed">${g.ev.slice(Math.max(0, C.shown - 40), C.shown).reverse().map(liveRow).join("") || '<div class="mute">No plays yet.</div>'}</div>`;
 	if (C.tab === "box") {
 		const e = C.shown ? g.ev[C.shown - 1] : null; if (!e) return '<p class="mute">No plays yet.</p>';
-		return [us, th].map((t, i) => `<h2 class="d">${esc(team(t.tid).name)} ${e.s[i]}</h2><div class="scroll"><table><tr><th>Player</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>PF</th></tr>${e.bx[i].map((r, k) => `<tr><td><span class="nm">${r[0] ? "● " : ""}${esc(t.pl[k].p.n)}</span></td><td>${r[1]}</td><td><b>${r[2]}</b></td><td>${r[3]}</td><td>${r[4]}</td><td class="${r[5] >= 5 ? "bad" : ""}">${r[5]}</td></tr>`).join("")}</table></div>`).join("") + '<p class="note">● on the floor.</p>';
+		return liveTables(e, [us, th].map((t) => ({ ab: t.ab, name: team(t.tid).name, names: t.pl.map((x) => x.p.n) })), "● on the floor.");
 	}
 	if (C.tab === "line") {
 		const on = !c.auto && us.lock ? us.lock : us.on, sel = C.sel != null ? us.pl[C.sel] : null;
@@ -1161,7 +1164,15 @@ function liveTick() {
 }
 function liveBox() {
 	const L = UI.live, e = L.pos ? L.ev[L.pos - 1] : L.ev[0], g = G.log[L.i]; if (!e || !e.bx || !L.names) return "";
-	return [team(G.userTid), team(g.o)].map((t, i) => `<h2 class="d">${esc(t.name)} ${e.s[i]}</h2><div class="scroll"><table><tr><th>Player</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>PF</th></tr>${e.bx[i].map((r, k) => `<tr><td><span class="nm">${r[0] ? "● " : ""}${esc(L.names[i][k])}</span></td><td>${r[1]}</td><td><b>${r[2]}</b></td><td>${r[3]}</td><td>${r[4]}</td><td class="${r[5] >= 5 ? "bad" : ""}">${r[5]}</td></tr>`).join("")}</table></div>`).join("") + '<p class="note">● on the floor now.</p>';
+	return liveTables(e, [team(G.userTid), team(g.o)].map((t, i) => ({ ab: t.ab, name: t.name, names: L.names[i] })), "● on the floor now.");
+}
+/* The running box score in coach mode and Watch live (P7): a team line (shooting, threes, free throws, turnovers,
+   offensive rebounds) for both sides, then each player's line with field goals and threes made of tried. e.bx rows:
+   on, min, pts, reb, ast, pf, fgm, fga, 3pm, 3pa, ftm, fta, or, to (snapshots from before this change stop at pf). */
+function liveTables(e, sides, foot) {
+	const ma = (r, m, a) => (r[a] == null ? "–" : `${r[m]}-${r[a]}`), sum = (rows, k) => rows.reduce((a, r) => a + (r[k] || 0), 0), full = e.bx.every((rows) => rows.every((r) => r.length >= 14));
+	const tl = full ? `<div class="scroll"><table class="ph-tl"><tr><th>Team</th><th>FG</th><th>3P</th><th>FT</th><th>TO</th><th>OR</th></tr>${sides.map((t, i) => { const rows = e.bx[i], m = sum(rows, 6), a = sum(rows, 7), m3 = sum(rows, 8), a3 = sum(rows, 9); return `<tr><td><b>${esc(t.ab)}</b></td><td>${m}-${a} <span class="sub ph-in">${a ? Math.round(100 * m / a) + "%" : "–"}</span></td><td>${m3}-${a3} <span class="sub ph-in">${a3 ? Math.round(100 * m3 / a3) + "%" : "–"}</span></td><td>${sum(rows, 10)}-${sum(rows, 11)}</td><td><b>${sum(rows, 13)}</b></td><td>${sum(rows, 12)}</td></tr>`; }).join("")}</table></div><p class="note">Field goals and threes are made of tried; TO is turnovers, OR offensive rebounds.</p>` : "";
+	return tl + sides.map((t, i) => `<h2 class="d">${esc(t.name)} ${e.s[i]}</h2><div class="scroll"><table><tr><th>Player</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th>${full ? "<th>FG</th><th>3P</th><th>TO</th>" : ""}<th>PF</th></tr>${e.bx[i].map((r, k) => `<tr><td><span class="nm">${r[0] ? "● " : ""}${esc(t.names[k])}</span></td><td>${r[1]}</td><td><b>${r[2]}</b></td><td>${r[3]}</td><td>${r[4]}</td>${full ? `<td>${ma(r, 6, 7)}</td><td>${ma(r, 8, 9)}</td><td>${r[13]}</td>` : ""}<td class="${r[5] >= 5 ? "bad" : ""}">${r[5]}</td></tr>`).join("")}</table></div>`).join("") + `<p class="note">${foot}</p>`;
 }
 function liveScore() {
 	const L = UI.live, g = G.log[L.i], e = L.pos ? L.ev[L.pos - 1] : { s: [0, 0], t: 0 }, ot = e.t >= 2880, q = Math.min(4, 1 + Math.floor(e.t / 720)), left = ot ? 300 - ((e.t - 2880) % 300) : 720 - (e.t % 720);

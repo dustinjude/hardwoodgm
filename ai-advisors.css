@@ -23,3 +23,10 @@
 .btn.adlkbtn { width: auto; flex: none; min-height: 44px; }
 .adlkmsg { padding: 4px 0 8px; }
 .adlkmsg > p { margin: 6px 0; line-height: 1.45; }
+/* Draft board: one row per prospect, names tappable; gone players greyed. */
+.addb { padding: 8px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.addb .linkbtn { font-size: 16px; font-weight: 600; min-height: 32px; }
+.addb.gone { opacity: .55; }
+.addb.me { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
+.addb .adwhy { display: block; font-size: 14px; margin-top: 2px; }
+.recap p s { opacity: .7; }

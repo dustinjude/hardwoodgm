@@ -788,5 +788,161 @@ addSlot("ai-actions", (key) => {
 	return a ? AD_note(`You told him: "${esc(a)}." Nothing in your league changed; your results will do the rest of the talking.`) : `<div class="adbtns">${AD_OWA.map(([k, l]) => `<button class="btn alt" data-a="adow" data-k="${esc(key)}" data-v="${k}">${esc(l)}</button>`).join("")}</div>${AD_note("Your answer ends the meeting. It doesn't change his scores.")}`;
 });
 
+/* ---------- C15 draftboard: build my draft board ----------
+   Moves > Scouting before the draft and Moves > Draft during it (slot draft-top); hidden in fantasy drafts, with no
+   class, and when you hold no pick in it. The game ranks the class with its scouts (scoutVal), labels the top 30 P1 to
+   P30 (no names and no real-life draft slot go to Claude, and your own players go without names too) and works out the
+   odds that each one is still there at each of your picks by playing the rest of the draft AD_DB_RUNS times with the
+   computer teams' own rule (aiPick: .45 overall + .55 potential + a random 1.5 a pick; your own earlier picks too, the
+   way "scouts pick for you" does). Claude ranks up to 10 for your team and names a first choice and backups for each of
+   your picks ({ board: [{ label, why }], picks: [{ pick, take, then[] }], note }). The game maps labels back to
+   players, drops unknown or repeated labels and picks that aren't yours, and shows only its own odds, the scouts' rank
+   and who has gone. Only the draft's own buttons draft anyone. Kept in KEEP (kind adv-board, key = draft year), so a
+   reload mid-draft keeps it without a new call. A board made before the lottery says so and offers a rebuild.
+   Key: draftboard:<league id>:<draft year>:<build number>. */
+const AD_DB_RUNS = 300;
+const AD_DB = { n: {}, maps: {}, odds: { key: "", v: null }, asked: new Set(), saved: new Set(), fold: false };
+on("load", () => { AD_DB.n = {}; AD_DB.maps = {}; AD_DB.odds = { key: "", v: null }; AD_DB.asked.clear(); AD_DB.saved.clear(); AD_DB.fold = false; });
+// The draft the board is for: this season's during the season and the draft, next season's after it.
+const AD_dbYear = () => (G.phase === "draft" ? G.season : G.season + (off() ? 1 : 0));
+// The order as it stands: the real one during the draft; before it, the game's projection (worst record first, as
+// pickVal ranks teams; once the playoff field is set, non-playoff teams first as startDraft orders them, lottery aside).
+function AD_dbOrder() {
+	const d = G.phase === "draft" ? G.draft : null;
+	if (d && !d.fantasy) return { order: d.order.slice(), orig: (d.orig || d.order).slice(), n: d.n, from: d.i, real: true, lot: false };
+	const y = AD_dbYear(), dp = (t) => (t.w + t.l ? pct(t) : .33), seeds = new Set(G.phase === "playoffs" && G.po ? G.po.seeds : []);
+	let all;
+	if (G.phase !== "regular" || G.day >= 15) all = G.teams.slice().sort((a, b) => dp(a) - dp(b) || (a.pf - a.pa) - (b.pf - b.pa));
+	else { const r = allRatings(); all = G.teams.slice().sort((a, b) => r[a.tid] - r[b.tid]); }
+	const r1 = seeds.size ? [...all.filter((t) => !seeds.has(t.tid)), ...all.filter((t) => seeds.has(t.tid))] : all;
+	const own = (o, rd) => { const k = G.picks.find((x) => x.y === y && x.r === rd && x.o === o); return k ? k.t : -1; };
+	return { order: [...r1.map((t) => own(t.tid, 1)), ...all.map((t) => own(t.tid, 2))], orig: [...r1, ...all].map((t) => t.tid), n: r1.length, from: 0, real: false, lot: opt("lot") !== "none" };
+}
+const AD_dbSlots = (o) => o.order.map((t, i) => (t === AD_me() && i >= o.from ? i : -1)).filter((i) => i >= 0);
+// The game's odds: the rest of the draft played runs times with aiPick's rule, counting who is still there at each of
+// your picks. Returns { slots: [pick index], at: Map(id -> [share still there at each slot]) }.
+function AD_dbOdds(o, runs) {
+	const ps = prospects(), base = ps.map((p) => .45 * p.ovr + .55 * p.pot), slots = AD_dbSlots(o), cnt = slots.map(() => new Float64Array(ps.length));
+	if (slots.length && ps.length) {
+		const last = slots[slots.length - 1], gone = new Uint8Array(ps.length);
+		for (let r = 0; r < runs; r++) {
+			gone.fill(0); let si = 0;
+			for (let i = o.from; i <= last; i++) {
+				if (i === slots[si]) { for (let j = 0; j < ps.length; j++) if (!gone[j]) cnt[si][j]++; si++; }
+				let best = -1, bs = -Infinity;
+				for (let j = 0; j < ps.length; j++) if (!gone[j]) { const v = base[j] + gauss() * 1.5; if (v > bs) { bs = v; best = j; } }
+				if (best < 0) break; gone[best] = 1;
+			}
+		}
+	}
+	return { slots, at: new Map(ps.map((p, j) => [p.id, slots.map((_, s) => cnt[s][j] / runs)])) };
+}
+// Odds are worked out again only when a pick is made or the order or class changes, not on every render.
+function AD_dbOddsNow() {
+	const o = AD_dbOrder(), k = [G.id, AD_dbYear(), G.phase, o.from, o.order.join("."), prospects().length].join("|");
+	if (AD_DB.odds.key !== k) { const t0 = performance.now(); AD_DB.odds = { key: k, v: { ...AD_dbOdds(o, AD_DB_RUNS), o, ms: Math.round(performance.now() - t0) } }; }
+	return AD_DB.odds.v;
+}
+const AD_dbOn = () => !!G && !(G.phase === "draft" && G.draft && G.draft.fantasy) && prospects().length > 0 && AD_dbSlots(AD_dbOrder()).length > 0;
+const AD_dbKey = () => { const y = AD_dbYear(); return `draftboard:${G.id}:${y}:${AD_DB.n[y] || 0}`; };
+const AD_RULE_ROOKIE = "First-round picks sign four-year deals, from $6M a year for the first pick down to $1.5M for the last; second-round picks sign two-year minimum deals.";
+AIF.draftboard = (key) => {
+	const [, lid, ys] = key.split(":"); if (String(G.id) !== lid || +ys !== AD_dbYear() || !AD_dbOn()) return null;
+	const od = AD_dbOddsNow(), o = od.o, P = poolInfo(), me = AD_me(), t = team(me), top = prospects().sort((a, b) => scoutVal(b) - scoutVal(a)).slice(0, 30);
+	AD_DB.maps[key] = { map: top.map((p, i) => ["P" + (i + 1), p.id]), slots: od.slots.map((i) => i + 1), lot: !o.real && o.lot, real: o.real, made: Date.now() };
+	let ident = ""; try { ident = identity(me, dayCtx()); } catch (e) { ident = ""; }
+	const via = (i) => (o.orig[i] != null && o.orig[i] !== me ? team(o.orig[i]).ab : "");
+	return { year: +ys, when: nowText(), real: o.real, lottery: !o.real && o.lot, team: tFull(t), w: t.w, l: t.l, ident, rookie: AD_RULE_ROOKIE, left: prospects().length, runs: AD_DB_RUNS,
+		picks: od.slots.map((i) => ({ pick: i + 1, round: i < o.n ? 1 : 2, via: via(i) })),
+		rlab: RLAB.map(([l]) => l),
+		prospects: top.map((p, i) => { const rk = P.rank.get(p.id); return { label: "P" + (i + 1), pos: p.pos, ht: `${Math.floor(p.hgt / 12)} ft ${p.hgt % 12}`, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, rank: rk, proj: projLabel(rk), str: P.str(p), r: RLAB.map(([, k]) => (p.r[k] == null ? null : p.r[k])), odds: (od.at.get(p.id) || []).map((x) => Math.round(x * 100)) }; }),
+		roster: sortRoster(me).map((p) => ({ pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, exp: p.exp, style: styleOf(p).map(([l]) => l).slice(0, 3) })) };
+};
+// Claude's board, checked: labels from the game's map only, each once, ten at most; picks only yours, with a first
+// choice and up to two backups from the map (a bad first choice gives way to the first good backup).
+function AD_dbPlan(key, r) {
+	const m = AD_DB.maps[key], d = (r && r.data) || {}; if (!m) return null;
+	const ids = new Map(m.map), lab = (x) => ids.get(String(x == null ? "" : x).trim().toUpperCase()), seen = new Set(), board = [];
+	let bad = 0;
+	for (const x of Array.isArray(d.board) ? d.board : []) { const id = lab(x && x.label); if (id == null || seen.has(id)) { bad++; continue; } seen.add(id); board.push({ id, why: AD_cut(x && x.why, 200) }); if (board.length === 10) break; }
+	const picks = [], done = new Set();
+	for (const x of Array.isArray(d.picks) ? d.picks : []) {
+		const n = Number(x && x.pick); if (!Number.isInteger(n) || !m.slots.includes(n) || done.has(n)) { bad++; continue; }
+		const ch = [x.take, ...(Array.isArray(x.then) ? x.then : [])].map(lab).filter((id, i, a) => id != null && a.indexOf(id) === i).slice(0, 3);
+		if (!ch.length) { bad++; continue; } done.add(n); picks.push({ n, ch });
+	}
+	return { board, picks: picks.sort((a, b) => a.n - b.n), bad, note: AD_cut(d.note, 240), m };
+}
+// Where a prospect on the board stands now, in the game's words.
+function AD_dbStatus(p, od, n) {
+	const me = AD_me();
+	if (p.tid === -2) { const s = od.slots.indexOf(n - 1), v = s >= 0 ? (od.at.get(p.id) || [])[s] : null; return { live: true, v, t: v == null ? "" : `${Math.round(v * 100)}% chance he's still there at #${n}` }; }
+	const x = G.draft && G.draft.log ? G.draft.log.find((e) => e.name === p.n && e.tid === p.tid) : null;
+	if (p.tid === me) return { live: false, t: x ? `you took him at #${x.n}` : "on your team" };
+	if (p.tid >= 0) return { live: false, t: x ? `went #${x.n} to ${team(p.tid).ab}` : `went to ${team(p.tid).ab}` };
+	return { live: false, t: "went undrafted" };
+}
+function AD_dbShow(key, r) {
+	const pl = AD_dbPlan(key, r); if (!pl) return AD_unusable(key, "This board is out of date. Build it again.");
+	if (!pl.board.length && !pl.picks.length) return AD_unusable(key, "Claude's board didn't match the game's list of prospects, so nothing is shown.");
+	const od = AD_dbOddsNow(), next = od.slots.length ? od.slots[0] + 1 : null, me = AD_me(), d = G.phase === "draft" ? G.draft : null, onClock = !!d && !d.fantasy && d.order[d.i] === me;
+	const P = poolInfo(), now = od.slots.map((i) => i + 1), moved = pl.m.slots.join(",") !== [...pl.m.slots.filter((n) => d && n <= d.i), ...now].join(",");
+	const nm = (p) => `<button class="linkbtn" data-a="player" data-id="${p.id}">${esc(p.n)}</button>`;
+	const first = pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2);
+	const rows = pl.board.map((x, i) => {
+		const p = byId(x.id); if (!p) return "";
+		const s = AD_dbStatus(p, od, next), rk = p.tid === -2 ? P.rank.get(p.id) : null;
+		return `<div class="addb${s.live ? "" : " gone"}${onClock && p === first ? " me" : ""}"><strong>${i + 1}.</strong> ${nm(p)} <span class="sub" style="display:inline">${esc(p.pos)} · ${p.ovr}/${p.pot}${rk ? ` · scouts' #${rk}` : ""}</span>${s.t ? `<span class="sub">${esc(s.t)}</span>` : ""}${x.why ? `<span class="adwhy">${esc(x.why)}</span>` : ""}</div>`;
+	}).join("");
+	const plan = pl.picks.map(({ n, ch }) => {
+		const ps = ch.map(byId).filter(Boolean), mark = (p) => (p.tid === -2 ? nm(p) : `<s>${esc(p.n)}</s> <span class="sub" style="display:inline">(${esc(AD_dbStatus(p, od, n).t)})</span>`);
+		const made = !!d && n <= d.i, x = made && d.log ? d.log.find((e) => e.n === n) : null;
+		return `<p>${made ? `<s>At #${n}</s> <span class="sub" style="display:inline">${x ? `you took ${esc(x.name)}` : "made"}</span>` : `<strong>At #${n}:</strong> take ${ps.length ? mark(ps[0]) : "nobody"}${ps.length > 1 ? `; if he's gone, ${ps.slice(1).map(mark).join(", then ")}` : ""}.`}</p>`;
+	}).join("");
+	const clock = onClock && first ? `<div class="adbtns"><button class="btn go" data-a="draft" data-id="${first.id}">Draft ${esc(first.n)} with pick #${d.i + 1}</button></div>${AD_note("The first name still on your board. The draft's own buttons below work as before.")}` : "";
+	const lotNote = pl.m.lot && G.phase === "draft" ? "Made before the lottery: your picks may have moved." : moved ? "Your picks have changed since this board was made." : "";
+	return `${clock}<p class="note"><strong>Your board</strong>${next ? ` · the odds are for your next pick, #${next}, from ${AD_DB_RUNS} run-throughs of the draft by the game` : ""}</p><div class="adbd">${rows}</div>
+	${plan ? `<p class="note" style="margin-top:10px"><strong>Your picks</strong></p>${plan}` : ""}${pl.note ? `<p>${esc(pl.note)}</p>` : ""}
+	${pl.bad ? AD_note(`${pl.bad} of Claude's entries named prospects or picks that aren't on the game's list and ${pl.bad === 1 ? "was" : "were"} left out.`) : ""}
+	${lotNote ? AD_note(`<strong>${lotNote}</strong>`) : ""}<button class="btn alt" data-a="adbdagain">${lotNote ? "Build it again now" : "Build it again"}</button>`;
+}
+// A board from an earlier visit (KEEP), without asking Claude again.
+function AD_dbSeed() {
+	const y = AD_dbYear(), tag = `${G.id}|${y}`; if (AD_DB.asked.has(tag)) return; AD_DB.asked.add(tag);
+	Promise.resolve(KEEP.get("adv-board", String(y))).then((v) => {
+		if (!v || typeof v.key !== "string" || !v.m || !Array.isArray(v.m.map) || !v.data || AD_dbYear() !== y || String(G.id) !== v.key.split(":")[1]) return;
+		const n = +v.key.split(":")[3] || 0; if ((AD_DB.n[y] || 0) > n) return;
+		AD_DB.n[y] = n; AD_DB.maps[v.key] = v.m; AD_DB.saved.add(v.key);
+		if (!AI[v.key]) AI[v.key] = { st: "done", data: v.data };
+		UI.keepScroll = true; render();
+	}).catch((e) => featureFailed("advisors draft board keep", e));
+}
+ACTS.adbdagain = () => { const y = AD_dbYear(); AD_DB.n[y] = (AD_DB.n[y] || 0) + 1; AD_DB.fold = false; aiFetch(AD_dbKey()); };
+ACTS.adbdfold = () => { AD_DB.fold = !AD_DB.fold; };
+addSlot("draft-top", (live) => {
+	if (!AD_dbOn()) return "";
+	AD_dbSeed();
+	const key = AD_dbKey(), r = AI[key], done = r && r.st === "done";
+	const head = `<h2 class="d">Your draft board${done ? ` <button class="linkbtn" style="font-size:14px" data-a="adbdfold">${AD_DB.fold ? "Show" : "Hide"}</button>` : ""}</h2>`;
+	if (done && AD_DB.fold) { const pl = AD_dbPlan(key, r), first = pl && pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2); return `<section class="adv">${head}<p class="note">${first ? `Best left on your board: <strong>${esc(first.n)}</strong>.` : "Nobody on your board is left."}</p></section>`; }
+	return `<section class="adv">${head}${aiBox(key, { btn: "Build my draft board", about: `Your scouts rank the class and the game works out the odds that each prospect is still there at your picks. Claude sees their ratings but not their names, ranks the ones that fit your team and names a first choice and backups for each pick.${live ? "" : " A board built before the draft lottery may need building again once the order is set."}`, wait: "Your scouts are meeting…", by: "Claude ranked these from the game's ratings and your needs. The odds, ranks and picks are the game's. Kept for this draft.", show: (x) => AD_dbShow(key, x) })}</section>`;
+});
+// The board's word on a prospect's page.
+addSlot("player-top", (p) => {
+	if (!p || p.tid !== -2 || !AD_dbOn()) return "";
+	const key = AD_dbKey(), r = AI[key]; if (!r || r.st !== "done") return "";
+	const pl = AD_dbPlan(key, r); if (!pl) return "";
+	const i = pl.board.findIndex((x) => x.id === p.id), fc = pl.picks.filter((x) => x.ch[0] === p.id).map((x) => "#" + x.n);
+	if (i < 0 && !fc.length) return "";
+	return `<p class="note adv"><strong>On your draft board: ${i >= 0 ? `number ${i + 1}` : "a backup"}${fc.length ? `, Claude's first choice at ${fc.join(" and ")}` : ""}.</strong></p>`;
+});
+addSlot("ai-actions", (key, r) => {
+	if (!/^draftboard:/.test(key) || !r || !r.data || AD_DB.saved.has(key) || !AD_DB.maps[key]) return "";
+	AD_DB.saved.add(key);
+	Promise.resolve(KEEP.put("adv-board", key.split(":")[2], { key, m: AD_DB.maps[key], data: r.data, made: Date.now() })).catch((e) => featureFailed("advisors draft board keep", e));
+	return "";
+});
+
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals };
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
+	AD_DB, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan };

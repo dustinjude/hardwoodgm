@@ -268,6 +268,31 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("advisor kinds registered", ["compare", "locker", "owner", "pregame", "progress", "timeout", "tradefind"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
+// 11. the advisor kinds, part 2 (builder 6): effort, a line of each prompt, schemas that structured outputs accept,
+// and a reply with data for each.
+{
+	const last = () => seen[seen.length - 1].body, prompt = () => last().messages[0].content;
+	const schemaOk = (s, path = "") => {
+		if (!s || typeof s !== "object") return [];
+		const bad = ["minItems", "maxItems", "minimum", "maximum", "minLength", "maxLength", "multipleOf", "pattern"].filter((k) => k in s).map((k) => path + "." + k);
+		if (s.type === "object") { if (s.additionalProperties !== false) bad.push(path + " not closed"); const ks = Object.keys(s.properties || {}); if (ks.some((k) => !(s.required || []).includes(k))) bad.push(path + " not all required"); for (const k of ks) bad.push(...schemaOk(s.properties[k], path + "." + k)); }
+		if (s.items) bad.push(...schemaOk(s.items, path + "[]"));
+		for (const x of s.anyOf || []) bad.push(...schemaOk(x, path + "|"));
+		return bad;
+	};
+	const schemaCheck = (k) => check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
+
+	// C15 draftboard
+	schemaCheck("draftboard");
+	check("draftboard: medium effort, labels not names", fn.settings("draftboard").effort === "medium" && /never their names/.test(fn.KINDS.draftboard.system) && /Never guess who a prospect really is/.test(fn.KINDS.draftboard.system), fn.settings("draftboard").effort);
+	reply = { text: JSON.stringify({ board: [{ label: "P2", why: "A big." }], picks: [{ pick: 14, take: "P2", then: ["P5"] }], note: "Deep." }) };
+	r = await call("draftboard", { year: 2016, when: "week 5 of the regular season", lottery: true, team: "Sacramento Kings", w: 17, l: 13, picks: [{ pick: 14, round: 1, via: "" }, { pick: 44, round: 2, via: "MIA" }], runs: 300, rlab: ["Shot creation", "Passing"], prospects: [{ label: "P1", pos: "PG", ht: "6 ft 10", age: 19, ovr: 86, pot: 91, rank: 1, proj: "projected top 3", str: ["passer"], r: [65, 87], odds: [0, 0] }, { label: "P2", pos: "C", ovr: 67, pot: 88, rank: 3, r: [40, null], odds: [12, 0] }], roster: [{ pos: "C", age: 26, ovr: 88, pot: 89, exp: 2019, style: ["Post scorer"] }] });
+	check("draftboard: one JSON reply with the board", r.json && r.json.data && r.json.data.board[0].label === "P2" && !last().stream, r);
+	check("draftboard: labels, odds at each pick, the lottery and the roster in the prompt", /P1: PG, 6 ft 10, age 19, overall 86, potential 91, scouts' rank 1/.test(prompt()) && /Still there: #14 12%, #44 0%/.test(prompt()) && /before the lottery/.test(prompt()) && /#44 \(round 2, from MIA\)/.test(prompt()) && /Ratings: Shot creation 40\./.test(prompt()) && /C, 26, 88\/89, through 2019, Post scorer/.test(prompt()), prompt().slice(0, 900));
+
+	check("advisor kinds registered (part 2)", ["draftboard"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+}
+
 api.close();
 console.log("ERRORS", JSON.stringify(errors));
 process.exit(errors.length ? 1 : 0);

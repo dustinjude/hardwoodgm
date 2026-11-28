@@ -311,3 +311,49 @@ made independent of the random parts of a new league (which goal has offers, the
   (`request(kind, facts)` builds one `messages` array); a tool loop would need a new code path in `claude.mjs` within
   the 50 s budget, answered from the facts the game sent. Doing the lookups in the game before the call (as C4 builds
   its offers) needs no function change.
+
+# Part 2 (C15, C19, C20, C22, C24, C27, C28)
+
+## C15 Build my draft board (kind `draftboard`)
+
+- Where: Moves > Scouting during the season and the playoffs, and Moves > Draft during the draft (slot `draft-top`, at
+  the top). Hidden in a fantasy draft, when there is no class (tid -2) and when you hold no pick in it.
+- Draft year `AD_dbYear()`: `G.season` in the season, the playoffs and the draft; next season's after it (no class then).
+- The order (`AD_dbOrder()`): during the draft `G.draft.order` from `G.draft.i`. Before it, the game's projection: worst
+  record first (`pct`, then point difference, as `startDraft` sorts), or by team rating before day 15 (as `pickVal`
+  does); in the playoffs non-playoff teams first, then the playoff teams. The second round is every team, worst first.
+  Pick owners from `G.picks` (traded picks followed). The lottery is not projected; a board built before it is marked.
+- Odds (`AD_dbOdds(o, runs)`): the rest of the draft up to your last pick played `AD_DB_RUNS` = 300 times with
+  `aiPick`'s rule exactly (.45 overall + .55 potential + `gauss()` × 1.5, best value takes him), your own earlier picks
+  included (the same rule as "scouts pick for you"). Counted: the share of runs each prospect is still there at each of
+  your picks. Cached per pick made / order / class size (`AD_dbOddsNow`). Measured: 53-61 ms for 89 prospects and two
+  picks (2016 class, headless Chrome on Linux).
+- Facts (`AIF.draftboard`, about 7.8 KB): the top 30 prospects by `scoutVal` labelled P1 to P30, with position, height,
+  age, overall, potential, every `RLAB` rating (one legend, numbers only), standout skills (`poolInfo().str`), scouts'
+  rank and `projLabel`, and the odds at each of your picks. No names and no real draft slot (`p.slot`). Your picks
+  (number, round, from whom), whether the order is set or before the lottery, your roster without names (position,
+  age, overall, potential, contract end, style), `identity()`, the rookie-deal rule, classes left. The label map is
+  kept in `AD_DB.maps[key]` with the pick numbers it was built for.
+- Reply (schema): `{ board: [{ label, why }], picks: [{ pick, take, then[] }], note }`, effort medium.
+- Game's checks (`AD_dbPlan`): labels only from the map (case-insensitive), each once on the board, ten at most; a
+  pick only if it is one of yours in the map; per pick a first choice and two backups at most, unknown labels dropped
+  (a bad first choice gives way to the first good backup); a count of what was left out is shown.
+- Shown (`AD_dbShow`): your board with the game's name (tap: his page), position, overall/potential, scouts' rank and
+  the game's odds at your next pick ("N% chance he's still there at #14"); taken players greyed with "went #9 to SAC",
+  "you took him at #9" or "went undrafted" (from `G.draft.log`); "At #14: take A; if he's gone, B, then C" with gone
+  names struck through. On the clock, the first name left is highlighted with "Draft A with pick #n", which is the
+  draft's own `draft` action. "Made before the lottery: your picks may have moved" (or "Your picks have changed since
+  this board was made", after a trade) + Build it again (`adbdagain`: a new key, a new call). Hide / Show folds it to
+  one line ("Best left on your board: A"). A prospect's page says "On your draft board: number 2, Claude's first
+  choice at #14" (slot `player-top`).
+- Kept: when a board finishes (`ai-actions`), KEEP kind `adv-board`, key = draft year, `{ key, m: { map, slots, lot,
+  real, made }, data, made }`. Opening the screen again (also after a reload) reads it back (`AD_dbSeed`) with no new
+  call. `on("load")` clears the memory.
+- Key `draftboard:<league id>:<draft year>:<build number>`.
+- Test: `tests/advisors-draft.mjs` (odds sanity: everyone there at the first pick, the top prospect gone by a
+  second-round pick; facts with labels, no names or slots, under 16 KB; labels mapped back in order, unknown /
+  repeated / not-yours left out with a count; the prospect page line; kept after a reload with no new call; in the
+  draft the pre-lottery mark, taken players greyed with where they went, the highlighted Draft button drafting through
+  the draft's action; Build it again is a new call with the real order; hidden in a fantasy draft; 390 px).
+- On the phone: Moves > Scouting (or Draft) > Build my draft board > read the board; on the clock tap the Draft button
+  or any name.

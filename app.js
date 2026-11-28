@@ -942,7 +942,7 @@ function retireChance(p, a, S) {
 	const o = p.ovr, fa = p.tid === -1;
 	if (o < 60 && (fa || a >= 34)) return 1;
 	if (a < 34) return 0; if (a >= 45) return 1;
-	const k = (o >= 85 ? .3 : o >= 78 ? .55 : o >= 70 ? .85 : o >= 66 ? 1.1 : 1.3) * (p.exp > S ? .35 : fa ? 1.4 : 1);
+	const k = (o >= 85 ? .3 : o >= 78 ? .55 : o >= 70 ? .85 : o >= 66 ? 1.1 : 1.3) * (p.exp > S || (p.ext && p.ext.exp > S) ? .35 : fa ? 1.4 : 1); // an in-season extension (p.ext) counts as a contract
 	return clamp(RET_AGE[Math.min(RET_AGE.length - 1, a - 34)] * k + (o < 66 ? .1 : 0), 0, .97);
 }
 // The user's own retirees this offseason, in words, for the top of the draft and re-sign screens.
@@ -1786,7 +1786,7 @@ function autoSeason() {
 	if (G.phase === "playoffs") playPlayoffs("all");
 	if (G.fired) return;
 	if (G.phase === "draft") simDraft(false);
-	if (G.phase === "resign") { for (const id of G.resign.slice()) { const p = byId(id); if (p && p.tid === G.userTid && p.ask != null && !mood(p).no && (p.ovr >= 70 || (age(p) + 1 <= 25 && p.pot >= 74)) && age(p) + 1 < 37) sign(p, G.userTid, userAsk(p), p.askY); } finishResign(); }
+	if (G.phase === "resign") { for (const id of G.resign.slice()) { const p = byId(id); if (p && p.tid === G.userTid && p.ask != null && !mood(p).no && (p.ovr >= 70 || (age(p) + 1 <= 25 && p.pot >= 74)) && age(p) + 1 < 37 && canResignAt(p, p.askY)) sign(p, G.userTid, userAsk(p), p.askY); } finishResign(); }
 	if (G.phase === "fa") { autoMine(); for (let i = G.faDay || 0; i < FA_DAYS; i++) aiFreeAgencyDay(); autoMine(); startSeason(); }
 }
 // Auto-play's free agency for the user's team, by the same rules as a person: the best free agents whose price to you

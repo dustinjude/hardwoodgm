@@ -1395,15 +1395,21 @@ const KEEP = {
 // NOTES-pending/foundation.md; seasonSnap() is the only writer. The draft fills in snap.draft once it is known.
 const SNAP_V = 1, SNAP_NEWS = 400, snapNews = (t) => !/will miss about/.test(t); // injury lines are too many to keep
 // G.news keeps only 150 lines, so this season's notable lines are collected as they happen and kept in KEEP ("news").
-let SNEWS = { id: null, s: null, a: [], dirty: false }, LASTSNAP = null;
+let SNEWS = { id: null, s: null, a: [], dirty: false, ready: true }, LASTSNAP = null;
 on("news", (t) => {
-	if (!G || !snapNews(t)) return; if (SNEWS.id !== G.id || SNEWS.s !== G.season) SNEWS = { id: G.id, s: G.season, a: [], dirty: false };
+	if (!G || !snapNews(t)) return; if (SNEWS.id !== G.id || SNEWS.s !== G.season) SNEWS = { id: G.id, s: G.season, a: [], dirty: false, ready: true };
 	SNEWS.a.push(t); if (SNEWS.a.length > SNAP_NEWS) SNEWS.a.shift(); SNEWS.dirty = true;
 });
-on("save", (g) => { if (SNEWS.dirty && SNEWS.id === g.id) { SNEWS.dirty = false; KEEP.put("news", SNEWS.s, SNEWS.a, g.id); } });
+on("save", (g) => { if (SNEWS.dirty && SNEWS.ready && SNEWS.id === g.id) { SNEWS.dirty = false; KEEP.put("news", SNEWS.s, SNEWS.a, g.id); } });
+// After a load, the lines kept from earlier visits are read back first; until then a save does not write the list, so it
+// cannot overwrite them with only the lines that came since.
 on("load", (g) => {
-	const id = g.id, s0 = g.season; SNEWS = { id, s: s0, a: [], dirty: false }; LASTSNAP = null;
-	KEEP.get("news", s0, id).then((a) => { if (Array.isArray(a) && SNEWS.id === id && SNEWS.s === s0) SNEWS.a = [...a, ...SNEWS.a].slice(-SNAP_NEWS); });
+	const id = g.id, s0 = g.season; SNEWS = { id, s: s0, a: [], dirty: false, ready: false }; LASTSNAP = null;
+	KEEP.get("news", s0, id).then((a) => {
+		if (SNEWS.id !== id || SNEWS.s !== s0) return;
+		if (Array.isArray(a)) SNEWS.a = [...a, ...SNEWS.a].slice(-SNAP_NEWS);
+		SNEWS.ready = true; if (SNEWS.dirty) { SNEWS.dirty = false; KEEP.put("news", s0, SNEWS.a, id); }
+	});
 });
 on("seasonStart", (season, first) => { if (!first) KEEP.del("news", season - 1); });
 function seasonSnap(S, champ, gone) {

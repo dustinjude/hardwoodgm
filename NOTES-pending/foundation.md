@@ -95,14 +95,14 @@ listeners still run and the sim carries on, a migration is skipped, an action st
 | event | when | args |
 |---|---|---|
 | `gameEnd` | every game, after box score and scores are stored (regular season: also after records, injuries) | `h, a, hs, as, kind ("regular" / "playin" / "playoffs"), dk, gi` – `G.sc[dk][gi]`, `BX.day(dk)[gi]` |
-| `dayEnd` | after each regular-season day (`G.day` already advanced) and each playoff day (before a round advances or the season ends) | `day, "regular"` (0-based day just played) or `G.po.pd, "playoffs"` |
+| `dayEnd` | after each regular-season day (`G.day` already advanced) and each playoff day (before a round advances or the season ends); not for the play-in games, which `startPlayoffs` plays before the first playoff day | `day, "regular"` (0-based day just played) or `G.po.pd, "playoffs"` (1-based) |
 | `seriesEnd` | a playoff series is decided | `series {a, b, wa, wb, n}, round (1–4, 4 = Finals), winner, loser` |
 | `playoffsEnd` | the Finals end, before `endSeason` | `champ, finals series (with r)` |
 | `seasonEnd` | inside `endSeason`, after awards, history rows, career totals and retirement decisions, before retirees leave `G.players`, before `checkAch`, the timeline and the draft | `season, champ, gone` (Set of retiring player ids) |
 | `draftStart` | draft order set (`startDraft`), and a fantasy draft starting | `G.draft` (`fantasy` true for a fantasy draft) |
 | `draftPick` | each pick | `p, tid, n` (pick number) |
 | `draftEnd` | start of `endDraft` (log complete, before undrafted players leave) | `G.draft` |
-| `faDay` | end of each AI free-agency day (`aiFreeAgencyDay`, also during auto-play) | `G.faDay` |
+| `faDay` | end of each AI free-agency day (`aiFreeAgencyDay`, also during auto-play) | `G.faDay` (auto-play runs the remaining days without advancing `G.faDay`, so there the number repeats) |
 | `seasonStart` | `startSeason` after the new schedule (before its save), `newGame` (not fantasy), end of a fantasy draft | `season, first` (true for a league's first season) |
 | `trade` | any trade, yours or between AI teams | `{ user, a, b, toA: [ids], toB: [ids], picksToA: [pick], picksToB: [pick] }` (yours: `a` is you) |
 | `sign` | every `sign()`: free agents, re-signings, draft picks, roster fills | `p, tid, sal, years, prev` (`prev` -1 free agent, -2 prospect, same tid = re-sign) |
@@ -128,6 +128,9 @@ is untouched. Record key: `"<leagueId>|<kind>|<key>"`. Every call returns a prom
   visit (`KEEP.db` stays null). Keys must not contain `|` in `kind`.
 - Kinds in use: `season` (snapshot, key = season), `news` (this season's notable news lines, key = season; removed
   when the next season starts). Export and backups should include KEEP (builder 2).
+- `KEEP.get` answers with the newest value, including one `put` in this visit that has not reached IndexedDB yet. A
+  reader that merges stored data with new data must not write before its first read is back: the `news` collector
+  (`SNEWS.ready`) holds its writes after a `load` until the kept lines are read and merged (t31 checks it).
 
 ## Season snapshot (app.js, section "season snapshot")
 

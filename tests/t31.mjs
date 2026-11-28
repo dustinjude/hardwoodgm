@@ -150,6 +150,15 @@ const rl = await ev(async (S) => { const H = window.HG, x = await H.KEEP.get("se
 check(rl.snap && rl.home, "after a reload the snapshot comes back from IndexedDB", JSON.stringify(rl));
 await ev(() => { const H = window.HG; H.MIGRATIONS.push((g) => { g.t31mig2 = 1; }); });
 const mg = await ev(() => { const g = window.HG.load(); return g.t31mig2; }); check(mg === 1, "MIGRATIONS run at the end of migrate()");
+// a save straight after a league is opened, before the kept news lines are read back, must not overwrite them
+const nw = await ev(async (lid) => {
+	const H = window.HG, s = H.G.season, before = ((await H.KEEP.get("news", s)) || []).length;
+	H.act("openleague", { id: lid }, null); H.emit("news", "t31 news line"); H.save();
+	await new Promise((r) => setTimeout(r, 300)); H.save();
+	const after = (await H.KEEP.get("news", s)) || [];
+	return { before, after: after.length, has: after.filter((t) => t === "t31 news line").length };
+}, lid);
+check(nw.before > 0 && nw.after === nw.before + 1 && nw.has === 1, "a save right after opening a league keeps the season's earlier news lines", JSON.stringify(nw));
 
 // ---------- leagueDelete drops the league's KEEP entries ----------
 const del = await ev(async () => {

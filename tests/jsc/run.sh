@@ -3,7 +3,7 @@
 # Safari uses, which every Mac has. Run from anywhere:
 #   tests/jsc/run.sh                     every check (a few minutes)
 #   tests/jsc/run.sh seasons n=5 start=1990 seed=42
-#   tests/jsc/run.sh quota | old
+#   tests/jsc/run.sh quota | autoswitch | old
 # Each check ends with "ERRORS []" like the browser tests. It cannot check layout or taps: that stays with the
 # Puppeteer tests. Without jsc (Linux), it runs the same files with Node: JSC=node or nothing to do.
 cd "$(dirname "$0")/../.." || exit 2
@@ -28,7 +28,7 @@ oldsaves() {
 fails=0
 run() { echo "== $*"; out=$("$@" 2>&1); echo "$out"; echo "$out" | grep -q '^ERRORS \[\]$' || fails=$((fails + 1)); }
 case "$1" in
-	"") run check seasons; run check quota; run oldsaves ;;
+	"") run check seasons; run check quota; run check autoswitch; run oldsaves ;;
 	old) run oldsaves ;;
 	*) run check "$@" ;;
 esac

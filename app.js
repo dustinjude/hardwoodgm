@@ -1127,7 +1127,7 @@ function dealBox(p, re) {
    potential and for the rest, with the spread (one standard deviation). [up to age, below: mean, sd, at potential: mean,
    sd]; from 27 on potential equals overall. Measured on fresh leagues from 1995 to 2023 (tests/office-age.mjs measures it
    again and fails when develop() drifts from these numbers by more than a point). */
-const AGEDEV = [[21, 5.5, 3.2, 1.5, 2.5], [24, 3.7, 3.3, -.7, 2.5], [27, 1.5, 2.8, -.6, 2.4], [30, -1.15, 2.4], [33, -2.85, 2.8], [36, -4.55, 2.6], [99, -6, 2.6]];
+const AGEDEV = [[21, 4.25, 3.4, 1.5, 2.5], [24, 2.3, 3.5, -.7, 2.5], [27, .8, 3.05, -.25, 2.65], [30, -.45, 2.65], [33, -1.65, 2.5], [36, -1.6, 2.55], [99, -2.5, 2.65]];
 const ageDev = (a, below) => { const r = AGEDEV.find((x) => a <= x[0]) || AGEDEV[AGEDEV.length - 1]; return below && r.length > 3 ? [r[1], r[2]] : r.length > 3 ? [r[3], r[4]] : [r[1], r[2]]; };
 // His likely overall in the last season of a deal of y seasons: start "now" (in season, through this season and y − 1
 // more), "next" (the deal starts next season: offseason deals and extensions). Returns { mid, lo, hi, n } (n = rating

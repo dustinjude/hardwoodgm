@@ -1,8 +1,8 @@
 # Phone, saving and everyday screens (builder 2)
 
-To be folded into NOTES.md as stage entries. Part 1 (this file so far): B2, B6, H1, F1, H4, H3, H2, H5, B8. Part 2 (H6,
-H7, H8, H9, H10, H12, P11, B7, P10, P3, P7, P8, P9) is built afterwards in the same worktree (`/home/user/wt/phone`,
-branch `build/phone`); see "For part 2" at the end.
+To be folded into NOTES.md as stage entries. Part 1: B2, B6, H1, F1, H4, H3, H2, H5, B8. Part 2 (from "Part 2" below):
+H12, H9, P11, H7, H6, P9, H8, H10, P7, P3, P8, B7, P10, all in the same worktree (`/home/user/wt/phone`, branch
+`build/phone`).
 
 Code: `phone.js` / `phone.css` (UI, private names `PH_`), and app.js section "saving" (save, league files, import,
 backups, storage sizes, KEEP additions), plus the leagues lists (`leaguesBox`, `vStart`), Office's "Your league" box and
@@ -266,3 +266,176 @@ game again later).
 - Screens changed in part 1 were checked at 390 × 844 (light and dark): Not saved line, room and leave sheets, leagues
   list with sizes and warning, Office backup box, Home backup card, import question and results, iPhone install tip
   (start and Home), moving-day box, update and sign-in bars, offline Home.
+
+
+---------------------------------------------------------------------------------------------------------------------
+
+# Part 2: everyday screens and long sims
+
+Commits: `a17da77` H12, H9, P11, H7 · `821c90e` H6, P9 · `438ad75` H8, H10 · `b96665d` P7 · `141f35d` P3, P8 ·
+`10401bf` B7, P10 (with P3's sim summary) · `58acbd5` B7 (save when hidden mid-sim, header follows).
+New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-play` (H8, H10, P7), `phone-sims`
+(B7, P10, P3, P8).
+
+## H12: the Playoffs tab during the regular season (a17da77)
+- vLeague playoffs branch: the "top N teams qualify…" text was a single-quoted string, so `${opt("pot")}` printed as
+  code. Now a template string. No other quoted string in app.js holds `${`.
+- Phone: League › Playoffs before the playoffs reads "The top 8 teams in each conference qualify… From 2020-21 on,
+  seeds seven to ten play in first…".
+
+## H9: no zoom into fields, finger-size chips (a17da77, CSS only, phone.css)
+- `input[type=text|search|number]`, untyped inputs, `select`, `textarea`: 16px (iPhone Safari zooms into anything
+  smaller and stays zoomed). `.chip` and `.thb` (tappable column headers): min-height 44px (was 38 and 36). The League
+  and Moves sub-tabs and coach-mode tactic chips are chips, so they grow too.
+- Phone: Stats › Ratings › Find a player by name, and Moves › Trade's team picker: no zoom.
+
+## P11: pop-ups slide up once (a17da77)
+- The slide-up (`.sheet { animation: up .18s }`, only without Reduce Motion) replayed on every tap because render()
+  redraws the sheet. vSheet adds class `still` when the sheet's key (`sheetKey(s)`: k + id or i) is the one drawn
+  last time (`UI.shk`); phone.css `.sheet.still { animation: none }`. A new or different sheet still slides up.
+- Phone: Roster › Team strategy, tap Shoot threes: the sheet stays still.
+
+## H7: Close and Back at the top of every pop-up (a17da77)
+- vSheet: a bar `.shbar` as the sheet's first child, `position: sticky; top: -16px` inside the scrolling sheet: Close
+  on the right (in coach mode while the game runs it keeps today's "Sim to the end"), "‹ Back" on the left when this
+  sheet was opened by a tap inside another sheet. The bottom Close stays (t17 clicks `.sheet > button[data-a=close]`).
+  Bar buttons are `.shb`, not `.btn`, so tests that read `.sheet .btn` see what they saw before.
+- History (screen state only, never saved): act() notes `UI.shFrom` (the sheet the tapped element was in). render()
+  calls `sheetNav(ost)` before drawing: when UI.sheet changes to a sheet with a different key and the tap came from
+  the previous sheet, the previous one goes on `UI.shStack` with its scroll (`{ s, y }`, at most 8); a sheet opened
+  from the main screen, or closed (null), empties it. Not pushed: the Play sheet (a menu, so a watched or coached game
+  has no Back to it) and modal sheets. act `shback` pops: `UI.shPop`/`UI.shPopY`, and render restores the scroll.
+- New sheet option for feature files: `SHEETS[k].modal = true`: no bar, no bottom Close, the dark area does not close
+  it (used by the long-sim sheet).
+- Not built: the optional iPhone back swipe (it would need history entries, which the Claude version and the service
+  worker's navigation handling make risky). Close at the top covers the need.
+- Phone: Home › Last games › a game › tap a player › ‹ Back returns to the same box score at the same place.
+
+## H6: the name column fits again (821c90e)
+- `tags()` shows one style word (the first of styleOf); the player page keeps them all. phone.css:
+  `td:first-child .sub { max-width: min(46vw, 330px); white-space: normal }` (the line under a name wraps within the
+  name's width), and at 480px or narrower table cells have 5px side padding instead of 7.
+- Measured at 390px (2023-24 Lakers): name column 127px (was about 280 with two style words), and Ovr, Pot, Min, Pts,
+  Reb and Ast all in view; free agents 157px with Ovr to Pts in view (that table has two lines of price).
+- Phone: Roster: all six number columns show next to the names without sliding.
+
+## P9: your box score: tappable players and a Team row (821c90e)
+- `boxTable(rows)` (app.js, before vSheet) draws both box scores (`box`, your games from G.log; `gbox`, League ›
+  Scores from BX). Rows whose id (r[17]) is still a player open his page; a `tr.tot` Team row sums minutes, points,
+  rebounds, assists, steals, blocks, FG, 3P, FT, OR, TO and PF, with "FG 47.9% · 3P 23.1% · FT 64.0% · 14 TO" in its
+  second line. Rows from older saves (13 fields, no id) show plain, and the Team row leaves out what they lack.
+- Your box score now says "Tap a player to open his page." like the Scores one.
+
+## H8: set the lineup by tapping two players (438ad75)
+- Roster (your team): "Change lineup" next to the "Coach sets the lineup" chip. ACTS.phswap (phone.js): turning it on
+  does what the chip does when switched off (G.auto = false, G.order by overall) and sets the Lineup sort; rows get
+  `data-a="phswap"` (playerRows option `swap`), the first tap marks a row (`tr.phsel`), the second swaps the two in
+  G.order (built from sortRoster, so nobody else moves) and saves. Message: "X moves into the starting five; Y goes
+  to the bench." or "X and Y swap places." Tap the same player again to let go. Done ends it; sorting by another
+  column, another team's roster or the coach taking the lineup back also end it. No save change (G.order).
+- Phone: Roster › Change lineup › tap a starter › tap a bench player.
+
+## H10: keep the screen on during a game (438ad75)
+- phone.js `PH_wake`: every second `PH_wakeSync()` asks `navigator.wakeLock.request("screen")` while a live game is
+  playing (UI.live with a timer, not done) or a coached game is running (not paused, not done), and releases it
+  otherwise. Released on hidden, asked again on visible (the browser drops it while hidden). Refused or missing (the
+  Claude app's frame, older Safari): asks again at most every 30 s, no errors.
+- A running coached game pauses when the page is hidden; coming back shows "Paused while you were away. Tap Resume to
+  carry on." The live replay is not paused (it has no pause; the browser slows its timer in the background).
+- Phone: Play › Watch your next game live: the screen does not dim. In coach mode, switch apps and come back: paused.
+
+## P7: coach mode and Watch live show shooting and turnovers (b96665d)
+- **Engine line changed (makeGame, builder 1's area, one line):** `snap()` rows now carry
+  `[on, min, pts, reb, ast, pf, fgm, fga, 3pm, 3pa, ftm, fta, or, to]` (was the first six). Memory only: G.log box
+  rows are unchanged.
+- `liveTables(e, sides, foot)` (app.js, next to liveBox) draws both running boxes: a team line per side (FG and 3P
+  made-tried with a percentage, FT, TO, OR) and each player's line with FG, 3P and TO. Snapshots with only six fields
+  show the old columns.
+- coachScore: when every play is on screen and the game sits at a period's end (`g.slice` 12, 24, 36, 48, then every
+  5), the clock reads "Q1 / End of Q1", "Half / Halftime", "Q3 / End of Q3", "Q4 / End of Q4", "OT / End of OT".
+- Phone: coach a game, Box tab: "they're 9 of 14 from three" is visible during the game.
+
+## P3: injuries and the team rating on Home, and the sim summary (141f35d, 10401bf)
+- Home (`homeTeamLines`): "Team rating 57: 14th of 30, 75 when everyone is healthy. 50 is an average team." and
+  "Out: LeBron James, broken foot, about 36 more games; …" (up to three, names open the player page).
+  `healthyRating(tid)`: the team's net with every injured player back (`{ ...p, inj: 0 }`), against today's league.
+- Ratings: `rateOf(v, avg)`: x = 50 + 6 × (net − average) as before, kept from 20 to 80; below 20 it becomes
+  20·e^((x−20)/20), above 80 100 − 20·e^((80−x)/20), then 1 to 99. Same order as before (monotonic), so the fantasy
+  draft order and AI facts that read allRatings are unchanged except ties. Examples (net − average → rating): −20 → 1,
+  −10 → 4, −6 → 15, 0 → 50, +4 → 74, +9 → 94, +20 → 99. `teamNets()` is shared by allRatings and healthyRating.
+- Sim summary (`PH_simSummary`, phone.js): after any Play › days stretch, "9–17 over the last 26 games." (or "Regular
+  season over. You finished 50–32.") plus each of his players hurt during the stretch and still out: "LeBron James
+  has a broken foot: out about 60 games." (two named, then "N more hurt").
+- Phone: after Play a month, the message names who got hurt; Home's card says who is out.
+
+## P8: the standings' playoff lines (141f35d)
+- `poCut(n)` (app.js, next to the ratings) mirrors startPlayoffs: top = 6 with the play-in (8 teams a conference and
+  play-in on, or by era from 2020-21, and 10+ teams), else opt("pot"); pi = 10 with the play-in. Standings: `tr.cut`
+  (solid) under the last playoff place, `tr.picut` (dashed, phone.css) under 10th, and a key under both
+  conferences. Home's place adds "· play-in" for 7th to 10th in the regular season.
+- Phone: League › Standings in a 2023-24 league: solid under 6th, dashed under 10th.
+
+## B7 and P10: long sims with progress, Stop and stops for big news (10401bf, 58acbd5)
+- Route: act `go` sends `days`, `po` and `fa` to `simGo(k, v)` (app.js), which calls `PH_simStart` (phone.js), or
+  without phone.js the old one-go functions.
+- `PH_simStart`: same roster checks and messages as before. A week or less of days, one playoff day, or up to 7 free
+  agency days that do not reach day 30 play at once ("quick"), still with the summary. Longer: sheet `lsim` (modal),
+  then `PH_simStep` every 0 ms: `PH_simRun(S, 70)` plays whole days with the game's own `playDays(1, true)`,
+  `playPlayoffs("day")` or `faAdvance(1)` until 70 ms have passed, then the sheet is painted in place
+  (`PH_simPaint`: `#phsim`, and the header's record and day). The last free-agency day (startSeason, the heavy part)
+  gets its own step after the sheet says "Last day of free agency… then the 2024-25 season starts… This takes a
+  moment."
+- Same results: per-day calls do exactly what the multi-day loop did (its body is per day; the end-of-stretch parts
+  are startPlayoffs, which playDays(1) runs on the last day, and the save). Checked with a seeded Math.random: a month
+  in steps and in one go give the same league (records, points, injuries, news). If a day does not move the league
+  (a refusal), the stretch stops instead of spinning.
+- Holds (app.js): `render()` returns at once while `UI.simHold` (only during a step's days; renders between steps are
+  normal); `save()` returns true without saving while `SAVE.hold` and notes `SAVE.held`; the stretch saves once at the
+  end (one `save` event), and also when the page is hidden or closed mid-stretch (`PH_simKeep`: always between days).
+- No stray taps: the sheet is modal (no Close, the dark area does nothing); act() refuses every action but `phsim*`
+  while `UI.longSim.run`; when the stretch ends, the sheet is painted once more and the next screen comes a task
+  later, so taps made in the last moments hit the progress sheet.
+- Stop: "Stop after this day" (`phsimstop`) ends after the day being played; message adds "Stopped.".
+- P10 stops (regular-season stretches only, checked after each day, only when days remain): one of his five best
+  players (overall) newly hurt for 10+ games; a new trade offer (`G.offers[0]` changed); `G.day === DEADLINE() − 1`
+  with the deadline on. Sheet "Stopped for news": the news, the progress, "See his page" / "See the offer on Home" /
+  "Go to trades", "Keep playing (N more days)" (same stretch, same summary), "Done for now" (summary message).
+- Timings here (headless Chrome, Linux): a whole regular season 0.2-0.8 s in one go and 0.55-0.67 s in steps (same
+  within noise); the playtester measured about 3 s on a Mac in Safari, more on older phones.
+- Auto-play (autoSeason), coach mode, watch, and every test hook still call playDays / playPlayoffs / faAdvance
+  directly and synchronously.
+- Tests: `phone-sims` (identical league with a seed, progress mid-way, taps ignored, one save, Stop, rest of season,
+  a playoff round, all playoffs, a week of FA at once, finishing FA with the days shown then the development report,
+  the injury / offer / deadline stops with Keep playing and Done for now, a bench injury in the message only,
+  switching apps mid-stretch saves). `t11`, `t19`, `t22c` and `click` now wait in their tap helper until a long sim
+  has finished (one added `waitForFunction`).
+- Phone: Play › Play to the end of the regular season: the days count up with the record, Stop works; it stops by
+  itself for a bad injury, an offer, or the day before the deadline.
+
+## Part 2: changes in app.js outside my own code (for the merge)
+- makeGame `snap()` (one line, P7; builder 1's engine): six more fields at the end of each row.
+- act(): first line also sets `UI.shFrom` (H7); second line refuses actions during a long sim (B7); new action
+  `shback`; `go` routes `days` / `po` / `fa` to `simGo`.
+- render(): `if (UI.simHold) return;` first; `sheetKey`/`sheetNav` for the sheet key and history.
+- No new slots or events in part 2. New sheet option `SHEETS[k].modal`. New UI fields (never saved): `shStack`,
+  `shPrev`, `shFrom`, `shPop`, `shPopY`, `swap`, `longSim`, `simHold`. `SAVE.hold`, `SAVE.held`.
+- In code I own: vSheet's chrome, boxTable, playerRows (`swap` option, one style word), vRoster's lineup row, vHome's
+  card, the standings, liveTables, coachScore, coachPanel's box, liveBox, allRatings/rateOf/healthyRating/poCut.
+- CSS that reaches other builders' screens: `.chip` and `.thb` 44px tall; table cells 5px side padding at ≤480px;
+  `td:first-child .sub` wraps within 46vw; 16px fields.
+
+## Part 2: for builder 1 (engine, auto-play)
+- B4 (play-by-play guard): if `snap()` changes, keep the 14-field rows when events are recorded, or coach mode's Box
+  falls back to the six old columns (it checks the row length).
+- The long-sim runner relies on `playDays(1, true)`, `playPlayoffs("day")` and `faAdvance(1)` each playing exactly one
+  day and doing their own end-of-stretch work (startPlayoffs, endSeason, startSeason). If B3 or B4 change those
+  signatures, keep the one-day calls working (or tell the merger: PH_simRun in phone.js is the only caller).
+- P4 (coach or watch the play-in): new `go` keys are fine; only `days:`, `po:` and `fa:` go through simGo.
+- A refused save still stops auto-play (part 1). A long sim saves once at its end; a refusal there shows the red
+  Not saved line as before.
+
+## Part 2: not verified
+- A real iPhone: the wake lock (Safari 16.4+ supports it; the Claude app's frame probably refuses, which is handled),
+  the 16px no-zoom fix, the sticky pop-up bar, and how long a season takes there (only headless Chrome timings here).
+- The optional iPhone back swipe was not built (see H7).
+- The P10 stops can be tuned (five best players, 10 games): they come from the item and were not playtested.

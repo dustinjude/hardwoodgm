@@ -231,7 +231,7 @@ function PH_simStart(k, v) {
 	if (k === "po" && G.phase !== "playoffs") return;
 	if (k === "fa") { if (G.phase !== "fa") return; if (+v >= FA_DAYS) { const bad = rosterProblem(); if (bad) return toast(bad + " Then free agency can finish."); } }
 	const t = team(G.userTid), n = k === "days" ? Math.min(+v, G.sched.length - G.day) : k === "fa" ? Math.max(1, Math.min(+v, FA_DAYS - (G.faDay || 0))) : 0;
-	const S = UI.longSim = { k, v, n, did: 0, run: true, stop: false, why: null, w0: t.w, l0: t.l, inj: new Map(roster(G.userTid).map((p) => [p.id, p.inj || 0])), hurt: [], round: G.po ? G.po.round : 0, fa0: G.players.filter((p) => p.tid === -1).length, offer: (G.offers || [])[0], season: G.season, t0: Date.now() };
+	const S = UI.longSim = { k, v, n, did: 0, run: true, stop: false, why: null, w0: t.w, l0: t.l, inj: new Map(roster(G.userTid).map((p) => [p.id, p.inj || 0])), hurt: [], round: G.po ? G.po.round : 0, fa0: G.players.filter((p) => p.tid === -1).length, offers: new Set(G.offers || []), season: G.season, t0: Date.now() };
 	const quick = k === "days" ? n <= 7 : k === "po" ? v === "day" : (G.faDay || 0) + n < FA_DAYS && n <= 7;
 	SAVE.hold = true;
 	if (quick) { PH_simRun(S, Infinity); return PH_simEnd(S); }
@@ -272,8 +272,8 @@ function PH_simCheck(S) {
 		const was = S.inj.get(p.id) || 0; S.inj.set(p.id, p.inj || 0);
 		if (p.inj > 0 && !was) { if (!S.hurt.includes(p.id)) S.hurt.push(p.id); if (left && p.inj >= 10 && top.has(p.id) && !S.why) S.why = { k: "inj", id: p.id, text: `${p.n} has a ${p.injN || "injury"} and will miss about ${p.inj} games.` }; }
 	}
-	const o = (G.offers || [])[0];
-	if (o && o !== S.offer) { S.offer = o; if (left && !S.why) S.why = { k: "offer", text: `The ${team(o.tid).name} have made you an offer: ${offerText(o, 0)} for ${offerText(o, 1)}.` }; }
+	const o = (G.offers || []).find((x) => !S.offers.has(x)); // a new offer (an old one leaving the list is not news)
+	if (o) { S.offers.add(o); if (left && !S.why) S.why = { k: "offer", text: `The ${team(o.tid).name} have made you an offer: ${offerText(o, 0)} for ${offerText(o, 1)}.` }; }
 	if (left && !S.why && opt("deadline") && G.day === DEADLINE() - 1) S.why = { k: "deadline", text: "The trade deadline is a day away. You can still trade today; trading closes after the next day's games." };
 }
 function PH_simStep() {

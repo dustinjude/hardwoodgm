@@ -127,6 +127,12 @@ await ev(() => { const H = window.HG; H.UI.tab = "home"; H.UI.toast = ""; H.rend
 await sleep(120);
 const stray = await ev(() => ({ tab: window.HG.UI.tab, toast: document.querySelector(".toast")?.innerText || "", run: !!window.HG.UI.longSim }));
 check(stray.tab === "home" && /over the last \d+ game/.test(stray.toast) && !stray.run, "a tap made while a week plays at once does nothing on the next screen", JSON.stringify(stray));
+// An offer running out (leaving the list) is not news: the month plays on.
+await ev(() => { const H = window.HG, G = H.G, mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr), them = G.players.filter((p) => p.tid === 4).sort((a, b) => b.ovr - a.ovr); G.set.deadline = 0; G.offers = [3, 4].map((k) => ({ tid: 4, A: [mine[k].id], PA: [], B: [them[k].id], PB: [], v: 1, s: G.season, day: G.day })); const at = G.day + 2; const off = H.on("dayEnd", (d) => { if (d === at) { G.offers.shift(); off(); } }); window.__d0 = G.day; });
+await go("days:30"); await simDone(); await sleep(100);
+const gone = await ev(() => ({ day: window.HG.G.day - window.__d0, sheet: window.HG.UI.sheet && window.HG.UI.sheet.k }));
+check(gone.day === 30 && !gone.sheet, "an offer that runs out does not stop the stretch", JSON.stringify(gone));
+await ev(() => { window.HG.G.offers = []; });
 // A trade offer.
 await ev(() => { const H = window.HG, G = H.G, at = G.day + 3, mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr)[3], them = G.players.filter((p) => p.tid === 2).sort((a, b) => b.ovr - a.ovr)[0]; const off = H.on("dayEnd", (d) => { if (d === at) { G.offers.unshift({ tid: 2, A: [mine.id], PA: [], B: [them.id], PB: [], v: 1, s: G.season, day: G.day }); off(); } }); });
 await go("days:30"); await simDone(); await sleep(100);

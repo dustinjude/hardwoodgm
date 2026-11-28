@@ -247,7 +247,8 @@ All in code I own; nothing added to other builders' regions of app.js.
 
 **For the player.**
 - Release takes two taps: the first turns the button into "Tap again to release X" (red outline) with a line saying what
-  it costs; the second, within 10 seconds, releases him. A tap after that only asks again.
+  it costs; the second, within 10 seconds, releases him. A tap after that only asks again. A second tap sooner than
+  0.4 s after the first (a double tap) is ignored (review fix).
 - League settings > Money > "Released players are still paid" (Off / On, off unless chosen; older leagues are off):
   "When on, releasing one of your players does not free his salary: it stays on your payroll, against the cap and in the
   luxury tax, until his contract would have ended." The Release button then reads "Release (you still owe him $7.4M a
@@ -272,7 +273,7 @@ All in code I own; nothing added to other builders' regions of app.js.
   (his contract from `capYear()` and any extension), `deadWords(parts)`.
 - `release(p)`: records dead money when the rule is on and he is yours, drops `p.ext`, `tid = -1`, `setAsk`, out of the
   lineup order, emits `release` as before. The `release` act: `relArmed(p)` (UI.relId / UI.relT, 10 s) else arm and
-  re-render. `releaseBtn(p)`. Only your releases are recorded: computer teams cut only when a roster is over 15 (their
+  re-render; a tap under `REL_GAP` (400 ms) after arming does nothing (tests set `UI.relT -= 1000` before the second tap). `releaseBtn(p)`. Only your releases are recorded: computer teams cut only when a roster is over 15 (their
   lowest-rated, usually minimum deals), and the check on R8 warned that charging them adds to the payroll squeeze. A team
   you leave keeps paying what it owes (the entry keeps its `tid`).
 - With the rule off nothing counts; `on("seasonStart")` (app.js) clears the list then, and otherwise drops entries that
@@ -318,7 +319,8 @@ covers only this season, so "1 yr" shows today's rating.
   −1.06 to −1.15, 31–33 −2.85 to −3.0. Close to Stage 15's multi-season numbers (29–31 −1.9 there is by a different age
   grouping).
 - `ageDev(a, below)`, `ageProj(p, y, start)` → `{ mid, lo, hi, n }`: steps the yearly mean (below potential: up to his
-  potential, then the at-potential mean), potential = overall from 27 as in develop(), spread = √(sum of variances),
+  potential; at it: the at-potential mean the first season, then, before 27, no change, with his potential following
+  him, so the numbers never zigzag by a point; review fix), potential = overall from 27 as in develop(), spread = √(sum of variances),
   `n` = rating updates before the deal's last season (`"next"`: y, offseason deals and extensions; `"now"`: y − 1, in-season
   signings; one less for a player who just entered the league). `ageLine(p, yMax, start)`: the line; "his age" is the
   age the screen shows (`age + 1` in the offseason), the yearly rate is the average over the longest deal offered.
@@ -370,7 +372,8 @@ buttons. During the season, an extension box has it too.
   before feature listeners) and in `takeJob` during the regular season.
 - `ownerReview()`: as before, plus `o.g = .6·o.g + Σ(met ? +GOALW : −GOALW)`; the firing test uses `ownerTot`; this
   season's history row (when `G.history[0].s === season`) gets `ut` (your tid), `uab`, `un` (team name), `goals: [[k,
-  label, met]]`, `gd` (the change), `fired: 1`, `foy` (award); review news; `foyAward()`: score = (win% − last season's) ×
+  label, met]]`, `gd` (the change), `mood` (the total the owner judged, money twice under Shoestring), `fired` (1: the
+  mood; "now": a Win now job that missed the playoffs), `foy` (award); review news; `foyAward()`: score = (win% − last season's) ×
   82 + [0, 3, 6, 10, 14, 20][round code], no jump for a team without last season.
 - `ownerHtml()`: the owner section (moved out of `vMore`, which now calls it), slots `owner-top` / `owner-bottom` and
   `goal-progress` (g) inside it. `ownerGrace()` = seasons before a firing is allowed (3; F11 changes it).
@@ -380,7 +383,7 @@ buttons. During the season, an extension box has it too.
 card), `OF_rec`, slot `owner-bottom` (Your career), act `of_career` (UI.ofCareer), slot `fired`. CSS `.of-goals`,
 `.of-career`.
 
-**Save.** `G.owner.goals`, `G.owner.g`, and history-row fields `ut uab un goals gd fired foy`; all optional. Older saves:
+**Save.** `G.owner.goals`, `G.owner.g`, and history-row fields `ut uab un goals gd mood fired foy`; all optional. Older saves:
 no goals until their next season starts, earlier rows show "–", `o.g` starts at 0. No migration step needed.
 
 **Measured** (auto-play, 4 starting seasons × 6 teams from best to worst by rating × 6 seasons = 144 seasons): goals met
@@ -502,3 +505,92 @@ All callable from the page (top-level names):
   pin the firing rate down better.
 - AGEDEV matches develop() on this branch; builder 1's aging changes (R4, P1) will move it: `tests/office-age.mjs` fails
   then and prints the new table.
+
+# Review (adversarial check of every item)
+
+A second pass over F2, H11, F4, R9 + F6, B9, F10 + R8, P6, F5 and F11 against their full entries in items.json (idea,
+evidence, skeptic check), with probes: new leagues from 1990 (27 teams), 2026 and invented players under each
+challenge, two auto-played seasons each; old/v20 and old/v21 saves at every phase (regular season, draft, re-sign, free
+agency) loaded here with every front-office screen and player sheet drawn, then two seasons played; draft-day trades
+at the edges (the pick on the clock traded away and back, a second-round pick ten slots away, then the draft and the
+offseason finished); three seasons with "Released players are still paid" on, a release and an extension each season
+under Shoestring (payroll always = salaries + what is still owed). No page errors in any of them.
+
+## Fixed
+
+- **Cap sheet during the draft (F10).** It shows next season, where an extended player is under contract at his new
+  salary, but it listed him under "Contracts up · contract ending" and left his new salary out of the payroll at the
+  top (LAL test: $21.4M shown, $28.2M committed). `capHtml`: `onExt(p)` / `salAt(p)`; he is listed "extended through
+  2017–18" at the new salary. Commit 01e3dae.
+- **Fired sheet (F5, F11).** A Win now job that missed the playoffs said "The owner's mood ended at −1.9, below the
+  −2.5 he accepts". The history row now keeps `mood` (the total judged, money twice under Shoestring) and `fired: "now"`;
+  the sheet says "This was a Win now job, and the Lakers missed the playoffs: the owner fires you the first season that
+  happens. His mood: −1.9 (…)". Commit 01e3dae.
+- **Double tap on Release (F10).** Two taps a split second apart (a double tap) released the player. `REL_GAP` = 400 ms.
+  Commit 01e3dae.
+- **What to expect zigzag (P6).** A player at his potential before 27 showed 79 · 78 · 79 · 78 for one to four seasons
+  (702 of 3,934 projections in 1990/2003/2016/2026 leagues went up, down and up again, or the reverse). Once he reaches
+  his potential it now follows him and he holds steady until 27; 0 zigzags. One-season numbers are unchanged (the
+  office-age measurement still passes). Commit dd95468.
+- **Trade bar under Shoestring (F11, H11).** The bar cut the refusal to "Shoestring challenge: that would ta…"; it says
+  "Over the tax line: Shoestring". Commit f4ce538.
+- **Offseason ages on trade rows (F4).** Rows showed this season's age while Who's selling, the team direction and the
+  player page show next season's in the offseason; they now match. Commit f4ce538.
+- **Failure isolation (F5, F10, F11, P6).** The goals, the Front Office of the Year and the challenge review run inside
+  `endSeason`; the owner section, the extension box and the What to expect line inside built-in screens. A throw would
+  have stopped the season or blanked Office (with League settings and Leagues). `ofSafe(where, f, d)` logs it like a
+  feature failure and skips it; `ownerHtml` / `ageLine` / `extBox` wrap `ofOwnerBody` / `ofAgeLineBody` /
+  `ofExtBoxBody`. Commit a4d7b4c.
+- **Trade rows hid an extension (F10).** "$6.6M to 2016" now reads "$6.6M to 2016, then $6.8M to 2018". Commit 6316830.
+
+Tests added to existing files: office-contracts (double tap ignored; draft-phase cap sheet; extension on the trade row),
+office-chal (fired sheet reason; the bar's Shoestring words), office-age (no zigzag over about 3,000 players), office-resign
+(offseason age on trade rows), office-owner (goals, award, challenge review and owner section throwing: the season still
+ends, Office still shows, each failure logged). t31 leaves a gap before its second Release tap.
+
+**Results after the review.** Full regression `CHROME=/opt/pw-browsers/chromium PORT=4600 JOBS=2 RETRY=1 node
+tests/run-all.mjs`: 40 of 40 pass in 2.9 min, no retries; `mig` passes too. Screenshots at 390x844 looked at: the
+fired sheet (Win now, light and dark), the cap sheet during the draft with an extension, the extension box's What to
+expect line, offseason trade rows, plus the builder's shots re-taken (trade bar, meter, draft-day box, Who's selling,
+re-sign trade rows, owner, goals, career, challenge step and section, settings row, armed Release, released players).
+
+## Checked and left as built
+
+- F2 / H11: meter thresholds match the messages, cap limit = max(125% rule, room), What would it take? note tied to the
+  deal; the bar settles above the tabs and never covers the last row (390x844 shots).
+- F4: team-aware value only in trades and offers (asset() unchanged for keepers and sorting); AI-to-AI deals buyer→seller.
+- R9 / F6: summer price = opening-day price; exact slots during the draft; picks already made drop out; "via" on the board.
+- B9: greyed rows, tradeCheck refusal for off-screen deals, What would it take? skips them, takeJob frees them; the
+  migration is idempotent and leaves legitimate contracts alone in every phase.
+- F10 / R8: dead money only for your releases (the R8 check advised against charging computer teams); the rule is off
+  for old saves; extensions take over at draftEnd before the re-sign list is built.
+- F5: goals by rating rank and money; progress words; review news; Your career with "–" for older rows; the award.
+- F11: four challenges with our own names and rules; old saves never get one (chalInit only on a league's first season).
+
+## For the merge (beyond the part 1 and part 2 lists above)
+
+- **canSign / canSignAt conflict with builder 1.** Both changed the same lines: builder 1 adds `|| ocFits(tid, ask)`
+  inside the big OR, this branch appends `&& !(tid === G.userTid && chalStop("sign", ask, payroll(tid), n))` (canSign)
+  and `&& !chalStop("sign", a, payroll(G.userTid), n)` (canSignAt) after it. Keep both.
+- **Auto-play re-signing (builder 1's `autoSeason`)** calls `sign(p, G.userTid, userAsk(p), p.askY)` directly, so it skips
+  `canResignAt` (hard cap) and `chalStop` (Shoestring). Under Shoestring auto-play can re-sign over the tax line; the
+  challenge then ends when tax is paid. Fix there: `if (... && canResignAt(p, p.askY)) sign(...)`.
+- **Retirement (builder 1)** treats a player whose contract ends this season as expiring even when he has an extension
+  (`p.ext`); if P1 keeps players under contract from retiring on age alone, it should count `p.ext` too.
+- **AGEDEV** must be re-pasted from `tests/office-age.mjs` output after builder 1's R4 / P1 (the test fails and prints it).
+- **seasonSnap** (groundwork) stores `owner.total = w + p + m`; the real total is `ownerTot()` (+ `o.m` again under
+  Shoestring), and this season's history row now has `mood`.
+- **Release in other tests:** a second `act("release")` within 400 ms of the first is ignored; set `UI.relT -= 1000`
+  between the taps (only t31 does this today; the other worktrees' t31 still taps once, which the merge replaces).
+- **Claude trade GM (builder 6):** `AIF.trade` facts could carry the team's direction (`DIRTXT[teamDir(tid)]`) and
+  `tradeCheck().ratio`, so their GM can say why; the verdict itself stays the game's.
+- New top-level names in app.js from the review: `REL_GAP`, `ofSafe`, `ofOwnerBody`, `ofAgeLineBody`, `ofExtBoxBody`
+  (checked against the other worktrees' files: no clash).
+
+## Phone check (review fixes)
+
+- Office > League settings > Money: "Released players are still paid" On. During the season extend a player in his
+  last season, finish the playoffs, then during the draft open Cap and contracts: he is listed "extended through …".
+- Roster > a player > Release: tap twice quickly: it only asks; tap again after a moment: released.
+- Start a league with Win now on a weak team; when the season ends the fired sheet says it was a Win now job.
+- Moves > Trade in the offseason: ages on the rows match the player pages.

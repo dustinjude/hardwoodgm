@@ -47,16 +47,19 @@ function HI_realPlayer(p) {
 	const lastReal = all.reduce((m, x) => Math.max(m, x[0]), 0), seasons = [...new Set([...here.keys(), ...real.keys(), ...(live ? [G.season] : [])])].filter((s) => s <= end).sort((a, b) => b - a);
 	const head = `<h2 class="d">Real life <small>next to this league</small></h2><div class="chips"><button class="chip" aria-pressed="${HI.realOn}" data-a="hireal">What really happened</button></div>`;
 	if (!HI.realOn) return `${head}<p class="note">Tap to see his real seasons next to the ones he has played in this league.</p>`;
-	const pg = (v, g) => (g ? f1(v / g) : "–"), line = (x) => [x[1], x[3], pg(x[5], x[3]), pg(x[6], x[3]), pg(x[7], x[3]), x[2] || "–"];
+	const pg = (v, g) => (g ? f1(v / g) : "–"), line = (x, real) => [real ? HI_realAb(x[0], x[1]) : x[1], x[3], pg(x[5], x[3]), pg(x[6], x[3]), pg(x[7], x[3]), x[2] || "–"];
 	const tr = (lab, cells, cls) => `<tr class="${cls || ""}"><td>${lab}</td>${cells.map((c, k) => `<td>${k === 2 ? `<b>${esc(c)}</b>` : esc(c)}</td>`).join("")}</tr>`;
 	const gap = (lab, why, cls) => `<tr class="${cls || ""}"><td>${lab}</td><td colspan="6" class="hi-gap"><span class="mute">${why}</span></td></tr>`;
 	const body = seasons.map((s) => {
 		const h = here.get(s), r = real.get(s), now = live && s === G.season, lab = `${seasonName(s)}<span class="sub">${now ? "here, so far" : "here"}</span>`;
 		const hRow = now ? tr(lab, [team(p.tid).ab, p.s[0], pg(p.s[2], p.s[0]), pg(p.s[3], p.s[0]), pg(p.s[4], p.s[0]), p.ovr]) : h ? tr(lab, line(h)) : gap(lab, "Did not play in this league");
-		return hRow + (r ? tr('<span class="sub">Real</span>', line(r), "hi-rl") : gap('<span class="sub">Real</span>', s > lastReal ? "Retired in real life" : "Did not play", "hi-rl"));
+		return hRow + (r ? tr('<span class="sub">Real</span>', line(r, true), "hi-rl") : gap('<span class="sub">Real</span>', s > lastReal ? "Retired in real life" : "Did not play", "hi-rl"));
 	}).join("");
 	return `${head}${HI_realChart(p, here, real, live)}<div class="scroll"><table class="hi-rt"><tr><th>Season</th><th>Tm</th><th>GP</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Ovr</th></tr>${body}</table></div><p class="note">"Here" is this league and "Real" is what he really did that season, per game.${lastReal && lastReal < end ? ` His last real season was ${seasonName(lastReal)}.` : ""} Real seasons go up to ${seasonName(2026)}.</p>`;
 }
+// hist.json names each real team by its franchise code (the 1997-98 Sonics are "OKC", the 2004-05 Nets "BKN"): show the
+// abbreviation the real team wore that season instead, from data.json's table for the season.
+function HI_realAb(S, code) { const fr = HI_HFR[code] || code, d = DATA["s" + S] && DATA["s" + S].teams.find((t) => t[8] === fr); return d ? d[0] : code; }
 // Overall rating by season: this league (solid) and real life (faint, dashed).
 function HI_realChart(p, here, real, live) {
 	const a = [...here.values()].map((x) => [x[0], x[2]]); if (live) a.push([G.season, p.ovr]);

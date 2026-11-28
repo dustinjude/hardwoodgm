@@ -45,12 +45,18 @@ await ev(() => { document.querySelector('[data-a="hireal"]').click(); }); await 
 const p1 = await text(".sheet"), pg = (v, g) => (Math.round(v / g * 10) / 10).toFixed(1);
 const r98 = pip.real.find((x) => x[0] === 1998), r99 = pip.real.find((x) => x[0] === 1999);
 check(/1997–98\s*here/.test(p1) && p1.includes(pg(pip.h[5], pip.h[3])), "this league's 1997-98 line", `${pip.h[1]} ${pg(pip.h[5], pip.h[3])}`);
-check(r98 && p1.includes(pg(r98[5], r98[3])) && p1.includes(r98[1]), "his real 1997-98 line under it", r98 ? `${r98[1]} ${pg(r98[5], r98[3])}` : "none");
+const ab98 = r98 ? await ev((code) => HI_realAb(1998, code), r98[1]) : "";
+check(r98 && p1.includes(pg(r98[5], r98[3])) && p1.includes(ab98), "his real 1997-98 line under it", r98 ? `${ab98} ${pg(r98[5], r98[3])}` : "none");
 check(/1998–99\s*here, so far/.test(p1), "the season in progress, so far");
 check(!r99 || p1.includes(pg(r99[5], r99[3])), "his real 1998-99 line", r99 ? `${r99[1]} ${pg(r99[5], r99[3])}` : "none");
 const chart = await ev(() => { const s = document.querySelector(".sheet svg.hi-chart"); return s ? { lines: s.querySelectorAll("polyline").length, dash: !!s.querySelector("polyline[stroke-dasharray]"), label: s.getAttribute("aria-label") } : null; });
 check(chart && chart.dash && /real life/.test(chart.label), "the rating chart has a faint real-life line", JSON.stringify(chart));
 await ev(() => { const s = document.querySelector(".sheet"), h = [...s.querySelectorAll("h2")].find((x) => /real life/i.test(x.textContent)); s.scrollTop = h.offsetTop - 60; }); await shot("player-real");
+// Real rows name the team the way it was that season: hist.json's franchise codes (OKC for the 1997-98 Sonics, BKN for
+// the Nets in New Jersey, NOL for the first Charlotte Hornets) become that season's abbreviations.
+check(await ev(() => [[1998, "OKC"], [2005, "BKN"], [1995, "NOL"], [2026, "NYC"], [2024, "GS"], [1997, "MEM"]].map(([s, c]) => HI_realAb(s, c)).join()) === "SEA,NJ,CHH,NYK,GSW,VAN", "real rows: franchise codes become that season's abbreviations");
+const gp = await ev(() => { const H = window.HG, p = H.G.players.find((x) => x.n === "Gary Payton"); if (!p) return null; H.UI.sheet = { k: "player", id: p.id }; H.render(); return [...document.querySelectorAll(".sheet .hi-rl")].map((r) => r.innerText.replace(/\s+/g, " ")); });
+check(gp && gp.some((r) => /\bSEA\b/.test(r)) && !gp.some((r) => /\bOKC\b/.test(r)), "Gary Payton's real rows say SEA, not OKC", JSON.stringify(gp));
 // A player with no real seasons (invented) shows nothing.
 const gen = await ev(() => { const H = window.HG, p = H.G.players.find((x) => x.gen); if (!p) return "none"; H.UI.sheet = { k: "player", id: p.id }; H.render(); return /What really happened/.test(document.querySelector(".sheet").innerText) ? "shown" : "hidden"; });
 check(gen !== "shown", "an invented player has no real-life section", gen);

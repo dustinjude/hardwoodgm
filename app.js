@@ -256,9 +256,58 @@ function pickVal(k) {
 }
 function addClass() {
 	if (G.players.some((p) => p.tid === -2)) return; const cls = G.fake ? null : DATA["c" + G.season];
-	if (cls) for (const c of cls) G.players.push(mkP(c[0], -2, c[2], c[3], c.slice(4), c[1]));
+	if (cls) { const ps = cls.map((c) => mkP(c[0], -2, c[2], c[3], c.slice(4), c[1])); G.players.push(...ps); estClass(ps, G.season); }
 	else for (let i = 0; i < 75; i++) { const a = clamp(19 + Math.floor(Math.abs(gauss()) * 1.3 + i / 40), 19, 23), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84); G.players.push(genPlayer(o, clamp(o + rnd(4, 20) - (a - 19) * 2, o, 97), a, -2, i + 1, true)); }
 }
+/* ---------- prospects without real stats ----------
+   Some real prospects come with one shared set of skills in data.json (the whole 2026 class, and a few players in earlier
+   classes): only overall, potential, scoring and shot volume differ, so every one of them reads "scorer". They get the
+   skills of a real prospect like them instead: same position (G, GF, F and FC split by height), within an inch of his
+   height and close to his overall, from the draft classes in data.json that have real stats, moved for the difference
+   in overall and varied a little. Name, age, height, slot, overall, potential, scoring and shot volume stay his own.
+   The pick is seeded by name and birth year, so a prospect looks the same in every league and after every reload.
+   p.est = 1 marks skills that are estimated, not taken from his real stats.
+   Potential: a prospect 24 or older at the draft can only grow until 27 (from then on potential is his overall), so his
+   potential is capped at his overall plus the most a normal year adds while below potential (AGE.c) for each season
+   left. */
+const EST_SAME = 3; // this many prospects in one class with exactly the same skills means the skills are a stand-in
+const posKey = (pos, ht) => (GPOS[pos] ? pos : pos === "G" ? (ht <= 75 ? "PG" : "SG") : pos === "GF" ? (ht <= 78 ? "SG" : "SF") : pos === "F" ? (ht <= 80 ? "SF" : "PF") : pos === "FC" ? (ht <= 82 ? "PF" : "C") : "SF");
+function estClass(ps, season) {
+	const sig = (p) => p.r.slice(1, 16).join(","), n = new Map(); for (const p of ps) if (p.r.length >= 17) n.set(sig(p), (n.get(sig(p)) || 0) + 1);
+	for (const p of ps) { if (p.r.length >= 17 && n.get(sig(p)) >= EST_SAME) estShape(p); potCap(p, season); }
+}
+// Real prospects with their own skills, from every draft class in data.json: { g: position, h: height, o: overall, r }.
+let EPOOL = null;
+function estPool() {
+	if (EPOOL) return EPOOL; EPOOL = [];
+	for (const k of Object.keys(DATA)) {
+		if (!/^c\d{4}$/.test(k)) continue; const rows = DATA[k], n = new Map(), sig = (c) => c.slice(5, 20).join(",");
+		for (const c of rows) n.set(sig(c), (n.get(sig(c)) || 0) + 1);
+		// Rim share 0 marks a player without real NBA stats (his skills are stand-ins too); leave those out.
+		for (const c of rows) { const b = DATA.players[c[0]]; if (b && c.length >= 21 && c[10] > 0 && n.get(sig(c)) < EST_SAME) EPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: c[2], r: c.slice(4, 21) }); }
+	}
+	return EPOOL;
+}
+function estShape(p) {
+	let h = 2166136261; for (const ch of p.n + "|" + p.born) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+	let a = h >>> 0; const R = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+	const g = posKey(p.pos, p.hgt), pool = estPool();
+	let near = pool.filter((x) => x.g === g && Math.abs(x.h - p.hgt) <= 1); if (near.length < 6) near = pool.filter((x) => x.g === g); if (!near.length) return;
+	near = near.map((x) => [Math.abs(x.o - p.ovr) + R() * 2, x]).sort((u, v) => u[0] - v[0]).slice(0, 8).map((u) => u[1]);
+	// One of them, blended 60/40 with the average of the eight, so he has a player's own mix of strengths and still plays
+	// like his size. Skills move with his overall (half a point a point); rim share (6) and the shot tendencies do not.
+	const d = near[Math.floor(R() * near.length)], avg = (k) => near.reduce((s, x) => s + x.r[k], 0) / near.length, oo = .6 * d.o + .4 * near.reduce((s, x) => s + x.o, 0) / near.length;
+	const r = d.r.map((v, k) => { const x = .6 * v + .4 * avg(k); return k === 6 || k >= 15 ? Math.round(x) : clamp(Math.round(x + (p.ovr - oo) * .5 + (R() - .5) * 6), 25, 99); });
+	r[0] = p.r[0]; r[16] = p.r[16]; p.r = r; p.est = 1;
+}
+function potCap(p, season) {
+	let cap = p.ovr; for (let a = season - p.born + 1; a <= 27; a++) cap += (AGE.c.find((x) => a <= x[0]) || AGE.c[AGE.c.length - 1])[2];
+	if (season - p.born + 1 >= 24 && p.pot > cap) p.pot = Math.max(p.ovr, cap);
+}
+// Saves made before this: prospects still waiting for the draft with a shared set of skills are reshaped, and older ones
+// get the potential cap. Players who already played are left alone. Runs on every load; reshaped skills are no longer
+// shared, so it does nothing the second time.
+MIGRATIONS.push((g) => { if (!Array.isArray(g.players) || !g.season) return; estClass(g.players.filter((p) => p.tid === -2 && Array.isArray(p.r) && !(p.c && p.c[0])), g.season); });
 // prev in the sign event is where he was: -1 a free agent, -2 a draft prospect, the same team for a re-signing.
 function sign(p, tid, sal, years) { const prev = p.tid; if (prev === -1 && ocUses(tid, sal)) team(tid).oc = G.season; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; rcDrop(); emit("sign", p, tid, sal, years, prev); rcDrop(); }
 // Teams short of 13 players take the best free agents who really ask for the minimum (the user's team: at their price
@@ -2063,7 +2112,7 @@ function vSheet() {
 		${p.tid === -1 ? dealBox(p, false) : mine && G.phase === "resign" && p.ask != null ? dealBox(p, true) : ""}
 		<div class="kv"><div><b>${p.ovr}</b><span>Overall</span></div><div><b>${p.pot}</b><span>Potential</span></div><div><b>${st[0] ? f1(st[2] / st[0]) : "–"}</b><span>Points</span></div><div><b>${st[0] ? f1(st[3] / st[0]) : "–"}</b><span>Rebounds</span></div><div><b>${st[0] ? f1(st[4] / st[0]) : "–"}</b><span>Assists</span></div><div><b>${st[0] ? f1(st[1] / st[0]) : "–"}</b><span>Minutes</span></div></div>
 		${[["Shot creation", 0], ["Inside scoring", 7], ["Three-point shot", 8], ["Three-point volume", 1], ["Free throws", 9], ["Passing", 2], ["Ball security", 10], ["Offensive rebounding", 11], ["Defensive rebounding", 12], ["Defense", 4], ["Rim protection", 13], ["Steals", 14], ["Stamina", 5]].filter((x) => p.r[x[1]] != null).map(([l, k]) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${p.r[k]}%"></i></div><b>${p.r[k]}</b></div>`).join("")}
-		${p.r.length >= 17 ? `<h2 class="d" style="font-size:22px">How he plays</h2>${(() => { const sy = styleOf(p); return sy.length ? sy.map(([l, w]) => `<p class="note"><b>${esc(l)}:</b> ${esc(w)}.</p>`).join("") : '<p class="note">A role player with no strong tendencies: takes the shots that come to him.</p>'; })()}${[["Shot volume", 16], ["Getting to the line", 15]].map(([l, k]) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${p.r[k]}%"></i></div><b>${p.r[k]}</b></div>`).join("")}<p class="note">Shot volume is how many of his team's plays he uses (shots, trips to the line and turnovers); getting to the line is how often he draws fouls. Both come from his real stats and decide what he does in games.</p>` : ""}
+		${p.r.length >= 17 ? `<h2 class="d" style="font-size:22px">How he plays</h2>${(() => { const sy = styleOf(p); return sy.length ? sy.map(([l, w]) => `<p class="note"><b>${esc(l)}:</b> ${esc(w)}.</p>`).join("") : '<p class="note">A role player with no strong tendencies: takes the shots that come to him.</p>'; })()}${[["Shot volume", 16], ["Getting to the line", 15]].map(([l, k]) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${p.r[k]}%"></i></div><b>${p.r[k]}</b></div>`).join("")}<p class="note">Shot volume is how many of his team's plays he uses (shots, trips to the line and turnovers); getting to the line is how often he draws fouls. ${p.gen || p.est ? "Both are estimates, not real stats," : "Both come from his real stats"} and decide what he does in games.</p>` : ""}
 		${st[9] ? `<p class="note">Shooting: ${pc(st[8], st[9])} from the field, ${pc(st[7], st[10])} on threes, ${pc(st[11], st[12])} at the line.</p>` : ""}
 		${st[1] >= 8 * st[0] && st[0] >= 5 ? (() => { const A = advCtx(G.players.map((x) => (off() && x.ls ? x.ls : x.s))); return A.ok ? `<p class="note">Advanced: PER ${f1(ADV.per(st, A))}, true shooting ${f1(ADV.ts(st))}%, usage ${f1(ADV.usg(st, A))}%, ${f1(ADV.ewa(st, A))} wins added. Per 36 minutes: ${f1(36 * st[2] / st[1])} points, ${f1(36 * st[3] / st[1])} rebounds, ${f1(36 * st[4] / st[1])} assists.</p>` : ""; })() : ""}
 		${slot("player-stats", p, st)}

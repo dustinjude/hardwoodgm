@@ -1350,4 +1350,76 @@ addSlot("home-top", () => {
 	return `<section><h2 class="d">Face the press</h2><p class="note">${esc(m.line)} Reporters have three questions for you; you pick how to answer.</p><button class="btn alt" data-a="stpress">${done ? "Read tomorrow's story" : st && st.picks.length ? "Back to the press conference" : "Face the press"}</button></section>`;
 });
 
-window.STORIES = { ST, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+/* ---------- film room: why you won or lost (C26) ----------
+   The plain version: on your own box score (the last 12 games keep their full box rows), the game lines this game up
+   against each team's season averages and picks what stood out (team stats far from the norm, players far above or
+   below their own averages); Claude writes a one-line verdict, three reasons and, if it sees one, a change of plan in
+   the game's own strategy terms (one JSON reply, checked: known values only, lengths cut, reasons naming someone not in
+   the game dropped). The suggestion can be made your team strategy with one tap; the game says that one game is mostly
+   luck. Not built: replaying a coached game with your calls and with the coach's (needs a log of every call inside
+   coach mode, which this area does not own). */
+const ST_FILM_COLS = [["fg", "field goals", 8, 9], ["tp", "threes", 7, 10], ["ft", "free throws", 11, 12]];
+// Team totals from box rows: [min, pts, reb, ast, stl, blk, tpm, fgm, fga, tpa, ftm, fta, orb, tov, pf].
+const stBoxTot = (rows) => { const t = Array(17).fill(0); for (const r of rows) for (let k = 1; k <= 16; k++) t[k] += +r[k] || 0; return t; };
+// A team's season per game, from its players' season lines (box-row order).
+function stTeamAvg(tid) {
+	const t = team(tid), g = t.w + t.l || 1, a = Array(17).fill(0);
+	for (const p of roster(tid)) { const s = p.s || []; [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 7], [8, 8], [9, 9], [10, 10], [11, 11], [12, 12], [13, 13], [14, 14], [15, 15]].forEach(([bk, sk]) => { a[bk] += (+s[sk] || 0) / g; }); }
+	return a;
+}
+const stPct1 = (m, a) => (a ? Math.round(100 * m / a) + "%" : "–");
+function stFilmFacts(i, ranks) {
+	const g = G.log[i]; if (!g || !g.b) return null;
+	const sides = [[G.userTid, g.b[0], g.us], [g.o, g.b[1], g.them]].map(([tid, rows, pts]) => {
+		const T = stBoxTot(rows), A = stTeamAvg(tid), line = (x) => `${Math.round(x[2])} pts, ${Math.round(x[8])}/${Math.round(x[9])} FG, ${Math.round(x[7])}/${Math.round(x[10])} threes, ${Math.round(x[11])}/${Math.round(x[12])} FT, ${Math.round(x[3])} reb (${Math.round(x[13])} offensive), ${Math.round(x[4])} ast, ${Math.round(x[14])} turnovers, ${Math.round(x[5])} stl, ${Math.round(x[6])} blk, ${Math.round(x[15])} fouls`;
+		const players = rows.filter((r) => r[1] >= 12).sort((a, b) => b[1] - a[1]).slice(0, 8).map((r) => { const p = byId(r[17]), s = p && p.s && p.s[0] ? p.s : null; return { n: r[0], line: `${r[1]} min, ${r[2]} pts, ${r[8]}/${r[9]} FG, ${r[7]}/${r[10]} threes, ${r[3]} reb, ${r[4]} ast, ${r[14] || 0} turnovers, ${r[16] > 0 ? "+" : ""}${r[16] || 0}`, avg: s ? `${f1(s[2] / s[0])} pts on ${stPct1(s[8], s[9])} shooting in ${f1(s[1] / s[0])} min` : "", d: s ? r[2] - s[2] / s[0] : 0 }; });
+		return { tid, n: tFull(team(tid)), pts, T, A, game: line(T), season: line(A), players };
+	});
+	// what stood out, by the game's own thresholds
+	const out = [];
+	for (const [k, side] of sides.entries()) {
+		const T = side.T, A = side.A, who = k ? `The ${team(side.tid).name}` : "You";
+		if (T[7] - A[7] >= 4) out.push(`${who} made ${T[7]} threes, ${f1(T[7] - A[7])} more than usual`); else if (A[7] - T[7] >= 4) out.push(`${who} made only ${T[7]} threes, ${f1(A[7] - T[7])} fewer than usual`);
+		if (T[14] - A[14] >= 4) out.push(`${who} turned it over ${T[14]} times, ${f1(T[14] - A[14])} more than usual`);
+		if (T[13] - A[13] >= 4) out.push(`${who} grabbed ${T[13]} offensive rebounds, ${f1(T[13] - A[13])} more than usual`);
+		if (T[12] - A[12] >= 8) out.push(`${who} shot ${T[12]} free throws, ${f1(T[12] - A[12])} more than usual`);
+		const fg = T[9] ? T[8] / T[9] : 0, fga = A[9] ? A[8] / A[9] : 0; if (fga && Math.abs(fg - fga) >= .06) out.push(`${who} shot ${stPct1(T[8], T[9])} from the field (${stPct1(A[8], A[9])} usually)`);
+		for (const p of side.players) if (p.avg && Math.abs(p.d) >= 10) out.push(`${p.n} scored ${f1(Math.abs(p.d))} ${p.d > 0 ? "more" : "fewer"} points than his average`);
+	}
+	let rk = null; if (ranks) try { const r = dayCtx().rk(g.o); rk = `three-point shooting ${ORD(r.three)}, inside scoring ${ORD(r.ins)}, getting to the line ${ORD(r.drive)}, rim protection ${ORD(r.rim)}, ball security ${ORD(r.sec)}, steals ${ORD(r.stl)}`; } catch (e) { rk = null; }
+	return { result: `${g.us > g.them ? "You won" : "You lost"} ${g.us}-${g.them} ${g.home ? "at home" : "on the road"} against the ${tFull(team(g.o))}${g.po ? " in the playoffs" : ""}`, won: g.us > g.them, quarters: g.q ? [`You: ${g.q[0].join(", ")}`, `Them: ${g.q[1].join(", ")}`] : [], plans: g.pl ? `you ${planText(g.pl[0], 1).replace("played their", "played your")}; they ${planText(g.pl[1], 1)}` : "",
+		sides: sides.map(({ n, pts, game, season, players }) => ({ n, pts, game, season, players: players.map(({ n, line, avg }) => ({ n, line, avg })) })), stood: out.slice(0, 8), ranks: rk, now: stratSummary(), names: sides.flatMap((x) => x.players.map((p) => p.n)) };
+}
+AIF.film = (key) => { const F = stFilmFacts(+key.split(":")[2], true); if (!F) return null; const { names, ...f } = F; return stFit("film", f, [(x) => x.sides.forEach((y) => { y.players = y.players.slice(0, 6); })]); };
+const ST_FILM_PACE = Object.assign(Object.create(null), { slow: -1, normal: 0, fast: 1 });
+// Claude's breakdown, checked: lengths cut, reasons naming someone not in the game dropped, a plan in known terms only.
+function stFilmCheck(data, i) {
+	const F = stFilmFacts(i); if (!F) return null;
+	const d = data && typeof data === "object" ? data : {}, odd = stChecker(F.names, true), cut = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); if (t.length <= n) return t; const c = t.lastIndexOf(" ", n - 1); return t.slice(0, c > n / 2 ? c : n - 1) + "…"; };
+	const verdict = cut(d.verdict, 140), reasons = (Array.isArray(d.reasons) ? d.reasons : []).map((x) => cut(x, 220)).filter((x) => x && !odd(x).length).slice(0, 3), note = cut(d.note, 200);
+	const n = d.next && typeof d.next === "object" ? d.next : {}, plan = {};
+	if (n.pace in ST_FILM_PACE) plan.pace = ST_FILM_PACE[n.pace];
+	if (["bal", "in", "three"].includes(n.off)) plan.off = n.off;
+	if (["norm", "press", "pack"].includes(n.def)) plan.def = n.def;
+	return { verdict: odd(verdict).length ? "" : verdict, reasons, note: odd(note).length ? "" : note, plan: Object.keys(plan).length ? plan : null, stood: F.stood };
+}
+const stPlanWords = (pl) => { const bits = []; if (pl.pace != null) bits.push(PACEL[pl.pace] + " pace"); if (pl.off) bits.push(OFFL[pl.off]); if (pl.def) bits.push(pl.def === "norm" ? "normal defense" : DEFL[pl.def]); return bits.join(", "); };
+function stFilmHtml(r, i) {
+	const C = stFilmCheck(r.data, i); if (!C) return '<p class="note">This game\'s box score is no longer kept.</p>';
+	return `${C.verdict ? `<b>${esc(C.verdict)}</b>` : ""}${C.reasons.map((x, k) => `<p><b class="st-n">${k + 1}</b> ${esc(x)}</p>`).join("")}${C.note ? `<p>${esc(C.note)}</p>` : ""}${C.plan ? `<div class="st-facts"><span><b>Next time:</b> ${esc(stPlanWords(C.plan))}.</span><span class="note">Claude's idea, in the game's strategy terms. It has not been tested in practice games.</span><button class="btn alt" data-a="stfilmuse" data-i="${i}">Make it your team strategy</button></div>` : ""}`;
+}
+ACTS.stfilmuse = (d) => {
+	const r = AI[`film:${G.season}:${d.i}`], C = r && r.st === "done" ? stFilmCheck(r.data, +d.i) : null; if (!C || !C.plan) return;
+	const t = team(G.userTid); t.st = Object.assign({}, STRAT0, t.st || {}, C.plan); save();
+	toast("Team strategy: " + stratSummary() + ". Change it any time under Roster › Team strategy.");
+};
+addSlot("box-bottom", (i, g) => {
+	if (!g || !g.b) return "";
+	const F = stFilmFacts(i); if (!F) return "";
+	const key = `film:${G.season}:${i}`;
+	return `<section><h2 class="d" style="font-size:22px">Film room</h2>${F.stood.length ? `<div class="st-facts"><span><b>What stood out</b> (the game's numbers against season averages):</span>${F.stood.map((x) => `<span>· ${esc(x)}</span>`).join("")}</div>` : ""}
+	${aiBox(key, { btn: "Why we won or lost", about: "Sends this box score, both teams' season averages and the game plans to Claude, which explains the result and suggests one thing to try next time.", wait: "Watching the tape…", by: "Written by Claude from this box score. One game is mostly luck: the same two teams can swing 10 or more points from one night to the next.", show: (r) => stFilmHtml(r, i) })}</section>`;
+});
+ST_INFO.film = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { title: `Film room: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}` } : {}; };
+
+window.STORIES = { ST, stFilmFacts, stFilmCheck, stTeamAvg, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };

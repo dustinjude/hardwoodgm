@@ -282,7 +282,12 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("pressq: facts carry the moment and numbered subjects", /The moment: Season over: the Hawks beat you 4–2/.test(x.c) && /  2: Contracts ending this summer: A Guard/.test(x.c), x.c);
 	x = rq("press", { ...pressFacts, qa: [{ outlet: "The Morning Ledger", q: "What went wrong", tone: "honest", a: "We were not good enough." }] });
 	check("press: low effort, streamed; quotes only the general manager's answers", x.p.output_config.effort === "low" && x.K.stream && rules(x.sys) && /quote nobody else/.test(x.sys) && /\(honest\) "We were not good enough\."/.test(x.c), x.c);
-	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "franchise", "radio", "pressq", "press"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
+	// film room (C26)
+	x = rq("film", { result: "You lost 98-105 at home against the Atlanta Hawks", won: false, quarters: ["You: 25, 22, 26, 25"], plans: "you played your usual game; they packed the paint", sides: [{ n: "Boston Celtics", pts: 98, game: "98 pts, 36/90 FG", season: "105 pts, 39/86 FG", players: [{ n: "A Guard", line: "36 min, 30 pts", avg: "21.0 pts on 44% shooting in 33.0 min" }] }], stood: ["You made only 6 threes, 4.1 fewer than usual"], ranks: "three-point shooting 3rd", now: "coach sets the pace" });
+	check("film: low effort, one JSON reply; the plan only in the game's terms", x.p.output_config.effort === "low" && !x.K.stream && JSON.stringify(x.K.schema.properties.next.properties.off.enum) === '["keep","bal","in","three"]' && x.K.schema.required.includes("reasons"), x.K.schema);
+	check("film: no 'you lost because' certainty, no blaming players; shared rules", rules(x.sys) && /One game is mostly luck/.test(x.sys) && /rather than blaming players/.test(x.sys), x.sys.slice(0, 200));
+	check("film: facts carry the box against season averages and what stood out", /Boston Celtics \(98 points\)\. This game: 98 pts, 36\/90 FG\. Season average a game: 105 pts/.test(x.c) && /A Guard: 36 min, 30 pts; season 21\.0 pts/.test(x.c) && /You made only 6 threes/.test(x.c), x.c);
+	check("stories kinds registered", ["yearbook", "preseason", "series", "seriesstory", "draftdesk", "draftlookback", "awardrace", "career", "plaque", "realseason", "franchise", "radio", "pressq", "press", "film"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

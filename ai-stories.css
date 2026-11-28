@@ -62,3 +62,6 @@
 .st-qa.now { border-bottom: 0; }
 .btn.st-answer { text-align: left; white-space: normal; height: auto; min-height: 56px; padding: 10px 14px; line-height: 1.35; font-weight: 400; }
 .btn.st-answer b { font-weight: 700; }
+/* film room: numbered reasons */
+.recap b.st-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 11px; border: 1.5px solid var(--ink); font-size: 12px; margin: 0 6px 0 0; vertical-align: 1px; }
+.st-facts .btn { margin-top: 6px; }

@@ -172,3 +172,23 @@ series) were already right. Fixed:
   15, the trimmed players are gone from the lineup order and no free agent keeps an extension. With the old trim the
   checks fail. engine-auto, engine-fa, t31, office-chal, office-teams, t24, phone-sims, engine-speed, t26, t27,
   advisors-oldsave pass.
+
+### 9b. Found on the way: engine-fa flaked three ways (one a real rounding bug)
+
+engine-fa failed in about 1 run in 8 here and 2 in 16 on the merge commit itself, three different ways:
+- "an over-the-cap signing paid more than $8M" — a real bug. Computer teams checked a signing against the cap with
+  the unrounded price (`p.ask`, cents from the daily drop) but paid it rounded to $0.1M (`aiSign`). Young players'
+  first contracts have cents, so a payroll of $44.13M plus a $35.86M price fit the $80M cap, was paid $35.9M, left
+  the team $30k over the cap, and `sign()` then counted that $35.9M deal as the team's over-the-cap signing (meant for
+  $8M at most). Fix: `aiPay(p)` (the price to the nearest $0.1M) is what `aiWants`, `canSign` (computer teams) and
+  `aiSign` all use. The user's prices were already rounded (`userAsk`, `askFor`). New check in engine-fa (2b): a free
+  agent whose price fits only before rounding is not signed, no team ends over the cap, no over-the-cap signing used;
+  with the old rule it fails exactly as described.
+- "no team used its over-the-cap signing in two offseasons": measured 0 to 6 teams an offseason over 16 offseasons
+  from 2024 (zero in 1 of 16), so two in a row with none happens. The check now counts the test's four offseasons
+  (two by hand from 2024, two auto-played from 2016), which it already plays; the intent (computer teams use it) is
+  the same.
+- "old save: over-the-cap signing did not work" (`can: false`): the v21 save's market had no free agent whose price to
+  the user was between $2M and $7.5M. The test now gives the best free agent such a price when none has one (a forced
+  copy passes).
+- Test: engine-fa passes 28 runs (16 + 12) in a row, 4 at a time.

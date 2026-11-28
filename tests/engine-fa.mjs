@@ -39,7 +39,6 @@ if (cm.length) fail(`${cm.length} free agents signed below their price: ${cm.sli
 const minStars = manual.signs.filter((r) => !r.user && r.ovr >= 80 && r.sal <= 1.5 && r.ask > 1.5);
 if (minStars.length) fail(`computer teams signed ${minStars.length} players rated 80+ for the minimum`);
 for (const r of manual.out) { if (r.phase !== "regular") fail(`season ${r.season} did not start (${r.phase})`); if (r.fa85 > 3) fail(`${r.fa85} free agents rated 85+ unsigned at the start of ${r.season}`); }
-if (!manual.out.some((r) => r.oc > 0)) fail("no team used its over-the-cap signing in two offseasons");
 const ocSigns = manual.signs.filter((r) => !r.user && r.over && r.sal > 1.5);
 if (ocSigns.some((r) => r.sal > 8.05)) fail("an over-the-cap signing paid more than $8M");
 console.log("over-the-cap signings by computer teams:", ocSigns.length, ocSigns.slice(0, 4).map((r) => `${r.n} ${r.ovr} $${r.sal}M`).join(", "));
@@ -47,14 +46,31 @@ console.log("over-the-cap signings by computer teams:", ocSigns.length, ocSigns.
 // 2. Auto-play: the same rule for every team, the user's included.
 const auto = await page.evaluate(() => {
 	const HG = window.HG; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "PHI")); const G = HG.G; window.__signs.length = 0;
-	HG.UI.autoN = { n: 2, i: 0 }; HG.autoSeason(); HG.autoSeason(); HG.UI.autoN = null;
+	HG.UI.autoN = { n: 2, i: 0 }; const oc = []; for (let k = 0; k < 2; k++) { HG.autoSeason(); oc.push(G.teams.filter((t) => t.oc === G.season - 1).length); } HG.UI.autoN = null;
 	const mine = G.players.filter((p) => p.tid === G.userTid);
-	return { season: G.season, phase: G.phase, roster: mine.length, signs: window.__signs.slice() };
+	return { season: G.season, phase: G.phase, roster: mine.length, signs: window.__signs.slice(), oc };
 });
 const ca = cheap(auto.signs), ua = auto.signs.filter((r) => r.user);
 console.log("auto:", auto.season, auto.phase, "roster", auto.roster, "signings", auto.signs.length, "user", ua.length, ua.slice(0, 4).map((r) => `${r.n} ${r.ovr} $${r.sal}M (${r.over ? "over" : "room"})`).join(", "), "below asking:", ca.length);
 if (ca.length) fail(`auto-play signed ${ca.length} free agents below their price: ${ca.slice(0, 3).map((r) => `${r.n} (${r.ovr}) ${r.sal} for ${r.ask}${r.user ? " (yours)" : ""}`).join(", ")}`);
 if (auto.phase !== "regular" || auto.roster < 12 || auto.roster > 15) fail(`auto-play left ${auto.roster} players in phase ${auto.phase}`);
+// Computer teams use the over-the-cap signing: 0 to 6 teams an offseason (measured over 16 offseasons from 2024), so
+// count the four offseasons played here (two by hand from 2024, two auto-played from 2016) rather than two.
+console.log("teams using the over-the-cap signing per offseason:", manual.out.map((r) => r.oc).join(","), "|", auto.oc.join(","));
+if (!manual.out.some((r) => r.oc > 0) && !auto.oc.some((n) => n > 0)) fail("no team used its over-the-cap signing in four offseasons");
+
+// 2b. A computer team pays a free agent his price to the nearest $0.1M, so its checks use that amount: a price that
+// fits the cap room only before rounding must not take the team over the cap (where it would count as its over-the-cap
+// signing, for far more than $8M). Payrolls can have cents (young players' first contracts).
+const rd = await page.evaluate(() => {
+	const HG = window.HG; HG.newGame(2024, 0); const G = HG.G; HG.playDays(999, true); HG.playPlayoffs("all"); HG.simDraft(false); if (G.phase === "resign") HG.finishResign();
+	const cap = HG.opt("cap"), t = G.teams.filter((x) => x.tid !== G.userTid && G.players.filter((p) => p.tid === x.tid).length < 14).sort((a, b) => payroll(a.tid) - payroll(b.tid))[0], ps = G.players.filter((p) => p.tid === t.tid);
+	ps[0].sal = Math.round((ps[0].sal + .03) * 1000) / 1000; const pay = ps.reduce((s, p) => s + p.sal, 0), fa = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr)[0];
+	fa.ask = Math.round((cap - pay - .01) * 100) / 100; const ask = fa.ask, can = canSign(t.tid, fa), want = aiWants(t, fa, 0); if (want) aiSign(t, fa, 99);
+	return { pay: Math.round(pay * 1000) / 1000, ask, can, want, after: Math.round(payroll(t.tid) * 1000) / 1000, cap, oc: t.oc === G.season };
+});
+console.log("rounding at the cap:", JSON.stringify(rd));
+if (!(rd.ask > 8) || rd.after > rd.cap + 1e-9 || rd.oc) fail("a signing that fit only before rounding took a team over the cap: " + JSON.stringify(rd));
 
 // 3. Re-signing: a computer team decides on its best player first, so its star is kept even when it comes last in the save.
 const re = await page.evaluate(() => {
@@ -122,7 +138,10 @@ const ol = await p2.evaluate(() => {
 	const HG = window.HG, G = HG.G, me = G.userTid, mine = () => G.players.filter((p) => p.tid === me);
 	const out = { phase: G.phase, anyOc: G.teams.some((t) => t.oc != null) };
 	mine().sort((a, b) => b.sal - a.sal)[0].sal += 60;
-	const p = G.players.filter((x) => x.tid === -1 && HG.askFor(x, x.askY) > 2 && HG.askFor(x, x.askY) <= 7.5).sort((a, b) => b.ovr - a.ovr)[0];
+	// a free agent whose price to you is over the minimum and within the $8M signing (the market is random: if nobody's
+	// price is, the best free agent is given one)
+	let p = G.players.filter((x) => x.tid === -1 && HG.askFor(x, x.askY) > 2 && HG.askFor(x, x.askY) <= 7.5).sort((a, b) => b.ovr - a.ovr)[0];
+	if (!p) { p = G.players.filter((x) => x.tid === -1 && x.ask != null).sort((a, b) => b.ovr - a.ovr)[0]; if (p) { p.ask = 5; p.askY = 2; } }
 	while (mine().length > 14) mine().sort((a, b) => a.ovr - b.ovr)[0].tid = -1;
 	out.can = !!p && HG.canSignAt(p, p.askY); if (p) { HG.act("sign", { id: String(p.id), y: String(p.askY) }); out.used = G.teams[me].oc === G.season; }
 	HG.save(true); HG.migrate(G); out.again = G.teams[me].oc === G.season;

@@ -1047,7 +1047,7 @@ function mood(p) {
 	return { k, why, f, no: !G.god && p.tid === G.userTid && p.ovr >= 86 && prev < .35 && p.id % 3 !== 0 };
 }
 const userAsk = (p) => clamp(Math.round(p.ask * mood(p).k * 10) / 10, MINSAL, MAXSAL);
-const canSign = (tid, p) => { const ask = tid === G.userTid ? userAsk(p) : p.ask; const n = roster(tid).length; return n < RMAX && ((ask <= 1.5 && (!hardCap() || n < 13)) || (capFree() && tid === G.userTid) || (payroll(tid) + ask <= opt("cap") + 1e-9 && !(tid === G.userTid && broke())) || ocFits(tid, ask)) && !(tid === G.userTid && chalStop("sign", ask, payroll(tid), n)); };
+const canSign = (tid, p) => { const ask = tid === G.userTid ? userAsk(p) : aiPay(p); const n = roster(tid).length; return n < RMAX && ((ask <= 1.5 && (!hardCap() || n < 13)) || (capFree() && tid === G.userTid) || (payroll(tid) + ask <= opt("cap") + 1e-9 && !(tid === G.userTid && broke())) || ocFits(tid, ask)) && !(tid === G.userTid && chalStop("sign", ask, payroll(tid), n)); };
 // What a player asks of the user's team for a contract of y years: his price to you for the length he wants,
 // and 5% more for each year away from it.
 const askFor = (p, y) => clamp(Math.round(userAsk(p) * (1 + .05 * Math.abs((y || p.askY) - p.askY)) * 10) / 10, MINSAL, MAXSAL);
@@ -1328,9 +1328,12 @@ const cutFor = (tid, p) => { const c = roster(tid).filter((x) => x.sal <= 3).sor
 // Whether a computer team goes after a free agent: it can pay him (cap room, a minimum deal or its over-the-cap signing)
 // and has a spot for him, or he is better than the player it would let go. During the 30 days a team keeps its
 // over-the-cap signing for a better player still on the market (hold = the best rating still asking more than it covers).
+// What a computer team pays a free agent: his price to the nearest $0.1M. Every check uses it, so a deal that fits the
+// cap room before rounding cannot end up a few thousand dollars over the cap (and count as the over-the-cap signing).
+const aiPay = (p) => Math.round(p.ask * 10) / 10;
 function aiWants(t, p, hold) {
 	if (t.tid === G.userTid) return false;
-	const ps = roster(t.tid), ask = p.ask, cap = opt("cap");
+	const ps = roster(t.tid), ask = aiPay(p), cap = opt("cap");
 	if (ps.length < RMAX) { if (!canSign(t.tid, p) || !(ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3)) return false; return !(hold && ask > 1.5 && payroll(t.tid) + ask > cap + 1e-9 && p.ovr < hold - 4); }
 	const c = cutFor(t.tid, p); if (!c) return false;
 	const pay = payroll(t.tid) - c.sal; if ((ask <= 1.5 && !hardCap()) || pay + ask <= cap + 1e-9) return true;
@@ -1340,7 +1343,7 @@ function aiWants(t, p, hold) {
 // for good players and for the user's former players.
 function aiSign(t, p, line) {
 	if (roster(t.tid).length >= RMAX) { const c = cutFor(t.tid, p); if (c) { c.tid = -1; rcDrop(); setAsk(c); } }
-	const was = p.prevTid === G.userTid, sal = Math.round(p.ask * 10) / 10, oc = ocUses(t.tid, sal) ? ", their over-the-cap signing" : "";
+	const was = p.prevTid === G.userTid, sal = aiPay(p), oc = ocUses(t.tid, sal) ? ", their over-the-cap signing" : "";
 	if (p.ovr >= line || was) news(`${was ? "Your former player " : ""}${p.n} signs with the ${t.name} (${money(sal)} a year for ${p.askY} year${p.askY > 1 ? "s" : ""}${oc}).`);
 	sign(p, t.tid, sal, p.askY);
 }

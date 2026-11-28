@@ -43,6 +43,7 @@ function OF_barWords(c) {
 	if (c.why === "cap" && x) return x.me ? "Too much salary coming to you" : "Too much salary going to them";
 	if (c.why === "roster" && x) return `${who}'d have ${x.n} players`;
 	if (c.why === "value") return `${OF_pct(c)}% of what they need`;
+	if (c.why === "challenge") return "Over the tax line: Shoestring";
 	return c.msg.replace(/\.$/, "");
 }
 // H11: stays at the bottom of the screen, just above the tabs, while you scroll the two lists, and settles at the end of

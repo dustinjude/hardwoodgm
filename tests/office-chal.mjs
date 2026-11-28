@@ -103,6 +103,7 @@ const sh = await p5.evaluate(() => {
 	// a trade that adds salary over the line
 	const o = G.teams.find((t) => t.tid !== G.userTid).tid, theirs = G.players.filter((p) => p.tid === o).sort((a, b) => b.sal - a.sal)[0], cheap = mine[mine.length - 1];
 	const c = H.tradeCheck({ tid: o, A: [cheap.id], B: [theirs.id] }); r.trade = [c.why, c.msg];
+	Object.assign(H.UI, { tradeTid: o, tradeA: [cheap.id], tradeB: [theirs.id], tradePA: [], tradePB: [], tab: "moves", moves: "trade" }); H.render(); r.bar = (document.querySelector(".of-bar b") || {}).textContent || ""; Object.assign(H.UI, { tradeA: [], tradeB: [] });
 	const ext = G.players.find((p) => p.tid === G.userTid && p.exp === G.season && p !== mine[0] && p.ovr < 86); if (ext) { const e0 = mine[0].exp, s0 = mine[0].sal; mine[0].exp = G.season + 3; mine[0].sal += TAXL() - H.committed(G.season + 1) - .5; r.ext = extend(ext, 2); mine[0].exp = e0; mine[0].sal = s0; } else r.ext = "none";
 	// minimum deals to fill a short roster still allowed
 	while (mine.length > 12) mine.pop().tid = -1; const minFa = G.players.filter((p) => p.tid === -1 && p.id !== fa.id).sort((a, b) => a.ovr - b.ovr)[0]; minFa.ask = 1; r.min = H.canSignAt(minFa, minFa.askY);
@@ -115,6 +116,7 @@ const sh = await p5.evaluate(() => {
 });
 check(sh.under > 1.9 && sh.under < 2.1 && !sh.sign, "Shoestring: a signing that would cross the tax line is refused", JSON.stringify({ under: sh.under, sign: sh.sign }));
 check(sh.trade[0] === "challenge" && /Shoestring challenge: that would take your payroll over the luxury tax line/.test(sh.trade[1]), "so is a trade that adds salary over it", sh.trade[1]);
+check(sh.bar === "Over the tax line: Shoestring", "the trade bar says why in a few words", sh.bar);
 check(/Shoestring challenge/.test(sh.ext) || sh.ext === "none", "and an extension", sh.ext);
 check(sh.min, "minimum deals to fill a short roster are fine");
 check(sh.mood === "−2", "the owner counts money twice", sh.mood);

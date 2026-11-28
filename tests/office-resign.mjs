@@ -26,10 +26,12 @@ const ui = await page.evaluate(() => {
 	UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null; UI.tradeTid = o.tid; UI.tradeA = [ups[0].id]; UI.tradeB = []; UI.tradePA = []; UI.tradePB = []; H.render();
 	const box = document.querySelector(`#tA${ups[0].id}`), row = box && box.closest("label");
 	const theirs = G.players.filter((p) => p.tid === o.tid).sort((a, b) => a.ovr - b.ovr)[0], c = tradeCheck({ tid: o.tid, A: [ups[0].id], B: [theirs.id] });
-	return { ids: ups.map((p) => p.id), n: ups[0].n, disabled: !!(box && box.disabled), text: row ? row.innerText : "", selDropped: !UI.tradeA.includes(ups[0].id), why: c.why, msg: c.msg, o: o.tid, pay: tradeCheck().sides[0].pay, committed: H.committed(H.capYear()) };
+	const ok = G.players.find((p) => p.tid === G.userTid && !G.resign.includes(p.id)), okRow = document.querySelector(`#tA${ok.id}`).closest("label").innerText, ageShown = +(okRow.match(/· (\d+) ·/) || [])[1];
+	return { ageShown, age1: H.G.season - ok.born + 1, ids: ups.map((p) => p.id), n: ups[0].n, disabled: !!(box && box.disabled), text: row ? row.innerText : "", selDropped: !UI.tradeA.includes(ups[0].id), why: c.why, msg: c.msg, o: o.tid, pay: tradeCheck().sides[0].pay, committed: H.committed(H.capYear()) };
 });
 check(ui.disabled && /His contract is up\. Re-sign him first or let him go\./.test(ui.text), "an expiring player is greyed out with the reason", ui.text.replace(/\s+/g, " "));
 check(ui.selDropped, "an expiring player ticked earlier is taken off the deal");
+check(ui.ageShown === ui.age1, "trade rows show next season's age in the offseason, like the rest of the game", `${ui.ageShown} vs ${ui.age1}`);
 check(ui.why === "contract" && ui.msg === `${ui.n}'s contract is up. Re-sign him first or let him go.`, "tradeCheck refuses a deal that sends him", ui.msg);
 check(Math.abs(ui.pay - ui.committed) < 1e-6, "the trade rules count next season's payroll in the re-sign phase", `${ui.pay} vs ${ui.committed}`);
 if (SHOTS) { await page.evaluate((id) => { const e = document.querySelector(`#tA${id}`); if (e) e.scrollIntoView({ block: "center" }); }, ui.ids[0]); await sleep(80); await page.screenshot({ path: `${SHOTS}/resign-trade.png` }); }

@@ -282,6 +282,20 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   history-review/legends, advisors-locker/summer/draft/prog, phone-files/jsc/saves, t26, t27, mig pass.
   Screenshot: tests/shots/plumb-keep-bar.png.
 
+### 12. Export, backups and the all-leagues file must carry every kept kind
+
+- Checked: no change was needed in the game. `leagueText(id)` adds `KEEP.now(id)` (every record of the league,
+  whatever its kind) as `hgKeep`, after `exportLeague` has read the whole league into memory (`KEEP.all`, waiting with
+  "Getting the file ready" when needed); the all-leagues file does the same per league; import puts them back with
+  `KEEP.restore` (and drops the old ones first on Replace). A 2016 league played through the season kept these kinds:
+  adv-locker, career, draftrank, gone, news, realline, scrap, season, summer, tstats; all were in the file. Since item
+  11, a store that opens late clears `KEEP.ready`, so the next file reads the league again.
+- Test: new `plumb-files`: a recap kept in the scrapbook, the season played to the draft (snapshot made), the league
+  saved to a file (every record, as kept) and to an all-leagues file with a second league; each file imported into a
+  fresh browser profile: after a reload the scrapbook piece, the season snapshot and every record are back unchanged,
+  the piece is listed in League > History and Season in review names the champion from the snapshot
+  (tests/shots/plumb-files-review.png); from the all-leagues file each league gets only its own pieces.
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

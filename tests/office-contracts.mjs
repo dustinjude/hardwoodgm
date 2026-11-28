@@ -91,12 +91,14 @@ Object.assign(e, await page.evaluate(({ id }) => {
 	H.act("extend", { id: String(p.id), y: "2" }, null);
 	const after = { ext: p.ext, c1b: H.committed(G.season + 1), c2: H.committed(G.season + 2), box: [...document.querySelectorAll(".sheet section")].map((x) => x.textContent).find((t) => /Contract extension/.test(t)) || "" };
 	UI.sheet = { k: "cap" }; H.render(); after.cap = document.querySelector(".sheet").innerText.includes("then extended at");
+	UI.sheet = null; UI.tab = "moves"; UI.moves = "trade"; H.render(); after.row = (document.querySelector(`#tA${p.id}`) || { closest: () => ({ innerText: "" }) }).closest("label").innerText;
 	return { n: p.n, sal: p.sal, season: G.season, ...after, news: G.news[0].t };
 }, e));
 check(/until the trade deadline \(\d+ days? left\)/.test(e.txt) && e.btns.length >= 2, "your player in his last season has an extension box with lengths", e.btns.join(" | "));
 check(e.ext && e.ext.sal === e.ask2 && e.ext.exp === e.season + 2, "extending for 2 more years stores the new deal", JSON.stringify(e.ext));
 check(Math.abs(e.c1b - e.c1 - e.ask2) < 1e-6 && e.c2 >= e.ask2, "next season's and the season after's commitments include it", `${e.c1} -> ${e.c1b}`);
 check(/Contract extension/.test(e.box) && e.cap, "his page and the cap sheet show the extension");
+check(new RegExp(`to ${e.season}, then \\$[\\d.]+M to ${e.season + 2}`).test(e.row), "so does his row on the trade screen", e.row.replace(/\s+/g, " "));
 check(/^You extend .+ for 2 more seasons, through /.test(e.news), "a news line", e.news);
 await shot(page, "ext-done", "~Contracts for");
 // refusal and deadline

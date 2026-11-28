@@ -1,1 +1,3 @@
-/* Claude advisor features (builder 6). */
+/* Claude advisor features (builder 6). Phone first: everything stacks at 390 px; long names wrap. */
+.adv { margin: 8px 0 12px; }
+.adv .recap p strong { font-weight: 700; }

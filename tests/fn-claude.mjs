@@ -213,6 +213,34 @@ for (const k of Object.keys(fn.KINDS)) {
 }
 check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 
+// 10. the advisor kinds (builder 6): effort, a line of each prompt, schema kinds answer with data, and every schema
+// keeps to what structured outputs accept (no length or number limits, every object closed and fully required).
+{
+	const last = () => seen[seen.length - 1].body;
+	const schemaOk = (s, path = "") => {
+		if (!s || typeof s !== "object") return [];
+		const bad = ["minItems", "maxItems", "minimum", "maximum", "minLength", "maxLength", "multipleOf", "pattern"].filter((k) => k in s).map((k) => path + "." + k);
+		if (s.type === "object") { if (s.additionalProperties !== false) bad.push(path + " not closed"); const ks = Object.keys(s.properties || {}); if (ks.some((k) => !(s.required || []).includes(k))) bad.push(path + " not all required"); for (const k of ks) bad.push(...schemaOk(s.properties[k], path + "." + k)); }
+		if (s.items) bad.push(...schemaOk(s.items, path + "[]"));
+		for (const x of s.anyOf || []) bad.push(...schemaOk(x, path + "|"));
+		return bad;
+	};
+	for (const k of ["compare"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
+
+	check("compare: medium effort, pick is first / second / even", fn.settings("compare").effort === "medium" && fn.KINDS.compare.schema.properties.pick.enum.join() === "first,second,even", fn.settings("compare").effort);
+	reply = { text: JSON.stringify({ pick: "even", headline: "Close.", reasons: ["One.", "Two.", "Three."] }) };
+	r = await call("compare", { team: "Houston Rockets", first: { n: "A Guard", pos: "PG", r: [["Passing", 70]], range: "at 24, overall usually moves -2 to +3 next year" }, second: { n: "B Center", pos: "C", value: -3.5 } });
+	check("compare: one JSON reply with the pick", r.status === 200 && r.json && r.json.data && r.json.data.pick === "even" && !last().stream, r);
+	check("compare: both players in the prompt, minus signs kept, 'even' allowed", /First player: A Guard/.test(last().messages[0].content) && /Second player: B Center/.test(last().messages[0].content) && /-2 to \+3/.test(last().messages[0].content) && /value[^\n]*-3\.5/.test(last().messages[0].content) && /"even"/.test(last().system) && /likely ranges, never promises/.test(last().system), last().messages[0].content.slice(0, 300));
+
+	check("progress: low effort, streamed prose", fn.settings("progress").effort === "low" && fn.settings("progress").stream === true && !fn.KINDS.progress.schema, fn.settings("progress"));
+	reply = { text: "A good summer\nUp\nHe rose.\nDown\nHe fell.\nWhat it means\nPlay the young ones." };
+	r = await call("progress", { season: "2016-17", team: "Houston Rockets", coach: 4, coachRule: "each of your players has a 15% chance of one extra point a year", rows: [{ n: "A Guard", age: 23, from: 70, to: 75, why: ["breakout year"], usual: "0 to +7", split: "growth +6, league rebalance -1" }] });
+	check("progress: streams, the reasons and the rebalance in the prompt", r.status === 200 && r.joined === reply.text && /breakout year/.test(last().messages[0].content) && /league rebalance -1/.test(last().messages[0].content) && /never as the player's fault/.test(last().system) && /Never invent offseason stories/.test(last().system), last().messages[0].content.slice(0, 400));
+	r = await call("progress", { season: "2016-17", team: "Houston Rockets", one: { n: "B Center", age: 31, from: 80, to: 74, why: [] } });
+	check("progress: one player alone", /Explain this one player/.test(last().messages[0].content) && /none \(the normal pull of his age\)/.test(last().messages[0].content), last().messages[0].content.slice(-300));
+}
+
 api.close();
 console.log("ERRORS", JSON.stringify(errors));
 process.exit(errors.length ? 1 : 0);

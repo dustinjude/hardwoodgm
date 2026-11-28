@@ -74,5 +74,34 @@ ACTS.phimp = (d) => {
 	if (a) r.done.push(a); else r.full.push(x.name);
 };
 
+/* ---------- Home Screen app (H2) and moving day (H3) ---------- */
+const PH_ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const PH_standalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+// One-time tips remember they were dismissed in their own small keys, outside every save.
+function PH_flag(k, v) { try { if (v === undefined) return localStorage.getItem("hardwoodgm:tip:" + k); localStorage.setItem("hardwoodgm:tip:" + k, v); } catch (e) { /* private window: the tip shows again */ } return null; }
+// Safari can clear a website's storage after about a week without a visit; Home Screen apps are exempt. Shown on an
+// iPhone or iPad in a Safari tab until dismissed. first: on the start screen, before any league exists.
+function PH_installTip(first) {
+	if (window.claude || !PH_ios() || PH_standalone() || PH_flag("install")) return "";
+	return `<div class="ph-card ph-tip"><p><b>Keep your leagues safe: put the game on your Home Screen</b></p><p class="note">iPhone can clear a website's saved games after about a week without a visit, but not a Home Screen app's.</p>
+	<ol class="ph-steps"><li>Tap <b>Share</b> at the bottom of Safari (on newer iPhones it is in the <b>•••</b> menu).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>${first ? "<li>Open the game from its new icon and start or import your leagues there.</li>" : `<li>Back up your ${leagues().length > 1 ? "leagues here first (Office › Your league › Back up all leagues in one file)" : "league here first (Office › Your league › Back up now)"}, then open the game from its new icon and import the file.</li>`}</ol>
+	<p class="note">The Home Screen app keeps its own saved games, apart from Safari's: a league in one does not show up in the other.</p><button class="btn alt" data-a="phtip" data-k="install">Got it</button></div>`;
+}
+// First visit to the website with no leagues: how to bring leagues over from the Claude version.
+function PH_moveBox() {
+	if (window.claude || UI.newLeague || leagues().length || PH_flag("move")) return "";
+	return `<section class="ph-move"><h2 class="d">Moving from the Claude version?</h2><p>Bring your leagues over in three steps.</p>
+	<ol class="ph-steps"><li>In the Claude app, open Hardwood GM and your league, then go to <b>Office › Your league › Export this league to a file</b>.</li><li>Save the file to <b>Files</b> (iCloud Drive is fine). Do the same for each league you want.</li><li>Here, tap <b>Import league files</b> and pick the files. The game says which league arrived and where it stands.</li></ol>
+	<label class="btn go" for="imp-top" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Import league files</label><input type="file" id="imp-top" accept=".json,application/json" data-a="import" multiple hidden>
+	${PH_ios() && !PH_standalone() ? '<p class="note"><b>On iPhone, do this in the Home Screen app, not in a Safari tab.</b> The two keep separate saved games, so a league imported in a tab would not show up in the app.</p>' : ""}
+	<p class="note">If Export shows an error in the Claude app, open Hardwood GM in Claude on a computer, export there, and send the file to your phone with AirDrop or iCloud Drive.</p>
+	<button class="btn alt" data-a="phtip" data-k="move">I'm starting fresh: hide this</button></section>`;
+}
+addSlot("start-top", () => PH_installTip(!leagues().length) + PH_moveBox());
+addSlot("home-top", () => PH_installTip(false));
+ACTS.phtip = (d) => { PH_flag(d.k, "1"); };
+// Ask the browser to keep the game's storage (harmless if refused; Safari decides on its own).
+try { if (!window.claude && navigator.storage && navigator.storage.persist) navigator.storage.persisted().then((p) => (p ? p : navigator.storage.persist())).catch(() => {}); } catch (e) { /* ignore */ }
+
 // For the tests.
 Object.assign(window.HG, { SAVE, ROOM, roomUsed, leagueBytes, deleteLeague, backupOf, setBackup, leagueText, leagueFile, readLeagueFile, twinOf, addLeague, importFiles, giveFile });

@@ -42,7 +42,7 @@ the act() lines for export / import / leagues.
 - Measured: a new 2016 league 191k characters (0.4 MB), a 2003 league after 20 days 203k. Box scores and KEEP live in
   IndexedDB and are not counted (they have their own, much larger, quota).
 
-## H1, F1, H4: league files and backups (one design)
+## H1, F1, H4: league files and backups (one design, commit 683ea18)
 
 ### The file
 - A league file is the save itself (`JSON.stringify(G)`) plus `"hgKeep": { v: 1, recs: [["kind|key", value], …] }`,
@@ -105,3 +105,47 @@ the act() lines for export / import / leagues.
 ### How Dustin checks it on his phone
 Office › Your league › Back up now: the share sheet opens; Save to Files. Then All leagues › Import a league file, pick
 it: the game asks because the league is already here. Skip.
+
+## H3: moving day from the Claude version
+
+- First visit with no leagues, outside the Claude app, until dismissed: a box at the top of the start screen (slot
+  `start-top`, above the setup steps): "Moving from the Claude version?", three steps (Claude app › Office › Your league
+  › Export this league to a file; save to Files; here, Import league files, several at once), its own file input
+  `#imp-top` (same `import` action), an iPhone-in-a-tab line ("do this in the Home Screen app, not in a Safari tab: the
+  two keep separate saved games"), a fallback line (export from Claude on a computer and AirDrop the file), and "I'm
+  starting fresh: hide this" (`hardwoodgm:tip:move`).
+- Import messages and the duplicate question are the H1/H4 import above ("Imported Detroit Pistons, 2002–03, day 41.").
+- **Not verified:** that Export works inside the Claude app on the iPhone (NOTES Stage 7b says it was never tested
+  there). The steps match the wording of old/v20 and old/v21 (Office tab, "Your league", "Export this league to a
+  file"). Dustin should try it once before relying on the steps; the computer fallback is in the box.
+
+## H2: a real Home Screen app
+
+- `index.html` head: `viewport-fit=cover`; `manifest.json` (fetched with `crossorigin="use-credentials"`, or the
+  site's team login would refuse it); `icons/icon.svg` as the page icon; `apple-touch-icon` `icons/icon-180.png`;
+  `apple-mobile-web-app-capable`, `mobile-web-app-capable`, title "Hardwood GM", status bar `default`; `theme-color`
+  light `#f2f3ef` / dark `#101317`.
+- `manifest.json`: name and short name "Hardwood GM", `start_url` and `scope` "./", `display: standalone`, colours of
+  the paper; icons 192, 512 (also as maskable) and the SVG.
+- Icons: original artwork drawn for this game, `icons/icon.svg` (a ball on a maple floor with a court circle; the ball
+  and its shadow sit inside the middle 80 % so a round mask keeps them). PNGs 180, 192, 512 drawn from it with
+  `node tools/icons.mjs` (Puppeteer). No logos.
+- Safe areas (phone.css): header top/left/right, main left/right/bottom (`96px + inset`), tabs left/right, toast
+  bottom (`72px + inset`), veil top, sheet left/right. The old tab-bar and sheet bottom insets now work too. All insets
+  are 0 in a Safari tab, so nothing moves there.
+- Install tip (slot `home-top` and `start-top`): only on iPhone/iPad (`PH_ios`), only in a Safari tab
+  (`navigator.standalone` / `display-mode: standalone`), never in the Claude app, until "Got it"
+  (`hardwoodgm:tip:install`). Steps: Share (in the ••• menu on newer iPhones) › Add to Home Screen › Add; then, with no
+  leagues, "start or import your leagues there", otherwise "back up … then open the game from its new icon and import
+  the file", and that the app keeps its own saved games apart from Safari's.
+- `navigator.storage.persist()` once a visit when not already persisted (not in the Claude app); harmless if refused.
+- Test `tests/phone-app.mjs`: viewport, manifest fields and credentials, every icon's real size (PNG header),
+  apple-touch-icon 180 × 180, the safe-area rules, no tip on a computer, the moving box above the setup, importing from
+  it, gone once a league exists, dismissed for good; with an iPhone user agent: both tip versions, the box's Home Screen
+  line, Got it survives a reload; standalone: no tip; Claude app: neither box.
+- **Not verified here:** how it looks on a real iPhone (Puppeteer cannot show the home bar, notch or Home Screen mode).
+
+### How Dustin checks H2 and H3 on his phone
+Open the site in Safari: the tip on Home shows the steps. Back up (Office › Your league), Share › Add to Home Screen,
+open the new icon (full screen, the ball icon), import the file on the first screen. The bottom tabs sit just above
+the home bar.

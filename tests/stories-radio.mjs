@@ -15,12 +15,13 @@ const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} $
 const ev = (fn, ...a) => page.evaluate(fn, ...a);
 const tap = async (sel, ms = 15000) => { const t0 = Date.now(); for (;;) { const ok = await ev((sel) => { const e = document.querySelector(sel); if (e) e.click(); return !!e; }, sel); if (ok || Date.now() - t0 > ms) return ok; await sleep(100); } };
 const until = async (fn, ms = 15000, arg) => { const t0 = Date.now(); for (;;) { const v = await ev(fn, arg); if (v || Date.now() - t0 > ms) return v; await sleep(100); } };
-// The stand-in announcer: a line on every third play, plus lines the game must drop.
+// The stand-in announcer: a line on every third play (ten at most: the game keeps 16 lines, and a long stretch would
+// reach that before the last bad line is judged), plus lines the game must drop.
 const SAYS = [];
 const stub = await stubClaude(page, (c) => {
 	if (c.kind !== "radio" && c.kind !== "radiofast") return null;
 	const ps = c.facts.plays, base = [];
-	ps.forEach((p, k) => { if (k % 3 === 0) { const say = `Call ${p.at}: what a moment at ${p.clock}.`; SAYS.push(say); base.push({ at: p.at, say }); } });
+	ps.forEach((p, k) => { if (k % 3 === 0 && base.length < 10) { const say = `Call ${p.at}: what a moment at ${p.clock}.`; SAYS.push(say); base.push({ at: p.at, say }); } });
 	const lines = [base[0], { at: base[0].at, say: "Same play twice." }, base[1], { at: ps[0].at, say: "Out of order: back to the first play." }, base[2], { at: base[2].at + 1, say: "Zebediah Thunderclap is in the building." }, base[3], { at: base[3].at + 1, say: "word ".repeat(80) }, ...base.slice(4), { at: ps[ps.length - 1].at + 50, say: "A play that does not exist." }];
 	return { stop: "end_turn", data: { lines } };
 });
@@ -50,6 +51,8 @@ const C = await ev(([i, k]) => window.STORIES.stRadioCheck(window.HG.AI[k].data,
 console.log("kept lines:", C.lines.length, "dropped:", C.dropped);
 check(C.dropped === 4 && C.lines.every((l, k) => k === 0 || l.at > C.lines[k - 1].at) && C.lines.every((l) => l.at >= G1.st.from && l.at <= G1.st.to), "the game keeps lines inside the stretch, in order, one a play, and drops the rest");
 check(!C.lines.some((l) => /Thunderclap/.test(l.say)) && C.lines.every((l) => l.say.length <= 181), "a line naming someone not in the game is dropped; long lines are cut to 180 characters");
+const cap = await ev(([i, from, to]) => { const lines = []; for (let at = from; at <= to && lines.length < 20; at++) lines.push({ at, say: "A good call." }); return { sent: lines.length, kept: window.STORIES.stRadioCheck({ lines }, i).lines.length }; }, [G1.i, G1.st.from, G1.st.to]);
+check(cap.kept === Math.min(16, cap.sent), "at most 16 lines are kept", JSON.stringify(cap));
 
 // ---------- never before its play ----------
 const shown = () => ev(() => [...document.querySelectorAll("#lvfeed .st-radio")].map((x) => x.textContent));

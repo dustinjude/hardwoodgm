@@ -193,3 +193,11 @@ engine-fa failed in about 1 run in 8 here and 2 in 16 on the merge commit itself
   the user was between $2M and $7.5M. The test now gives the best free agent such a price when none has one (a forced
   copy passes).
 - Test: engine-fa passes 28 runs (16 + 12) in a row, 4 at a time.
+
+### Full regression 1: stories-radio flaked once ("the game keeps lines inside the stretch … and drops the rest")
+
+- Cause: the test's stand-in announcer sends a line on every third play of the stretch plus four bad lines, the last
+  one at the very end. The game keeps 16 lines at most and stops reading there (`stRadioCheck`); a stretch of more
+  than about 45 plays gave 16 good lines before the last bad one was read, so 3 were dropped, not 4. The game is right.
+- Fix: the stand-in sends at most ten good lines, and a new check sends 20 good lines and expects 16 kept.
+- Test: stories-radio passes 10 runs in a row (11 kept, 4 dropped each time).

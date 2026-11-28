@@ -1789,7 +1789,7 @@ function vLeague() {
 	}
 	else if (UI.league === "playoffs") {
 		const po = G.po, row = (x, live) => `<div class="${x.a === G.userTid || x.b === G.userTid ? "me" : ""}"><span>${x.wa >= x.wb ? "<b>" : ""}${tname(team(x.a))}${x.wa >= x.wb ? "</b>" : ""} &nbsp;${x.wa}–${x.wb}&nbsp; ${x.wb > x.wa ? "<b>" : ""}${tname(team(x.b))}${x.wb > x.wa ? "</b>" : ""}</span><span class="mute">${x.wa === (x.n || 4) || x.wb === (x.n || 4) ? "Final" : live ? ((x.n || 4) === 1 ? "One game" : "Best of " + (2 * (x.n || 4) - 1)) : ""}</span></div>`;
-		body = !po ? '<section><h2 class="d">Playoffs</h2><p class="mute">The top ${opt("pot")} teams in each conference qualify once the regular season ends.${opt("pot") === 8 && opt("playin") !== "off" ? (opt("playin") === "on" ? " Seeds seven to ten play in first." : " From 2020-21 on, seeds seven to ten play in first.") : ""} You can change the format in Office, under League settings.</p></section>' : [4, 3, 2, 1].map((r) => { const done = (po.done || []).filter((x) => x.r === r), live = G.phase === "playoffs" && po.round === r ? po.series : []; return done.length + live.length ? `<section><h2 class="d">${ROUND[r]}</h2><div class="list">${(live.length ? live : done).map((x) => row(x, live.length)).join("")}</div></section>` : ""; }).join("") || '<section><h2 class="d">Playoffs</h2><p class="mute">The champion for this season is in the History tab.</p></section>';
+		body = !po ? `<section><h2 class="d">Playoffs</h2><p class="mute">The top ${opt("pot")} teams in each conference qualify once the regular season ends.${opt("pot") === 8 && opt("playin") !== "off" ? (opt("playin") === "on" ? " Seeds seven to ten play in first." : " From 2020-21 on, seeds seven to ten play in first.") : ""} You can change the format in Office, under League settings.</p></section>` : [4, 3, 2, 1].map((r) => { const done = (po.done || []).filter((x) => x.r === r), live = G.phase === "playoffs" && po.round === r ? po.series : []; return done.length + live.length ? `<section><h2 class="d">${ROUND[r]}</h2><div class="list">${(live.length ? live : done).map((x) => row(x, live.length)).join("")}</div></section>` : ""; }).join("") || '<section><h2 class="d">Playoffs</h2><p class="mute">The champion for this season is in the History tab.</p></section>';
 	}
 	else body = `<section><h2 class="d">Season by season</h2>${G.history.length ? `<div class="scroll"><table><tr><th>Season</th><th>Champion</th><th>You</th><th>MVP</th></tr>${G.history.map((h) => `<tr data-a="hist" data-s="${h.s}"><td>${seasonName(h.s)} ›</td><td>${esc(h.champ)}</td><td>${esc(h.rec)} · ${esc(h.res)}</td><td>${esc(h.mvp)}</td></tr>`).join("")}</table></div>` : '<p class="mute">Finish a season and it shows up here.</p>'}</section>${G.hof && G.hof.length ? `<section><h2 class="d">Hall of Fame</h2><div class="list">${G.hof.slice(0, 40).map((x) => `<div><span><b>${esc(x.n)}</b> <span class="sub">retired ${x.y} · ${x.gp} games</span></span><span class="mute">${x.pts.toLocaleString()} pts${x.mvp ? " · " + x.mvp + "× MVP" : ""}</span></div>`).join("")}</div></section>` : ""}${vRecords()}`;
 	return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip" aria-pressed="${UI.league === k}" data-a="league" data-k="${k}">${l}</button>`).join("")}</div>${body}${slot("league-bottom", UI.league)}`;
@@ -1992,8 +1992,27 @@ function vSheet() {
 		const L = UI.live; if (!L) return "";
 		h = `<div id="lvscore">${liveScore()}</div><div class="row">${L.done ? `<button class="btn go" style="flex:1" data-a="box" data-i="${L.i}">See the box score</button>` : `<button class="btn alt" style="flex:1" data-a="livefast">${L.fast ? "Slow down" : "Speed up"}</button><button class="btn alt" style="flex:1" data-a="liveskip">Skip to the end</button>${L.names ? `<button class="btn alt" style="flex:1" data-a="livebox">${L.box ? "Plays" : "Box"}</button>` : ""}`}</div><div id="lvbox">${L.box && !L.done ? liveBox() : ""}</div><div class="list" id="lvfeed" ${L.box && !L.done ? "hidden" : ""}>${L.ev.slice(Math.max(0, L.pos - 40), L.pos).reverse().map(liveRow).join("")}</div>`;
 	} else if (s.k === "new") h = `<h2 class="d">Start over?</h2><p>This erases your current league. It cannot be undone.</p><button class="btn go" data-a="newgame">Erase it and start a new league</button>`;
-	const coaching = s.k === "coach" && UI.coach && !UI.coach.done;
-	return `<div class="veil" ${s.k === "coach" ? "" : 'data-a="close"'}><div class="sheet${s.k === "live" || s.k === "coach" || (SHEETS[s.k] && SHEETS[s.k].full) ? " full" : ""}" role="dialog" aria-modal="true">${h}<button class="btn alt" data-a="close">${coaching ? "Sim to the end" : "Close"}</button></div></div>`;
+	const coaching = s.k === "coach" && UI.coach && !UI.coach.done, modal = !!(SHEETS[s.k] && SHEETS[s.k].modal), shut = coaching ? "Sim to the end" : "Close";
+	// A bar that stays at the top while the sheet scrolls: Close on the right, Back when this sheet was opened from another
+	// one (H7). A modal sheet (the long-sim progress) has neither and cannot be closed by tapping outside it.
+	const bar = modal ? "" : `<div class="shbar">${(UI.shStack || []).length ? '<button class="shb" data-a="shback">‹ Back</button>' : "<span></span>"}<button class="shb" data-a="close">${shut}</button></div>`;
+	// The sheet slides up only when it opens, not on every tap inside it (P11).
+	return `<div class="veil" ${s.k === "coach" || modal ? "" : 'data-a="close"'}><div class="sheet${s.k === "live" || s.k === "coach" || (SHEETS[s.k] && SHEETS[s.k].full) ? " full" : ""}${sheetKey(s) === UI.shk ? " still" : ""}" role="dialog" aria-modal="true">${bar}${h}${modal ? "" : `<button class="btn alt" data-a="close">${shut}</button>`}</div></div>`;
+}
+const sheetKey = (s) => (s ? s.k + ":" + (s.id != null ? s.id : s.i != null ? s.i : "") : "");
+/* Pop-up history (H7): a sheet opened by a tap inside another sheet remembers that one, so box score > player > Back
+   returns to the same box score, at the same scroll. Screen state only, never saved. act() notes which sheet the tap
+   came from (UI.shFrom); render() calls this before drawing. Returns the scroll to restore after going back, or null. */
+function sheetNav(ost) {
+	const cur = UI.sheet, prev = UI.shPrev, from = UI.shFrom; UI.shFrom = null;
+	if (cur === prev) return null;
+	UI.shPrev = cur; const st = (UI.shStack = UI.shStack || []);
+	if (!cur) { st.length = 0; return null; }
+	if (UI.shPop) { UI.shPop = false; const y = UI.shPopY; UI.shPopY = null; return y; }
+	if (!prev || sheetKey(cur) === sheetKey(prev)) { if (!prev) st.length = 0; return null; }
+	if (from === prev && prev.k !== "play" && !(SHEETS[prev.k] && SHEETS[prev.k].modal)) { st.push({ s: prev, y: ost }); if (st.length > 8) st.shift(); }
+	else st.length = 0;
+	return null;
 }
 function render() {
 	const app = $("#app");
@@ -2001,15 +2020,15 @@ function render() {
 	const t = team(G.userTid); setAccent(t.c1);
 	const ph = G.phase === "regular" ? `${seasonName(G.season)} · day ${Math.min(G.day + 1, G.sched.length)} of ${G.sched.length}` : G.phase === "playoffs" ? `${seasonName(G.season)} playoffs · ${ROUND[G.po.round]}` : G.phase === "draft" ? `${G.season} offseason · draft` : `${G.phase === "resign" ? "Re-signing" : `Free agency day ${G.faDay || 0}`} · ${opt("cap") - committed(capYear()) > 0 ? money(opt("cap") - committed(capYear())) + " room" : "over the cap"}`;
 	if (UI.progPending && !UI.sheet && !UI.autoN && G && G.prog) { UI.progPending = false; UI.sheet = { k: "prog" }; }
-	const osh = $(".sheet"), ost = osh ? osh.scrollTop : 0, shk = UI.sheet ? UI.sheet.k + ":" + (UI.sheet.id != null ? UI.sheet.id : UI.sheet.i != null ? UI.sheet.i : "") : "";
+	const osh = $(".sheet"), ost = osh ? osh.scrollTop : 0, shk = sheetKey(UI.sheet), backY = sheetNav(ost);
 	const y = window.scrollY, v = UI.tab === "home" ? vHome() : UI.tab === "roster" ? vRoster() : UI.tab === "league" ? vLeague() : UI.tab === "moves" ? vMoves() : vMore();
 	app.innerHTML = `<header class="top">${badge(t, 44)}<div class="who"><div class="d rec">${t.w}–${t.l}</div><div class="ph">${ph}</div></div><button class="play" data-a="play">${off() ? "Next" : "Play"}</button>${slot("top-bar")}</header><main>${v}</main>
 	<nav class="tabs" aria-label="Sections"><div>${[["home", "Home"], ["roster", "Roster"], ["league", "League"], ["moves", "Moves"], ["more", "Office"]].map(([k, l]) => `<button data-a="tab" data-k="${k}" aria-current="${UI.tab === k}">${l}</button>`).join("")}</div></nav>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}${vSheet()}`;
 	window.scrollTo(0, UI.keepScroll ? y : 0); UI.keepScroll = false;
-	const nsh = $(".sheet"); if (nsh && shk && shk === UI.shk && ost) nsh.scrollTop = ost; UI.shk = shk;
+	const nsh = $(".sheet"); if (nsh && backY != null) nsh.scrollTop = backY; else if (nsh && shk && shk === UI.shk && ost) nsh.scrollTop = ost; UI.shk = shk;
 }
 function act(a, d, el) {
-	UI.keepScroll = true;
+	UI.keepScroll = true; UI.shFrom = UI.sheet && el && el.closest && el.closest(".sheet") ? UI.sheet : null; // H7: which sheet the tap came from
 	if (ACTS[a]) { let r; try { r = ACTS[a](d, el); } catch (e) { featureFailed("action " + a, e); } if (r !== false) render(); return; }
 	if (a === "season") { UI.season = +el.value; UI.team = null; }
 	else if (a === "team") UI.team = +d.tid;
@@ -2086,6 +2105,7 @@ function act(a, d, el) {
 	else if (a === "player") UI.sheet = { k: "player", id: +d.id };
 	else if (a === "box") { stopLive(); UI.sheet = { k: "box", i: +d.i }; }
 	else if (a === "hist") UI.sheet = { k: "season", s: +d.s };
+	else if (a === "shback") { const b = (UI.shStack || []).pop(); if (b) { stopLive(); if (UI.sheet && UI.sheet.k === "coach") stopCoach(); UI.shPop = true; UI.shPopY = b.y; UI.sheet = b.s; } }
 	else if (a === "close") { if (UI.sheet && UI.sheet.k === "coach" && UI.coach && !UI.coach.done) return coachSim(); stopLive(); stopCoach(); if (UI.sheet && UI.sheet.k === "coach") UI.coach = null; UI.sheet = null; }
 	else if (a === "livefast") { const L = UI.live; L.fast = !L.fast; stopLive(); L.timer = setInterval(liveTick, L.fast ? 110 : 550); }
 	else if (a === "livebox") { UI.live.box = !UI.live.box; }

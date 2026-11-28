@@ -1617,7 +1617,7 @@ ST_INFO.mailbag = (key) => ({ title: "Fan mailbag", about: key.split(":")[2] || 
 const stVoiceKey = (p) => `voice:${G.season}:${p.id}:${G.phase}:${G.phase === "regular" ? Math.floor(G.day / 14) : G.phase === "fa" ? Math.floor((G.faDay || 0) / 10) : 0}`;
 AIF.voice = (key) => {
 	const [, s, id] = key.split(":"), p = byId(+id); if (!p || +s !== G.season || key !== stVoiceKey(p)) return null;
-	const st = off() && p.ls ? p.ls : p.s, gp = st && st[0], role = p.tid >= 0 ? (() => { const i = sortRoster(p.tid).findIndex((x) => x.id === p.id); return i < 0 ? "" : i < 5 ? "a starter" : i < 9 ? "in the rotation off the bench" : "at the end of the bench"; })() : p.tid === -1 ? "a free agent" : "a draft prospect";
+	const st = off() && p.ls ? p.ls : p.s, gp = st && st[0], role = p.tid >= 0 ? (() => { if (p.inj) return "out injured"; const i = sortRoster(p.tid).findIndex((x) => x.id === p.id); return i < 0 ? "" : i < 5 ? "a starter" : i < 9 ? "in the rotation off the bench" : "at the end of the bench"; })() : p.tid === -1 ? "a free agent" : "a draft prospect";   // (a hurt player is moved to the end of the lineup: that is not his role)
 	const rs = RLAB.filter(([, k]) => p.r[k] != null).map(([l, k]) => [l, p.r[k]]).sort((a, b) => b[1] - a[1]), pr = progRow(p);
 	let mo = []; try { if (p.tid === G.userTid || p.tid === -1) mo = mood(p).f.map(([w]) => w); } catch (e) { mo = []; }
 	const by = {}; for (const [y, l] of p.aws || []) (by[l] = by[l] || []).push(y);

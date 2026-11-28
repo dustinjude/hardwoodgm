@@ -53,13 +53,16 @@ const plan2 = await ev(() => window.STORIES.stMailPlan(window.STORIES.stMailKey(
 check(!plan2.items.some((x) => /Testy McTestface/.test(x.about)), "next week's mailbag doesn't answer the same news again");
 
 // ---------- in his words ----------
-const pid = await ev(() => { const H = window.HG, p = H.G.players.filter((x) => x.tid === H.G.userTid).sort((a, b) => b.ovr - a.ovr)[0]; H.UI.sheet = { k: "player", id: p.id }; H.render(); return p.id; });
+// (the best healthy player: a hurt one is "out injured", checked below; about 1 league in 40 has the best one hurt here)
+const pid = await ev(() => { const H = window.HG, p = H.G.players.filter((x) => x.tid === H.G.userTid && !x.inj).sort((a, b) => b.ovr - a.ovr)[0]; H.UI.sheet = { k: "player", id: p.id }; H.render(); return p.id; });
 check(await until(() => !!document.querySelector('.sheet .st-player [data-a="ai"][data-k^="voice:"]')), "a player's page offers 'Hear from him'");
 await tap('.sheet .st-player [data-a="ai"][data-k^="voice:"]');
 check(await until(() => !!document.querySelector('.sheet [data-aikey^="voice:"] .recap')), "his words arrive");
 const v = stub.last().facts;
 console.log("voice facts:", JSON.stringify(v).slice(0, 500));
 check(v.line && v.role === "a starter" && v.contract && v.best.length === 3 && v.worst.length === 3 && v.mine && Array.isArray(v.mood), "facts: his season, his role, his ratings, his contract and the game's mood reasons");
+const hurt = await ev((id) => { const H = window.HG, p = H.G.players.find((x) => x.id === id), was = p.inj; p.inj = 6; const f = H.AIF.voice(`voice:${H.G.season}:${p.id}:${H.G.phase}:${Math.floor(H.G.day / 14)}`); p.inj = was; return f && { role: f.role, inj: f.inj }; }, pid);
+check(hurt && hurt.role === "out injured" && /out about 6 more games/.test(hurt.inj), "a hurt player's role is 'out injured', not the end of the bench he is moved to", JSON.stringify(hurt));
 check(!("real" in v) && !JSON.stringify(v).match(/real life|college|drafted .* in real/i), "facts: on-court league facts only, no real seasons");
 check(await ev(() => /Not a real interview/.test(document.querySelector('.sheet [data-aikey^="voice:"]').innerText)), "labelled as imagined: not a real interview");
 await ev(() => document.querySelector(".sheet .st-player").scrollIntoView()); await sleep(200);

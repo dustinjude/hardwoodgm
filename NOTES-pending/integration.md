@@ -374,6 +374,17 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   who became stars) and a tighter margin ceiling did no better within the noise; none of the integration changes touch
   ratings, development or the sim, and there is no cheap fix that would not move the rest of the calibration.
 
+### Final regressions (second integrator): two flakes found
+
+- **plumb-files** (my new test) failed both tries once: "Season in review names the champion". The check read the
+  sheet with `innerText`, which returns the champion's heading in capitals, so it passed only when the name also
+  appeared in plain text. It now reads `textContent`. Passes 6 runs in a row.
+- **stories-voices** failed once, passed on retry: "facts: his season, his role …". The test hears from the team's
+  best player and expects "a starter"; in 5 of 200 leagues measured he was hurt at that moment, and a hurt player is
+  moved to the end of the lineup, so the game told Claude he was "at the end of the bench" (next to "Injury: out
+  about 5 more games"). That was a small game bug: `AIF.voice` now gives a hurt player the role "out injured". The test
+  hears from the best healthy player and checks the hurt case on its own.
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

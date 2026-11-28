@@ -82,3 +82,6 @@ tr.picut td { border-bottom: 2px dashed var(--rule-strong); }
 /* Home (P3): who is out. */
 .ph-out .linkbtn { color: var(--ink); }
 
+/* Long sims (B7, P10): the day in big type and a progress bar. */
+.ph-simbig { font-size: 34px; margin: 4px 0 0; }
+.ph-simbar { height: 10px; }

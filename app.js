@@ -1493,6 +1493,7 @@ const newUid = () => Date.now().toString(36) + Math.random().toString(36).slice(
 // Returns whether the league was stored. The leagues list is only written after the league itself, so it never shows
 // a season that is not stored; a refused save goes to saved(false).
 function save(now) {
+	if (SAVE.hold) { SAVE.held = true; return true; } // a long sim saves once, at the end (phone.js)
 	if (!G) return false; G.id = G.id || "1"; if (!G.uid) G.uid = newUid(); BX.flush();
 	const s = JSON.stringify(G), t = team(G.userTid);
 	let ok = store.set(keyOf(G.id), s);
@@ -1504,7 +1505,7 @@ function save(now) {
 }
 // Refused saves in a row (SAVE.fail), since when (SAVE.since), and whether that stopped auto-play (SAVE.auto). phone.js
 // shows a "Not saved" line in the header while SAVE.fail is set; the first save that works clears it.
-const SAVE = { fail: 0, since: 0, auto: false };
+const SAVE = { fail: 0, since: 0, auto: false, hold: false, held: false };
 function saved(ok) {
 	if (ok) { if (SAVE.fail) { SAVE.fail = 0; SAVE.since = 0; SAVE.auto = false; setTimeout(() => toast("Saved again. Your league is stored in this browser."), 50); } return; }
 	if (!SAVE.fail++) { SAVE.since = Date.now(); setTimeout(() => { UI.keepScroll = true; render(); }, 30); } // show it even when the screen was drawn before the save
@@ -1709,6 +1710,9 @@ function connectCloud() {
 }
 
 /* ---------- views ---------- */
+// Days, playoff games and free-agency days played from the Play sheet. phone.js plays long stretches a few days at a
+// time with a progress sheet and stops for big news (B7, P10), and writes the summary (P3); without it, in one go.
+function simGo(k, v) { if (typeof PH_simStart === "function") return PH_simStart(k, v); return k === "days" ? playDays(+v) : k === "po" ? playPlayoffs(v) : faAdvance(+v); }
 function toast(t) { UI.toast = t; clearTimeout(toastT); toastT = setTimeout(() => { UI.toast = ""; const e = $(".toast"); if (e) e.remove(); }, 3200); render(); }
 const tname = (t, s) => `<span class="team">${badge(t, s || 22)}<span>${esc(t.ab)}</span></span>`;
 const pc = (m, a) => (a ? (100 * m / a).toFixed(1) + "%" : "–");
@@ -2053,6 +2057,7 @@ function sheetNav(ost) {
 	return null;
 }
 function render() {
+	if (UI.simHold) return; // a long sim is playing a stretch of days; its progress sheet is painted in place (phone.js)
 	const app = $("#app");
 	if (!G) { app.innerHTML = vStart(); return; }
 	const t = team(G.userTid); setAccent(t.c1);
@@ -2067,6 +2072,7 @@ function render() {
 }
 function act(a, d, el) {
 	UI.keepScroll = true; UI.shFrom = UI.sheet && el && el.closest && el.closest(".sheet") ? UI.sheet : null; // H7: which sheet the tap came from
+	if (UI.longSim && UI.longSim.run && !/^phsim/.test(a)) return; // B7: nothing else may change the league while a long sim plays
 	if (ACTS[a]) { let r; try { r = ACTS[a](d, el); } catch (e) { featureFailed("action " + a, e); } if (r !== false) render(); return; }
 	if (a === "season") { UI.season = +el.value; UI.team = null; }
 	else if (a === "team") UI.team = +d.tid;
@@ -2178,7 +2184,7 @@ function act(a, d, el) {
 	else if (a === "simdraft") { UI.sheet = null; return simDraft(!!d.k); }
 	else if (a === "confirmnew") UI.sheet = { k: "new" };
 	else if (a === "newgame") { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } G = null; UI.sheet = null; UI.keepScroll = false; }
-	else if (a === "go") { UI.sheet = null; const [k, v] = d.k.split(":"); if (k === "days") return playDays(+v); if (k === "coach") return startCoach(false); if (k === "coachpo") return startCoach(true); if (k === "watch") return watchNext(false); if (k === "watchpo") return watchNext(true); if (k === "po") return playPlayoffs(v); if (k === "simdraft") return simDraft(!!v); if (k === "autopick") { aiPick(); save(); } else if (k === "finishresign") return finishResign(); else if (k === "startseason") return startSeason(); else if (k === "fa") return faAdvance(+v); }
+	else if (a === "go") { UI.sheet = null; const [k, v] = d.k.split(":"); if (k === "days") return simGo(k, v); if (k === "coach") return startCoach(false); if (k === "coachpo") return startCoach(true); if (k === "watch") return watchNext(false); if (k === "watchpo") return watchNext(true); if (k === "po") return simGo(k, v); if (k === "simdraft") return simDraft(!!v); if (k === "autopick") { aiPick(); save(); } else if (k === "finishresign") return finishResign(); else if (k === "startseason") return startSeason(); else if (k === "fa") return simGo(k, v); }
 	render();
 }
 window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, on, emit, KEEP, seasonSnap, act, vSheet, AI, AIF, aiFetch, aiBox, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings };

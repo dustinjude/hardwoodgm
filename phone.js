@@ -112,7 +112,7 @@ const PH_sw = { reg: null, ready: false, waiting: false, signin: false, later: f
 function PH_swOK() {
 	try { if (!("serviceWorker" in navigator) || window.claude) return false; if (location.protocol === "https:") return true; return /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem("hardwoodgm:sw") === "on"; } catch (e) { return false; }
 }
-const PH_inGame = () => !!((UI.coach && !UI.coach.done) || (UI.live && !UI.live.done) || UI.autoN || (UI.sheet && (UI.sheet.k === "coach" || UI.sheet.k === "live")));
+const PH_inGame = () => !!((UI.coach && !UI.coach.done) || (UI.live && !UI.live.done) || UI.autoN || (UI.longSim && UI.longSim.run) || (UI.sheet && (UI.sheet.k === "coach" || UI.sheet.k === "live" || UI.sheet.k === "lsim")));
 function PH_swPaint() { if (!PH_inGame()) { UI.keepScroll = true; render(); } }
 function PH_swCheck() { if (!PH_sw.reg) return; PH_sw.last = Date.now(); navigator.serviceWorker.ready.then((r) => r.active && r.active.postMessage({ t: "check" })).catch(() => {}); }
 function PH_swStart() {
@@ -156,8 +156,6 @@ ACTS.phsignin = () => { save(true); location.assign(location.pathname + "?signin
 ACTS.phlater = () => { PH_sw.later = true; };
 PH_swStart();
 
-// For the tests.
-Object.assign(window.HG, { PH_sw, PH_swCheck, SAVE, ROOM, roomUsed, leagueBytes, deleteLeague, backupOf, setBackup, leagueText, leagueFile, readLeagueFile, twinOf, addLeague, importFiles, giveFile });
 
 /* ---------- set the lineup by tapping two players (H8) ----------
    Roster › Change lineup: tap one player, then another, and the two trade places in the lineup order (G.order, already
@@ -213,3 +211,134 @@ document.addEventListener("visibilitychange", () => {
 		PH_wake.retry = 0; PH_wakeSync();
 	}
 });
+
+/* ---------- long sims: progress, Stop, stopping for big news (B7, P10), and the summary (P3) ----------
+   A month, the rest of the season, a playoff round or the rest of free agency used to run in one go and freeze the
+   page. Here they run a day at a time, in steps of about 70 ms, with a progress sheet in between: the day, the record,
+   who got hurt, and a Stop button. The days are played by the game's own playDays(1), playPlayoffs("day") and
+   faAdvance(1), so the results are the same as before. While it plays, the screen is not redrawn after every day
+   (UI.simHold) and the league is saved once, at the end (SAVE.hold), as before. Nothing else can be tapped (a modal
+   sheet, and act() refuses other actions), and taps made in the last moments land on the progress sheet, not on the
+   next screen. A week or less runs at once, as before, but still gets the summary. Regular-season stretches stop by
+   themselves when one of his five best players is hurt for 10 games or more, a trade offer arrives, or the trade
+   deadline is a day away, so he can decide; Keep playing carries on. Auto-play, coach mode and the test hooks still
+   call the game's functions directly. */
+const PH_STEP_MS = 70;
+const PH_simLive = () => !!(UI.longSim && UI.longSim.run);
+function PH_simStart(k, v) {
+	if (PH_simLive() || !G) return;
+	if (k === "days") { if (G.phase !== "regular") return; const bad = rosterProblem(); if (bad) return toast(bad); }
+	if (k === "po" && G.phase !== "playoffs") return;
+	if (k === "fa") { if (G.phase !== "fa") return; if (+v >= FA_DAYS) { const bad = rosterProblem(); if (bad) return toast(bad + " Then free agency can finish."); } }
+	const t = team(G.userTid), n = k === "days" ? Math.min(+v, G.sched.length - G.day) : k === "fa" ? Math.max(1, Math.min(+v, FA_DAYS - (G.faDay || 0))) : 0;
+	const S = UI.longSim = { k, v, n, did: 0, run: true, stop: false, why: null, w0: t.w, l0: t.l, inj: new Map(roster(G.userTid).map((p) => [p.id, p.inj || 0])), hurt: [], round: G.po ? G.po.round : 0, fa0: G.players.filter((p) => p.tid === -1).length, offer: (G.offers || [])[0], season: G.season, t0: Date.now() };
+	const quick = k === "days" ? n <= 7 : k === "po" ? v === "day" : (G.faDay || 0) + n < FA_DAYS && n <= 7;
+	SAVE.hold = true;
+	if (quick) { PH_simRun(S, Infinity); return PH_simEnd(S); }
+	UI.sheet = { k: "lsim" }; UI.toast = ""; UI.keepScroll = true; render();
+	setTimeout(PH_simStep, 30); // let the progress sheet show before the first stretch
+	return false;
+}
+// Is there more to play?
+function PH_simMore(S) {
+	if (S.stop || S.why || S.err) return false;
+	if (S.k === "days") return G.phase === "regular" && S.did < S.n;
+	if (S.k === "po") return G.phase === "playoffs" && S.did < 200 && (S.v === "all" || (S.v === "round" ? G.po.round === S.round : S.did === 0));
+	return G.phase === "fa" && S.did < S.n;
+}
+// Play days until the time is up or something needs a decision. Each day is the game's own one-day step.
+function PH_simRun(S, ms) {
+	const t0 = Date.now(); UI.simHold = true;
+	try {
+		while (PH_simMore(S)) {
+			const mark = G.phase + ":" + G.day + ":" + (G.faDay || 0) + ":" + (G.po ? G.po.pd || 0 : "");
+			if (S.k === "days") playDays(1, true); else if (S.k === "po") playPlayoffs("day"); else faAdvance(1);
+			S.did++;
+			if (G.phase + ":" + G.day + ":" + (G.faDay || 0) + ":" + (G.po ? G.po.pd || 0 : "") === mark) { S.err = true; break; } // nothing moved: stop rather than spin
+			PH_simCheck(S);
+			if (Date.now() - t0 >= ms) break;
+			if (S.k === "fa" && G.phase === "fa" && (G.faDay || 0) + 1 >= FA_DAYS && ms !== Infinity) break; // show "starting the season" first
+		}
+	} catch (e) { featureFailed("long sim", e); S.err = true; }
+	UI.simHold = false;
+}
+// After each day: new injuries on his team (for the summary), and the three reasons to stop.
+function PH_simCheck(S) {
+	const mine = roster(G.userTid), top = new Set(mine.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 5).map((p) => p.id)), left = S.k === "days" && G.phase === "regular" && S.did < S.n;
+	for (const p of mine) {
+		const was = S.inj.get(p.id) || 0; S.inj.set(p.id, p.inj || 0);
+		if (p.inj > 0 && !was) { S.hurt.push(p.id); if (left && p.inj >= 10 && top.has(p.id) && !S.why) S.why = { k: "inj", id: p.id, text: `${p.n} has a ${p.injN || "injury"} and will miss about ${p.inj} games.` }; }
+	}
+	const o = (G.offers || [])[0];
+	if (o && o !== S.offer) { S.offer = o; if (left && !S.why) S.why = { k: "offer", text: `The ${team(o.tid).name} have made you an offer: ${offerText(o, 0)} for ${offerText(o, 1)}.` }; }
+	if (left && !S.why && opt("deadline") && G.day === DEADLINE() - 1) S.why = { k: "deadline", text: "The trade deadline is a day away. You can still trade today; trading closes after the next day's games." };
+}
+function PH_simStep() {
+	const S = UI.longSim; if (!S || !S.run) return;
+	try { PH_simRun(S, PH_STEP_MS); if (PH_simMore(S)) { PH_simPaint(); setTimeout(PH_simStep, 0); return; } }
+	catch (e) { featureFailed("long sim", e); S.err = true; }
+	PH_simEnd(S);
+}
+// The progress sheet is updated in place; the screen under it is redrawn only at the end (or if the sheet went away).
+function PH_simPaint() {
+	if (!UI.sheet || UI.sheet.k !== "lsim") { UI.sheet = { k: "lsim" }; UI.keepScroll = true; render(); return; }
+	const e = $("#phsim"); if (e) e.innerHTML = PH_simBody(UI.longSim);
+	const r = $(".top .rec"), t = team(G.userTid); if (r) r.textContent = `${t.w}–${t.l}`; // the header's record keeps up too
+}
+function PH_simEnd(S) {
+	SAVE.hold = false; const held = SAVE.held; SAVE.held = false;
+	if (held || S.did) save(); // the one save, as the game did at the end of a stretch
+	const fin = () => {
+		try {
+			S.run = false;
+			if (S.why) { UI.sheet = { k: "lsim" }; UI.keepScroll = true; return render(); }
+			UI.longSim = null; if (UI.sheet && UI.sheet.k === "lsim") UI.sheet = null;
+			const msg = PH_simSummary(S); UI.keepScroll = S.k !== "fa" || G.phase === "fa";
+			if (msg) toast(msg); else render();
+		} catch (e) { featureFailed("long sim", e); UI.longSim = null; UI.sheet = null; UI.simHold = false; render(); }
+	};
+	if (UI.sheet && UI.sheet.k === "lsim") { try { PH_simPaint(); } catch (e) { /* drawn again below */ } setTimeout(fin, 0); } // taps made just now land on this sheet
+	else fin();
+}
+// P3: the message when a stretch ends: the record since, and who got hurt (still out).
+function PH_simSummary(S) {
+	const t = team(G.userTid), w = t.w - S.w0, l = t.l - S.l0, g = w + l, out = S.hurt.map(byId).filter((p) => p && p.tid === G.userTid && p.inj > 0);
+	const hurt = out.length ? " " + out.slice(0, 2).map((p) => `${p.n} has a ${p.injN || "injury"}: out about ${p.inj} game${p.inj === 1 ? "" : "s"}.`).join(" ") + (out.length > 2 ? ` ${out.length - 2} more hurt.` : "") : "";
+	if (S.k === "days") return (S.season === G.season && G.phase === "playoffs" ? `Regular season over. You finished ${t.w}–${t.l}.` : g ? `${w}–${l} over the last ${g} game${g === 1 ? "" : "s"}.` : "No game for you today.") + (S.stop && G.phase === "regular" && S.did < S.n ? " Stopped." : "") + (S.err ? " Stopped early: tap Play to carry on." : "") + hurt;
+	if (S.k === "po") { if (G.phase !== "playoffs") return ""; const s = G.po.series.find((x) => x.a === G.userTid || x.b === G.userTid); return (s ? `${ROUND[G.po.round]}: ${team(s.a).ab} ${s.wa}–${s.wb} ${team(s.b).ab}.` : G.ures ? `${G.ures}. The playoffs go on.` : "") + hurt; }
+	if (G.phase !== "fa") return "";
+	const signed = S.fa0 - G.players.filter((p) => p.tid === -1).length;
+	return `Day ${G.faDay} of free agency. ${signed > 0 ? `${signed} player${signed === 1 ? "" : "s"} signed elsewhere.` : "Nobody else signed."}${G.faDay >= FA_DAYS && rosterProblem() ? " " + rosterProblem() + " Then the season can start." : ""}${S.stop && S.did < S.n ? " Stopped." : ""}`;
+}
+function PH_simBody(S) {
+	if (!S) return "";
+	const t = team(G.userTid), w = t.w - S.w0, l = t.l - S.l0, bar = (x) => `<div class="bar ph-simbar"><i style="width:${Math.round(100 * Math.min(1, x))}%"></i></div>`;
+	const hurt = S.hurt.map(byId).filter((p) => p && p.tid === G.userTid && p.inj > 0).map((p) => `${esc(p.n)} (${esc(p.injN || "injury")}, about ${p.inj} games)`);
+	let h = "";
+	if (S.k === "days") h = `<p class="ph-simbig d">${G.phase !== "regular" ? "Regular season over" : S.run ? `Day ${Math.min(G.day + 1, G.sched.length)} of ${G.sched.length}` : `After day ${G.day} of ${G.sched.length}`}</p>${bar(S.did / (S.n || 1))}<p><b>${esc(t.region)} ${t.w}–${t.l}</b> · ${w}–${l} since you tapped Play</p>`;
+	else if (S.k === "po") { const s = G.po && G.po.series.find((x) => x.a === G.userTid || x.b === G.userTid); h = `<p class="ph-simbig d">${G.phase === "playoffs" ? esc(ROUND[G.po.round]) : "The season is over"}</p><p>${s ? `Your series: <b>${esc(team(s.a).ab)} ${s.wa}–${s.wb} ${esc(team(s.b).ab)}</b>` : G.ures ? esc(G.ures) + "." : ""}</p>`; }
+	else { const last = G.phase === "fa" && (G.faDay || 0) + 1 >= FA_DAYS; h = `<p class="ph-simbig d">${G.phase !== "fa" ? `The ${seasonName(G.season)} season starts` : last ? `Last day of free agency` : `Free agency, day ${G.faDay || 0} of ${FA_DAYS}`}</p>${bar((G.phase === "fa" ? G.faDay || 0 : FA_DAYS) / FA_DAYS)}<p>${last ? `Then the ${seasonName(G.season + 1)} season starts: the other teams fill their rosters and every player develops. This takes a moment.` : (() => { const k = Math.max(0, S.fa0 - G.players.filter((p) => p.tid === -1).length); return `${k} player${k === 1 ? "" : "s"} signed elsewhere so far.`; })()}</p>`; }
+	return h + (hurt.length ? `<p class="note"><b class="bad">Hurt:</b> ${hurt.join("; ")}.</p>` : "");
+}
+SHEETS.lsim = () => {
+	const S = UI.longSim; if (!S) return "";
+	if (S.run || !S.why) return `<h2 class="d">${S.stop ? "Stopping…" : "Playing…"}</h2><div id="phsim" aria-live="polite">${PH_simBody(S)}</div><button class="btn alt" data-a="phsimstop" ${S.stop ? "disabled" : ""}>Stop after this day</button><p class="note">Your league is saved when this stretch ends.</p>`;
+	const left = S.n - S.did, go = { inj: ["See his page", "player"], offer: ["See the offer on Home", "home"], deadline: ["Go to trades", "trade"] }[S.why.k];
+	return `<h2 class="d">Stopped for news</h2><p><b>${esc(S.why.text)}</b></p><div id="phsim">${PH_simBody(S)}</div>
+	<button class="btn go" data-a="phsimend" data-k="${go[1]}" ${S.why.id != null ? `data-id="${S.why.id}"` : ""}>${go[0]}</button>
+	${left > 0 && G.phase === "regular" ? `<button class="btn alt" data-a="phsimgo">Keep playing (${left} more day${left === 1 ? "" : "s"})</button>` : ""}
+	<button class="btn alt" data-a="phsimend">Done for now</button><p class="note">A long stretch stops for big news: one of your five best players hurt for 10 games or more, a trade offer, or the trade deadline a day away.</p>`;
+};
+SHEETS.lsim.modal = true;
+ACTS.phsimstop = () => { const S = UI.longSim; if (S && S.run) { S.stop = true; PH_simPaint(); } return false; };
+ACTS.phsimgo = () => { const S = UI.longSim; if (!S || S.run || !S.why) return; S.why = null; S.run = true; SAVE.hold = true; UI.sheet = { k: "lsim" }; setTimeout(PH_simStep, 30); };
+ACTS.phsimend = (d) => {
+	const S = UI.longSim; UI.longSim = null; UI.sheet = null;
+	if (d.k === "player" && byId(+d.id)) UI.sheet = { k: "player", id: +d.id };
+	else if (d.k === "home") { UI.tab = "home"; UI.keepScroll = false; }
+	else if (d.k === "trade") { UI.tab = "moves"; UI.moves = "trade"; UI.keepScroll = false; }
+	if (S && !d.k) { const m = PH_simSummary(S); if (m) { toast(m); return false; } }
+};
+
+// For the tests.
+Object.assign(window.HG, { PH_sw, PH_swCheck, PH_wake, PH_simStart, SAVE, ROOM, roomUsed, leagueBytes, deleteLeague, backupOf, setBackup, leagueText, leagueFile, readLeagueFile, twinOf, addLeague, importFiles, giveFile });

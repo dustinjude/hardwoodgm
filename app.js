@@ -152,8 +152,64 @@ function homeAway(days) {
 		for (const g of gs) { g[0] = h; g[1] = h === lo ? hi : lo; h = g[1]; }
 	}
 }
-const FIRST = "Marcus Devin Jalen Tyrese Andre Malik Darius Isaiah Trey Cole Jordan Elijah Xavier Nolan Caleb Dante Miles Amir Keon Luca Mateo Niko Omar Julian Theo Reggie Corey Desmond Silas Kofi Emeka Tomas Rafael Bryce Quentin Landon Zaire Hakim Felix Jonas".split(" ");
-const LAST = "Hollis Okafor Brandt Whitfield Marlowe Castellano Reyes Dunmore Ashby Kovac Lindqvist Mbeki Thornhill Vasquez Abernathy Calloway Draper Ellison Fontaine Grady Hargrove Iverness Jarrett Kingsley Lachance Montrose Nakamura Oyelaran Prescott Quarles Rutledge Sandoval Tolliver Underhill Varga Westbrooke Yancey Zubac Delacroix Petrov".split(" ");
+/* ---------- invented players' names ----------
+   Name lists written for this game. A new name is never one already in use: players in the league (prospects and free
+   agents included), the Hall of Fame, award winners, draft logs, record holders, or any real player in the data. */
+const FIRST = `Marcus Devin Jalen Tyrese Andre Malik Darius Isaiah Trey Cole Jordan Elijah Xavier Nolan Caleb Dante Miles Amir
+	Keon Luca Mateo Niko Omar Julian Theo Reggie Corey Desmond Silas Kofi Emeka Tomas Rafael Bryce Quentin Landon Zaire Hakim
+	Felix Jonas Aaron Abdul Adrian Ahmad Alec Alonzo Amari Anders Anton Ari Arlo Armand Arturo Asher Austin Axel Barrett Beau
+	Bennett Bilal Blake Bram Brandon Brendan Brooks Cade Calvin Camden Carlos Carter Cedric Chidi Clay Colby Collin Conor
+	Cyrus Dalen Damon Dario Darnell Davion Deandre Declan Demetri Derek Diego Dion Dmitri Dominic Donovan Drew Easton Eamon
+	Elias Emil Emmett Enzo Esteban Ezra Fabian Femi Finn Gabriel Garrett Gavin Gideon Graham Grant Hassan Hayden Hendrik
+	Henrik Hiro Hugo Ian Idris Ilan Ismael Ivan Jace Jamal Jasper Javon Jensen Jerome Joaquin Joel Josiah Jude Kaden Kai
+	Keenan Kellen Kendrick Kenji Khalil Kieran Kwame Lamar Lance Lars Leandro Leon Levi Lorenzo Lucas Luis Malcolm Marco
+	Mason Mathis Mauricio Maurice Micah Mikael Milo Nadir Nathaniel Noel Obi Odell Oliver Orlando Otis Pablo Pavel Paxton
+	Pierce Quincy Rashad Rasmus Reid Remy Ren Rhys Roman Rowan Ruben Ryder Sami Santiago Saul Sebastian Seun Shane Simon
+	Solomon Soren Stefan Tariq Terrence Thiago Tobias Torin Travis Tristan Tucker Tunde Tyson Ulysses Uriel Vance Victor
+	Vincent Wade Warren Wesley Wyatt Yannick Yusuf Zach`.split(/\s+/);
+const LAST = `Hollis Okafor Brandt Whitfield Marlowe Castellano Reyes Dunmore Ashby Kovac Lindqvist Mbeki Thornhill Vasquez
+	Abernathy Calloway Draper Ellison Fontaine Grady Hargrove Iverness Jarrett Kingsley Lachance Montrose Nakamura Oyelaran
+	Prescott Quarles Rutledge Sandoval Tolliver Underhill Varga Westbrooke Yancey Zubac Delacroix Petrov Aalto Adeyemi
+	Akande Alcott Aldana Almeida Amadi Amsel Arden Arnaud Asante Ashford Atwater Ayala Babatunde Baptiste Barlow Barros
+	Bauer Beckett Bellamy Bello Benoit Bergstrom Blackwood Blanchard Boateng Brannigan Briscoe Brodeur Broussard Burkhart
+	Cabrera Calder Carrington Castillo Ceballos Chandran Chavira Chen Chukwu Cisse Claiborne Coburn Colfax Copeland Corbin
+	Costa Crandall Dabney Dalgaard Danjuma Danvers Darby Delgado Demir Desai Dorsey Dubois Dumont Dvorak Eastwood Eckhart
+	Edmonds Eklund Ekwueme Eldridge Elmore Emerson Engstrom Espinoza Everhart Eze Faber Fairbanks Falk Farrow Fenwick
+	Ferrante Ferraro Fielder Finch Fitzroy Flanagan Fleury Fofana Forsberg Fortier Galloway Gallo Garza Gaspard Gentry
+	Gilchrist Goddard Goodwin Gorski Greaves Gueye Guerrero Haddad Halvorsen Hammond Hanley Hansen Hartwell Haskins
+	Hawthorne Heller Hendricks Holloway Horvath Huang Huxley Ibarra Ibekwe Ingersoll Ishikawa Ivanov Jablonski Jansen
+	Jaramillo Jovanovic Juarez Kamara Kaminski Kang Karlsson Keane Keita Kendall Kerrigan Kessler Kimura Kinsella Kirkland
+	Kone Kowalski Kruger Lafleur Langston Larkin Lasalle Leclair Lennox Lindgren Lockhart Lombardi Lowell Luna Lund
+	Macaulay Madsen Maguire Mancini Marchetti Mariano Markovic Mathers Matsuda Mattox Medina Mendez Mensah Mercer
+	Merriweather Molina Moreau Moretti Mosley Mulligan Murillo Nadeau Navarro Ndiaye Ndlovu Nesbitt Nilsson Nnamdi Novak
+	Nwosu Oakes Obiora Ochoa Okonkwo Olander Olsen Onyeka Orozco Osei Ostrowski Pacheco Padilla Palmer Pavlovic Pemberton
+	Pennington Peralta Pham Pike Platt Polanski Pruitt Quinlan Quintero Radcliffe Ramsey Rasmussen Redfield Renner Richter
+	Rios Rocha Rossi Rourke Rowe Ruiz Salazar Salinas Sato Saunders Schaefer Serrano Shelby Sherwood Sinclair Sloane
+	Sorensen Soto Sow Stanton Starling Steadman Strand Sutherland Sykes Takacs Talbot Tanaka Tavares Tejada Thackeray
+	Toure Townsend Traore Trevino Truman Tsai Ulmer Ulrich Upton Uzoma Valdez Vandermeer Velasquez Vidal Virtanen Voss
+	Waddell Wainwright Wakefield Watanabe Waverly Weller Wendell Whitaker Whitlock Wilder Wojcik Wolcott Wong Woodard Wren
+	Yamada Yardley Yates Yeboah Yoon Yoshida Zamora Zhou Zielinski Zimmer`.split(/\s+/);
+let NAMES = null;
+// Every full name the league already knows (built once per league and visit, then kept up to date as names are made).
+function namesInUse() {
+	if (NAMES && NAMES.g === G) return NAMES.set;
+	const set = new Set(), add = (x) => { if (typeof x === "string") { if (x) set.add(x); } else if (Array.isArray(x)) x.forEach(add); };
+	for (const b of DATA.players || []) add(b[0]);
+	for (const p of G.players || []) add(p.n);
+	for (const h of G.hof || []) add(h.n);
+	for (const x of G.history || []) for (const k of ["mvp", "dpoy", "roy", "fmvp", "all", "all2", "all3", "alld", "allr", "six", "mip"]) add(x[k]);
+	for (const d of G.drafts || []) for (const y of d.p || []) add(y[2]);
+	if (G.rec) for (const r of [...(G.rec.g || []), ...(G.rec.s || [])]) if (r) add(r[1]);
+	NAMES = { g: G, set }; return set;
+}
+function newName() {
+	const used = namesInUse(), draw = () => FIRST[rnd(0, FIRST.length - 1)] + " " + LAST[rnd(0, LAST.length - 1)];
+	let n = draw();
+	for (let i = 0; i < 50 && used.has(n); i++) n = draw();
+	// Almost never needed: a middle initial makes the name new.
+	if (used.has(n)) { const [f, l] = [n.slice(0, n.indexOf(" ")), n.slice(n.indexOf(" ") + 1)]; for (let i = 0; i < 200 && used.has(n); i++) n = `${f} ${"ABCDEFGHJKLMNPRSTVWZ"[rnd(0, 19)]}. ${l}`; }
+	used.add(n); return n;
+}
 // Fill in the detailed ratings (inside, three-point accuracy, free throws, ball security, offensive and defensive rebounding, rim protection, steals) for a player who only has the six broad ones.
 function ext(p) {
 	const r = p.r, cc = (x) => clamp(Math.round(x), 25, 99);
@@ -169,15 +225,20 @@ function ext(p) {
 function mkDist(g, old) { return Array.from({ length: 17 }, (_, k) => { if (k === 6) return null; if (old[k]) return old[k]; const v = g.players.filter((p) => p.tid >= 0 && p.r[k] != null).map((p) => p.r[k]).sort((a, b) => b - a); return v.length ? Array.from({ length: 51 }, (_, i) => v[Math.round(i / 50 * (v.length - 1))]) : null; }); }
 function fakePlayers() {
 	const n = G.teams.length * 14, ranks = shuffle([...Array(n).keys()]), out = [];
-	G.teams.forEach((t, ti) => { for (let j = 0; j < 14; j++) { const a = clamp(Math.round(27 + gauss() * 4), 19, 37), o = Math.round(rankOvr((ranks[ti * 14 + j] + 1) * 30 / G.teams.length)), p = genPlayer(o, a < 26 ? clamp(o + rnd(0, (26 - a) * 2), o, 99) : o, a, t.tid); p.dy = G.season - Math.max(2, a - 20); out.push(p); } });
+	// Each invented team gets about three players at every position.
+	G.teams.forEach((t, ti) => { const ps = shuffle(Object.keys(GPOS).flatMap((k) => [k, k, k])); for (let j = 0; j < 14; j++) { const a = clamp(Math.round(27 + gauss() * 4), 19, 37), o = Math.round(rankOvr((ranks[ti * 14 + j] + 1) * 30 / G.teams.length)), p = genPlayer(o, a < 26 ? clamp(o + rnd(0, (26 - a) * 2), o, 99) : o, a, t.tid, 0, false, ps[j]); p.dy = G.season - Math.max(2, a - 20); out.push(p); } });
 	for (let i = 0; i < 25; i++) out.push(genPlayer(rnd(58, 67), 68, rnd(24, 33), -1));
 	return out;
 }
-function genPlayer(ovr, pot, a, tid, slot, rookie) {
-	const pos = ["G", "G", "GF", "F", "FC", "C"][rnd(0, 5)], big = pos === "C" || pos === "FC", guard = pos === "G";
+// Invented players' positions, about as often as each comes up among real players (a listed G counts half PG and half
+// SG, and so on), and the shape of each: three-point shooting, passing and rebounding against his level, how much of his
+// defense is near the rim, and his height in inches.
+const GPOS = { PG: { w: 18, t3: 57, ps: 21, rb: -5, rim: [6, 20], h: [72, 76] }, SG: { w: 25, t3: 60, ps: 13, rb: 0, rim: [10, 28], h: [75, 79] }, SF: { w: 20, t3: 56, ps: 5, rb: 10, rim: [20, 42], h: [78, 81] }, PF: { w: 19, t3: 46, ps: -1, rb: 20, rim: [35, 62], h: [80, 83] }, C: { w: 18, t3: 36, ps: -7, rb: 28, rim: [50, 82], h: [82, 87] } };
+function genPlayer(ovr, pot, a, tid, slot, rookie, pos) {
+	if (!GPOS[pos]) pos = pickW(Object.keys(GPOS), (k) => GPOS[k].w); const P = GPOS[pos];
 	const base = (k, sd) => clamp(Math.round(35 + (ovr - 50) * k + gauss() * sd), 25, 99);
-	const r = [base(1.15, 6), clamp(Math.round((big ? 38 : 58) + gauss() * 14), 25, 99), clamp(base(.6, 6) + (guard ? 18 : big ? -6 : 4), 25, 99), clamp(base(.5, 5) + (big ? 26 : guard ? -4 : 10), 25, 99), clamp(Math.round(55 + (ovr - 65) * .5 + gauss() * 9), 25, 99), clamp(Math.round(40 + (ovr - 50) * 1.2 + gauss() * 5), 25, 97), big ? rnd(45, 80) : guard ? rnd(8, 25) : rnd(20, 45)];
-	return ext({ id: G.nextId++, n: FIRST[rnd(0, FIRST.length - 1)] + " " + LAST[rnd(0, LAST.length - 1)], born: G.season + (rookie || off() ? 1 : 0) - a, pos, hgt: big ? rnd(81, 86) : guard ? rnd(73, 78) : rnd(77, 82), dy: rookie ? G.season : G.season - 3, tid, ovr, pot, r, sal: 0, exp: 0, inj: 0, s: Z(), ls: null, c: [0, 0, 0, 0], aw: 0, aws: [], h: [], slot: slot || 0, gen: 1 });
+	const r = [base(1.15, 6), clamp(Math.round(P.t3 + gauss() * 14), 25, 99), clamp(base(.6, 6) + P.ps, 25, 99), clamp(base(.5, 5) + P.rb, 25, 99), clamp(Math.round(55 + (ovr - 65) * .5 + gauss() * 9), 25, 99), clamp(Math.round(40 + (ovr - 50) * 1.2 + gauss() * 5), 25, 97), rnd(P.rim[0], P.rim[1])];
+	return ext({ id: G.nextId++, n: newName(), born: G.season + (rookie || off() ? 1 : 0) - a, pos, hgt: rnd(P.h[0], P.h[1]), dy: rookie ? G.season : G.season - 3, tid, ovr, pot, r, sal: 0, exp: 0, inj: 0, s: Z(), ls: null, c: [0, 0, 0, 0], aw: 0, aws: [], h: [], slot: slot || 0, gen: 1 });
 }
 const mkPicks = (y) => G.teams.flatMap((t) => [1, 2].map((r) => ({ y, r, o: t.tid, t: t.tid })));
 const pkKey = (k) => k.y + "-" + k.r + "-" + k.o, pkFind = (key) => G.picks.find((k) => pkKey(k) === key);
@@ -1194,7 +1255,7 @@ function checkAch() {
 	const hall = UI.hallFlag; UI.hallFlag = false; if (G.godUsed) return; G.ach = G.ach || {};
 	const h = G.history, t = team(G.userTid), champ = (i) => h[i] && h[i].res === "Champions", got = (id) => { if (!G.ach[id]) { G.ach[id] = G.season; news(`Achievement earned: ${ACH.find((a) => a[0] === id)[1]}.`); } };
 	if (champ(0)) { got("title"); if (champ(1)) got("repeat"); if (h.slice(0, 5).filter((x) => x.res === "Champions").length >= 3) got("dynasty"); if ((t.hist || []).slice(-5, -1).some((x) => x[1] <= 25)) got("bottom"); if (payroll(t.tid) <= opt("cap")) got("thrift"); if (market() < .65) got("small"); if (roster(t.tid).sort((a, b) => ((b.ls || [])[1] || 0) - ((a.ls || [])[1] || 0)).slice(0, 8).filter((p) => p.mine).length >= 3) got("builder"); }
-	if (t.w >= 70) got("seventy"); if (h[0] && h[0].mvp && roster(t.tid).some((p) => p.n === h[0].mvp)) got("mvp"); if (G.fin.cash >= 250) got("rich"); if (G.owner.yrs >= 10) got("decade"); if (hall) got("hall");
+	if (t.w >= 70) got("seventy"); if (h[0] && h[0].mvp && roster(t.tid).some((p) => (p.aws || []).some((x) => x[0] === h[0].s && x[1] === "MVP"))) got("mvp"); if (G.fin.cash >= 250) got("rich"); if (G.owner.yrs >= 10) got("decade"); if (hall) got("hall");
 }
 function ownerReview() {
 	const o = G.owner, t = team(G.userTid), f = G.fin.hist[0], r = G.ures;

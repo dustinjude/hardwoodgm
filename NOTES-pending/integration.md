@@ -331,6 +331,18 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
 - Test: history-teamstats now checks the old table is gone (it checked it was hidden) and, before the first game, that
   there is no team stats table and Power rankings still shows (it checked the old one showed).
 
+### 15. The offline worker covers every file the page loads
+
+- Checked: sw.js reads the page's scripts and stylesheets from index.html itself (so real-seasons.js and every feature
+  .js/.css are in the set without a list), and keeps data.json, hist.json, manifest.json, the four icons and the four
+  font files from its own list. The game fetches nothing else from the site (boot.js: data.json, hist.json; app.js:
+  /api/claude, never cached; phone.css: the four fonts). It keeps only plain 200 answers of the expected type (a 401,
+  a redirect or a sign-in page is never kept) and swaps sets only on a page load or Update now. No change needed.
+- Test: phone-offline's set check named 15 files; it now also checks that every file the page loaded from the site or
+  names (performance entries, script and link tags, the manifest's icons) is in the kept set: 23 files, real-seasons.js
+  and all five feature styles included. The existing checks still cover the sign-in page never being kept and the
+  update waiting for Update now or the next start (not offered during a coached game).
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

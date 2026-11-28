@@ -63,6 +63,17 @@ check(await waitFor(async () => !!(await caches.open("hg-meta").then((c) => c.ma
 const k1 = await kept();
 const need = ["index.html", "app.js", "phone.js", "boot.js", "office.js", "history.js", "ai-stories.js", "ai-advisors.js", "phone.css", "data.json", "hist.json", "manifest.json", "icons/icon-180.png", "fonts/archivo-latin.woff2", "fonts/big-shoulders-display-latin.woff2"];
 check(need.every((f) => k1.live.files[f]), "the set has the page, every script and stylesheet named in it, the data, icons and fonts", Object.keys(k1.live.files).length + " files");
+// Every file the page has loaded from the site or names (feature scripts and styles, real-seasons.js, data, fonts, the
+// manifest's icons) is in the set: a feature file is picked up from index.html, and this catches one loaded another way.
+const used = await ev(async () => {
+	const base = new URL("./", location.href).href, rel = (u) => { const x = new URL(u, base); return x.origin === location.origin && x.href.startsWith(base) && !x.search ? x.href.slice(base.length) || "index.html" : null; };
+	const res = performance.getEntriesByType("resource").map((e) => rel(e.name)).filter((p) => p && !/^api\/|^sw\.js$/.test(p));
+	const html = [...document.querySelectorAll("script[src], link[href]")].map((e) => rel(e.getAttribute("src") || e.getAttribute("href"))).filter(Boolean);
+	const man = await (await fetch("manifest.json")).json();
+	return [...new Set([...res, ...html, ...(man.icons || []).map((i) => rel(i.src)).filter(Boolean)])].sort();
+});
+const lost = used.filter((f) => !k1.live.files[f]);
+check(used.length >= 20 && used.includes("real-seasons.js") && !lost.length, "every file the page loaded or names is in the set", lost.length ? "missing: " + lost.join(", ") : used.length + " files: " + used.join(" "));
 await ev(() => { const H = window.HG; H.newGame(2012, 3); H.playDays(4); H.save(true); H.render(); });
 const rec = await ev(() => document.querySelector(".top .rec").innerText);
 

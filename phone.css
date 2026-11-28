@@ -57,3 +57,12 @@ input[type="text"], input[type="search"], input[type="number"], input:not([type]
 .chip { min-height: 44px; }
 .thb { min-height: 44px; }
 
+/* Box scores (P9): the Team row under each team's players. */
+tr.tot td { font-weight: 700; border-top: 2px solid var(--rule-strong); }
+tr.tot .sub { font-weight: 500; }
+
+/* ---------- tables on a phone (H6) ----------
+   The small second line under a name (position, age, style, salary) wraps inside the same width as the name, so the
+   sticky name column stays under half the screen and the numbers stay in view. */
+td:first-child .sub { max-width: min(46vw, 330px); white-space: normal; }
+@media (max-width: 480px) { th, td { padding-left: 5px; padding-right: 5px; } th:first-child, td:first-child { padding-left: 0; } }

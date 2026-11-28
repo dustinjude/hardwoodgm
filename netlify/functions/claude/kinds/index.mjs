@@ -13,6 +13,8 @@
 //   schema     optional JSON schema: the reply is one JSON object of this shape ({stop, data}), checked by the game
 export { default as agent } from './agent.mjs';
 export { default as ask } from './ask.mjs';
+export { default as draftdesk } from './draftdesk.mjs';
+export { default as draftlookback } from './draftlookback.mjs';
 export { default as news } from './news.mjs';
 export { default as preseason } from './preseason.mjs';
 export { default as recap } from './recap.mjs';

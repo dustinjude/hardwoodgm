@@ -185,3 +185,44 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   `tests/fn-claude.mjs` case 10.
 - **On the phone**: reach the playoffs. Home › Your series › Series preview with the game's odds (or League ›
   Playoffs › any series). When your series ends, Home › Read the story of the series › Write the story, then Keep.
+
+## C7 Draft-night column and the look-back
+
+- **Ranks kept** (`STDR`, KEEP `draftrank` [season] `{ v, s, rank: { pid: rank }, ids: { pick: pid }, made }`): at
+  `draftStart` (not fantasy) the scouts' rank of every prospect from `poolInfo().rank`; each `draftPick` adds the
+  player's id; written at once, on every `save` while something changed, and at `draftEnd`; read back on `load` when
+  the league is in the draft or the offseason after it. No save-shape change (the plan suggested a field on `G.draft`;
+  KEEP avoids a migration). A league caught mid-draft from before this change has no ranks: no grades, steal or reach,
+  and the column says so.
+- **The game's grades** (`stDesk`, first round only): for each pick, `av` = his place among the players still on the
+  board by the kept rank. Grade (`stGrade`): `av` 1 → A- (A when he went 3+ places after his rank), 2-3 B+, 4-6 B, 7-10
+  C+, 11-16 C, beyond D. Steal: the largest `pick - rank` of 3+; reach: the largest `rank - pick` of 5+; winners: up to
+  two teams with an average of B+ or better (A 4, A- 3.7, B+ 3.3, B 3, C+ 2.3, C 2, D 1), losers: up to two at C+ or
+  worse. Also each team's thin position in its top eight, the real-life draft slot (`p.slot`, a game fact) and the
+  lottery jumps. Measured (2016): grades spread A to C+, request 5.8 KB.
+- **Kind** `draftdesk` (`kinds/draftdesk.mjs`): one JSON reply with a schema `{ title, lede, picks: [{ n, note }],
+  steal, reach, winners }` (no length keywords: structured outputs don't support them), effort `low`. The prompt: one
+  sentence of at most 140 characters per pick; the grades, steal, reach, winners and losers are the game's, never
+  contradicted; a real draft slot is a fact, a real career is not ("never mention what any player did or will do in
+  real life"); `NO_REAL`, `PLAIN`.
+- **Checked** (`stDeskCheck`): a note only for a pick number in this first round, the first one for each number,
+  cut to 140 characters at a word with "…"; title 100, lede 600, the three lines 300. Drawn (`stDeskHtml`): title and
+  lede, the game's note on how grades work, a facts box with the game's steal, reach, winners and losers and Claude's
+  line under each, then every pick with the game's grade chip (A green, D red) and the note; picks 11-30 folded.
+- **Where**: Moves › Draft. During the draft the section goes under the board (slot `draft-bottom`, live) once the
+  first round is done, with a pointer line at the top (slot `draft-top`); after the draft it is at the top of Scouting
+  (slot `draft-top`, not live) until the next season starts. The game's grades show before Claude is asked. Fantasy
+  drafts: nothing. Kept when finished (`ST_DONE.draftdesk`, KEEP `draftdesk` [season] `{ v, s, key, desk, col, made }`)
+  and has the Keep button for the scrapbook (redrawn with the grades).
+- **Look-back** (`stLookFacts`, kind `draftlookback`, streamed, effort `low`): on a season's page in History once
+  `ST_LOOKBACK.years` (5) more seasons have finished and `G.drafts` has that draft (top 14). Each pick: what he became
+  in this league (team, overall, career games/points/rebounds/assists from `p.c`, big awards), or a Hall of Famer's
+  retirement line, or "out of the league; the game kept no record"; the draft-night grade and note when kept. The
+  game's redo of the top five by career value: points + 0.7 rebounds + 1.1 assists + 300 an MVP + 150 an All-League
+  team (Hall of Famers: points + 300 an MVP). The prompt keeps the redo order and forbids real-life careers.
+- **Test**: `tests/stories-draft.mjs` (in run-all): ranks kept, no column before round one ends, grades and the rules
+  for A, steal and reach, facts, the checks (unknown pick, second note, 141+ characters), chips = the game's, KEEP,
+  after the draft, after a reload, fantasy, the look-back a season later (the wait lowered for the test).
+  `tests/fn-claude.mjs` case 10 (schema, a JSON reply with data).
+- **On the phone**: in the draft, after pick 30, scroll to the bottom of Moves › Draft › Read the draft-night column.
+  Five seasons later: League › History › that season › Look back at this draft.

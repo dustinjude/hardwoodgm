@@ -19,7 +19,8 @@
 .st-season .list > :last-child { border-bottom: 0; }
 /* the game's numbers next to a Claude piece */
 .st-facts { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1.5px solid var(--rule); border-radius: 4px; }
-.st-facts b { font-size: 15px; }
+.st-facts b, .recap .st-facts b { display: inline; font-size: inherit; margin: 0; line-height: inherit; }
+.st-facts { font-size: 14px; line-height: 1.4; }
 .st-odds { font-size: 15px; font-weight: 700; }
 .st-bar { height: 10px; border-radius: 5px; background: var(--rule); overflow: hidden; display: flex; }
 .st-bar > span { background: var(--accent); }
@@ -35,3 +36,4 @@
 .st-team p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; }
 .st-team.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
 .st-row.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }
+.st-pick.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); padding-left: 8px; padding-right: 8px; }

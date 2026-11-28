@@ -66,7 +66,7 @@ function stNeed(pairs) {
 function stPut(kind, key, v) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, v); const L = ST.lists.get(kind); if (L && L.id === G.id) L.rows.set(String(key), v); return KEEP.put(kind, key, v); }
 function stDel(kind, key) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, null); const L = ST.lists.get(kind); if (L && L.id === G.id) L.rows.delete(String(key)); return KEEP.del(kind, key); }
 function stForget(id) { const pre = id == null ? "" : id + "|"; for (const k of [...ST.cache.keys()]) if (k.startsWith(pre)) ST.cache.delete(k); for (const [k, L] of [...ST.lists]) if (id == null || L.id === id) ST.lists.delete(k); }
-on("load", () => { stForget(null); ST.odds = Object.create(null); ST.ed = Object.create(null); ST.pv = Object.create(null); });
+on("load", () => { stForget(null); ST.odds = Object.create(null); ST.ed = Object.create(null); ST.pv = Object.create(null); ST.desk = null; });
 on("leagueDelete", (id) => stForget(id));
 // A new league can reuse the id of a deleted one ("1"); KEEP forgets it, so must this.
 on("seasonStart", (season, first) => { if (first) stForget(G.id); });
@@ -605,4 +605,123 @@ addSlot("home-top", () => {
 	return h;
 });
 
-window.STORIES = { ST, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts };
+/* ---------- draft-night column and the look-back (C7) ----------
+   When the draft starts the scouts' rank of every prospect is kept (KEEP "draftrank"), because prospects() shrinks as
+   players are picked; each pick's player id is added as it is made. Once the first round is done, Moves > Draft shows
+   the game's grade for every first-round pick: A- for the best player left on the board by the scouts' rank (A when he
+   had fallen three or more places past his rank), B+ for one of the best three left, B for the best six, C+ ten, C
+   sixteen, D beyond. The steal is the player who went furthest past his rank (3+), the reach the one taken furthest
+   ahead of it (5+), the winners and losers the teams with the best and worst average grade. Claude writes a note per
+   pick around those (one JSON reply, which the game checks: known pick numbers only, one note each, 140 characters).
+   The column is kept (KEEP "draftdesk") so that, five seasons later, the season's page in History can look back at the
+   draft: what each top pick became, the game's redo of the top of the draft by career value, and the old grades.
+   Fantasy drafts have no class ranks and get no column. */
+const ST_LOOKBACK = { years: 5 };
+let STDR = null;   // { id, s, rank: { pid: rank }, ids: { pick: pid }, dirty }
+on("draftStart", (d) => {
+	if (!d || d.fantasy) { STDR = null; return; }
+	const P = poolInfo(), rank = {}; for (const [id, r] of P.rank) rank[id] = r;
+	STDR = { id: G.id, s: G.season, rank, ids: {}, dirty: false }; stPut("draftrank", G.season, { v: 1, s: G.season, rank, ids: {}, made: Date.now() });
+});
+on("draftPick", (p, tid, n) => { if (STDR && STDR.id === G.id && STDR.s === G.season && G.draft && !G.draft.fantasy) { STDR.ids[n] = p.id; STDR.dirty = true; } });
+const stDrSave = () => { if (STDR && STDR.dirty && G && STDR.id === G.id) { STDR.dirty = false; stPut("draftrank", STDR.s, { v: 1, s: STDR.s, rank: STDR.rank, ids: STDR.ids, made: Date.now() }); } };
+on("save", stDrSave);
+on("draftEnd", () => stDrSave());
+on("load", (g) => {
+	STDR = null; if (!g.draft || g.draft.fantasy || !["draft", "resign", "fa"].includes(g.phase)) return;
+	const id = g.id, s = g.season; KEEP.get("draftrank", s, id).then((x) => { if (!x || !G || G.id !== id || STDR) return; STDR = { id, s, rank: x.rank || {}, ids: x.ids || {}, dirty: false }; stRender(); });
+});
+const ST_GP = { A: 4, "A-": 3.7, "B+": 3.3, B: 3, "C+": 2.3, C: 2, D: 1 };
+const stGrade = (n, rk, av) => (av == null ? "" : av === 1 ? (n - rk >= 3 ? "A" : "A-") : av <= 3 ? "B+" : av <= 6 ? "B" : av <= 10 ? "C+" : av <= 16 ? "C" : "D");
+const stRankLabel = (rk, n1) => (rk <= 3 ? "projected top 3" : rk <= 10 ? "projected top 10" : rk <= n1 ? "projected first round" : rk <= 2 * n1 ? "projected second round" : "projected to go undrafted");
+// The game's grades for this season's first round: { picks, steal, reach, winners, losers, ranks }, or null.
+function stDesk() {
+	const d = G.draft; if (!d || d.fantasy || !d.log || d.log.length < d.n) return null;
+	const R = STDR && STDR.id === G.id && STDR.s === G.season ? STDR : null, log = d.log.slice().reverse(), picked = new Set(), out = [];
+	const idOf = (e) => { const id = R && R.ids[e.n]; if (id != null) return id; const p = G.players.find((q) => q.n === e.name && q.tid === e.tid && q.dy === G.season) || G.players.find((q) => q.n === e.name && q.dy === G.season); return p ? p.id : null; };
+	for (const e of log) {
+		const id = idOf(e), p = id != null ? byId(id) : null, rk = R && id != null ? R.rank[id] : null;
+		if (e.n <= d.n) {
+			const av = rk ? 1 + Object.entries(R.rank).filter(([pid, r]) => r < rk && !picked.has(+pid)).length : null;
+			const top8 = roster(e.tid).filter((q) => q.id !== id).sort((a, b) => b.ovr - a.ovr).slice(0, 8), cnt = { guards: 0, forwards: 0, centers: 0 };
+			for (const q of top8) { if (/G/.test(q.pos)) cnt.guards++; if (/F/.test(q.pos)) cnt.forwards++; if (/C/.test(q.pos)) cnt.centers++; }
+			const need = Object.entries(cnt).sort((a, b) => a[1] - b[1])[0];
+			out.push({ n: e.n, tid: e.tid, t: stFull(e.tid), ab: team(e.tid).ab, id, name: e.name, pos: p ? p.pos : "", age: p ? age(p) + (off() ? 1 : 0) : 0, ovr: e.ovr, pot: e.pot, rk: rk || 0, av, proj: rk ? stRankLabel(rk, d.n) : "", grade: stGrade(e.n, rk, av), need: need[1] <= 1 ? `is thin at ${need[0]} (${need[1]} in its top eight)` : "", real: p && p.slot && p.slot < 61 && !p.gen ? `#${p.slot}` : "", mine: e.tid === G.userTid });
+		}
+		if (id != null) picked.add(id);
+	}
+	if (!out.length) return null;
+	const withRk = out.filter((x) => x.rk), steal = withRk.filter((x) => x.n - x.rk >= 3).sort((a, b) => (b.n - b.rk) - (a.n - a.rk))[0] || null, reach = withRk.filter((x) => x.rk - x.n >= 5).sort((a, b) => (b.rk - b.n) - (a.rk - a.n))[0] || null;
+	const avg = new Map(); for (const x of out) if (x.grade) { const a = avg.get(x.tid) || [0, 0]; a[0] += ST_GP[x.grade]; a[1]++; avg.set(x.tid, a); }
+	const teams = [...avg.entries()].map(([tid, [t, k]]) => ({ tid, v: t / k })).sort((a, b) => b.v - a.v);
+	const winners = teams.filter((x) => x.v >= 3.3).slice(0, 2).map((x) => x.tid), losers = teams.slice().reverse().filter((x) => x.v <= 2.3 && !winners.includes(x.tid)).slice(0, 2).map((x) => x.tid);
+	const lot = (d.lot || []).filter((x) => x[2] < 3 && x[1] > x[2]).map((x) => `the ${team(x[0]).name} jumped from ${ORD(x[1] + 1)} to ${ORD(x[2] + 1)}`).join("; ");
+	return { s: G.season, n: d.n, picks: out, steal, reach, winners, losers, ranks: !!R, lottery: lot };
+}
+AIF.draftdesk = (key) => {
+	const D = stDesk(); if (!D || +key.split(":")[1] !== G.season) return null; ST.desk = D;
+	const one = (x) => (x ? { n: x.n, name: x.name, t: x.t, rk: x.rk } : null);
+	return stFit("draftdesk", { year: String(D.s), n: D.n, ranks: D.ranks, lottery: D.lottery, picks: D.picks.map((x) => ({ n: x.n, t: x.t, name: x.name, pos: x.pos, age: x.age, ovr: x.ovr, pot: x.pot, rk: x.rk, proj: x.proj, grade: x.grade, need: x.need, real: x.real, mine: x.mine })), steal: one(D.steal), reach: one(D.reach), winners: D.winners.map(stFull), losers: D.losers.map(stFull) },
+		[(f) => f.picks.forEach((x) => { x.need = ""; })]);
+};
+const stClip = (t, n) => { t = String(t == null ? "" : t).replace(/\s+/g, " ").trim(); if (t.length <= n) return t; const c = t.slice(0, n - 1), sp = c.lastIndexOf(" "); return (sp > n * .6 ? c.slice(0, sp) : c).replace(/[,;:\s]+$/, "") + "…"; };
+// The reply checked with the game's rules: notes only for pick numbers in this first round, one each, 140 characters.
+function stDeskCheck(data, D) {
+	if (!data || typeof data !== "object" || !D) return null;
+	const ok = new Set(D.picks.map((x) => x.n)), notes = {};
+	for (const x of Array.isArray(data.picks) ? data.picks : []) { const n = Number(x && x.n); if (Number.isInteger(n) && ok.has(n) && notes[n] == null && typeof x.note === "string" && x.note.trim()) notes[n] = stClip(x.note, 140); }
+	return { title: stClip(data.title, 100), lede: stClip(data.lede, 600), notes, steal: stClip(data.steal, 300), reach: stClip(data.reach, 300), winners: stClip(data.winners, 300) };
+}
+const stChip = (g) => (g ? `<span class="st-grade ${g[0] === "A" ? "g-a" : g === "D" ? "g-d" : ""}" title="The game's grade">${esc(g)}</span>` : "");
+function stDeskHtml(D, C) {
+	const L = stLinker("draftdesk:" + D.s), pick = (x) => `<div class="st-pick${x.mine ? " me" : ""}"><div><span><span class="mute">#${x.n}</span> ${esc(x.ab)} · ${x.id != null && byId(x.id) ? `<button class="linkbtn" data-a="player" data-id="${x.id}">${esc(x.name)}</button>` : `<b>${esc(x.name)}</b>`} <span class="sub" style="display:inline">${x.ovr}/${x.pot}${x.rk ? ` · scouts' #${x.rk}` : ""}</span></span>${stChip(x.grade)}</div>${C && C.notes[x.n] ? `<p>${L(C.notes[x.n])}</p>` : ""}</div>`;
+	const who = (x) => (x ? `#${x.n} ${esc(x.name)} to the ${esc(team(x.tid).name)} (scouts' #${x.rk})` : "");
+	const first = D.picks.slice(0, 10).map(pick).join(""), rest = D.picks.slice(10).map(pick).join("");
+	return `${C && C.title ? `<b>${L(C.title)}</b>` : ""}${C && C.lede ? `<p>${L(C.lede)}</p>` : ""}<p class="note">${D.ranks ? "Grades are the game's: where each player went against his scouts' rank among the players still on the board." : "The scouts' ranks from before this draft were not kept, so there are no grades."}</p>
+	<div class="st-facts">${D.steal ? `<span><b>Steal of the night</b>: ${who(D.steal)}</span>${C && C.steal ? `<span>${L(C.steal)}</span>` : ""}` : '<span class="note">No clear steal.</span>'}${D.reach ? `<span><b>Biggest reach</b>: ${who(D.reach)}</span>${C && C.reach ? `<span>${L(C.reach)}</span>` : ""}` : '<span class="note">No big reach.</span>'}${D.winners.length || D.losers.length ? `<span><b>Winners</b>: ${D.winners.map((t) => esc(team(t).name)).join(", ") || "none"} · <b>Losers</b>: ${D.losers.map((t) => esc(team(t).name)).join(", ") || "none"}</span>${C && C.winners ? `<span>${L(C.winners)}</span>` : ""}` : ""}</div>
+	<div class="st-picks">${first}</div>${rest ? `<details class="st-fold"><summary>Picks 11–${D.picks[D.picks.length - 1].n}</summary>${rest}</details>` : ""}`;
+}
+function stDeskKeep(key, r) {
+	const S = +key.split(":")[1], D = ST.desk && ST.desk.s === S ? ST.desk : stDesk(), C = stDeskCheck(r && r.data, D); if (!D || !C) return;
+	const kept = stKept("draftdesk", S); if (kept && kept.made && kept.key === key) return;
+	stPut("draftdesk", S, { v: 1, s: S, key, desk: D, col: C, made: Date.now() });
+}
+ST_DONE.draftdesk = stDeskKeep;
+ST_INFO.draftdesk = (key, r) => { const D = ST.desk || stDesk(), C = stDeskCheck(r.data, D); return { title: (C && C.title) || `The ${key.split(":")[1]} draft`, about: `First round, ${D ? D.picks.length : 0} picks`, data: { desk: D, col: C } }; };
+ST_SHOW.draftdesk = (piece) => (piece.data && piece.data.desk ? stDeskHtml(piece.data.desk, piece.data.col) : "");
+function stDeskSection() {
+	if (!G.draft || G.draft.fantasy) return "";
+	const D = stDesk(); if (!D) return "";
+	const key = `draftdesk:${G.season}`, r = AI[key];
+	return `<section><h2 class="d">Draft-night column <small>${G.season}</small></h2>${r && r.st === "done" ? "" : stDeskHtml(D, null)}${aiBox(key, { btn: "Read the draft-night column", about: "Sends the first round, the scouts' ranks and the game's grades to Claude, which writes a note on every pick. The grades stay the game's.", wait: "Writing the column. It takes about half a minute…", by: "Notes by Claude; the grades, the steal, the reach and the winners are the game's.", show: (rr) => { const C = stDeskCheck(rr.data, D); return C ? stDeskHtml(D, C) : '<p class="note">The column came back in a shape the game could not read.</p>'; } })}</section>`;
+}
+// During the draft the column goes under the board (the clock stays on top); afterwards, at the top of Scouting.
+addSlot("draft-top", (live) => (!live ? stDeskSection() : G.draft && !G.draft.fantasy && stDesk() ? '<p class="note">The first round is done: the game\'s grades and the draft-night column are at the bottom of this page.</p>' : ""));
+addSlot("draft-bottom", (live) => (live ? stDeskSection() : ""));
+
+// The look-back, on a season's page in History once five more seasons have been played.
+function stLookFacts(S) {
+	const dr = (G.drafts || []).find((x) => x.s === S); if (!dr) return null;
+	const kept = stKept("draftdesk", S); if (kept === undefined) return null;
+	const last = G.history[0] ? G.history[0].s : G.season - 1, after = last - S;
+	const now = (n, ab, name) => {
+		const p = G.players.find((q) => q.n === name && q.dy === S) || null, h = !p && (G.hof || []).find((x) => x.n === name);
+		if (p) { const aw = {}; for (const a of p.aws || []) aw[a[1]] = (aw[a[1]] || 0) + 1; const big = ["MVP", "Finals MVP", "All-League", "All-League 2nd team", "All-League 3rd team", "Defensive Player of the Year", "Rookie of the Year", "All-Defensive"].filter((k) => aw[k]).map((k) => (aw[k] > 1 ? `${aw[k]}× ` : "") + k);
+			return { p, v: p.c[1] + .7 * p.c[2] + 1.1 * p.c[3] + 300 * (aw.MVP || 0) + 150 * ((aw["All-League"] || 0) + (aw["All-League 2nd team"] || 0) + (aw["All-League 3rd team"] || 0)), now: `${p.tid >= 0 ? "now with " + team(p.tid).ab : "a free agent"}, overall ${p.ovr}; career ${p.c[0]} games, ${p.c[1]} points, ${p.c[2]} rebounds, ${p.c[3]} assists${big.length ? "; " + big.join(", ") : ""}` }; }
+		if (h) return { v: h.pts + 300 * (h.mvp || 0), now: `retired in ${h.y} after ${h.gp} games and ${h.pts} points${h.mvp ? `, ${h.mvp}× MVP` : ""}; Hall of Fame` };
+		return { v: 0, now: "out of the league; the game kept no record of his career" };
+	};
+	const D = kept && kept.desk, C = kept && kept.col, rows = dr.p.map(([n, ab, name]) => { const x = now(n, ab, name), g = D && D.picks.find((y) => y.n === n); return { n, t: ab, name, now: x.now, v: x.v, id: x.p ? x.p.id : null, grade: g ? g.grade : "", note: g && C ? C.notes[n] || "" : "", mine: !!(G.teams.find((t) => t.ab === ab) && G.teams.find((t) => t.ab === ab).tid === G.userTid) }; });
+	const redo = rows.slice().sort((a, b) => b.v - a.v).slice(0, 5);
+	return { rows, redo, facts: { year: String(S), after, picks: rows.map(({ n, t, name, now: nw, grade, note, mine }) => ({ n, t, name, now: nw, grade, note, mine })), redo: redo.map((r) => ({ name: r.name, n: r.n, t: r.t })) } };
+}
+AIF.draftlookback = (key) => { const L = stLookFacts(+key.split(":")[1]); return L ? stFit("draftlookback", L.facts, [(f) => f.picks.forEach((x) => { x.note = ""; })]) : null; };
+addSlot("history-season", (S) => {
+	const last = G.history[0] ? G.history[0].s : G.season - 1;
+	if (last - S < ST_LOOKBACK.years || !(G.drafts || []).some((x) => x.s === S)) return "";
+	const L = stLookFacts(S); if (!L) return '<section><h2 class="d">The draft, looked back on</h2><p class="note">Opening…</p></section>';
+	const key = `draftlookback:${S}`;
+	return `<section><h2 class="d">The ${S} draft, looked back on</h2><p class="note">The game's redo of the top of the draft, by what each player has done since:</p><div class="list">${L.redo.map((r, i) => `<div><span>${i + 1}. ${r.id != null ? `<button class="linkbtn" data-a="player" data-id="${r.id}">${esc(r.name)}</button>` : `<b>${esc(r.name)}</b>`} <span class="sub" style="display:inline">went #${r.n} to ${esc(r.t)}${r.grade ? ", graded " + esc(r.grade) : ""}</span></span></div>`).join("")}</div>${aiBox(key, { btn: "Look back at this draft", about: "Sends the top picks, what each became in this league and the game's redo to Claude, which writes the look-back.", wait: "Writing the look-back…", by: "Written by Claude; the redo is the game's.", head: true })}</section>`;
+});
+
+window.STORIES = { ST, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; } };

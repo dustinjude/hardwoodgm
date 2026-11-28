@@ -756,7 +756,7 @@ function coachPanel() {
 function coachHtml() {
 	const C = UI.coach, g = C.game, us = g.T[C.side];
 	if (C.done) return `<div id="cscore">${coachScore()}</div>${C.final != null ? `<div class="row"><button class="btn go" style="flex:1" data-a="box" data-i="${C.final}">See the box score</button></div>` : ""}`;
-	return `<div id="cscore">${coachScore()}</div>${C.msg ? `<p class="note"><b>${esc(C.msg)}</b></p>` : ""}
+	return `<div id="cscore">${coachScore()}</div>${C.msg ? `<p class="note"><b>${esc(C.msg)}</b></p>` : ""}${slot("coach-pause", C)}
 	<div class="row"><button class="btn ${C.paused ? "go" : "alt"}" style="flex:1" data-a="cgo">${C.paused ? (C.started ? "Resume" : "Start") : "Pause"}</button><button class="btn alt" style="flex:1" data-a="cfast">${C.fast ? "Normal speed" : "Faster"}</button><button class="btn alt" style="flex:1" data-a="cto" ${us.to && C.started ? "" : "disabled"}>Timeout</button></div>
 	<div class="chips">${[["tac", "Tactics"], ["line", "Lineup"], ["plays", "Plays"], ["box", "Box"]].map(([k, l]) => `<button class="chip" aria-pressed="${C.tab === k}" data-a="ctab" data-k="${k}">${l}</button>`).join("")}</div>
 	<div id="cpanel">${coachPanel()}</div>${slot("coach-side", C)}`;
@@ -1122,6 +1122,7 @@ function dealBox(p, re) {
 	<p class="note"><b>Offer a contract.</b> He wants ${y0} year${y0 > 1 ? "s" : ""}, through ${seasonName(cy + y0 - 1)}; other lengths cost 5% more for each year of difference.</p>
 	${ageLine(p, yMax, off() ? "next" : "now")}
 	<div class="row" style="flex-wrap:wrap">${[1, 2, 3, 4].slice(0, yMax).map(btn).join("")}</div>
+	${slot("deal-box", p, re)}
 	${agentHtml(p, re)}
 	<div class="row"><button class="btn alt" style="flex:1" data-a="cap">Your cap and contracts</button></div></section>`;
 }
@@ -1212,7 +1213,7 @@ function progHtml() {
 	return `<h2 class="d">Player development <small>before ${seasonName(G.prog.s)}</small></h2>
 	<p class="note">Ratings change once a year, when a new season starts, after the draft and free agency. Young players usually improve and players past 30 decline, some of them by a lot. <button class="linkbtn" data-a="progwhy">${UI.progWhy ? "Less" : "More about how it works"}</button></p>
 	${UI.progWhy ? '<p class="note">Each year some players have unusual seasons: breakouts and setbacks for players 25 and under, late bloomers and rough years for those 26 to 30, and sudden declines after that. Your coaching budget can also nudge your own players up or down a point. Players who just entered the league start developing a year later. After that the league is rebalanced so the number of stars stays about the same; that can pull the very best players down a point or two even if they did not age. Where it moved someone by 2 or more, the report says so.</p>' : ""}
-	${sm ? `<div class="kv"><div><b>${f1(sm.n)}</b><span>your average (was ${f1(sm.b)})</span></div><div><b class="good">${sm.up}</b><span>improved</span></div><div><b class="bad">${sm.dn}</b><span>declined</span></div></div>` : ""}
+	${sm ? `<div class="kv"><div><b>${f1(sm.n)}</b><span>your average (was ${f1(sm.b)})</span></div><div><b class="good">${sm.up}</b><span>improved</span></div><div><b class="bad">${sm.dn}</b><span>declined</span></div></div>` : ""}${slot("prog-top")}
 	<div class="chips">${[["mine", "Your team"], ["up", "Biggest risers"], ["down", "Biggest drops"], ["young", "23 and under"]].map(([k, l]) => `<button class="chip" aria-pressed="${f === k}" data-a="progf" data-k="${k}">${l}</button>`).join("")}</div>
 	<div class="list">${list.map(([r, p]) => `<div data-a="player" data-id="${p.id}" class="${p.tid === G.userTid && f !== "mine" ? "me" : ""}" style="cursor:pointer"><span><b>${esc(p.n)}</b><span class="sub">${p.tid >= 0 ? esc(team(p.tid).ab) : "Free agent"} · age ${r[6]} · potential ${r[4]}${r[4] !== r[3] ? ` (${sgn(r[4] - r[3])})` : ""}</span>${why(r) || reb(r) ? `<span class="sub"><b>${esc([why(r), reb(r)].filter(Boolean).join("; "))}</b></span>` : ""}${progBits(r) ? `<span class="sub">${esc(progBits(r))}</span>` : ""}</span><span style="text-align:right;white-space:nowrap;padding-left:10px"><b style="font-size:17px">${r[1]} → ${r[2]}</b><br>${dvTag(r[2] - r[1]) || '<span class="mute">no change</span>'}</span></div>`).join("") || '<div class="mute">Nobody here.</div>'}</div>
 	<p class="note">Age is for the new season. The last line under each name is his three biggest rating changes. Tap a player for his full page.</p>${slot("prog-bottom")}`;
@@ -2037,9 +2038,10 @@ function tradeTalkHtml() {
 	// Only when their side has judged the value: a deal stopped by a rule (cap, roster size) is not theirs to explain.
 	const c = tradeCheck(); if (!c.ok && !/want more|not interested/.test(c.msg)) return "";
 	const sig = [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.tradeB.slice().sort().join(","), UI.tradePA.slice().sort().join(","), UI.tradePB.slice().sort().join(",")].join("|");
-	return aiBox(`trade:${sig}`, { btn: `Ask the ${team(UI.tradeTid).name} GM`, about: "Sends this offer and the game's answer to Claude, which explains it as their general manager. Their answer does not change.", wait: "Waiting on their GM…", by: "Claude speaking as their GM. The decision is the game's." });
+	return aiBox(`trade:${sig}`, { btn: `Ask the ${team(UI.tradeTid).name} GM`, about: "Sends this offer and the game's answer to Claude, which explains it as their general manager. Their answer does not change.", wait: "Waiting on their GM…", by: "Claude speaking as their GM. The decision is the game's." }) + slot("trade-talk", c);
 }
 function askHtml() {
+	const alt = slot("ask-box"); if (alt) return alt;   // a feature may draw the whole box (ai-advisors.js: lookups and checked ideas)
 	return `<section><h2 class="d">Ask your assistant GM</h2><p class="note">Ask about your roster, the cap, free agents or trade targets. Your question and your team's facts go to Claude.</p>
 	<div class="row"><input type="text" id="askq" maxlength="300" placeholder="Who could fix our defense under $10M?" value="${esc(UI.askQ || "")}" aria-label="Your question"><button class="btn go" style="width:auto" data-a="askgm">Ask</button></div>
 	${(UI.asks || []).slice().reverse().map((a) => `<p class="note" style="margin-top:12px"><b>You asked:</b> ${esc(a.q)}</p>${aiBox(a.key, { btn: "Try again", about: "", wait: "Thinking it over…", by: "Claude, from your league's facts." })}`).join("")}</section>`;

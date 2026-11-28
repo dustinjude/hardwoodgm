@@ -617,3 +617,67 @@ made independent of the random parts of a new league (which goal has offers, the
 - On the phone: Home > Ask your assistant GM > type a question (naming a team or player helps) > read the answer and
   the checked cards > Load this trade / Sign him / See him, or ask a follow-up.
 - Extension point: `const alt = slot("ask-box"); if (alt) return alt;` as the first line of `askHtml()`.
+
+## Function tests, part 2 (`tests/fn-claude.mjs`, section 11)
+
+Every new schema keeps to what structured outputs accept. Per kind: effort and a line of the rules, a reply with data,
+and the facts that must reach the prompt. draftboard (medium; labels not names, odds at each pick, the lottery,
+the roster without names), deadline (medium; stance and move kinds fixed, the game's race, schedule, owner and ids,
+"never count standings"), fashop (medium; prices for every length with "now", odds, room, the debt rule), counter
+(low; how far short, the packages, the note only a wish), agenttalk (low; a follow-up and a talks round with the
+game's answer fixed, never the floor), offerwords (low; the typed words cleaned in), summer (low; only the game's
+moves, estimates, three seasons owed, expiring players), ask (medium, now with a schema; the conversation with the
+game's checks, ids, pick keys, the looked-up roster, prices and trade price). 131 checks pass in all (section 1's
+generic `ask` call now logs "reply was not JSON" from the stand-in's plain text, which is expected: `ask` has a schema).
+
+## Tests and results (part 2)
+
+New browser tests, appended at the end of `LIST` in `tests/run-all.mjs`: `advisors-draft`, `advisors-deadline`,
+`advisors-fashop`, `advisors-talks`, `advisors-summer`, `advisors-gm`; `advisors-oldsave` now also draws Free agents
+and Scouting, builds the draftboard, fashop, deadline, summer (or the outlook), agenttalk and ask facts, and makes a
+contract offer that must survive a save and reload, on leagues saved by old/v20 and old/v21 (facts sizes there:
+draftboard 7.7 KB, fashop 8.8-9.3 KB, deadline 4.7 KB, agenttalk 0.5-0.6 KB; ask measured 12.5 KB in advisors-gm).
+Full regression on this branch: 46 of 46 passed with no retries (`JOBS=2 RETRY=1`, PORT 4900, 3.5 min). Phone
+screenshots at 390×844 (deviceScaleFactor 1) were looked at for the draft board (before and on the clock), the deadline
+card, the shopping lists, the counteroffer, contract talks, the agent's follow-ups, the summer plan, the cap outlook
+and the assistant GM.
+
+## For the merge (part 2)
+
+- Builder 3 (trades, contracts): `dealBox()` gets one new line, `${slot("deal-box", p, re)}`, right before
+  `${agentHtml(p, re)}`; P6 and F10 edit `dealBox`, so expect a small conflict there. `tradeTalkHtml()`'s return line
+  gets `+ slot("trade-talk", c)` appended; F2 / H11 may reshape that function or its call. Contract talks sign with
+  `sign(p, me, s, y)` after `AD_tkCan` (a copy of `canSignAt` / `canResignAt`'s rules with the agreed salary, in
+  `ai-advisors.js`): if F10 adds rules to `canSignAt` / `canResignAt` (for example dead money counting against the cap),
+  `AD_tkCan` and `AD_faWhyNot` (C20's paper signing) need the same rule. The re-sign path in talks mirrors the
+  built-in `resign` action (mood check, hard-cap check, news line); if F10 changes that action, mirror it.
+- Builder 3: `AD_buy` gained an optional fourth argument (`noPicks`) and its `ex` set now also takes pick keys; part 1's
+  callers are unchanged. `AD_ctValue` reads `tradeCheck`'s sums (`packageVal`, the 1.25 star factor, the difficulty
+  margins) to tell their GM how far short an offer is; if F2 / F4 / R9 change those sums, change `AD_ctValue` (it only
+  informs the prompt; every verdict shown is `tradeCheck`'s).
+- Builder 3 (F6 pick values by owner): the draft board's projected order copies `pickVal`'s standings / ratings rule and
+  `startDraft`'s sort; if F6 changes how picks are projected, `AD_dbOrder` should follow.
+- Builder 1: the draft board's odds copy `aiPick` (.45 overall + .55 potential + `gauss()` × 1.5); if P5 or any
+  engine change touches `aiPick`, update `AD_dbOdds`. C20's odds copy `aiFreeAgencyDay`'s chances (35 / 22 / 12 / 5%)
+  and its "room and a use for him" test (`AD_faOdds`); R1 / R3 change AI free agency, so `AD_faOdds` and the C20 prompt
+  line may need the new rule. C27's price estimate before the draft copies `setAsk`'s `fair()` at next season's age
+  (`AD_suPrice`).
+- The ask box: `askHtml()` gets `const alt = slot("ask-box"); if (alt) return alt;` as its first line, and `ask.mjs` now
+  has a schema (one JSON reply). Builder 5 doesn't own `ask`; if anyone else edits `askHtml` or `ask.mjs`, merge with
+  care. t30 passes unchanged.
+- Builder 5: we both append to `kinds/index.mjs` (new sorted lines here: agenttalk, counter, deadline, draftboard,
+  fashop, offerwords, summer), the end of `tests/fn-claude.mjs` (section 11 here) and `LIST` in `tests/run-all.mjs`.
+- Home now has up to four advisor cards at the top when they apply (Tonight, Locker room, Trade deadline, Summer plan),
+  after any other feature's `home-top` cards.
+- Save: `p.talk` (C24) with `AD_tkMigrate` in `MIGRATIONS`. Builder 2's export / backup copies the save as it is, so
+  talks travel with a league; KEEP kinds `adv-board` and `adv-summer` join part 1's `adv-prog` and `adv-locker`.
+
+## Not verified (part 2)
+
+- Real replies from the live API, the schemas against the real structured-outputs validator, and response times: every
+  browser test stubs the function. The summer plan at low effort and the medium-effort kinds (draftboard, deadline,
+  fashop, ask) are expected, not measured, to fit the 50 s limit.
+- The phone layouts on an actual iPhone or in dark mode; only headless Chrome at 390 px.
+- Contract talks' balance over several played seasons with talks used on every signing (measured only as the discount
+  available across three free-agent markets).
+- How these features behave once the other five branches are merged (above).

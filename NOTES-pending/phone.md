@@ -56,8 +56,10 @@ the act() lines for export / import / leagues.
 
 ### Saving the file (app.js)
 - `exportLeague(all)` → `save()`, then `giveFile(leagueFile(all))` inside the tap. Order of ways out in `giveFile`:
-  Claude app (`window.claude.use("downloads")`, as before) → `navigator.share({ files: [File] })` when
-  `navigator.canShare({ files })` says yes (iPhone share sheet: Save to Files, AirDrop) → `<a download>` with a blob URL.
+  Claude app (`window.claude.use("downloads")`, as before) → on a phone or tablet only (`touchFirst()`: iPhone, iPad,
+  Android, or a coarse main pointer), `navigator.share({ files: [File] })` when `navigator.canShare({ files })` says yes
+  (iPhone share sheet: Save to Files, AirDrop) → `<a download>` with a blob URL (every computer: a Mac's or Windows'
+  share menu has no way to just keep the file; review fix).
   Share results: done → backup recorded, "Backup file saved."; `AbortError` → "No file was saved.", nothing recorded;
   `NotAllowedError` (the tap no longer counts) → `UI.file` ready, a "Save the file" button (`filego`) asks for one
   more tap; anything else → download. Download → "Backup file downloaded. It is in the Files app, under Downloads"
@@ -214,8 +216,11 @@ game again later).
   `JSC_drawAll(where)` draws every tab, league and moves sub-tab, a player page, the play sheet and the last box score.
 - Checks: `seasons.js` (plays n seasons the auto-play way, draws everything in every phase, prints home games per
   team and the save size per season), `quota.js` (storage full: refused saves counted, auto-play stops, the leagues list
-  matches what is stored, recovery), `old.js` (makes a save with old/v20 or old/v21, loads it here: migrates, gets a
-  lasting id, draws, plays, saves).
+  matches what is stored, recovery), `autoswitch.js` (review fix, from the item's list: two leagues, auto-play in the
+  first, the second opened after one season; fails if the second league moved once auto-play remembers its league
+  (builder 1's B3, `UI.autoN.id`); before B3 it reports the old behaviour, "the second league played two seasons",
+  and passes; against the engine branch's files it passes with the second league untouched), `old.js` (makes a save
+  with old/v20 or old/v21, loads it here: migrates, gets a lasting id, draws, plays, saves).
 - Measured here (Node fallback, 2016 start): home games per team 29 to 53 in both seasons (uneven: builder 1's B1),
   save 312k then 353k characters; storage full: 5 refused saves, auto-play stopped after one season, list and stored
   league both 2015–16.
@@ -317,9 +322,10 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   name's width), and at 480px or narrower table cells have 5px side padding instead of 7. Roster tables (playerRows
   option `fit`, `tr.fit`) also let a long name or a name with its OUT tag wrap, so the browser gives the name column
   what the numbers leave (without it, an injured player's tag pushed Ast off the screen in about one league in five).
-  Free agents keep one line per name (their second line is already two lines of price).
+  The free-agent list does the same (review fix: with one line per name, a long name made the column 157px and pushed
+  Ast off the screen in 2016 and 2024 leagues).
 - Measured at 390px (2023-24 Lakers): name column 127px (was about 280 with two style words), and Ovr, Pot, Min, Pts,
-  Reb and Ast all in view; free agents 157px with Ovr to Pts in view (that table has two lines of price).
+  Reb and Ast all in view; free agents 114px with all six in view (1990, 1996, 2003, 2016, 2024 and 2026 leagues).
 - Phone: Roster: all six number columns show next to the names without sliding.
 
 ## P9: your box score: tappable players and a Team row (821c90e)
@@ -353,7 +359,8 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   rows are unchanged.
 - `liveTables(e, sides, foot)` (app.js, next to liveBox) draws both running boxes: a team line per side (FG and 3P
   made-tried with a percentage, FT, TO, OR) and each player's line with FG, 3P and TO. Snapshots with only six fields
-  show the old columns.
+  show the old columns. The note under the team line: "FG, 3P and FT are shots made and taken: 9-14 means 9 of 14. TO
+  is turnovers, OR offensive rebounds." (review: was "made of tried").
 - coachScore: when every play is on screen and the game sits at a period's end (`g.slice` 12, 24, 36, 48, then every
   5), the clock reads "Q1 / End of Q1", "Half / Halftime", "Q3 / End of Q3", "Q4 / End of Q4", "OT / End of OT".
 - Phone: coach a game, Box tab: "they're 9 of 14 from three" is visible during the game.
@@ -367,8 +374,12 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   draft order and AI facts that read allRatings are unchanged except ties. Examples (net − average → rating): −20 → 1,
   −10 → 4, −6 → 15, 0 → 50, +4 → 74, +9 → 94, +20 → 99. `teamNets()` is shared by allRatings and healthyRating.
 - Sim summary (`PH_simSummary`, phone.js): after any Play › days stretch, "9–17 over the last 26 games." (or "Regular
-  season over. You finished 50–32.") plus each of his players hurt during the stretch and still out: "LeBron James
-  has a broken foot: out about 60 games." (two named, then "N more hurt").
+  season over. You finished 50–32.", the game's own last-day message, kept as `S.end`) plus each of his players hurt
+  during the stretch and still out, once each: "LeBron James has a broken foot: out about 60 games." (two named, then
+  "N more hurt"). After playoff days (`PH_poLine`, review fix): "First round: you lead the Hawks 3–1.", "First round:
+  you beat the Hawks 4–1. Next: the Celtics in the conference semifinals.", "First round: the Hawks beat you 4–2. The
+  playoffs go on." (was "Conference semifinals: CHI 0–0 ATL."). Free agency that ends in a new season: no message
+  (the days' own "Day 29 of free agency…" is cleared, review fix).
 - Phone: after Play a month, the message names who got hurt; Home's card says who is out.
 
 ## P8: the standings' playoff lines (141f35d)
@@ -397,10 +408,14 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   end (one `save` event), and also when the page is hidden or closed mid-stretch (`PH_simKeep`: always between days).
 - No stray taps: the sheet is modal (no Close, the dark area does nothing); act() refuses every action but `phsim*`
   while `UI.longSim.run`; when the stretch ends, the sheet is painted once more and the next screen comes a task
-  later, so taps made in the last moments hit the progress sheet.
+  later (`setTimeout(fin, 0)`, with `run` still true), so taps made in the last moments hit the progress sheet. A
+  stretch played at once (a week) does the same since the review: the next screen comes a task later, so a tap made
+  while the page froze is refused instead of landing on the next screen.
 - Stop: "Stop after this day" (`phsimstop`) ends after the day being played; message adds "Stopped.".
 - P10 stops (regular-season stretches only, checked after each day, only when days remain): one of his five best
-  players (overall) newly hurt for 10+ games; a new trade offer (`G.offers[0]` changed); `G.day === DEADLINE() − 1`
+  players (overall) newly hurt for 10+ games; a new trade offer (one not on `G.offers` when the stretch began, kept in
+  `S.offers`; review fix: comparing `G.offers[0]` stopped for an old offer moving up when the first ran out);
+  `G.day === DEADLINE() − 1`
   with the deadline on. Sheet "Stopped for news": the news, the progress, "See his page" / "See the offer on Home" /
   "Go to trades", "Keep playing (N more days)" (same stretch, same summary), "Done for now" (summary message).
 - Timings here (headless Chrome, Linux): a whole regular season 0.2-0.8 s in one go and 0.55-0.67 s in steps (same
@@ -410,8 +425,10 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
 - Tests: `phone-sims` (identical league with a seed, progress mid-way, taps ignored, one save, Stop, rest of season,
   a playoff round, all playoffs, a week of FA at once, finishing FA with the days shown then the development report,
   the injury / offer / deadline stops with Keep playing and Done for now, a bench injury in the message only,
-  switching apps mid-stretch saves). `t11`, `t19`, `t22c` and `click` now wait in their tap helper until a long sim
-  has finished (one added `waitForFunction`).
+  switching apps mid-stretch saves; since the review also: the first-round message, no leftover FA message, a player
+  hurt twice named once, a tap during a week played at once refused, an offer running out does not stop it).
+  `t11`, `t19`, `t22c` and `click` now wait in their tap helper until a long sim has finished (one added
+  `waitForFunction`).
 - Phone: Play › Play to the end of the regular season: the days count up with the record, Stop works; it stops by
   itself for a bad injury, an offer, or the day before the deadline.
 
@@ -442,3 +459,68 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   the 16px no-zoom fix, the sticky pop-up bar, and how long a season takes there (only headless Chrome timings here).
 - The optional iPhone back swipe was not built (see H7).
 - The P10 stops can be tuned (five best players, 10 games): they come from the item and were not playtested.
+
+
+---------------------------------------------------------------------------------------------------------------------
+
+# Review (adversarial pass over all 22 items)
+
+Every item's full entry in items.json (idea, evidence, skeptic check) was read again against the code, then tried:
+leagues from 1990, 1996, 2003, 2016, 2024 and 2026 at 390 × 844, full seasons into the next one with long sims (Stop,
+news stops, Keep playing), v20 and v21 saves in mid-season, the playoffs and free agency (every screen, box scores,
+Change lineup, long sims into the next season), rapid taps during sims, and light and dark screenshots of the changed
+screens (Home card, standings key, Playoffs tab, roster swap, free agents, box score Team row, player page with Back,
+long-sim progress and news sheets, coach box and tactics, and the part 1 screens through the tests' SHOTS).
+
+## Fixed in the review
+- `16b0e4a` **B7, P10, P3:** finishing free agency left "Day 29 of free agency…" on screen over the new season; the
+  playoff message read "Conference semifinals: CHI 0–0 ATL" and now says how his series went and who is next
+  (`PH_poLine`); the last regular-season day keeps the game's own message (`S.end`), so what the engine adds there
+  (builder 1's play-in "Next: the play-in, at Phoenix (44–38).") reaches the summary; a player hurt, healed and hurt
+  again is named once; a week played at once now also defers the next screen one task with `run` still true, so a
+  tap made while the page froze is refused instead of landing on the next screen (B7's "taps no longer pile up").
+- `a180570` **H6:** the free-agent list kept one line per name, so in 2016 and 2024 leagues Ast was off screen
+  (name column 157px). It wraps names like the roster (114px, all six number columns in view in every era tried).
+  phone-screens now checks the free-agent list for Ovr to Ast too.
+- `3941194` **H1:** a computer got a share menu instead of a download wherever the browser accepts files in
+  navigator.share (Mac Safari, Windows). The item says a computer downloads; the share sheet is now for phones and
+  tablets only (`touchFirst()`). phone-files: a desktop-sized page with sharing available downloads.
+- `c808a90` **F1:** inside the Claude app, Office said a league "backs up to your Claude account" even at 900,000+
+  characters, which cloudSave skips (the skeptic's one remaining point). It now says the league is too big for that
+  copy and points to the backup file (size from the leagues index).
+- `177155d` **B8:** the item lists "auto-play while switching leagues" among the runner's checks; added
+  `tests/jsc/autoswitch.js` (see B8 above).
+- `b2a7031` **P7:** plain words under the team line.
+- `b6f7fcc` **P10:** an offer running out made an older offer the first on the list, which counted as a new offer and
+  stopped the sim. New offers are now the ones not there when the stretch began.
+
+## Verdicts
+- Done and checked: B2, B6, H4, H2, H3, H5, H7 (back swipe left out, as the item allows: it is optional, iPhone Home
+  Screen apps have no back swipe, and history entries would fight the service worker's navigation handling), H8, H9,
+  H10, H12, P11, P8, P9.
+- Fixed in the review: H1, F1, H6, B7, P10, P3, P7, B8.
+- Still not verifiable here (no iPhone): the wake lock in Safari and inside the Claude app, the 16px no-zoom fix, the
+  sticky pop-up bar, safe areas and Home Screen mode, the share sheet, and real timings.
+
+## Flaky tests seen (not this area's code)
+- `t19` line 17 takes the best player to re-sign with `[0].n`; when his team has nobody to re-sign it throws (failed
+  once in the baseline run, passed on retry; 6 of 6 passed alone).
+- `t31` "release and sign events" signs the cheapest free agent through act("sign"), which returns quietly when
+  `canSignAt` says no; random state. No long sim runs in that step.
+
+## For the merge (review additions)
+- No new slot or emit calls in the review. app.js lines changed in the review, all in this area's code: `giveFile`
+  and the new `touchFirst` (saving), vMore's "Your league" line (saving), the free-agent `playerRows` call (`fit:
+  true`, H6), liveTables' note (P7).
+- **Builder 1, P4:** the long-sim summary now takes playDays' own last-day message, so "Next: the play-in, …" shows
+  after Play to the end of the regular season. P4's Home buttons (`go` `po:day`) go through simGo and play at once.
+  During the play-in (round 0, no series) `PH_poLine` says nothing unless his season is over.
+- **Builder 1, B3:** `tests/jsc/autoswitch.js` starts asserting once `UI.autoN.id` exists.
+- **Builder 3, F4:** `PV` blends `R[t.tid] / 100` with the record; ratings above 80 or below 20 now bend (P3), so a
+  very strong or weak team's blended value moves slightly. Orders by rating alone are unchanged.
+- **Builder 4:** its `emit("render")` (in render(), before the screen is drawn) must stay after this branch's first
+  line `if (UI.simHold) return;`. Its hook opens Season in review only when no sheet is up; the progress sheet is up
+  between steps, so the review opens after the stretch, as intended.
+- Shared tests: `tests/phone-files.mjs` gained a desktop page; `tests/phone-sims.mjs` and `tests/phone-screens.mjs`
+  more checks; `tests/jsc/run.sh` runs autoswitch. LIST in run-all is unchanged by the review.
+

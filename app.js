@@ -174,16 +174,20 @@ function addClass() {
 	else for (let i = 0; i < 75; i++) { const a = clamp(19 + Math.floor(Math.abs(gauss()) * 1.3 + i / 40), 19, 23), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84); G.players.push(genPlayer(o, clamp(o + rnd(4, 20) - (a - 19) * 2, o, 97), a, -2, i + 1, true)); }
 }
 // prev in the sign event is where he was: -1 a free agent, -2 a draft prospect, the same team for a re-signing.
-function sign(p, tid, sal, years) { const prev = p.tid; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; emit("sign", p, tid, sal, years, prev); }
+function sign(p, tid, sal, years) { const prev = p.tid; if (prev === -1 && ocUses(tid, sal)) team(tid).oc = G.season; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; emit("sign", p, tid, sal, years, prev); }
+// Teams short of 13 players take the best free agents who really ask for the minimum (the user's team: at their price
+// to him), or else a new player looking for a job. Anyone asking more goes through free agency like everyone else.
 function fillRosters(includeUser) {
 	for (const t of G.teams) {
 		if (t.tid === G.userTid && !includeUser) continue;
-		let ps = roster(t.tid);
+		const mine = t.tid === G.userTid, price = (p) => (p.ask == null ? MINSAL : mine ? userAsk(p) : p.ask); let ps = roster(t.tid);
 		while (ps.length > RMAX) { const w = ps.sort((a, b) => a.ovr - b.ovr).shift(); w.tid = -1; setAsk(w); }
+		if (ps.length >= 13) continue;
+		const pool = G.players.filter((x) => x.tid === -1 && price(x) <= 1.5).sort((a, b) => b.ovr - a.ovr);
 		while (ps.length < 13) {
-			let p = G.players.filter((x) => x.tid === -1).sort((a, b) => b.ovr - a.ovr)[0];
+			let p = pool.shift();
 			if (!p) { p = genPlayer(rnd(52, 58), 60, rnd(23, 27), -1); G.players.push(p); }
-			sign(p, t.tid, MINSAL, 1); ps.push(p);
+			sign(p, t.tid, Math.max(MINSAL, Math.round(price(p) * 10) / 10), 1); ps.push(p);
 		}
 	}
 }
@@ -730,16 +734,19 @@ function endDraft() {
 	G.picks = G.picks.filter((k) => k.y !== G.season);
 	if (G.draft) { (G.drafts = G.drafts || []).unshift({ s: G.season, p: G.draft.log.slice().reverse().slice(0, 14).map((x) => [x.n, team(x.tid).ab, x.name]) }); G.drafts.length = Math.min(G.drafts.length, 40); }
 	for (const p of prospects()) { if (p.ovr >= 58) { p.tid = -1; p.fresh = G.season; } else p.tid = -9; }
-	G.players = G.players.filter((p) => p.tid !== -9); G.resign = [];
+	G.players = G.players.filter((p) => p.tid !== -9); G.resign = []; const up = [];
 	for (const p of G.players) {
 		if (p.tid === -1) { setAsk(p); continue; }
 		if (p.tid < 0 || p.exp > G.season) continue;
-		setAsk(p); const a = age(p) + 1;
-		if (p.tid === G.userTid) G.resign.push(p.id);
-		else if ((p.ovr >= 70 || (a <= 25 && p.pot >= 74)) && a < 37 && Math.random() < .85 && payroll(p.tid) - p.sal + p.ask <= (hardCap() ? opt("cap") : AIMAX() + (p.ovr >= 88 ? 15 : 0))) sign(p, p.tid, p.ask, p.askY);
+		setAsk(p); if (p.tid === G.userTid) G.resign.push(p.id); else up.push(p);
+	}
+	// Computer teams decide on their best players first, against the salary they already owe next season, so a star
+	// coming off his first contract is kept before lesser players fill the payroll.
+	for (const p of up.sort((a, b) => b.ovr - a.ovr || b.pot - a.pot)) {
+		const a = age(p) + 1;
+		if ((p.ovr >= 70 || (a <= 25 && p.pot >= 74)) && a < 37 && Math.random() < .85 && committed(G.season + 1, p.tid) + p.ask <= (hardCap() ? opt("cap") : AIMAX() + (p.ovr >= 88 ? 15 : 0))) sign(p, p.tid, p.ask, p.askY);
 		else p.tid = -1;
 	}
-	for (let i = 0; i < 3; i++) if (Math.random() < .5) aiTrade();
 	G.phase = G.resign.length ? "resign" : "fa"; G.faDay = 0; UI.tab = "moves"; UI.moves = G.phase === "resign" ? "resign" : "fa";
 }
 function finishResign() { const gone = []; for (const id of G.resign) { const p = byId(id); if (p && p.tid === G.userTid && p.ask != null) { p.tid = -1; p.prevTid = G.userTid; gone.push(p.n); } } if (gone.length) news(`${gone.join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.resign = []; G.phase = "fa"; G.faDay = 0; UI.moves = "fa"; save(); render(); }
@@ -755,14 +762,14 @@ function mood(p) {
 	return { k, why, f, no: !G.god && p.tid === G.userTid && p.ovr >= 86 && prev < .35 && p.id % 3 !== 0 };
 }
 const userAsk = (p) => clamp(Math.round(p.ask * mood(p).k * 10) / 10, MINSAL, MAXSAL);
-const canSign = (tid, p) => { const ask = tid === G.userTid ? userAsk(p) : p.ask; const n = roster(tid).length; return n < RMAX && ((ask <= 1.5 && (!hardCap() || n < 13)) || (capFree() && tid === G.userTid) || (payroll(tid) + ask <= opt("cap") + 1e-9 && !(tid === G.userTid && broke()))); };
+const canSign = (tid, p) => { const ask = tid === G.userTid ? userAsk(p) : p.ask; const n = roster(tid).length; return n < RMAX && ((ask <= 1.5 && (!hardCap() || n < 13)) || (capFree() && tid === G.userTid) || (payroll(tid) + ask <= opt("cap") + 1e-9 && !(tid === G.userTid && broke())) || ocFits(tid, ask)); };
 // What a player asks of the user's team for a contract of y years: his price to you for the length he wants,
 // and 5% more for each year away from it.
 const askFor = (p, y) => clamp(Math.round(userAsk(p) * (1 + .05 * Math.abs((y || p.askY) - p.askY)) * 10) / 10, MINSAL, MAXSAL);
 const capYear = () => (off() ? G.season + 1 : G.season);
 // Salary the user's team owes in season y: everyone whose contract runs through y.
 const committed = (y, tid = G.userTid) => roster(tid).filter((p) => (p.exp || 0) >= y).reduce((s, p) => s + p.sal, 0);
-const canSignAt = (p, y) => { const a = askFor(p, y), n = roster(G.userTid).length; return G.phase !== "resign" && n < RMAX && ((a <= 1.5 && (!hardCap() || n < 13)) || capFree() || (payroll(G.userTid) + a <= opt("cap") + 1e-9 && !broke())); };
+const canSignAt = (p, y) => { const a = askFor(p, y), n = roster(G.userTid).length; return G.phase !== "resign" && n < RMAX && ((a <= 1.5 && (!hardCap() || n < 13)) || capFree() || (payroll(G.userTid) + a <= opt("cap") + 1e-9 && !broke()) || ocFits(G.userTid, a)); };
 const canResignAt = (p, y) => !(hardCap() && !G.noCap && committed(capYear()) + askFor(p, y) > opt("cap") + 1e-9);
 // The contract box on a player's page: what he wants, why, what it does to your cap, and the lengths you can offer.
 function dealBox(p, re) {
@@ -777,12 +784,13 @@ function dealBox(p, re) {
 	else if (ask <= 1.5) fit = `He asks ${money(1.5)} or less, so you can sign him even over the cap.`;
 	else if (broke()) fit = "You are too deep in debt, so the owner will only approve minimum deals.";
 	else if (ask <= room + 1e-9) fit = `You have ${money(room)} of cap room. Signing him at ${money(ask)} leaves ${money(room - ask)}.`;
+	else if (ocFits(G.userTid, ask)) fit = `You are over the cap, but you can still sign him with your over-the-cap signing (one free agent a year for up to ${money(OCX())}). Signing him uses it for this offseason.`;
 	else fit = `You have ${room > .05 ? money(room) + " of" : "no"} cap room and he wants ${money(ask)}, so you are ${money(ask - Math.max(0, room))} short. Make room by trading or releasing players with salary, or wait for his price to drop.`;
 	const btn = (y) => { const a = askFor(p, y), ok = re ? canResignAt(p, y) : canSignAt(p, y); return `<button class="btn ${y === y0 ? "go" : "alt"}" style="flex:1 1 40%" data-a="${re ? "resign" : "sign"}" data-id="${p.id}" data-y="${y}" ${ok ? "" : "disabled"}>${y} yr${y > 1 ? "s" : ""} · ${money(a)}</button>`; };
 	return `<section><h2 class="d">${re ? "His contract is up" : "What he wants"}</h2>
 	<div class="kv"><div><b>${money(ask)}</b><span>a year</span></div><div><b>${y0} yr${y0 > 1 ? "s" : ""}</b><span>wanted</span></div><div><b>${money(ask * y0)}</b><span>in total</span></div></div>
 	<div class="list"><div><span>Market value <span class="sub">what other teams would pay</span></span><b>${money(p.ask)}</b></div>${m.f.map(([t, d]) => `<div><span>He ${esc(t)}</span><b class="${d > 0 ? "bad" : "good"}">${pctx(d)}</b></div>`).join("")}<div><span><b>His price to you</b></span><b>${money(ask)}</b></div></div>
-	<p class="note">${esc(fit)}${re ? "" : ` ${others ? `${others} other team${others === 1 ? " has" : "s have"} room for him right now.` : "No other team has room for him right now."}${G.phase === "fa" && p.ask > MINSAL ? " His price drops about 1.5% a day while he is unsigned." : ""}`}</p>
+	<p class="note">${esc(fit)}${re ? "" : ` ${others ? `${others} other team${others === 1 ? "" : "s"} could sign him right now.` : "No other team could sign him right now."}${G.phase === "fa" && p.ask > MINSAL ? (p.ask > Math.max(bestRoom(), OCX()) + 1e-9 ? " No team can pay that much right now, so his price drops about 8% a day until one can." : " His price drops about 1.5% a day while he is unsigned.") : ""}`}</p>
 	<p class="note"><b>Offer a contract.</b> He wants ${y0} year${y0 > 1 ? "s" : ""}, through ${seasonName(cy + y0 - 1)}; other lengths cost 5% more for each year of difference.</p>
 	<div class="row" style="flex-wrap:wrap">${[1, 2, 3, 4].slice(0, yMax).map(btn).join("")}</div>
 	${agentHtml(p, re)}
@@ -908,17 +916,64 @@ function closeBooks() {
 /* Free agency runs for FA_DAYS days before the season. Other teams sign players as the days pass, better players first,
    and anyone still unsigned gets a little cheaper each day. */
 const FA_DAYS = 30;
+/* Over-the-cap signing: once each offseason, a team over the cap (the user's too) may still sign one free agent for up
+   to a tenth of the cap ($8M with an $80M cap). t.oc = the season whose offseason it was used in; missing = not used.
+   Not in hard-cap leagues. sign() marks it when a free-agent signing takes a team over the cap. */
+const OCX = () => Math.round(opt("cap") * 10) / 100;
+const ocLeft = (tid) => off() && !hardCap() && !(capFree() && tid === G.userTid) && team(tid).oc !== G.season;
+const ocFits = (tid, ask) => ask <= OCX() + 1e-9 && ocLeft(tid) && !(tid === G.userTid && broke());
+const ocUses = (tid, sal) => sal > 1.5 + 1e-9 && ocLeft(tid) && payroll(tid) + sal > opt("cap") + 1e-9;
+// The most any team could pay a free agent right now: its cap room, or its over-the-cap signing.
+const bestRoom = () => G.teams.reduce((m, t) => Math.max(m, opt("cap") - payroll(t.tid), ocLeft(t.tid) ? OCX() : 0), 1.5);
+// Unsigned players get a little cheaper each day; one asking more than any team can pay comes down faster, to what the
+// best-placed team could pay (never below the over-the-cap amount this way), so he can still get a real contract.
+const DROP = .985, DROPF = .92;
+// Who a full computer team would let go to make room for a clearly better free agent: its lowest-rated player on a small deal.
+const cutFor = (tid, p) => { const c = roster(tid).filter((x) => x.sal <= 3).sort((a, b) => a.ovr - b.ovr || a.sal - b.sal)[0]; return c && p.ovr >= c.ovr + 6 ? c : null; };
+// Whether a computer team goes after a free agent: it can pay him (cap room, a minimum deal or its over-the-cap signing)
+// and has a spot for him, or he is better than the player it would let go. During the 30 days a team keeps its
+// over-the-cap signing for a better player still on the market (hold = the best rating still asking more than it covers).
+function aiWants(t, p, hold) {
+	if (t.tid === G.userTid) return false;
+	const ps = roster(t.tid), ask = p.ask, cap = opt("cap");
+	if (ps.length < RMAX) { if (!canSign(t.tid, p) || !(ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3)) return false; return !(hold && ask > 1.5 && payroll(t.tid) + ask > cap + 1e-9 && p.ovr < hold - 4); }
+	const c = cutFor(t.tid, p); if (!c) return false;
+	const pay = payroll(t.tid) - c.sal; if ((ask <= 1.5 && !hardCap()) || pay + ask <= cap + 1e-9) return true;
+	return ocFits(t.tid, ask) && !(hold && p.ovr < hold - 4);
+}
+// Sign a free agent to a computer team (letting its worst cheap player go first if the roster is full), with a news line
+// for good players and for the user's former players.
+function aiSign(t, p, line) {
+	if (roster(t.tid).length >= RMAX) { const c = cutFor(t.tid, p); if (c) { c.tid = -1; setAsk(c); } }
+	const was = p.prevTid === G.userTid, sal = Math.round(p.ask * 10) / 10, oc = ocUses(t.tid, sal) ? ", their over-the-cap signing" : "";
+	if (p.ovr >= line || was) news(`${was ? "Your former player " : ""}${p.n} signs with the ${t.name} (${money(sal)} a year for ${p.askY} year${p.askY > 1 ? "s" : ""}${oc}).`);
+	sign(p, t.tid, sal, p.askY);
+}
+// Good free agents lean toward winning teams; everyone else goes where there is the most room on the roster.
+function aiPickTeam(c, p) {
+	if (p.ovr >= 75) { const w = c.map((x) => Math.pow(.25 + pct(x), 1.5)); let r = Math.random() * w.reduce((a, b) => a + b, 0), i = 0; while ((r -= w[i]) > 0 && i < c.length - 1) i++; return c[i]; }
+	return c.sort((a, b) => roster(a.tid).length - roster(b.tid).length || Math.random() - .5)[0];
+}
+// The over-the-cap signing in plain words, on the free-agent list and the cap sheet.
+function ocNote() {
+	if (hardCap() || capFree() || !G.teams.length) return "";
+	const used = off() && team(G.userTid).oc === G.season;
+	return `<p class="note"><b>Over-the-cap signing:</b> once each offseason you may sign one free agent for up to ${money(OCX())} a year even when you are over the cap. ${!off() ? "It opens again after the season." : used ? "Already used this offseason; it comes back next summer." : "Not used yet this offseason."}</p>`;
+}
+addSlot("fa-top", () => (G.phase === "fa" || G.phase === "draft" ? (ocNote() ? `<section>${ocNote()}</section>` : "") : ""));
+addSlot("cap-bottom", () => ocNote());
+// Saves from before the over-the-cap signing have no t.oc, which means not used. Anything else that is not a season goes.
+MIGRATIONS.push((g) => { for (const t of g.teams || []) if (t.oc != null && !Number.isFinite(t.oc)) delete t.oc; });
+function faDrop(p, best) { if (p.ask <= MINSAL) return; const x = Math.round(p.ask * DROP * 100) / 100; p.ask = Math.max(MINSAL, p.ask > best + 1e-9 ? Math.min(x, Math.max(best, OCX(), Math.round(p.ask * DROPF * 100) / 100)) : x); }
 function aiFreeAgencyDay() {
-	for (const p of G.players.filter((x) => x.tid === -1).sort((a, b) => b.ovr - a.ovr)) {
-		if (Math.random() > (p.ovr >= 85 ? .35 : p.ovr >= 78 ? .22 : p.ovr >= 70 ? .12 : .05)) continue;
-		const c = G.teams.filter((t) => { if (t.tid === G.userTid || !canSign(t.tid, p)) return false; const ps = roster(t.tid); return ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3; });
-		if (!c.length) continue;
-		let t; if (p.ovr >= 75) { const w = c.map((x) => Math.pow(.25 + pct(x), 1.5)); let r = Math.random() * w.reduce((a, b) => a + b, 0), i = 0; while ((r -= w[i]) > 0 && i < c.length - 1) i++; t = c[i]; } else t = c.sort((a, b) => roster(a.tid).length - roster(b.tid).length || Math.random() - .5)[0];
-		const was = p.prevTid === G.userTid;
-		if (p.ovr >= 76 || was) news(`${was ? "Your former player " : ""}${p.n} signs with the ${t.name} (${money(p.ask)} a year for ${p.askY} year${p.askY > 1 ? "s" : ""}).`);
-		sign(p, t.tid, Math.round(p.ask * 10) / 10, p.askY);
+	const fas = G.players.filter((x) => x.tid === -1).sort((a, b) => b.ovr - a.ovr), cover = Math.max(OCX(), 1.5);
+	for (const p of fas) {
+		if (p.tid !== -1 || Math.random() > (p.ovr >= 85 ? .35 : p.ovr >= 78 ? .22 : p.ovr >= 70 ? .12 : .05)) continue;
+		const hold = (fas.find((q) => q.tid === -1 && q.ovr >= 80 && q.ask > cover + 1e-9) || {}).ovr || 0;
+		const c = G.teams.filter((t) => aiWants(t, p, hold));
+		if (c.length) aiSign(aiPickTeam(c, p), p, 76);
 	}
-	for (const p of G.players) if (p.tid === -1 && p.ask > MINSAL) p.ask = Math.max(MINSAL, Math.round(p.ask * .985 * 100) / 100);
+	{ const best = bestRoom(); for (const p of G.players) if (p.tid === -1 && p.ask > MINSAL) faDrop(p, best); }
 	emit("faDay", G.faDay || 0);
 }
 function faAdvance(n) {
@@ -947,12 +1002,9 @@ function aiFreeAgency() {
 	for (let round = 0; round < 5; round++) {
 		const fas = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr);
 		for (const p of fas) {
-			const c = G.teams.filter((t) => { if (t.tid === G.userTid || !canSign(t.tid, p)) return false; const ps = roster(t.tid); return ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3; });
-			if (!c.length) continue;
-			// Good free agents lean toward winning teams that can afford them; everyone else goes where there is a roster spot.
-			let t; if (p.ovr >= 75) { const w = c.map((x) => Math.pow(.25 + pct(x), 1.5)); let r = Math.random() * w.reduce((a, b) => a + b, 0), i = 0; while ((r -= w[i]) > 0 && i < c.length - 1) i++; t = c[i]; } else t = c.sort((a, b) => roster(a.tid).length - roster(b.tid).length || Math.random() - .5)[0];
-			if (p.ovr >= 80) news(`${p.n} signs with the ${t.name} (${money(p.ask)} a year).`);
-			sign(p, t.tid, p.ask, p.askY);
+			if (p.tid !== -1) continue;
+			const c = G.teams.filter((t) => aiWants(t, p, 0));
+			if (c.length) aiSign(aiPickTeam(c, p), p, 80);
 		}
 		for (const p of G.players) if (p.tid === -1) p.ask = Math.max(MINSAL, Math.round(p.ask * 7.5) / 10);
 	}
@@ -1001,7 +1053,8 @@ function develop() {
 }
 function startSeason() {
 	const bad = rosterProblem(); if (bad) return toast(bad);
-	aiFreeAgency(); fillRosters(false); if (G.devSkip) delete G.devSkip; else develop(); G.season++; delete G.faDay; for (const p of G.players) delete p.prevTid;
+	aiFreeAgency(); fillRosters(false); for (let i = 0; i < 3; i++) if (Math.random() < .5) aiTrade();
+	if (G.devSkip) delete G.devSkip; else develop(); G.season++; delete G.faDay; for (const p of G.players) delete p.prevTid;
 	const fa = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr); const keep = new Set(fa.slice(0, 60).map((p) => p.id));
 	G.players = G.players.filter((p) => p.tid >= 0 || keep.has(p.id));
 	G.phase = "regular";
@@ -1124,7 +1177,18 @@ function autoSeason() {
 	if (G.fired) return;
 	if (G.phase === "draft") simDraft(false);
 	if (G.phase === "resign") { for (const id of G.resign.slice()) { const p = byId(id); if (p && p.tid === G.userTid && p.ask != null && !mood(p).no && (p.ovr >= 70 || (age(p) + 1 <= 25 && p.pot >= 74)) && age(p) + 1 < 37) sign(p, G.userTid, userAsk(p), p.askY); } finishResign(); }
-	if (G.phase === "fa") { fillRosters(true); for (let i = G.faDay || 0; i < FA_DAYS; i++) aiFreeAgencyDay(); startSeason(); }
+	if (G.phase === "fa") { autoMine(); for (let i = G.faDay || 0; i < FA_DAYS; i++) aiFreeAgencyDay(); autoMine(); startSeason(); }
+}
+// Auto-play's free agency for the user's team, by the same rules as a person: the best free agents whose price to you
+// fits (cap room, the over-the-cap signing, or a minimum deal), then players asking the minimum up to 13.
+function autoMine() {
+	const tid = G.userTid;
+	for (const p of G.players.filter((x) => x.tid === -1).sort((a, b) => b.ovr - a.ovr)) {
+		const ps = roster(tid); if (ps.length >= RMAX) break;
+		if (!((ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3) && canSignAt(p, p.askY))) continue;
+		sign(p, tid, askFor(p, p.askY), p.askY); if (!G.auto) G.order.push(p.id); if (p.sal > 1.5) news(`You sign ${p.n} for ${money(p.sal)} a year.`);
+	}
+	fillRosters(true);
 }
 function autoPlay(n) { UI.autoN = { n, i: 0 }; const step = () => { const a = UI.autoN; if (!a) return; if (G.fired || a.i >= a.n) { UI.autoN = null; return render(); } autoSeason(); a.i++; UI.tab = "more"; toast(G.fired ? "Stopped: you were fired." : `Simulated ${a.i} of ${a.n} season${a.n > 1 ? "s" : ""}.`); setTimeout(step, 40); }; step(); }
 

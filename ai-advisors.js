@@ -11,6 +11,8 @@
      C4  tradefind      "Find me a trade" at the top of Moves > Trade
      C17 pregame        "Tonight" on Home and the Play sheet: scouting report and a plan tested in practice games
      C21 timeout        "Ask your assistant coach" while a coached game is stopped
+     C14 locker         "Locker room" on Home: messages from players the game has flagged
+     C23 owner          "Meet the owner" in Office
    NOTES-pending/advisors.md has the details: facts, checks, slots, tests. */
 
 /* ---------- shared helpers ---------- */
@@ -614,5 +616,174 @@ addSlot("coach-pause", (C) => {
 	return `<div class="adv adv-coach">${aiBox(key, { btn: "Ask your assistant coach", about: "", wait: "Your assistant is checking the box score…", by: "Your assistant's view. Nothing changes until you tap; the game decides what happens.", show: (r) => AD_toShow(key, r) })}</div>`;
 });
 
+/* ---------- C14 locker: messages from players the game has flagged ----------
+   Home gets a "Locker room" card (slot home-top) only when the game's own rules flag someone, up to four players, one
+   reason each, in this order: a star who won't re-sign (mood(p).no, in his contract's last half-season or at
+   re-signing), wanted more minutes (mood(p).f), an injury of 5+ games, a 4+ point swing in the development report (first
+   two weeks of the season), a contract year (70+ overall, second half of the season), your new draft pick, a player you
+   let go (free agency). Names and the game's reason come first; "Read their messages" writes them all in one call
+   ({ messages: [{ id, text }] }); the game keeps only ids it sent, one message each, cut to 400 characters. Each name
+   opens one at a time with the game's own reply buttons, which work with or without Claude: playing time (p.pt, the
+   same chips as the player page), the trading-block search ("Shop what I send"), his page, or just an answer. A player
+   writes about the same thing at most once every three weeks: the cooldowns are kept in KEEP (kind adv-locker, key cd)
+   so a reload does not bring the same messages straight back. Key: locker:<season>:<week>:<player ids and reasons>. */
+const AD_LK = { cd: {}, ready: false, id: null, open: null, ans: {}, batch: {} };
+// A day count that runs on through the playoffs and the offseason, for the three-week cooldown.
+function AD_lkT() { return (G.season - (G.start || G.season)) * 400 + (G.phase === "regular" ? G.day : G.phase === "playoffs" ? 200 + ((G.po && G.po.pd) || 0) : G.phase === "draft" ? 260 : G.phase === "resign" ? 270 : 280 + (G.faDay || 0)); }
+const AD_lkWeek = () => `${G.season}${G.phase === "regular" ? "r" + Math.floor(G.day / 7) : G.phase === "playoffs" ? "p" + ((G.po && G.po.round) || 0) : G.phase === "fa" ? "f" + Math.floor((G.faDay || 0) / 7) : G.phase}`;
+// Read the kept cooldowns once per league; writes wait until that read is back (so they never overwrite it).
+function AD_lkLoad() {
+	if (!G || AD_LK.id === G.id) return; AD_LK.id = G.id; AD_LK.ready = false; AD_LK.cd = {}; AD_LK.ans = {}; AD_LK.open = null; AD_LK.batch = {};
+	const id = G.id;
+	Promise.resolve(KEEP.get("adv-locker", "cd")).then((v) => { if (!G || G.id !== id) return; AD_LK.cd = Object.assign(v && typeof v === "object" ? v : {}, AD_LK.cd); AD_LK.ready = true; AD_lkSave(); }).catch((e) => { AD_LK.ready = true; featureFailed("advisors locker keep", e); });
+}
+function AD_lkSave() {
+	if (!AD_LK.ready || !G) return; const now = AD_lkT();
+	for (const k of Object.keys(AD_LK.cd)) if (now - AD_LK.cd[k].t > 60 || now < AD_LK.cd[k].t) delete AD_LK.cd[k];
+	Promise.resolve(KEEP.put("adv-locker", "cd", AD_LK.cd)).catch((e) => featureFailed("advisors locker keep", e));
+}
+on("load", () => { AD_LK.id = null; AD_lkLoad(); });
+const AD_lkCool = (pid, trig) => { AD_LK.cd[pid + ":" + trig] = AD_LK.cd[pid + ":" + trig] || { t: AD_lkT(), wk: AD_lkWeek() }; };
+function AD_lkFlags() {
+	AD_lkLoad();
+	const me = AD_me(), out = [], seen = new Set(), wk = AD_lkWeek(), now = AD_lkT();
+	const add = (p, trig, why) => { if (seen.has(p.id) || out.length >= 4) return; const c = AD_LK.cd[p.id + ":" + trig]; if (c && now - c.t < 21 && now >= c.t && c.wk !== wk) return; seen.add(p.id); out.push({ p, trig, why }); };
+	const ros = roster(me).sort((a, b) => b.ovr - a.ovr), reg = G.phase === "regular", half = reg && G.day >= G.sched.length / 2;
+	for (const p of ros) if ((G.phase === "resign" && p.ask != null) || (half && p.exp === G.season)) { if (mood(p).no) add(p, "wont", "won't re-sign: he wants to play for a winner"); }
+	for (const p of ros) if (mood(p).f.some(([w]) => /more minutes/.test(w))) { const st = p.ls && p.ls[0] ? p.ls : p.s; add(p, "minutes", `wants more minutes: ${f1(st[1] / Math.max(1, st[0]))} a game${st === p.ls && reg ? " last season" : ""}`); }
+	if (reg || G.phase === "playoffs") for (const p of ros) if ((p.inj || 0) >= 5) add(p, "inj", `out about ${p.inj} games (${p.injN || "injured"})`);
+	if (G.prog && reg && G.season === G.prog.s && G.day < 14) for (const p of ros) { const r = progRow(p); if (r && Math.abs(r[2] - r[1]) >= 4) add(p, r[2] > r[1] ? "devup" : "devdown", `his overall went ${r[2] > r[1] ? "up" : "down"} from ${r[1]} to ${r[2]} in the development report${(r[8] || []).length ? ` (${r[8].join(", ")})` : ""}`); }
+	if (half) for (const p of ros) if (p.exp === G.season && p.ovr >= 70) add(p, "contract", `in the last year of his contract (${money(p.sal)} a year)`);
+	if (off()) for (const p of ros) if (p.mine && p.fresh === G.season) add(p, "pick", "your new draft pick");
+	if (G.phase === "fa") for (const p of G.players.filter((x) => x.tid === -1 && x.prevTid === me && x.ovr >= 60).sort((a, b) => b.ovr - a.ovr)) add(p, "gone", "you let him go in free agency");
+	return out;
+}
+const AD_lkKey = (fl) => `locker:${G.season}:${AD_lkWeek()}:${fl.map((f) => f.p.id + f.trig).join(".")}`;
+const AD_PT = { "-1": "Fewer minutes", 0: "Coach decides", 1: "More minutes" };
+AIF.locker = (key) => {
+	const fl = AD_lkFlags(); if (!fl.length || AD_lkKey(fl) !== key) return null;
+	const me = AD_me(), lineup = sortRoster(me);
+	return { ...AD_teamFacts(), players: fl.map(({ p, trig, why }) => {
+		const st = p.ls && p.ls[0] && (off() || !p.s[0]) ? p.ls : p.s, gp = st && st[0], mine = p.tid === me;
+		const games = gameLog(p.id).slice(0, 3).map(({ gm, side, r }) => `${r[2]} pts ${r[3]} reb ${r[4]} ast in ${r[1]} min ${side === 0 ? "vs" : "at"} ${team(side === 0 ? gm.a : gm.h).ab}`);
+		return { id: p.id, n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, ...(mine ? { sal: p.sal, exp: p.exp } : {}), why, wontResign: trig === "wont",
+			...(gp ? { mpg: AD_r1(st[1] / gp), ppg: AD_r1(st[2] / gp) } : {}), slot: mine ? lineup.indexOf(p) + 1 : null, pt: mine ? AD_PT[p.pt || 0] : "not on your team",
+			mood: mine ? mood(p).f.map(([w]) => w) : [], games, style: styleOf(p).map(([l]) => l) };
+	}) };
+};
+// Claude's messages, checked: only players in this batch, one each, cut to 400 characters.
+function AD_lkMsgs(key) {
+	const r = AI[key], fl = AD_LK.batch[key]; if (!r || r.st !== "done" || !fl) return null;
+	const ids = new Set(fl.map((f) => f.p.id)), out = {};
+	for (const m of (r.data && Array.isArray(r.data.messages) ? r.data.messages : [])) { const id = Number(m && m.id); if (ids.has(id) && !out[id] && typeof m.text === "string" && m.text.trim()) out[id] = AD_cut(m.text, 400); }
+	return out;
+}
+const AD_LKB = {
+	wont: [["shop", "See what teams would give"], ["page", "Open his page"], ["ok", "Understood"]],
+	minutes: [["more", "Give him more minutes"], ["keep", "Keep his role"], ["shop", "See what teams would give"]],
+	inj: [["ok", "Wish him a quick recovery"], ["page", "Open his page"]],
+	devup: [["more", "Give him more minutes"], ["keep", "Keep his role"]],
+	devdown: [["less", "Give him fewer minutes"], ["keep", "Keep his role"]],
+	contract: [["keep", "Keep his role"], ["shop", "See what teams would give"]],
+	pick: [["more", "Promise him minutes"], ["coach", "Let the coach decide"]],
+	gone: [["page", "Open his page"], ["ok", "Wish him well"]],
+};
+// The game's own reply buttons for one player, only the ones that can work right now.
+function AD_lkBtns(p, trig) {
+	const mine = p.tid === AD_me();
+	return (AD_LKB[trig] || []).filter(([k]) => (k === "shop" ? mine && !tradeShut() && AD_live(p) : ["more", "less", "coach"].includes(k) ? mine : true));
+}
+ACTS.adlkopen = (d) => { const id = +d.id; AD_LK.open = AD_LK.open === id ? -1 : id; };
+ACTS.adlk = (d) => {
+	const p = byId(+d.id), trig = d.t, b = p && (AD_LKB[trig] || []).find(([k]) => k === d.k); if (!p || !b) return;
+	AD_LK.ans[p.id + ":" + trig] = b[1]; AD_lkCool(p.id, trig); AD_lkSave();
+	const pt = { more: 1, less: -1, coach: 0 }[d.k];
+	if (pt != null && p.tid === AD_me()) { p.pt = pt; save(); toast(`${p.n}: playing time set to ${AD_PT[pt]}.`); return false; }
+	if (d.k === "keep") { toast(`You kept ${p.n}'s role as it is.`); return false; }
+	if (d.k === "page") { UI.sheet = { k: "player", id: p.id }; return; }
+	if (d.k === "shop" && p.tid === AD_me() && !tradeShut()) {
+		UI.tradeA = [p.id]; UI.tradePA = []; UI.tradeB = []; UI.tradePB = []; UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null;
+		act("shop", {}, null); window.scrollTo(0, 0); return false;
+	}
+};
+addSlot("home-top", () => {
+	if (!G) return "";
+	const fl = AD_lkFlags(); if (!fl.length) return "";
+	const key = AD_lkKey(fl); AD_LK.batch[key] = fl; if (AD_LK.lastKey !== key) { AD_LK.lastKey = key; AD_LK.open = null; }
+	const msgs = AD_lkMsgs(key);
+	if (msgs && AD_LK.open == null) AD_LK.open = (fl.find((f) => msgs[f.p.id]) || fl[0]).p.id;
+	const rows = fl.map(({ p, trig, why }) => {
+		const open = AD_LK.open === p.id, ans = AD_LK.ans[p.id + ":" + trig], msg = msgs && msgs[p.id];
+		return `<div class="adlk"><div class="adlkrow"><span><button class="linkbtn" data-a="player" data-id="${p.id}">${esc(p.n)}</button><span class="sub">${esc(why)}</span></span><button class="btn alt adlkbtn" data-a="adlkopen" data-id="${p.id}" aria-expanded="${open}">${open ? "Close" : msg ? "Read" : "Reply"}</button></div>
+		${open ? `<div class="adlkmsg">${msg ? `<p>${esc(msg)}</p><p class="note">Written by Claude in his voice, from the game's reason.</p>` : msgs ? AD_note("No message from him this time.") : ""}${ans ? AD_note(`You answered: ${esc(ans)}.`) : `<div class="adbtns">${AD_lkBtns(p, trig).map(([k, l]) => `<button class="btn alt" data-a="adlk" data-id="${p.id}" data-t="${trig}" data-k="${k}">${esc(l)}</button>`).join("")}</div>`}</div>` : ""}</div>`;
+	}).join("");
+	return `<section class="adv"><h2 class="d">Locker room</h2><p class="note">${fl.length === 1 ? "One player wants a word." : `${fl.length} players want a word.`}</p>${rows}
+	${aiBox(key, { btn: "Read their messages", about: "Sends each player's reason and numbers to Claude, which writes his message in his voice. Your answers are the game's buttons and work without it.", wait: "They're writing…", by: "Written by Claude from the game's reasons.", show: (r) => (AD_lkMsgs(key) && Object.keys(AD_lkMsgs(key)).length ? AD_note("Their messages are in. Open a name to read his.") : AD_unusable(key, "Those messages didn't fit, so the game left them out.")) })}</section>`;
+});
+addSlot("ai-actions", (key, r) => {
+	if (/^locker:/.test(key) && r && r.st === "done" && AD_LK.batch[key]) { const m = AD_lkMsgs(key) || {}; let n = 0; for (const f of AD_LK.batch[key]) if (m[f.p.id] && !AD_LK.cd[f.p.id + ":" + f.trig]) { AD_lkCool(f.p.id, f.trig); n++; } if (n) AD_lkSave(); }
+	return "";
+});
+
+/* ---------- C23 owner: meet the owner ----------
+   Office, right above the owner's section (slot office-top). A season review in the offseason (after ownerReview), a
+   check-in during the season, and a meeting the owner asks for when the game sees an event: you traded away an 85+
+   player (the trade hook; memory only, for two weeks), the team is in debt (broke()), or payroll is over the luxury tax
+   line. Prose, streamed. Facts are the owner's Winning, Playoffs and Money scores, his mood label, the job rule, recent
+   seasons, the books, ticket price against the fair price, the crowd, budgets, market, and goals the game picks from his
+   lowest scores (or builder 3's owner goals when G.owner.goals exists). Three answer buttons close the meeting and change
+   nothing. Keys: owner:<season>:review, owner:<season>:<phase>:<month>, owner:<season>:evt-<event>. */
+const AD_OW = { evt: null, ans: {} };
+on("load", () => { AD_OW.evt = null; AD_OW.ans = {}; });
+on("trade", (e) => { if (!G || !e || !e.user) return; const star = (e.toB || []).map(byId).filter((p) => p && p.ovr >= 85).sort((a, b) => b.ovr - a.ovr)[0]; if (star) AD_OW.evt = { id: star.id, n: star.n, ovr: star.ovr, s: G.season, t: AD_lkT() }; });
+function AD_owEvent() {
+	const e = AD_OW.evt, me = AD_me(), pay = payroll(me), tax = TAXL();
+	if (e && e.s === G.season && AD_lkT() - e.t <= 14) return { key: "star" + e.id, line: `The owner wants to talk about trading away ${e.n}.`, topic: `you traded away ${e.n}, a player rated ${e.ovr}` };
+	if (broke()) return { key: "debt", line: "The owner wants to talk about the team's debt.", topic: `the team is ${money(-G.fin.cash)} in debt, so only minimum contracts are allowed until that changes` };
+	if (tax < 1e8 && pay > tax) return { key: "tax", line: "The owner wants to talk about your payroll.", topic: `payroll is ${money(pay)}, ${money(pay - tax)} over the luxury tax line, which costs about ${money(1.5 * (pay - tax))} in tax after the season` };
+	return null;
+}
+const AD_owKey = () => { const ev = AD_owEvent(); return ev ? `owner:${G.season}:evt-${ev.key}` : off() && G.owner.yrs > 0 ? `owner:${G.season}:review` : `owner:${G.season}:${G.phase}:${Math.floor((G.day || 0) / 30)}`; };
+const AD_owLabel = (tot) => (tot < -2.5 ? "Furious" : tot < -1.5 ? "Losing patience" : tot < 0 ? "Wants to see more" : tot < 1.5 ? "Satisfied" : "Thrilled");
+const AD_RES = ["missed the playoffs", "lost in the first round", "lost in the conference semifinals", "lost in the conference finals", "lost in the Finals", "won the title"];
+// Next season's goals: builder 3's owner goals when there are any, otherwise from the owner's two lowest scores.
+function AD_ownerGoals() {
+	const o = G.owner; if (Array.isArray(o.goals) && o.goals.length) return o.goals.map((g) => String((g && (g.t || g.text || g.label)) || g)).slice(0, 3);
+	const t = team(AD_me()), last = (t.hist || [])[(t.hist || []).length - 1], h = G.fin.hist[0], tax = TAXL(), out = [];
+	for (const [k] of [["w", o.w], ["p", o.p], ["m", o.m]].sort((a, b) => a[1] - b[1]).slice(0, 2)) {
+		if (k === "w") out.push(!last || last[1] < last[2] ? "a winning record" : "win more games than last season");
+		else if (k === "p") out.push(!last || !last[3] ? "make the playoffs" : last[3] >= 4 ? "get back to the Finals" : "go at least one round further in the playoffs");
+		else out.push(broke() ? "get the team out of debt" : tax < 1e8 && payroll(AD_me()) > tax ? "get under the luxury tax line" : h && h.rev < h.exp ? "bring in more money than the team spends" : "keep making money");
+	}
+	return out;
+}
+AIF.owner = (key) => {
+	if (!G.owner || key !== AD_owKey()) return null;
+	const o = G.owner, tot = o.w + o.p + o.m, t = team(AD_me()), ev = AD_owEvent(), f = G.fin, tax = TAXL(), mk = market();
+	const rule = G.god ? "Commissioner mode is on, so the general manager can't be fired." : `The general manager cannot be fired in his first three seasons (${o.yrs} done so far). After that he is fired at a season review if the total falls below -2.5; below -1.5 the owner's patience is running out.`;
+	return { meeting: ev ? "the owner asked for this meeting" : /:review$/.test(key) ? "the season review" : "a check-in during the season", topic: ev ? ev.topic : "",
+		team: tFull(t), season: seasonName(G.season), when: nowText(), w: t.w, l: t.l, res: G.ures || "",
+		owner: { w: AD_r1(o.w), p: AD_r1(o.p), m: AD_r1(o.m), total: AD_r1(tot), label: AD_owLabel(tot), yrs: o.yrs }, rule,
+		seasons: (t.hist || []).slice(-3).reverse().map((x) => ({ s: seasonName(x[0]), w: x[1], l: x[2], res: AD_RES[x[3]] || "" })),
+		books: (f.hist || []).slice(0, 3).map((x) => ({ s: seasonName(x.s), rev: AD_r1(x.rev), exp: AD_r1(x.exp), tax: AD_r1(x.tax || 0), cash: AD_r1(x.cash) })),
+		cash: AD_r1(f.cash), broke: broke(), pay: AD_r1(payroll(t.tid)), cap: opt("cap"), tax: tax < 1e8 ? tax : 0,
+		price: f.price, fair: fairPrice(), crowd: f.cur && f.cur.hg ? Math.round(f.cur.att / f.cur.hg) : 0,
+		budgets: ["Coaching", "Medical staff", "Arena"].map((n, i) => ({ n, lv: f.lv[i] })), market: mk < .8 ? "small" : mk >= 1.3 ? "big" : "average", goals: AD_ownerGoals() };
+};
+const AD_OWA = [["later", "We're building for later"], ["now", "We're going for it now"], ["money", "I'll fix the money"]];
+ACTS.adow = (d) => { const a = AD_OWA.find((x) => x[0] === d.v); if (a) AD_OW.ans[d.k] = a[1]; };
+// The owner's words; the closing line with his goals stands out.
+const AD_owShow = (r) => String(r.text || "").split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => (/^what i expect/i.test(x) ? `<p><strong>${esc(x)}</strong></p>` : `<p>${esc(x)}</p>`)).join("");
+addSlot("office-top", () => {
+	if (!G || !G.owner) return "";
+	const ev = AD_owEvent(), key = AD_owKey(), review = /:review$/.test(key);
+	return `<section class="adv"><h2 class="d">Meet the owner</h2>${ev ? `<p class="bad"><b>${esc(ev.line)}</b></p>` : ""}${aiBox(key, { btn: ev ? "Meet with the owner" : review ? "Hear his season review" : "Meet with the owner", about: "Sends his Winning, Playoffs and Money scores, your results and the books to Claude, which speaks as the owner. His scores and your job are decided by the game.", wait: "The owner is on his way…", by: "Claude speaking as the owner. His scores are the game's; his words don't change them.", show: AD_owShow })}</section>`;
+});
+addSlot("ai-actions", (key) => {
+	if (!/^owner:/.test(key)) return "";
+	const a = AD_OW.ans[key];
+	return a ? AD_note(`You told him: "${esc(a)}." Nothing in your league changed; your results will do the rest of the talking.`) : `<div class="adbtns">${AD_OWA.map(([k, l]) => `<button class="btn alt" data-a="adow" data-k="${esc(key)}" data-v="${k}">${esc(l)}</button>`).join("")}</div>${AD_note("Your answer ends the meeting. It doesn't change his scores.")}`;
+});
+
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck };
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals };

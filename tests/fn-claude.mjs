@@ -225,7 +225,7 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 		for (const x of s.anyOf || []) bad.push(...schemaOk(x, path + "|"));
 		return bad;
 	};
-	for (const k of ["compare", "tradefind", "pregame", "timeout"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
+	for (const k of ["compare", "tradefind", "pregame", "timeout", "locker"]) check(`${k}: schema keeps to structured outputs`, !!fn.KINDS[k].schema && !schemaOk(fn.KINDS[k].schema).length, schemaOk(fn.KINDS[k].schema));
 
 	check("compare: medium effort, pick is first / second / even", fn.settings("compare").effort === "medium" && fn.KINDS.compare.schema.properties.pick.enum.join() === "first,second,even", fn.settings("compare").effort);
 	reply = { text: JSON.stringify({ pick: "even", headline: "Close.", reasons: ["One.", "Two.", "Three."] }) };
@@ -255,6 +255,17 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	r = await call("timeout", { why: "End of the first quarter.", clock: "end of the first quarter", us: { name: "Houston Rockets", pts: 27, q: [27], to: 6, c: { pace: 0, off: "in", def: "norm", auto: true }, pl: [{ k: 0, n: "A Guard", on: true, min: 12, pts: 9, pf: 2, en: 0.85, ftp: 86, ovr: 93 }] }, them: { name: "Brooklyn Nets", pts: 21, run: 8, pl: [] }, notes: ["Rim protection: they rank 29th."], plays: ["Q1 0:08 BKN: a three (21-27)"] });
 	check("timeout: one JSON reply with the changes", r.json && r.json.data && r.json.data.def === "pack" && r.json.data.subs[0].in === 7 && !last().stream, r);
 	check("timeout: players with numbers, energy and fouls, the run and the plays in the prompt; the engine's rules in the system prompt", /#0 A Guard ON FLOOR, 12 min/.test(last().messages[0].content) && /energy 0.85/.test(last().messages[0].content) && /on a 8-0 run/.test(last().messages[0].content) && /BKN: a three/.test(last().messages[0].content) && /Six fouls and a player is out/.test(last().system) && /about 1.6 points/.test(last().system), last().messages[0].content.slice(0, 600));
+	check("locker: low effort, one message per player id", fn.settings("locker").effort === "low" && fn.KINDS.locker.schema.properties.messages.items.properties.id.type === "integer", fn.settings("locker").effort);
+	reply = { text: JSON.stringify({ messages: [{ id: 24, text: "Coach, I can give you more." }] }) };
+	r = await call("locker", { team: "Houston Rockets", players: [{ id: 24, n: "A Wing", pos: "SF", age: 30, ovr: 80, why: "wants more minutes: 15.0 a game", mpg: 15, pt: "Coach decides", mood: ["wanted more minutes"] }, { id: 7, n: "B Big", why: "out about 9 games (sore knee)", wontResign: true }] });
+	check("locker: one JSON reply with messages", r.json && r.json.data && r.json.data.messages[0].id === 24 && !last().stream, r);
+	check("locker: the game's reasons and ids in the prompt; no threats, no off-court life, only a flagged player may refuse to re-sign", /Player id 24: A Wing/.test(last().messages[0].content) && /The game's reason: wants more minutes: 15.0 a game/.test(last().messages[0].content) && /He will not re-sign/.test(last().messages[0].content) && /never threatens/.test(last().system) && /hometowns, family/.test(last().system) && /Only a player whose facts say he will not re-sign/.test(last().system), last().messages[0].content.slice(0, 500));
+
+	check("owner: low effort, streamed prose", fn.settings("owner").effort === "low" && fn.settings("owner").stream === true && !fn.KINDS.owner.schema, fn.settings("owner"));
+	reply = { text: "Para one.\nPara two.\nPara three.\nWhat I expect next season: make the playoffs." };
+	r = await call("owner", { meeting: "the season review", topic: "payroll is $90M, $10M over the luxury tax line", team: "Houston Rockets", owner: { w: -1.2, p: 0.4, m: -0.8, total: -1.6, label: "Losing patience", yrs: 2 }, rule: "The general manager cannot be fired in his first three seasons (2 done so far).", books: [{ s: "2015-16", rev: 140, exp: 150, tax: 15, cash: 20 }], goals: ["make the playoffs", "get under the luxury tax line"], budgets: [{ n: "Coaching", lv: 4 }] });
+	check("owner: streams; scores, job rule, books and goals in the prompt; unnamed and no real people in the rules", r.status === 200 && r.joined === reply.text && /Winning -1.2, Playoffs 0.4, Money -0.8, total -1.6/.test(last().messages[0].content) && /first three seasons/.test(last().messages[0].content) && /\$15M luxury tax/.test(last().messages[0].content) && /Goals for next season: make the playoffs; get under the luxury tax line/.test(last().messages[0].content) && /You have no name/.test(last().system) && /What I expect next season:/.test(last().system) && /Never threaten more than the job rule/.test(last().system), last().messages[0].content.slice(0, 600));
+	check("advisor kinds registered", ["compare", "locker", "owner", "pregame", "progress", "timeout", "tradefind"].every((k) => k in fn.KINDS), Object.keys(fn.KINDS));
 }
 
 api.close();

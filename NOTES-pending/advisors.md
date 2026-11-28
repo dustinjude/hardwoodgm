@@ -183,6 +183,71 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
 - On the phone: Play > Coach your next game > Start; at a stop (or after Pause / Timeout) tap "Ask your assistant
   coach", read it, tap "Make these changes" if you agree, then Resume.
 
+## C14 Locker room messages (kind `locker`)
+
+- Where: Home, a "Locker room" card (slot `home-top`, after the Tonight card), shown only when the game's rules flag
+  someone. Names and the game's reason come first ("Trevor Ariza · wants more minutes: 15.0 a game"); each name opens
+  his page, each row has Reply / Read / Close; one row open at a time (`AD_LK.open`).
+- Triggers (`AD_lkFlags`, existing rules only, one reason a player, four players at most, in this order): won't
+  re-sign (`mood(p).no`, at re-signing for a player with a price, or in the second half of the season of his last
+  contract year), wanted more minutes (`mood(p).f`; the same stats `mood` uses: last season's while it has them),
+  injured 5+ games (season and playoffs), a development swing of 4+ (first 14 days of the season), contract year (70+
+  overall, `exp === season`, second half of the season), your new draft pick (`p.mine && p.fresh === season`, offseason),
+  a player you let go (`prevTid` = you, 60+, free agency).
+- Cooldown: a player writes about the same thing at most once every 21 days. Day count `AD_lkT()` runs on through the
+  season (regular days, playoffs from 200, draft 260, re-sign 270, free agency 280+, +400 a season). A pair is put on
+  cooldown when his message arrives or when you answer; the batch stays on screen for the rest of that week
+  (`AD_lkWeek`). Kept in KEEP kind `adv-locker`, key `cd` (`{ "<id>:<reason>": { t, wk } }`, entries older than 60 days
+  dropped); read once per league (`on("load")`), and nothing is written until that read is back, so a reload never
+  wipes it.
+- Facts (`AIF.locker`, about 1-2 KB): team line, and per player: id, name, position, age, overall, potential, contract
+  (yours only), the game's reason, minutes and points a game, lineup spot, playing-time setting, mood reasons, whether he
+  won't re-sign, his last three games from the box scores already loaded (`gameLog`), style labels.
+- Reply (schema): `{ messages: [{ id, text }] }`, effort low. Prompt: first person, 40-70 words, only the game's
+  reason, no threats the game doesn't carry out (trade demands, refusing to play, media, holdouts), only a flagged player
+  may say he won't re-sign, no hometowns / family / off-court life, NO_REAL.
+- Game's checks (`AD_lkMsgs`): only ids in the batch, the first message per id, 400 characters at most; nothing usable
+  → "Those messages didn't fit" + Ask again.
+- Reply buttons (the game's, `AD_lkBtns`, shown with or without Claude, only those that can work now): Give him more
+  minutes / Give him fewer minutes / Promise him minutes / Let the coach decide (`p.pt` = 1 / -1 / 1 / 0, the playing-time
+  chips; saved), Keep his role, See what teams would give (puts him alone on your side of the trade screen and runs the
+  built-in `shop` action: "Shop what I send to every team"; only when trading is open and his contract is live), Open
+  his page, Understood / Wish him well / Wish him a quick recovery. A toast says what changed; the row then says "You
+  answered: …".
+- Test: `tests/advisors-locker.mjs` (no card without flags, flags and order, facts, only batch messages, one open at a
+  time, more minutes sets `pt`, the trading-block search, cooldowns kept and honoured after a reload and ended after
+  three weeks, buttons without Claude, 390 px).
+- On the phone: Home > Locker room (when it shows) > Read their messages > open a name > tap a reply.
+
+## C23 Meet the owner (kind `owner`)
+
+- Where: Office, right above the owner's section (slot `office-top`), a "Meet the owner" box.
+- Meetings (`AD_owKey`): an event first, if any (the owner asks: a red line "The owner wants to talk about …"):
+  you traded away an 85+ player (the `trade` hook, memory only, for 14 days), the team is in debt (`broke()`), payroll
+  over the luxury tax line; otherwise the season review in the offseason after his first review (`owner.yrs > 0`), or a
+  check-in during the season (one a month: key by `day / 30`). Keys `owner:<season>:evt-<star<id>|debt|tax>`,
+  `owner:<season>:review`, `owner:<season>:<phase>:<month>`.
+- Facts (`AIF.owner`, under 1 KB): the meeting and its reason, team, season, record, result, his Winning / Playoffs /
+  Money scores and total with the Office label (Furious … Thrilled), seasons together, the job rule in words (no firing
+  in the first three seasons; then fired at a review under −2.5; patience runs out under −1.5; commissioner mode: can't
+  be fired), the last three seasons (`t.hist`), the last three books (`G.fin.hist`), cash and debt, payroll, cap, tax
+  line, ticket price against `fairPrice()`, the average crowd this season, the three budget levels, market size, and
+  next season's goals (`AD_ownerGoals`: builder 3's `G.owner.goals` when that exists, as strings or `{ t | text |
+  label }`; otherwise from his two lowest scores: a winning record / win more than last season, make the playoffs / go
+  a round further / get back to the Finals, get out of debt / under the tax line / bring in more than you spend).
+- Reply: streamed prose, effort low. Three short paragraphs, then a line starting "What I expect next season:" (drawn
+  bold by `AD_owShow`). Prompt: no name, never names a real owner, coach, agent or executive, no real franchise history,
+  never threatens more than the job rule allows, his words change nothing.
+- Answers (under the finished reply, `ai-actions`): We're building for later / We're going for it now / I'll fix the
+  money. They only close the meeting ("You told him: … Nothing in your league changed") and change nothing; memory
+  only. The goal-with-effect step from the proposal (G.owner.goal nudging a score) was left out on purpose: it is a
+  balance and save change that needs Dustin's yes.
+- Merge note for builder 3 (F5 owner goals): if F5 stores goals somewhere other than `G.owner.goals`, point
+  `AD_ownerGoals` at it.
+- Test: `tests/advisors-owner.mjs` (placement, check-in facts, the bold closing line, answers change nothing, the tax,
+  debt and star-trade meetings, the season review in the offseason, builder 3's goals used when present, 390 px).
+- On the phone: Office > Meet the owner (or when a red line says he wants to talk) > tap > read > pick an answer.
+
 ## Extension points added to app.js (one line each)
 
 - `slot("prog-top")` in `progHtml()`, right after the summary numbers (before the filter chips). No args.
@@ -197,4 +262,7 @@ both players and hyphenated minus signs reach the prompt. progress: low, streame
 prompt, the one-player form. tradefind: medium, picks by deal number, the game's deals and numbers and the earlier
 rounds reach the prompt. pregame: medium, the plan's allowed values, ids, injuries, the coach's plan and its practice
 result reach the prompt, the measured effects and "never name a real coach" are in the rules. timeout: low, the controls' allowed values, numbered players with energy and fouls, the run and the
-plays reach the prompt, the engine's rules and measured effects are in the system prompt.
+plays reach the prompt, the engine's rules and measured effects are in the system prompt. locker: low, one message per
+id, the reasons and ids reach the prompt, the no-threats / no-off-court-life / only-flagged-may-refuse rules. owner:
+low, streamed, scores, job rule, books and goals reach the prompt, unnamed owner and the closing line in the rules. All
+seven advisor kinds registered; 90 checks in all.

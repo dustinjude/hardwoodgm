@@ -14,7 +14,9 @@
 export { default as agent } from './agent.mjs';
 export { default as ask } from './ask.mjs';
 export { default as compare } from './compare.mjs';
+export { default as locker } from './locker.mjs';
 export { default as news } from './news.mjs';
+export { default as owner } from './owner.mjs';
 export { default as pregame } from './pregame.mjs';
 export { default as progress } from './progress.mjs';
 export { default as recap } from './recap.mjs';

@@ -15,3 +15,11 @@
 /* The assistant coach: compact, the game is waiting. */
 .adv-coach .recap { margin: 6px 0 10px; }
 .adv-coach .recap p { margin: 0 0 4px; }
+/* Locker room: names first, one message open at a time. */
+.adlk { border-bottom: 1px solid var(--rule); padding: 6px 0; }
+.adlkrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; }
+.adlkrow > span { min-width: 0; overflow-wrap: anywhere; }
+.adlkrow .linkbtn { font-size: 16px; text-align: left; }
+.btn.adlkbtn { width: auto; flex: none; min-height: 44px; }
+.adlkmsg { padding: 4px 0 8px; }
+.adlkmsg > p { margin: 6px 0; line-height: 1.45; }

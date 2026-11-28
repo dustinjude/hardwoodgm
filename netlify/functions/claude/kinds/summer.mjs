@@ -38,7 +38,7 @@ summary: two sentences. outlook: exactly three short notes, one for each of the 
       `Roster: ${num(b.n, 0, 20)} players (${num(b.rmin, 0, 20)} to ${num(b.rmax, 0, 20)} allowed); guards ${num(c.G, 0, 20)}, forwards ${num(c.F, 0, 20)}, centers ${num(c.C, 0, 20)}.`,
       `Salary cap ${money(b.cap)}${b.tax ? `, luxury tax line ${money(b.tax)}` : ''}. ${txt(b.rules, 240)}`,
       `Already owed, by season: ${list(b.committed, 3).map((x) => `${txt(x.s, 10)} ${money(x.v)}`).join(', ')}.`,
-      `Owner: total ${num(o.total, -30, 30, 1)} (${txt(o.label, 30)}), ${num(o.yrs, 0, 60)} seasons together. ${txt(b.rule, 330)}`,
+      `Owner: total ${num(o.total, -30, 30, 1)} (${txt(o.label, 30)}), ${num(o.yrs, 0, 60)} seasons together. ${txt(b.rule, 360)}`,
       `Money: cash ${money(b.cash)}, budget ${money(b.budget)} a year${b.broke ? '; in debt, so only minimum contracts are allowed' : ''}.`,
       '', 'Your roster, lineup order:',
     ];

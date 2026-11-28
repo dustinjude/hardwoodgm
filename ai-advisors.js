@@ -65,6 +65,16 @@ function AD_adv(p) {
 // The user's lineup in order, short.
 const AD_lineup = (n) => sortRoster(AD_me()).slice(0, n).map((p) => ({ n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr }));
 const AD_teamFacts = () => { const t = team(AD_me()); return { season: seasonName(G.season), when: nowText(), team: tFull(t), w: t.w, l: t.l, rank: confRank(t) }; };
+// Rules the front office (builder 3: owner goals F5, challenges F11) and the engine (builder 1: the over-the-cap
+// signing) add to the game are used whenever this build has them; without them the plain rules apply. typeof keeps
+// a build without those functions working.
+const AD_chal = (kind, add, pay, n) => { try { return typeof chalStop === "function" ? chalStop(kind, add, pay, n) || "" : ""; } catch (e) { return ""; } };
+const AD_ocFits = (a) => { try { return typeof ocFits === "function" && !!ocFits(AD_me(), a); } catch (e) { return false; } };
+// The owner's total as the game judges the job (Winning + Playoffs + Money, plus the goals part and the Shoestring
+// challenge's double count of money when those exist) and the seasons before he may fire you.
+const AD_owTot = (o = G.owner) => { try { if (typeof ownerTot === "function") return ownerTot(o) + (typeof chalOn === "function" && chalOn("thrift") ? o.m || 0 : 0); } catch (e) { /* plain rules */ } return (o.w || 0) + (o.p || 0) + (o.m || 0) + (o.g || 0); };
+const AD_grace = () => { try { if (typeof ownerGrace === "function") return ownerGrace(); } catch (e) { /* plain rules */ } return 3; };
+const AD_winNow = () => { try { return typeof chalOn === "function" && chalOn("now"); } catch (e) { return false; } };
 
 /* ---------- C10 compare: which of two players helps us more ----------
    Under the side-by-side table (slot compare-bottom: o is the player compared with, p the page's player). The table
@@ -759,9 +769,18 @@ function AD_owEvent() {
 const AD_owKey = () => { const ev = AD_owEvent(); return ev ? `owner:${G.season}:evt-${ev.key}` : off() && G.owner.yrs > 0 ? `owner:${G.season}:review` : `owner:${G.season}:${G.phase}:${Math.floor((G.day || 0) / 30)}`; };
 const AD_owLabel = (tot) => (tot < -2.5 ? "Furious" : tot < -1.5 ? "Losing patience" : tot < 0 ? "Wants to see more" : tot < 1.5 ? "Satisfied" : "Thrilled");
 const AD_RES = ["missed the playoffs", "lost in the first round", "lost in the conference semifinals", "lost in the conference finals", "lost in the Finals", "won the title"];
-// Next season's goals: builder 3's owner goals when there are any, otherwise from the owner's two lowest scores.
+// The job rule in words, as the season review applies it (with the front office's challenges when this build has them).
+const AD_jobRule = () => (G.god ? "Commissioner mode is on, so the general manager can't be fired." : `${AD_winNow() ? "This is a Win now job: if the team misses the playoffs, the general manager is fired at the season review. " : ""}The general manager cannot be fired in his first ${["no", "one", "two", "three", "four", "five", "six"][AD_grace()] || AD_grace()} seasons (${G.owner.yrs} done so far). After that he is fired at a season review if the owner's total falls below -2.5; below -1.5 the owner's patience is running out. The owner scores winning, playoff results and money${G.owner.goals && Array.isArray(G.owner.goals.list) ? ", and whether the season's goals were met" : ""}.`);
+// The front office's goal labels (F5) when this build has them; otherwise the same goals in plain words.
+const AD_GOALL = { conf: "Reach the conference finals", finals: "Reach the Finals", po: "Make the playoffs", wins: "Win at least N games", young: "Give players 23 and under at least N% of the minutes", profit: "Turn a profit", tax: "Stay under the luxury tax line" };
+const AD_goalText = (g) => { try { if (typeof goalLabel === "function") { const t = goalLabel(g); if (t) return t; } } catch (e) { /* plain words below */ } return g && AD_GOALL[g.k] ? AD_GOALL[g.k].replace("N", g.n != null ? g.n : "the set number of") : ""; };
+// The goals the meeting is about: during the season, the owner's goals for this season when the front office has set
+// them (G.owner.goals = { s, tid, list: [{ k, n }] }); in the offseason, next season's, which the game has not set yet,
+// so they come from the owner's two lowest scores (older builds kept goals as a plain list).
 function AD_ownerGoals() {
-	const o = G.owner; if (Array.isArray(o.goals) && o.goals.length) return o.goals.map((g) => String((g && (g.t || g.text || g.label)) || g)).slice(0, 3);
+	const o = G.owner, gl = o.goals;
+	if (gl && Array.isArray(gl.list) && gl.list.length && gl.s === G.season && (gl.tid == null || gl.tid === AD_me()) && !off()) { const l = gl.list.map(AD_goalText).filter(Boolean).slice(0, 3); if (l.length) return l; }
+	if (Array.isArray(gl) && gl.length) return gl.map((g) => String((g && (g.t || g.text || g.label)) || g)).slice(0, 3);
 	const t = team(AD_me()), last = (t.hist || [])[(t.hist || []).length - 1], h = G.fin.hist[0], tax = TAXL(), out = [];
 	for (const [k] of [["w", o.w], ["p", o.p], ["m", o.m]].sort((a, b) => a[1] - b[1]).slice(0, 2)) {
 		if (k === "w") out.push(!last || last[1] < last[2] ? "a winning record" : "win more games than last season");
@@ -772,11 +791,11 @@ function AD_ownerGoals() {
 }
 AIF.owner = (key) => {
 	if (!G.owner || key !== AD_owKey()) return null;
-	const o = G.owner, tot = o.w + o.p + o.m, t = team(AD_me()), ev = AD_owEvent(), f = G.fin, tax = TAXL(), mk = market();
-	const rule = G.god ? "Commissioner mode is on, so the general manager can't be fired." : `The general manager cannot be fired in his first three seasons (${o.yrs} done so far). After that he is fired at a season review if the total falls below -2.5; below -1.5 the owner's patience is running out.`;
-	return { meeting: ev ? "the owner asked for this meeting" : /:review$/.test(key) ? "the season review" : "a check-in during the season", topic: ev ? ev.topic : "",
+	const o = G.owner, tot = AD_owTot(o), t = team(AD_me()), ev = AD_owEvent(), f = G.fin, tax = TAXL(), mk = market();
+	const rule = AD_jobRule();
+	return { meeting: ev ? "the owner asked for this meeting" : /:review$/.test(key) ? "the season review" : "a check-in during the season", topic: ev ? ev.topic : "", goalsFor: off() ? "next" : "this",
 		team: tFull(t), season: seasonName(G.season), when: nowText(), w: t.w, l: t.l, res: G.ures || "",
-		owner: { w: AD_r1(o.w), p: AD_r1(o.p), m: AD_r1(o.m), total: AD_r1(tot), label: AD_owLabel(tot), yrs: o.yrs }, rule,
+		owner: { w: AD_r1(o.w), p: AD_r1(o.p), m: AD_r1(o.m), ...(o.g != null ? { g: AD_r1(o.g) } : {}), total: AD_r1(tot), label: AD_owLabel(tot), yrs: o.yrs }, rule,
 		seasons: (t.hist || []).slice(-3).reverse().map((x) => ({ s: seasonName(x[0]), w: x[1], l: x[2], res: AD_RES[x[3]] || "" })),
 		books: (f.hist || []).slice(0, 3).map((x) => ({ s: seasonName(x.s), rev: AD_r1(x.rev), exp: AD_r1(x.exp), tax: AD_r1(x.tax || 0), cash: AD_r1(x.cash) })),
 		cash: AD_r1(f.cash), broke: broke(), pay: AD_r1(payroll(t.tid)), cap: opt("cap"), tax: tax < 1e8 ? tax : 0,
@@ -971,7 +990,6 @@ const AD_dlDay = () => DL();
 const AD_dlOn = () => !!G && G.phase === "regular" && !tradeShut() && G.day < AD_dlDay() && G.day >= AD_dlDay() - AD_DL_DAYS;
 const AD_dlKey = () => `deadline:${G.season}:${Math.floor(G.day / 7)}`;
 const AD_gb = (a, b) => ((b.w - a.w) + (a.l - b.l)) / 2;
-const AD_jobRule = () => (G.god ? "Commissioner mode is on, so the general manager can't be fired." : `The general manager cannot be fired in his first three seasons (${G.owner.yrs} done so far). After that he is fired at a season review if the owner's total falls below -2.5; below -1.5 the owner's patience is running out. The owner scores winning, playoff results and money.`);
 // The race as the game sees it: seed, the lines and the gaps to them.
 function AD_race() {
 	const t = team(AD_me()), st = standings(t.cid), seed = st.indexOf(t) + 1, pot = opt("pot");
@@ -997,13 +1015,13 @@ function AD_rest() {
 }
 AIF.deadline = (key) => {
 	if (key !== AD_dlKey() || !AD_dlOn()) return null;
-	const me = AD_me(), t = team(me), race = AD_race(), rest = AD_rest(), o = G.owner, tot = o.w + o.p + o.m, tax = TAXL(), mine = sortRoster(me), cy = capYear();
+	const me = AD_me(), t = team(me), race = AD_race(), rest = AD_rest(), o = G.owner, tot = AD_owTot(o), tax = TAXL(), mine = sortRoster(me), cy = capYear();
 	const starters = mine.filter((p) => !p.inj).slice(0, 5), bar = starters.length ? Math.min(...starters.map((p) => p.ovr)) : 60;
 	const sellers = new Set(standings().slice(-Math.ceil(G.teams.length / 3)).map((x) => x.tid));
 	return { season: seasonName(G.season), when: nowText(), team: tFull(t), w: t.w, l: t.l, race, raceText: AD_raceText(race), diff: race.gp ? AD_r1((t.pf - t.pa) / race.gp) : 0,
 		rating: teamRating(me), ratingRank: rest.rank, teams: G.teams.length, rest: { games: rest.n, avg: rest.avg }, days: AD_dlDay() - G.day, real: !!opt("deadline"),
 		lottery: opt("lot") === "none" ? "no lottery: the worst record picks first" : opt("lot") === "flat" ? "a lottery with even odds for the top three picks" : "a lottery for the top three picks, worse records get better odds",
-		owner: { w: AD_r1(o.w), p: AD_r1(o.p), m: AD_r1(o.m), total: AD_r1(tot), label: AD_owLabel(tot), yrs: o.yrs }, rule: AD_jobRule(),
+		owner: { w: AD_r1(o.w), p: AD_r1(o.p), m: AD_r1(o.m), ...(o.g != null ? { g: AD_r1(o.g) } : {}), total: AD_r1(tot), label: AD_owLabel(tot), yrs: o.yrs }, rule: AD_jobRule(),
 		cash: AD_r1(G.fin.cash), broke: broke(), pay: AD_r1(payroll(me)), cap: opt("cap"), tax: tax < 1e8 ? tax : 0, rules: AD_rules(),
 		roster: mine.map((p) => ({ id: p.id, ...AD_pp(p.id), inj: p.inj ? `${p.inj} games (${p.injN || "injury"})` : "", value: AD_r1(asset(p)), expiring: p.exp === cy })),
 		picks: tradablePicks(me).map((k) => ({ l: pkLabel(k), v: AD_r1(pickVal(k)) })),
@@ -1034,7 +1052,7 @@ function AD_dlPrice(p) {
 function AD_dlShow(key, r) {
 	const d = (r && r.data) || {}, st = AD_STANCE[d.stance];
 	if (!st) return AD_unusable(key, "Claude's answer wasn't buy, sell or hold, so the game left it out.");
-	const race = AD_race(), rest = AD_rest(), { out, bad } = AD_dlMoves(r), o = G.owner, tot = o.w + o.p + o.m, days = AD_dlDay() - G.day;
+	const race = AD_race(), rest = AD_rest(), { out, bad } = AD_dlMoves(r), o = G.owner, tot = AD_owTot(o), days = AD_dlDay() - G.day;
 	const facts = `${AD_raceText(race)} · team rating ${ORD(rest.rank)} of ${G.teams.length} · ${days} day${days === 1 ? "" : "s"} to the ${opt("deadline") ? "deadline" : "last trading days"}${rest.avg != null ? ` · ${rest.n} games left against teams rated ${rest.avg} on average (the league average is 50)` : ""}`;
 	const moves = out.map((m, i) => {
 		const n = m.note ? `<p>${esc(m.note)}</p>` : "";
@@ -1046,7 +1064,7 @@ function AD_dlShow(key, r) {
 		${deal && j && j.ok ? `<p><span class="adl">The game's price</span>${AD_side(deal.A, deal.PA)}</p><p class="good"><strong>The game says: ${esc(j.msg)}</strong></p><button class="btn go" data-a="addlload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>` : `${AD_note("Nothing you have gets this done right now, by the game's numbers.")}<button class="btn alt" data-a="addltick" data-id="${m.p.id}">Open the trade screen with him picked</button>`}</div>`;
 	}).join("");
 	return `<p class="adstance"><strong>${st[0]}: ${esc(st[1])}</strong></p>${d.headline ? `<p><strong>${esc(AD_cut(d.headline, 160))}</strong></p>` : ""}${d.why ? `<p>${esc(AD_cut(d.why, 900))}</p>` : ""}
-	<p class="note">${esc(facts)}. Owner: ${esc(AD_owLabel(tot))} (${AD_sgn(AD_r1(tot))}${G.god ? ", commissioner mode" : o.yrs < 3 ? `, can't fire you for ${3 - o.yrs} more season${3 - o.yrs === 1 ? "" : "s"}` : ", fires at a review below -2.5"}).</p>
+	<p class="note">${esc(facts)}. Owner: ${esc(AD_owLabel(tot))} (${AD_sgn(AD_r1(tot))}${G.god ? ", commissioner mode" : `${AD_winNow() ? ", fires you if you miss the playoffs (Win now)" : ""}${o.yrs < AD_grace() ? `, can't fire you over his mood for ${AD_grace() - o.yrs} more season${AD_grace() - o.yrs === 1 ? "" : "s"}` : ", fires at a review below -2.5"}`}).</p>
 	${moves}${bad ? AD_note(`${bad} of Claude's moves named players or moves the game couldn't use and ${bad === 1 ? "was" : "were"} left out.`) : ""}`;
 }
 ACTS.addlshop = (d) => { const p = byId(+d.id); if (!p || p.tid !== AD_me() || tradeShut() || !AD_live(p)) return; UI.tradeA = [p.id]; UI.tradePA = []; UI.tradeB = []; UI.tradePB = []; UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null; act("shop", {}, null); window.scrollTo(0, 0); return false; };
@@ -1473,7 +1491,7 @@ function AD_suPrice(p, y) {
 const AD_STEPS = [["resign", "Re-sign"], ["let_go", "Let go"], ["draft", "Draft"], ["sign", "Free agency"], ["trade", "Trades"], ["keep", "Keep"]];
 AIF.summer = (key) => {
 	const parts = key.split(":"), out = parts[3] === "out"; if (String(G.id) !== parts[1] || +parts[2] !== G.season || (!out && !AD_suOff()) || (out && AD_suOff())) return null;
-	const me = AD_me(), t = team(me), o = G.owner, tot = o.w + o.p + o.m, cy = capYear(), tax = TAXL(), last = (t.hist || [])[(t.hist || []).length - 1];
+	const me = AD_me(), t = team(me), o = G.owner, tot = AD_owTot(o), cy = capYear(), tax = TAXL(), last = (t.hist || [])[(t.hist || []).length - 1];
 	const stash = (m) => { AD_SU.plans[key] = m; };
 	let ident = "", plan = ""; try { ident = identity(me, dayCtx()); plan = stratSummary(); } catch (e) { ident = ident || ""; }
 	const up = new Set(AD_suUp().map((p) => p.id)), pos = (k) => roster(me).filter((p) => AD_fits(p, k)).length;

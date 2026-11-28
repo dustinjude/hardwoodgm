@@ -71,11 +71,9 @@ function stNeed(pairs) {
 function stPut(kind, key, v) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, v); const L = ST.lists.get(kind); if (L && L.id === G.id) L.rows.set(String(key), v); return KEEP.put(kind, key, v); }
 function stDel(kind, key) { if (!G) return Promise.resolve(false); ST.cache.set(G.id + "|" + kind + "|" + key, null); const L = ST.lists.get(kind); if (L && L.id === G.id) L.rows.delete(String(key)); return KEEP.del(kind, key); }
 function stForget(id) { const pre = id == null ? "" : id + "|"; for (const k of [...ST.cache.keys()]) if (k.startsWith(pre)) ST.cache.delete(k); for (const [k, L] of [...ST.lists]) if (id == null || L.id === id) ST.lists.delete(k); }
-// Replies live in memory (AI) under keys without the league in them ("yearbook:2016:1"), so when another league is
-// opened or a new one started in the same visit, this file's replies from the last league are dropped: otherwise
-// they would show (and be kept) in the new one. (The built-in kinds have the same keys; see the notes for the merge.)
-const ST_KINDS = new Set(Object.keys(ST_LABEL).filter((k) => !["recap", "news", "scout", "agent", "trade", "ask"].includes(k)));
-function stDropReplies() { for (const k of Object.keys(AI)) if (ST_KINDS.has(k.split(":")[0])) { delete AI[k]; delete AIO[k]; } ST.press = Object.create(null); ST.fr = null; }
+// Replies (AI) are dropped for every kind by the Claude plumbing whenever another league comes in (aiForget, app.js);
+// this file's own state about them (press picks, the franchise run) goes at the same moments.
+function stDropReplies() { ST.press = Object.create(null); ST.fr = null; }
 on("load", () => { stForget(null); stDropReplies(); ST.odds = Object.create(null); ST.ed = Object.create(null); ST.pv = Object.create(null); ST.desk = null; });
 on("leagueDelete", (id) => stForget(id));
 // A new league can reuse the id of a deleted one ("1"); KEEP forgets it, so must this.

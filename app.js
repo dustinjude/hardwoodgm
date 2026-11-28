@@ -56,7 +56,7 @@ function emit(evt, ...args) {
 	for (const f of fs.slice()) { try { f(...args); } catch (e) { featureFailed("hook " + evt, e); } }
 }
 // A league has just been loaded and migrated into G (startup, switching leagues, import, cloud restore).
-function loaded() { if (G) emit("load", G); }
+function loaded() { aiForget(); if (G) emit("load", G); }
 
 /* ---------- colors ---------- */
 const lum = (hex) => { const n = parseInt(hex.slice(1), 16); const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(n >> 16 & 255) + .7152 * f(n >> 8 & 255) + .0722 * f(n & 255); };
@@ -118,7 +118,7 @@ function newGame(season, userTid, opts) {
 	}
 	fillRosters(true); makeSchedule();
 	// The league's starting spread of each skill, kept so later seasons can be held to the same shape.
-	G.dist = mkDist(G, []); G.sc = {}; G.h2h = {}; G.devV = 2; BX.prune(G.id, null); KEEP.dropLeague(G.id);
+	G.dist = mkDist(G, []); G.sc = {}; G.h2h = {}; G.devV = 2; BX.prune(G.id, null); KEEP.dropLeague(G.id); aiForget();
 	G.picks = [...mkPicks(season), ...mkPicks(season + 1), ...mkPicks(season + 2)]; if (opts && opts.fantasy) startFantasy(); else addClass();
 	news(`You take over the ${team(userTid).region} ${team(userTid).name} for the ${seasonName(season)} season.`);
 	if (!G.draft) emit("seasonStart", season, true);
@@ -1958,6 +1958,17 @@ const AIF = {
 	},
 };
 const AIO = {};   // key -> the options its box was last drawn with, so a stream can repaint just that box
+// Replies belong to the league they were written for, but most keys do not name it ("recap:2016:3", "scout:2016:812").
+// So when another league comes in (opened, imported, restored from the cloud, or started: loaded() and newGame) every
+// stored reply and box is dropped, for every kind; so are they when the league they belong to is deleted. A reply still
+// on its way is then ignored when it arrives: the stream and aiEnd only write to the AI[key] they started.
+let AILG = null;
+function aiForget() {
+	for (const k of Object.keys(AI)) { clearTimeout(AI[k] && AI[k].paint); delete AI[k]; }
+	for (const k of Object.keys(AIO)) delete AIO[k];
+	AILG = G ? G.id : null;
+}
+on("leagueDelete", (id) => { if (AILG === id) aiForget(); });
 const aiBusy = (r) => !!r && (r.st === "wait" || r.st === "writing");
 const aiBoxes = (key) => document.querySelectorAll(`[data-aikey="${CSS.escape(key)}"]`);
 function aiPaint(key) { const o = AIO[key] || {}; for (const el of aiBoxes(key)) el.innerHTML = aiInner(key, o); }

@@ -49,8 +49,10 @@ const p2 = await open(GAME);
 const now = await p2.evaluate(() => {
 	const H = window.HG; H.newGame(2016, 0); const R = H.allRatings(), worst = R.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0])[0][1];
 	H.UI.ofChal = "now"; H.newGame(2016, worst); const G = H.G; for (const p of G.players) if (p.tid === G.userTid) { p.ovr = Math.min(p.ovr, 50); p.r = p.r.map((x) => (x == null ? x : Math.min(x, 40))); }
-	H.playDays(999); H.playPlayoffs("all"); return { fired: !!G.fired, yrs: G.owner.yrs, res: G.history[0].res, end: G.chal.end, news: G.news.map((n) => n.t).filter((t) => /fired|Challenge over/.test(t)) };
+	H.playDays(999); H.playPlayoffs("all"); H.render(); const sheet = (document.querySelector(".sheet") || {}).innerText || "";
+	return { fired: !!G.fired, yrs: G.owner.yrs, res: G.history[0].res, end: G.chal.end, news: G.news.map((n) => n.t).filter((t) => /fired|Challenge over/.test(t)), sheet, row: G.history[0].fired };
 });
+check(now.row === "now" && /This was a Win now job, and the .+ missed the playoffs/.test(now.sheet) && !/below the −2\.5 he accepts/.test(now.sheet), "the fired sheet gives the Win now reason, not the mood", now.sheet.slice(0, 260));
 check(now.res === "Missed the playoffs" && now.fired && now.yrs === 1, "Win now: missing the playoffs gets you fired in the first season", JSON.stringify(now));
 check(now.end && now.end.why === "fired" && now.news.some((t) => /this was a Win now job/.test(t)) && now.news.some((t) => /^Challenge over: Win now\. You were fired\./.test(t)), "and ends the challenge", now.news.join(" | "));
 await p2.close();

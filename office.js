@@ -171,11 +171,14 @@ addSlot("owner-bottom", () => {
 	const line = (x) => { const bits = [x.rec, x.res || "–"]; if (x.goals) bits.push(`goals ${x.goals.filter((g) => g[2]).length} of ${x.goals.length}`); if (x.foy && x.ut != null && x.foy.tid === x.ut) bits.push("Front Office of the Year"); if (x.fired) bits.push("fired"); return `<div class="${x.res === "Champions" ? "of-title" : ""}"><span><b>${seasonName(x.s)} · ${esc(x.uab || "–")}</b><span class="sub">${esc(bits.join(" · "))}</span></span></div>`; };
 	return `<section class="of-career"><h2 class="d">Your career <small>${rows.length} season${rows.length === 1 ? "" : "s"}</small></h2><div class="kv"><div><b>${w}–${l}</b><span>record</span></div><div><b>${titles}</b><span>title${titles === 1 ? "" : "s"}</span></div><div><b>${gn ? `${gm}/${gn}` : "–"}</b><span>goals met</span></div></div><p class="note">${trips} playoff trip${trips === 1 ? "" : "s"}${foy ? ` · Front Office of the Year ${foy === 1 ? "once" : foy + " times"}` : ""}${fired ? ` · fired ${fired === 1 ? "once" : fired + " times"}` : ""}${teams.size > 1 ? ` · ${teams.size} teams` : ""}</p><div class="list">${show.map(line).join("")}</div>${rows.length > 5 ? `<button class="btn alt" data-a="of_career">${UI.ofCareer ? "Show the last five" : `Show all ${rows.length} seasons`}</button>` : ""}${rows.some((x) => !x.uab) ? '<p class="note">"–": seasons from before this league kept track of your team.</p>' : ""}</section>`;
 });
-// The fired sheet: why.
+// The fired sheet: why. This season's history row keeps the mood the owner judged (row.mood: money counted twice under
+// Shoestring) and why he fired you (row.fired "now": a Win now job and the team missed the playoffs).
 addSlot("fired", () => {
-	const o = G.owner, x = (G.history || [])[0], word = (v) => (v > .5 ? "good" : v < -.5 ? "poor" : "so-so"), parts = [["winning", o.w], ["playoffs", o.p], ["money", o.m], ["goals", o.g || 0]];
-	const miss = x && x.goals ? x.goals.filter((g) => !g[2]).map((g) => g[1].toLowerCase()) : [];
-	return `<p class="note">The owner's mood ended at ${ownerTot(o) >= 0 ? "+" : "−"}${Math.abs(Math.round(ownerTot(o) * 10) / 10)}, below the −2.5 he accepts: ${parts.map(([k, v]) => `${k} ${word(v)}`).join(", ")}.${miss.length ? ` Goals missed last season: ${esc(miss.join("; "))}.` : ""}</p>`;
+	const o = G.owner, x = (G.history || [])[0], row = x && x.s === G.season ? x : null, word = (v) => (v > .5 ? "good" : v < -.5 ? "poor" : "so-so"), parts = [["winning", o.w], ["playoffs", o.p], ["money", o.m], ["goals", o.g || 0]];
+	const tot = row && typeof row.mood === "number" ? row.mood : ownerTot(o), mood = `${tot >= 0 ? "+" : "−"}${Math.abs(Math.round(tot * 10) / 10)}`, how = parts.map(([k, v]) => `${k} ${word(v)}`).join(", ");
+	const miss = row && row.goals ? row.goals.filter((g) => !g[2]).map((g) => g[1].toLowerCase()) : [];
+	const why = row && row.fired === "now" ? `This was a Win now job, and the ${team(G.userTid).name} missed the playoffs: the owner fires you the first season that happens. His mood: ${mood} (${how}).` : `The owner's mood ended at ${mood}, below the −2.5 he accepts: ${how}.`;
+	return `<p class="note">${esc(why)}${miss.length ? ` Goals missed last season: ${esc(miss.join("; "))}.` : ""}</p>`;
 });
 
 /* ---------- challenges (F11) ----------

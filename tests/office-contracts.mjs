@@ -22,12 +22,14 @@ const a = await page.evaluate(() => {
 	H.act("release", { id: String(p.id) }, null);
 	const b1 = document.querySelector('.sheet [data-a="release"]').innerText, still = p.tid === G.userTid;
 	UI.relT = Date.now() - 11000; H.act("release", { id: String(p.id) }, null); const stale = p.tid === G.userTid && document.querySelector('.sheet [data-a="release"]').innerText;
-	H.act("release", { id: String(p.id) }, null);
-	return { n: p.n, sal: p.sal, b0, b1, still, stale, gone: p.tid === -1, pay0, pay1: payroll(G.userTid), dead: (G.dead || []).length, toast: UI.toast, set: document.querySelector('.sheet') ? "" : "closed" };
+	H.act("release", { id: String(p.id) }, null); const quick = p.tid === G.userTid; // a double tap (under REL_GAP ms) only asks
+	UI.relT -= 1000; H.act("release", { id: String(p.id) }, null);
+	return { n: p.n, sal: p.sal, b0, b1, still, stale, quick, gone: p.tid === -1, pay0, pay1: payroll(G.userTid), dead: (G.dead || []).length, toast: UI.toast, set: document.querySelector('.sheet') ? "" : "closed" };
 });
 check(/^Release \(his contract comes off your books\)$/.test(a.b0), "with the rule off the button says his contract comes off your books", a.b0);
 check(a.still && a.b1 === `Tap again to release ${a.n}`, "the first tap only asks again", a.b1);
 check(a.stale === `Tap again to release ${a.n}`, "a second tap long after the first asks again instead of releasing", String(a.stale));
+check(a.quick, "a second tap a split second after the first (a double tap) is ignored");
 check(a.gone && Math.abs(a.pay0 - a.sal - a.pay1) < 1e-6 && a.dead === 0, "the next tap releases him and, with the rule off, frees his salary", `${a.pay0} -> ${a.pay1}`);
 
 // ---------- the rule in League settings ----------
@@ -53,7 +55,7 @@ const b = await page.evaluate(() => {
 await shot(page, "release-armed", '.sheet [data-a="release"]');
 Object.assign(b, await page.evaluate(({ id, pay0, c1, c2, b0, note }) => {
 	const H = window.HG, G = H.G, UI = H.UI, p = G.players.find((x) => x.id === id);
-	H.act("release", { id: String(p.id) }, null); const toast = UI.toast;
+	UI.relT -= 1000; H.act("release", { id: String(p.id) }, null); const toast = UI.toast;
 	UI.sheet = { k: "cap" }; H.render(); const capTxt = document.querySelector(".sheet").innerText;
 	return { id: p.id, n: p.n, sal: p.sal, exp: p.exp, season: G.season, b0, note, pay0, pay1: payroll(G.userTid), c1, c1b: H.committed(G.season + 1), c2, c2b: H.committed(G.season + 2), dead: G.dead, capTxt, toast };
 }, b));
@@ -112,9 +114,15 @@ check(r.shut === false, "no extensions from the trade deadline on");
 // the extension takes over when the draft ends; he never reaches re-signing
 const d = await page.evaluate((id) => {
 	const H = window.HG, G = H.G, p = G.players.find((x) => x.id === id), want = p.ext ? { ...p.ext } : null;
-	H.playDays(999); H.playPlayoffs("all"); H.simDraft(false);
-	return { want, sal: p.sal, exp: p.exp, ext: p.ext || null, tid: p.tid, user: G.userTid, inResign: (G.resign || []).includes(id), phase: G.phase, season: G.season };
+	H.playDays(999); H.playPlayoffs("all");
+	// draft phase: the cap sheet shows next season, where he is under contract at his new salary (not "contract up")
+	H.UI.sheet = { k: "cap" }; H.render(); const sh = document.querySelector(".sheet"), lists = [...sh.querySelectorAll("h2")].map((h) => [h.textContent, h.nextElementSibling ? h.nextElementSibling.innerText : ""]);
+	const under = (lists.find(([h]) => /^Contracts for/.test(h)) || ["", ""])[1], up = (lists.find(([h]) => /^Contracts up/.test(h)) || ["", ""])[1], head = +((sh.querySelector(".kv b") || {}).textContent || "").replace(/[^0-9.]/g, "");
+	const draft = { phase: G.phase, under: under.includes(p.n) && under.includes("extended through"), up: up.includes(p.n), head, committed: Math.round(H.committed(H.capYear()) * 10) / 10 };
+	H.UI.sheet = null; H.simDraft(false);
+	return { want, draft, sal: p.sal, exp: p.exp, ext: p.ext || null, tid: p.tid, user: G.userTid, inResign: (G.resign || []).includes(id), phase: G.phase, season: G.season };
 }, e.id);
+check(d.draft.phase === "draft" && d.draft.under && !d.draft.up && Math.abs(d.draft.head - d.draft.committed) < .051, "during the draft the cap sheet lists him under next season's contracts at his new salary", JSON.stringify(d.draft));
 check(d.tid === d.user && d.sal === d.want.sal && d.exp === d.want.exp && !d.ext && !d.inResign, "after the draft he is on the new deal and not on the re-sign list", JSON.stringify(d));
 // next season: the ended entries are dropped, the rest stay
 const n = await page.evaluate(() => {
@@ -140,7 +148,7 @@ for (const [url, label] of [[OLD21, "v21"], [OLD20, "v20"]]) {
 	await pg.evaluate((sv) => { localStorage.clear(); localStorage.setItem("hardwoodgm1", sv); }, sv); await pg.reload({ waitUntil: "networkidle2" }); await sleep(400);
 	const x = await pg.evaluate(() => {
 		const H = window.HG, G = H.G, sum = G.players.filter((p) => p.tid === G.userTid).reduce((s, p) => s + p.sal, 0), r = { rule: H.opt("dead"), pay: payroll(G.userTid), sum, dead: G.dead, user: G.userTid, day: G.day };
-		const p = G.players.filter((q) => q.tid === G.userTid && q.exp > G.season).sort((q, w) => w.sal - q.sal)[0]; H.act("release", { id: String(p.id) }, null); r.armed = p.tid === G.userTid; H.act("release", { id: String(p.id) }, null);
+		const p = G.players.filter((q) => q.tid === G.userTid && q.exp > G.season).sort((q, w) => w.sal - q.sal)[0]; H.act("release", { id: String(p.id) }, null); r.armed = p.tid === G.userTid; H.UI.relT -= 1000; H.act("release", { id: String(p.id) }, null);
 		r.freed = Math.abs(sum - p.sal - payroll(G.userTid)) < 1e-6; r.deadAfter = (G.dead || []).length;
 		const ext = G.players.find((q) => q.tid === G.userTid && q.exp === G.season); r.canExt = !!ext && extOpen(ext);
 		const json = JSON.stringify(G); H.migrate(G); r.same = json === JSON.stringify(G);

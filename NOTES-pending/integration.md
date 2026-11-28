@@ -241,6 +241,47 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   game.
 - Test: engine-playin passes 16 + 16 runs in a row.
 
+## C. Claude plumbing and stories (second integrator)
+
+### 10. Claude replies leaked into another league opened in the same visit
+
+- Cause: `AI` (stored replies) and `AIO` (their box options) live in memory under keys that mostly do not name the
+  league (`recap:2016:0`, `scout:2016:812`, `agent:<pid>:…`). Nothing cleared them when another league came in, so a
+  new league's first box score showed the last league's recap (and its Keep button would have saved it there). Stories
+  cleared only its own kinds.
+- Fix (app.js, Claude features): `aiForget()` drops every reply and box, for every kind, from `loaded()` (opening a
+  league, import, cloud restore, startup) and `newGame` (new league, fantasy included), and on `leagueDelete` of the
+  league they belong to (`AILG`). A reply still streaming is ignored when it arrives (the stream and `aiEnd` only write
+  to the `AI[key]` object they started). Stories' `stDropReplies` keeps only its own state resets.
+- Test: new `plumb-replies` (recap and scouting report in league A; a new league has none and offers the button; a
+  recap streaming when the player opens league A is not stored; deleting a league drops its replies). It fails on the
+  old code at "a new league starts with no stored replies". t29, t30, t31, t5, t23, stories-yearbook/scrap/franchise/
+  press, phone-files, advisors-prog/draft pass.
+
+### 11. The keep store gave up on IndexedDB for the whole visit after 2 s
+
+- Cause: `KEEP.open()` cached one promise that resolved false after 2 s; even when the open request answered later,
+  every call kept using memory only, so everything kept that visit (scrapbook, yearbook, season snapshot, news lines)
+  was lost on reload, silently. A fresh profile's first open can take over 2 s (stories-franchise had a workaround).
+- Fix (app.js, KEEP): callers still wait at most 2 s, but the store keeps trying in the background (2, 4, 8, 16 s,
+  then every 30 s) and takes a late answer to the first request too. Writes while it is shut are noted (`dirty`,
+  `drops`) and written in one transaction when it opens (`flush`): dropped leagues first, then each key's newest value.
+  Lists that grow through a visit are joined, not overwritten: `KEEP.merge[kind]` with `keepLines()` for `news` (app.js,
+  also fixes `SNEWS.a`) and `summer` (stories, `STSUM.a`), and the cooldown objects for `adv-locker` (advisors). Then
+  `keepOpen` fires: stories forgets its cache and reads the draft ranks again, history re-reads retired players and the
+  season snapshot, advisors look up kept explanations, boards and plans again, league files re-read the league
+  (`ready` cleared), and the screen is drawn once (not under a watched or coached game). A connection the browser closes
+  later goes back to retrying. To tell the player: `KEEP.stuck()` (something kept only in memory for over 8 s) fires
+  `keepStuck` once, and phone shows a dark header line "Kept pages not stored yet … a backup file keeps them safe now"
+  with Back up now and Later; it goes when the store opens. The backup file carries the pieces in memory.
+- Test: new `plumb-keep` (three visits in one browser profile: pieces kept normally; a visit where the database does
+  not answer: the league plays from memory, the header line shows, a backup file carries the piece, nothing reaches
+  IndexedDB; then the database answers on a later try without a reload: the piece is written, a league dropped while
+  shut is gone, the news lines are the first visit's then the second's with none twice, the next save keeps them all;
+  an ordinary reload finds everything; the joining rule). t31's memory fallback, stories-franchise/review/draft,
+  history-review/legends, advisors-locker/summer/draft/prog, phone-files/jsc/saves, t26, t27, mig pass.
+  Screenshot: tests/shots/plumb-keep-bar.png.
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

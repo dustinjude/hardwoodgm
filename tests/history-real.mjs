@@ -79,6 +79,9 @@ await ev(() => { const s = document.querySelector(".hi-rr"); window.scrollTo(0, 
 // Another team's page has it too, under their own name.
 const other = await ev(() => { const H = window.HG, G = H.G, t = G.teams.find((x) => x.ab === "UTA"); H.UI.viewTid = t.tid; H.render(); return document.querySelector("main").innerText; });
 check(/THE REAL 1998–99 JAZZ/i.test(other), "another team's page: their real roster");
+// A new league that reuses the id "1" does not inherit the retirements remembered for the old one.
+const reuse = await ev(() => { const H = window.HG, before = !!(HI.gone && HI.gone.id === H.G.id && HI.gone.m), id = H.G.id; localStorage.clear(); H.UI.viewTid = null; H.newGame(1998, H.DATA.s1998.teams.findIndex((t) => t[0] === "CHI")); return { before, same: H.G.id === id, now: HI.gone }; });
+check(reuse.before && reuse.same && reuse.now === null, "a new league with the same id starts without the old one's retirements", JSON.stringify(reuse));
 
 // ---------- an invented-player league: nothing from real life ----------
 await ev(() => { const H = window.HG; H.UI.viewTid = null; H.UI.mode = "fake"; H.newGame(2026, 0, { fake: true }); H.render(); });

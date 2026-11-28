@@ -78,6 +78,8 @@ ACTS.hireal = () => { HI.realOn = !HI.realOn; };
 /* ---------- F3: the team page (the real roster of this season, and where they are now) ---------- */
 // Players who retired in this league, name|born -> season, read once per league from KEEP kind "gone" (written below).
 on("load", () => { HI.gone = null; });
+// A new league can reuse the id of one deleted in this visit ("1"), so memory kept by league id starts over with it.
+on("seasonStart", (season, first) => { if (first) { HI.gone = null; HI.phSeen.clear(); HI.rev = HI.revLoad = HI.pend = null; } });
 function HI_goneMap() {
 	if (HI.gone && HI.gone.id === G.id) return HI.gone.m;
 	const st = { id: G.id, m: null }; HI.gone = st;

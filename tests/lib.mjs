@@ -37,6 +37,25 @@ export async function settle(page, { quiet = 250, max = 5000 } = {}) {
 	}), quiet, max);
 }
 
+// Home's story and advice cards (addHomeCard in app.js): one card is shown whole; two or more share one section, a row
+// each, and the player taps a row to open that card. openCard taps the row of card `id` when it is closed (as the player
+// does) and waits for the screen to settle. Resolves true when the card is on Home (open, or shown whole). The open card
+// stays open through later renders (UI.hc) until it leaves Home or the page reloads.
+export async function openCard(page, id) {
+	const how = await page.evaluate((id) => {
+		const row = document.querySelector(`[data-a="hcopen"][data-k="${id}"]`);
+		if (row) { if (row.getAttribute("aria-expanded") !== "true") { row.click(); return "tapped"; } return "open"; }
+		return document.querySelector(`[data-hc="${id}"]`) ? "whole" : "";
+	}, id);
+	if (how === "tapped") await settle(page);
+	return !!how;
+}
+// The text of Home card `id` after opening it (null when it is not on Home).
+export async function cardText(page, id) {
+	if (!(await openCard(page, id))) return null;
+	return page.evaluate((id) => { const e = document.querySelector(`[data-hc="${id}"]`); return e ? e.innerText : null; }, id);
+}
+
 /* ---------- a stand-in for the site's Claude function ----------
    Claude replies come from netlify/functions/claude/claude.mjs at POST /api/claude. Tests answer those calls themselves, so
    they need no API key and nothing leaves the computer.

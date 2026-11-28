@@ -4,7 +4,7 @@
 // question at a time with three big answer buttons; tomorrow's story quotes the answers picked; nothing in the league
 // changes.
 import fs from "node:fs";
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, openCard } from "./lib.mjs";
 
 const SHOTS = process.env.SHOTS || "tests/shots"; fs.mkdirSync(SHOTS, { recursive: true });
 const browser = await launch();
@@ -28,7 +28,8 @@ const stub = await stubClaude(page, (c) => {
 });
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(600);
 const home = () => ev(() => { const H = window.HG; H.UI.tab = "home"; H.UI.sheet = null; H.render(); });
-const card = () => ev(() => [...document.querySelectorAll("section")].some((s) => /Face the press/i.test((s.querySelector("h2") || {}).textContent || "")));
+// The card on Home: shown whole, or as a row of the story and advice section (opened with a tap).
+const card = () => ev(() => !!document.querySelector('[data-hc="press"]'));
 
 // ---------- no trigger, no press ----------
 await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); H.playDays(3); });
@@ -46,6 +47,7 @@ await home();
 check(big.ovr >= 80 && await until(() => [...document.querySelectorAll("section")].some((s) => /Face the press/i.test(s.innerText) && /Trade: you send/.test(s.innerText))), "after a trade with an 80+ player Home offers 'Face the press'", big.star);
 const kept = await ev(async () => window.HG.KEEP.get("pressmo", 2016));
 check(kept && kept.trades.length === 1 && kept.trades[0].big[0] === big.star, "the big trade is kept for the season (KEEP)");
+await openCard(page, "press");
 await page.screenshot({ path: SHOTS + "/stories-press-home.png" });
 await tap('[data-a="stpress"]');
 check(await until(() => !!document.querySelector('.sheet [data-a="stpressans"]')), "the press conference opens on the first question");

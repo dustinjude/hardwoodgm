@@ -5,7 +5,7 @@
 // a button for the game's own tools: the game's price for a target with Load this trade (passing the trade check),
 // Shop him to every team (the built-in search), Keep him (Find me a trade's keep list), Find me a trade for a position;
 // no trade happens from the card; hidden once trading shuts; the phone layout. Prints "ERRORS []" when everything held.
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, cardText } from "./lib.mjs";
 const SHOTS = process.env.SHOTS || "tests/shots";
 const browser = await launch();
 const page = await phonePage(browser);
@@ -19,7 +19,8 @@ let answer = (f) => {
 const ctl = await stubClaude(page, (c) => (c.kind === "deadline" ? { stop: "end_turn", data: answer(c.facts) } : null));
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 const tap = async (sel) => { const ok = await page.evaluate((s) => { const e = document.querySelector(s); if (!e) return false; e.click(); return true; }, sel); await sleep(500); return ok; };
-const card = () => page.evaluate(() => { const s = [...document.querySelectorAll("section.adv")].find((x) => /^trade deadline/i.test(x.innerText)); return s ? s.innerText : null; });
+// The card on Home, opened as the player opens it when it shares the story and advice section with other cards.
+const card = () => cardText(page, "deadline");
 await page.evaluate(() => { const HG = window.HG; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.playDays(10); HG.UI.tab = "home"; HG.render(); });
 console.log("day 10, card:", !!(await card()));
 if (await card()) fail("card shown long before the deadline");
@@ -44,7 +45,7 @@ const before = await page.evaluate(() => JSON.stringify(window.HG.G.players.map(
 const keepId = f.roster[0].id;
 await tap('[data-a="addlkeep"]');
 if (!(await page.evaluate((id) => window.HG.AD.AD_TF.keep.has(id), keepId))) fail("keep didn't mark him");
-await page.evaluate(() => { const s = [...document.querySelectorAll("section.adv")].find((x) => /^trade deadline/i.test(x.innerText)); s.scrollIntoView({ block: "start" }); }); await sleep(150);
+await page.evaluate(() => { document.querySelector('[data-hc="deadline"]').scrollIntoView({ block: "start" }); }); await sleep(150);
 await page.screenshot({ path: SHOTS + "/advisors-deadline.png" });
 console.log("sideways scroll:", await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
 if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fail("sideways scroll");
@@ -87,7 +88,7 @@ await tap('[data-a="ai"][data-k^="deadline:"]');
 t = await card(); console.log("bad stance:", t.replace(/\n+/g, " | ").slice(0, 200));
 if (!/wasn't buy, sell or hold/.test(t) || !/Ask again/.test(t)) fail("bad stance not left out");
 // a league with no deadline uses the stand-in near the end of the season
-const nodl = await page.evaluate(() => { const HG = window.HG, G = HG.G; G.set = G.set || {}; G.set.deadline = 0; const on1 = HG.AD.AD_dlOn(); const d = G.sched.length - 3; HG.playDays(d - 5 - G.day); const on2 = HG.AD.AD_dlOn(); HG.UI.tab = "home"; HG.render(); const s = [...document.querySelectorAll("section.adv")].find((x) => /^trade deadline/i.test(x.innerText)); G.set.deadline = 1; return { on1, on2, text: s ? s.innerText.split("\n").slice(0, 2).join(" ") : "" }; });
+const nodl = await page.evaluate(() => { const HG = window.HG, G = HG.G; G.set = G.set || {}; G.set.deadline = 0; const on1 = HG.AD.AD_dlOn(); const d = G.sched.length - 3; HG.playDays(d - 5 - G.day); const on2 = HG.AD.AD_dlOn(); HG.UI.tab = "home"; HG.render(); const s = document.querySelector('[data-hc="deadline"]'); G.set.deadline = 1; return { on1, on2, text: s ? s.innerText.split("\n").slice(0, 2).join(" ") : "" }; });
 console.log("no deadline:", JSON.stringify(nodl));
 if (nodl.on1 || !nodl.on2 || !/days? of trading left/i.test(nodl.text)) fail("no-deadline league doesn't use the stand-in");
 // shut: no card

@@ -5,7 +5,7 @@
 // C8: when your series ends, Home and League > Playoffs offer its story; the game's player of the series (Finals MVP
 // formula over the series' box scores) and turning point are shown and sent; without box scores it uses scores only.
 import fs from "node:fs";
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, openCard } from "./lib.mjs";
 
 const SHOTS = process.env.SHOTS || "tests/shots"; fs.mkdirSync(SHOTS, { recursive: true });
 const browser = await launch();
@@ -36,6 +36,7 @@ check(Math.abs(m.bo3 - 1) < 1e-9, "best of three uses its own home order (the be
 // ---------- a season to the playoffs ----------
 await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "GSW")); H.playDays(999); H.UI.tab = "home"; H.UI.sheet = null; H.render(); });
 check(await ev(() => window.HG.G.phase === "playoffs" && window.HG.G.po.series.some((x) => x.a === window.HG.G.userTid || x.b === window.HG.G.userTid)), "Golden State are in the playoffs");
+await until(() => !!document.querySelector('[data-hc="series"]')); await openCard(page, "series");
 check(await until(() => !!document.querySelector('[data-a="stser"]')), "Home offers your series preview");
 const before = await ev(() => { const G = window.HG.G; return JSON.stringify([G.players.reduce((a, p) => a + p.s[2] + (p.ps ? p.ps[2] : 0), 0), G.teams.map((t) => t.w + "-" + t.l).join(), Object.keys(G.sc).length, G.log.length, window.HG.BX.mem.size]); });
 const t0 = Date.now();
@@ -79,6 +80,7 @@ await page.screenshot({ path: SHOTS + "/stories-series-tab.png", fullPage: true 
 const done = await ev(() => { const H = window.HG; let n = 0; while (n++ < 20 && !window.STORIES.stMine().length) H.playPlayoffs("day"); const x = window.STORIES.stMine().slice(-1)[0]; H.UI.tab = "home"; H.UI.sheet = null; H.render(); return x; });
 console.log("series over:", JSON.stringify(done));
 check(done && (done.wa === 4 || done.wb === 4), "your first-round series is over");
+await until(() => !!document.querySelector('[data-hc="series"]')); await openCard(page, "series");
 check(await until(() => !!document.querySelector('[data-a="ststory"]')), "Home offers the story of the series");
 await tap('[data-a="ststory"]');
 check(await until(() => !!document.querySelector('.sheet [data-a="ai"][data-k^="seriesstory:"]')), "the story sheet opens with the games and the game's facts");

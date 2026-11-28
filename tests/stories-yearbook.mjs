@@ -4,7 +4,7 @@
 // the finished yearbook is kept on its own (KEEP "yearbook") and listed in League > History; after a reload it is read
 // from KEEP without asking again; a new edition replaces it; a season without a snapshot gets the thinner yearbook.
 import fs from "node:fs";
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, openCard } from "./lib.mjs";
 
 const SHOTS = process.env.SHOTS || "tests/shots"; fs.mkdirSync(SHOTS, { recursive: true });
 const browser = await launch();
@@ -26,6 +26,7 @@ names = await ev(() => { const G = window.HG.G, ct = G.teams.find((t) => t.hist[
 console.log("season", S, JSON.stringify(names));
 
 // ---------- the Home card ----------
+await until(() => !!document.querySelector('[data-hc="yearbook"]')); await openCard(page, "yearbook");
 const card = await until(() => !!document.querySelector('[data-a="styb"][data-open="1"]'));
 check(card, "after the Finals, Home offers the season's yearbook");
 await page.screenshot({ path: SHOTS + "/stories-yearbook-home.png" });

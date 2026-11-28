@@ -296,6 +296,30 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   the piece is listed in League > History and Season in review names the champion from the snapshot
   (tests/shots/plumb-files-review.png); from the all-leagues file each league gets only its own pieces.
 
+### 13. Home was about 1,000 px of story cards above Last games
+
+- Before (390x844, real merged Home, GSW 2016 played through a title, light and dark: scratchpad
+  shots/integrate/home-before-*): Last games started at 902 px in the regular season, 1,521 in the playoffs, 1,661
+  after the Finals (press, locker room 407 px, series, yearbook, retirees 420 px), 1,366 while re-signing and in free
+  agency, and 1,653 in the next season's first week (backup card, goals, preview, Tonight, locker room, Team leaders).
+- Fix: a new extension point `addHomeCard(id, pri, fn)` and `homeCards()` in app.js (see foundation.md). The eight
+  story and advice cards (stories: press, series, yearbook, preview, retiring; advisors: locker room, deadline, Tonight)
+  moved from `home-top` to it, each with a one-line summary. One card is shown whole as before; two or more share one
+  section "Stories and advice", a 56 px row each, most important first (the press, the locker room, the deadline,
+  your series, tonight's game, then the preview, yearbook and retirees), one open at a time under its row. The row line
+  hides while the card is open (the body says it in full); `small` (days to the deadline, the round) stays in sight.
+  Home also lists Last games before Team leaders. `home-top` keeps what needs acting on now (play-in game, backup
+  reminder, owner's goals, summer plan line). Nothing was removed: every card's own buttons are one tap away.
+- After (shots/integrate/home-after-*): Last games at 713 (regular season), 748 (playoffs), 660 (after the Finals and
+  the draft), 546 (re-sign, free agency), 903 (next season's first week, with the backup card and goals).
+- Tests: new `home-cards` (after a title: rows in priority order, all closed, 56 px rows with a line, Last games on the
+  first screen, one open at a time, an open card survives a render, every card's button one tap away, dark mode, a
+  single card shown whole, a throwing card skipped and logged; next season: Last games before Team leaders and within
+  about 1.5 screens). Eight tests tapped buttons inside cards that are now behind their row: they open the card first
+  as the player does (`openCard`/`cardText` in tests/lib.mjs); stories-press, -career, -preseason, -yearbook, -series,
+  advisors-deadline, -locker, -pregame. No check was loosened. Found by advisors-deadline: the days left vanished
+  when the card was opened (only in the hidden line), hence `small` stays next to the title.
+
 ## Final regression
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):

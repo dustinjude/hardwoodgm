@@ -347,11 +347,12 @@ ACTS.styb = (d) => {
 };
 addSlot("history-season", (s) => stYearBox(s));
 // Home, after the Finals until the next season starts: the season that just ended.
-addSlot("home-top", () => {
-	if (!off() || !G.history[0] || G.history[0].s !== G.season) return "";
+addHomeCard("yearbook", 60, () => {
+	if (!off() || !G.history[0] || G.history[0].s !== G.season) return null;
 	const S = G.season, kept = stKept("yearbook", S), key = stYearKey(S, kept), busy = AI[key] && aiBusy(AI[key]);
-	if (kept === undefined) return "";
-	return `<section><h2 class="d">The ${seasonName(S)} yearbook</h2>${kept ? `<p class="note">Kept in your yearbooks.</p><button class="btn alt" data-a="hist" data-s="${S}">Read the yearbook</button>` : busy ? `<p class="note">Claude is writing it now.</p><button class="btn alt" data-a="hist" data-s="${S}">Read it as it is written</button>` : `<p class="note">The season is over. Claude can write its yearbook: the champions, the awards, the draft, who retired and your season. It is kept on this phone.</p><button class="btn" data-a="styb" data-s="${S}" data-open="1">Write the yearbook</button>`}</section>`;
+	if (kept === undefined) return null;
+	return { title: `The ${seasonName(S)} yearbook`, line: kept ? "Kept in your yearbooks" : busy ? "Claude is writing it now" : "The champions, the awards, the draft, who retired and your season",
+		body: kept ? `<p class="note">Kept in your yearbooks.</p><button class="btn alt" data-a="hist" data-s="${S}">Read the yearbook</button>` : busy ? `<p class="note">Claude is writing it now.</p><button class="btn alt" data-a="hist" data-s="${S}">Read it as it is written</button>` : `<p class="note">The season is over. Claude can write its yearbook: the champions, the awards, the draft, who retired and your season. It is kept on this phone.</p><button class="btn" data-a="styb" data-s="${S}" data-open="1">Write the yearbook</button>` };
 });
 function stYearList() {
 	const rows = stList("yearbook"); if (!rows || !rows.size) return "";
@@ -447,15 +448,15 @@ ST_DONE.preseason = stPvKeep;
 ST_INFO.preseason = (key, r) => { const S = +key.split(":")[1], P = ST.pv[S]; return P ? { data: { tiers: P.tiers, ratings: P.ratings, last: P.last, s: S } } : {}; };
 ST_SHOW.preseason = (piece) => (piece.data && piece.data.tiers ? stPvHtml(piece.data, stPvNotes(piece.text)) : "");
 const stPvOpts = (S) => ({ btn: "Read the preview", wait: `Writing the preview of all ${G.teams.length} teams. It takes about half a minute…`, by: "Written by Claude from the game's ratings, last season and the summer's moves.", head: true, show: (r) => (ST.pv[S] ? stPvHtml(ST.pv[S], stPvNotes(r.text)) : aiText(r.text, true)) });
-addSlot("home-top", () => {
-	if (G.phase !== "regular" || G.day >= 14) return "";
+addHomeCard("preview", 60, () => {
+	if (G.phase !== "regular" || G.day >= 14) return null;
 	const S = G.season, key = stPvKey(S), kept = stKept("preseason", S); stKept("summer", S);
 	let body;
 	if (AI[key]) body = aiBox(key, stPvOpts(S));
 	else if (kept === undefined) body = '<p class="note">Looking for the preview…</p>';
 	else if (kept) body = `<div class="recap">${stPvHtml(kept, kept)}<p class="note">Written by Claude. Kept on this phone; the season's page in History opens it again.</p></div>`;
 	else body = `<button class="btn" data-a="stpv">Read the season preview</button><p class="note">Sends every team's rating, last season, best players and the summer's moves to Claude, which writes a preview of each team. The order and tiers come from the game's team ratings.</p>`;
-	return `<section><h2 class="d">Season preview <small>${seasonName(S)}</small></h2>${body}</section>`;
+	return { title: "Season preview", small: seasonName(S), body, line: AI[key] && aiBusy(AI[key]) ? "Claude is writing it now" : kept || (AI[key] && AI[key].st === "done") ? `Every team's outlook for ${seasonName(S)}, kept on this phone` : `Claude previews all ${G.teams.length} teams for ${seasonName(S)}` };
 });
 ACTS.stpv = () => { const S = G.season, key = stPvKey(S), id = G.id; stNeed([["summer", S], ["preseason", S]]).then(() => { if (!G || G.id !== id || G.season !== S) return; stAsk(key); stWatch(key, (r) => stPvKeep(key, r)); stRender(); }); };
 // The season's page in History: the preview again, with how each team finished.
@@ -624,14 +625,17 @@ addSlot("league-bottom", (tab) => {
 		(mine.length ? `<section><h2 class="d">Your series stories</h2><div class="list">${mine.map(srow).join("")}</div></section>` : "");
 });
 // Home: your live series (preview), and the story of the one that just ended.
-addSlot("home-top", () => {
-	if (!G.po || !["playoffs", "draft"].includes(G.phase)) return "";
-	let h = "";
+addHomeCard("series", 35, () => {
+	if (!G.po || !["playoffs", "draft"].includes(G.phase)) return null;
 	const x = G.phase === "playoffs" ? G.po.series.find((y) => (y.a === G.userTid || y.b === G.userTid) && y.wa < (y.n || 4) && y.wb < (y.n || 4)) : null;
-	if (x) { const o = ST.odds[stOddsKey(x)]; h += `<section><h2 class="d">Your series <small>${esc(ROUND[G.po.round])}</small></h2><p class="note">${esc(team(x.a).region)} ${x.wa}, ${esc(team(x.b).region)} ${x.wb}.${o && o.st === "done" ? " The game's odds: " + esc(stOddsWords(x, o).odds) + "." : ""}</p><button class="btn alt" data-a="stser" data-ta="${x.a}" data-tb="${x.b}">Series preview with the game's odds</button></section>`; }
-	const d = stMine().slice(-1)[0];
-	if (d && !x) { const W = d.wa > d.wb ? d.a : d.b, L = W === d.a ? d.b : d.a; h += `<section><h2 class="d">Your series is over</h2><p class="note">The ${esc(team(W).name)} beat the ${esc(team(L).name)} ${Math.max(d.wa, d.wb)}–${Math.min(d.wa, d.wb)} in the ${esc((ROUND[d.r] || "playoffs").toLowerCase())}.</p><button class="btn alt" data-a="ststory" data-r="${d.r}" data-ta="${d.a}" data-tb="${d.b}">Read the story of the series</button></section>`; }
-	return h;
+	if (x) {
+		const o = ST.odds[stOddsKey(x)], score = `${esc(team(x.a).region)} ${x.wa}, ${esc(team(x.b).region)} ${x.wb}`;
+		return { title: "Your series", small: esc(ROUND[G.po.round]), line: score,
+			body: `<p class="note">${score}.${o && o.st === "done" ? " The game's odds: " + esc(stOddsWords(x, o).odds) + "." : ""}</p><button class="btn alt" data-a="stser" data-ta="${x.a}" data-tb="${x.b}">Series preview with the game's odds</button>` };
+	}
+	const d = stMine().slice(-1)[0]; if (!d) return null;
+	const W = d.wa > d.wb ? d.a : d.b, L = W === d.a ? d.b : d.a, said = `The ${esc(team(W).name)} beat the ${esc(team(L).name)} ${Math.max(d.wa, d.wb)}–${Math.min(d.wa, d.wb)} in the ${esc((ROUND[d.r] || "playoffs").toLowerCase())}`;
+	return { title: "Your series is over", line: said, body: `<p class="note">${said}.</p><button class="btn alt" data-a="ststory" data-r="${d.r}" data-ta="${d.a}" data-tb="${d.b}">Read the story of the series</button>` };
 });
 
 /* ---------- draft-night column and the look-back (C7) ----------
@@ -917,11 +921,12 @@ function stHofSection() {
 	return `<section><h2 class="d">Hall of Fame plaques</h2><p class="note">Tap a Hall of Famer for his plaque, written by Claude the first time and then kept on this phone.</p><div class="list">${hof.map((h) => `<button class="st-row" data-a="stplaque" data-y="${h.y}" data-slug="${esc(stSlug(h.n))}"><span><b>${esc(h.n)}</b><span class="sub">${esc(stHofLine(h))}</span></span><span class="mute">${P && P.has(h.y + ":" + stSlug(h.n)) ? "Plaque ›" : "›"}</span></button>`).join("")}</div></section>`;
 }
 // Home, in the offseason: this year's notable retirees.
-addSlot("home-top", () => {
-	if (!off() || !G.history[0] || G.history[0].s !== G.season) return "";
-	const L = stList("career"); if (!L) return "";
-	const rs = [...L.values()].filter((r) => r.y === G.season).sort((a, b) => b.c[1] - a.c[1]); if (!rs.length) return "";
-	return `<section><h2 class="d">Retiring this year</h2><p class="note">The game's notable retirees: a Hall of Fame career, more than 12,000 points or an MVP. Tap one for the story of his career.</p><div class="list">${rs.slice(0, 6).map((r) => `<button class="st-row${r.mine ? " me" : ""}" data-a="stcareer" data-y="${r.y}" data-id="${r.id}"><span><b>${esc(r.n)}</b><span class="sub">${r.hof ? "Hall of Fame · " : ""}${Number(r.c[1]).toLocaleString()} points${r.aw ? ` · ${r.aw} MVP${r.aw > 1 ? "s" : ""}` : ""}${r.ab ? " · last with " + esc(r.ab) : ""}</span></span><span class="mute">›</span></button>`).join("")}</div></section>`;
+addHomeCard("retiring", 70, () => {
+	if (!off() || !G.history[0] || G.history[0].s !== G.season) return null;
+	const L = stList("career"); if (!L) return null;
+	const rs = [...L.values()].filter((r) => r.y === G.season).sort((a, b) => b.c[1] - a.c[1]); if (!rs.length) return null;
+	const names = rs.slice(0, 2).map((r) => esc(r.n)).join(", ") + (rs.length > 2 ? ` and ${Math.min(rs.length, 6) - 2} more` : "");
+	return { title: "Retiring this year", line: names, body: `<p class="note">The game's notable retirees: a Hall of Fame career, more than 12,000 points or an MVP. Tap one for the story of his career.</p><div class="list">${rs.slice(0, 6).map((r) => `<button class="st-row${r.mine ? " me" : ""}" data-a="stcareer" data-y="${r.y}" data-id="${r.id}"><span><b>${esc(r.n)}</b><span class="sub">${r.hof ? "Hall of Fame · " : ""}${Number(r.c[1]).toLocaleString()} points${r.aw ? ` · ${r.aw} MVP${r.aw > 1 ? "s" : ""}` : ""}${r.ab ? " · last with " + esc(r.ab) : ""}</span></span><span class="mute">›</span></button>`).join("")}</div>` };
 });
 // The player page: pieces from this file in one section (the career story here; "In his words" adds to it).
 const ST_PLAYER = [];
@@ -1393,10 +1398,11 @@ ACTS.stpress = () => { const m = stPressMoment(); if (!m) return; UI.sheet = { k
 // (data-q is the question the button answers: a quick second tap must not answer the next question too)
 ACTS.stpressans = (d) => { const m = stPressMoment(); if (!m) return; const st = ST.press[stPressKey(m)]; if (st && st.picks.length === +d.q && [0, 1, 2].includes(+d.k)) st.picks.push(+d.k); UI.keepScroll = true; };
 ACTS.stpressagain = () => { const m = stPressMoment(); if (!m) return; const key = stPressKey(m); delete AI[key]; ST.press[key] = { picks: [] }; stAsk(key); };
-addSlot("home-top", () => {
-	const m = stPressMoment(); if (!m) return "";
+addHomeCard("press", 10, () => {
+	const m = stPressMoment(); if (!m) return null;
 	const key = stPressKey(m), st = ST.press[key], done = st && AI[stPressStoryKey(m, st.picks)] && AI[stPressStoryKey(m, st.picks)].st === "done";
-	return `<section><h2 class="d">Face the press</h2><p class="note">${esc(m.line)} Reporters have three questions for you; you pick how to answer.</p><button class="btn alt" data-a="stpress">${done ? "Read tomorrow's story" : st && st.picks.length ? "Back to the press conference" : "Face the press"}</button></section>`;
+	return { title: "Face the press", line: done ? "Tomorrow's story is written" : st && st.picks.length ? `${st.picks.length} of 3 questions answered` : esc(m.line),
+		body: `<p class="note">${esc(m.line)} Reporters have three questions for you; you pick how to answer.</p><button class="btn alt" data-a="stpress">${done ? "Read tomorrow's story" : st && st.picks.length ? "Back to the press conference" : "Face the press"}</button>` };
 });
 
 /* ---------- film room: why you won or lost (C26) ----------

@@ -41,6 +41,7 @@ const news = (t) => { G.news.unshift({ s: G.season, t }); G.news.length = Math.m
 //   addSlot(name, (…args) => html)   adds HTML where the screen calls slot(name, …args).
 //   on(evt, fn) / emit(evt, …args)   game events; on() returns a function that removes the listener.
 //   MIGRATIONS.push((g) => …)  idempotent steps run in order at the end of migrate(g), for every save that loads.
+//   addHomeCard(id, pri, () => card)  a story or advice card on Home (see homeCards).
 const ACTS = Object.create(null), SHEETS = Object.create(null), SLOTS = Object.create(null), HOOKS = Object.create(null), MIGRATIONS = [];
 function featureFailed(where, e) { try { console.error("Hardwood GM: a feature failed (" + where + "): " + (e && e.stack ? e.stack : e)); } catch (x) { /* ignore */ } }
 function addSlot(name, fn) { (SLOTS[name] = SLOTS[name] || []).push(fn); return fn; }
@@ -49,6 +50,27 @@ function slot(name, ...args) {
 	for (const f of fs) { try { const x = f(...args); if (x != null && x !== false) h += x; } catch (e) { featureFailed("slot " + name, e); } }
 	return h;
 }
+// Home's story and advice cards (stories, advisors). One card shows whole, as a section of its own. Two or more share one
+// compact section: a row each, its title and one line, most important first (lower pri first), and a tap opens one at a
+// time under its row (UI.hc), so Last games stays near the top of the phone screen. card: { title, small, line, body,
+// cls } or null; title, small and line are HTML (escape league text with esc()); small stays next to the title (also
+// while the card is open: put what must stay in sight there, such as the days left); line is shown under it while the
+// card is closed; body is what follows the heading; cls is the class of the section (or of the open body).
+const HCARDS = [];
+function addHomeCard(id, pri, fn) { HCARDS.push({ id, pri, fn }); return fn; }
+function homeCards() {
+	const cs = [];
+	for (const c of HCARDS) { try { const x = c.fn(); if (x && x.body) cs.push(Object.assign({}, x, { id: c.id, pri: c.pri })); } catch (e) { featureFailed("home card " + c.id, e); } }
+	if (!cs.length) return "";
+	cs.sort((a, b) => a.pri - b.pri);
+	if (cs.length === 1) { const c = cs[0]; return `<section class="${c.cls || ""}" data-hc="${c.id}"><h2 class="d">${c.title}${c.small ? ` <small>${c.small}</small>` : ""}</h2>${c.body}</section>`; }
+	if (!cs.some((c) => c.id === UI.hc)) UI.hc = null;
+	return `<section class="hc"><h2 class="d">Stories and advice</h2><div class="hc-list">${cs.map((c) => {
+		const open = UI.hc === c.id;
+		return `<div class="hc-item${open ? " open" : ""}" data-hc="${c.id}"><button class="hc-row" data-a="hcopen" data-k="${c.id}" aria-expanded="${open}"><span><span class="hc-t"><b>${c.title}</b>${c.small ? ` <small>${c.small}</small>` : ""}</span>${c.line ? `<span class="sub">${c.line}</span>` : ""}</span><span class="hc-chev" aria-hidden="true">›</span></button>${open ? `<div class="hc-body ${c.cls || ""}">${c.body}</div>` : ""}</div>`;
+	}).join("")}</div></section>`;
+}
+ACTS.hcopen = (d) => { UI.hc = UI.hc === d.k ? null : d.k; UI.keepScroll = true; };
 function on(evt, fn) { (HOOKS[evt] = HOOKS[evt] || []).push(fn); return () => { const a = HOOKS[evt], i = a ? a.indexOf(fn) : -1; if (i >= 0) a.splice(i, 1); }; }
 // Cheap when nobody listens: gameEnd fires for every game.
 function emit(evt, ...args) {
@@ -2563,9 +2585,9 @@ function vHome() {
 	for (let d = G.day; G.phase === "regular" && d < G.sched.length && up.length < 5; d++) { const g = G.sched[d].find((x) => x.includes(t.tid)); if (g) up.push(g); }
 	return `<section><h1 class="d">${esc(t.region)}<br>${esc(t.name)}</h1><p class="mute">${next}</p>
 	<div class="kv"><div><b>${t.w}–${t.l}</b><span>Record</span></div><div><b>${rank}${ord(rank)}</b><span>${t.cid ? "West" : "East"}${G.phase === "regular" && t.w + t.l ? (() => { const c = poCut(conf.length); return c.pi && rank > c.top && rank <= c.pi ? " · play-in" : ""; })() : ""}</span></div><div><b>${rt[t.tid]}</b><span>Team rating</span></div></div>${homeTeamLines(t, rt)}</section>
-	${slot("home-top")}
-	${G.phase === "regular" || G.phase === "playoffs" ? `<section><h2 class="d">Team leaders</h2><div class="list">${[[2, "Points"], [3, "Rebounds"], [4, "Assists"]].map(([k, l]) => { const p = top(k); return p ? `<button class="chip" style="border-radius:0;border-width:0 0 1px;padding:0" data-a="player" data-id="${p.id}"><span>${l}</span><b>${esc(p.n)} · ${f1(p.s[k] / p.s[0])}</b></button>` : ""; }).join("") || '<div class="mute">No games played yet.</div>'}</div></section>` : ""}
+	${slot("home-top")}${homeCards()}
 	${last.length ? `<section><h2 class="d">Last games</h2><div class="list">${last.map((g, j) => `<div ${g.b ? `data-a="box" data-i="${G.log.length - 1 - j}" style="cursor:pointer"` : ""}><span><b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}${g.d === 999 ? ' <span class="sub">play-in</span>' : ""}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}</div></section>` : ""}
+	${G.phase === "regular" || G.phase === "playoffs" ? `<section><h2 class="d">Team leaders</h2><div class="list">${[[2, "Points"], [3, "Rebounds"], [4, "Assists"]].map(([k, l]) => { const p = top(k); return p ? `<button class="chip" style="border-radius:0;border-width:0 0 1px;padding:0" data-a="player" data-id="${p.id}"><span>${l}</span><b>${esc(p.n)} · ${f1(p.s[k] / p.s[0])}</b></button>` : ""; }).join("") || '<div class="mute">No games played yet.</div>'}</div></section>` : ""}
 	${(G.offers = (G.offers || []).filter(offerLive)).length ? `<section><h2 class="d">Trade offers</h2><div class="list">${G.offers.map((o, i) => `<div><span><b>${esc(team(o.tid).name)}</b> offer ${esc(offerText(o, 0))} <span class="sub">for ${esc(offerText(o, 1))}</span></span><button class="btn" data-a="offer" data-i="${i}">Review</button></div>`).join("")}</div></section>` : ""}
 	${up.length ? `<section><h2 class="d">Coming up</h2><div class="list">${up.map((g) => { const o = team(g[0] === t.tid ? g[1] : g[0]); return `<div data-a="viewteam" data-tid="${o.tid}" style="cursor:pointer"><span>${g[0] === t.tid ? "vs" : "at"} ${tname(o)}${slot("opp-tag", t.tid, o.tid)}</span><span class="mute">${o.w}–${o.l}</span></div>`; }).join("")}</div></section>` : ""}
 	${G.log.length || up.length ? '<button class="btn alt" data-a="sched">Full schedule and results</button>' : ""}
@@ -3001,4 +3023,4 @@ function act(a, d, el) {
 	else if (a === "go") { UI.sheet = null; const [k, v] = d.k.split(":"); if (k === "days") return simGo(k, v); if (k === "coach") return startCoach(false); if (k === "coachpo") return startCoach(true); if (k === "watch") return watchNext(false); if (k === "watchpo") return watchNext(true); if (k === "po") return simGo(k, v); if (k === "simdraft") return simDraft(!!v); if (k === "autopick") { aiPick(); save(); } else if (k === "finishresign") return finishResign(); else if (k === "startseason") return startSeason(); else if (k === "fa") return simGo(k, v); }
 	render();
 }
-window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, on, emit, KEEP, seasonSnap, act, vSheet, AI, AIF, aiFetch, aiBox, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings };
+window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, addHomeCard, HCARDS, homeCards, on, emit, KEEP, seasonSnap, act, vSheet, AI, AIF, aiFetch, aiBox, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings };

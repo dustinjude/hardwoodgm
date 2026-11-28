@@ -3,7 +3,7 @@
 // kept (one each); one message open at a time; the reply buttons are the game's (playing time, the trading-block
 // search) and work even when Claude can't be reached; a player doesn't write about the same thing again within three
 // weeks, also after a reload (KEEP); the phone layout. Prints "ERRORS []" when everything held.
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, cardText, openCard } from "./lib.mjs";
 const SHOTS = process.env.SHOTS || "tests/shots";
 const browser = await launch();
 const page = await phonePage(browser);
@@ -13,7 +13,8 @@ let down = false;
 const ctl = await stubClaude(page, (c) => (c.kind !== "locker" || down ? null : { stop: "end_turn", data: { messages: [...c.facts.players.map((p) => ({ id: p.id, text: `Message from ${p.n} about: ${p.why}.` })), { id: 999999, text: "Not in the batch." }, { id: c.facts.players[0].id, text: "A second one for the same player." }] } }));
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 const tap = async (sel) => { const ok = await page.evaluate((s) => { const e = document.querySelector(s); if (!e) return false; e.click(); return true; }, sel); await sleep(400); return ok; };
-const card = () => page.evaluate(() => { const s = [...document.querySelectorAll("section.adv")].find((x) => /locker room/i.test(x.innerText)); return s ? s.innerText : null; });
+// The card on Home, opened as the player opens it when it shares the story and advice section with other cards.
+const card = () => cardText(page, "locker");
 await page.evaluate(() => { const HG = window.HG; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.playDays(3); HG.UI.tab = "home"; HG.render(); });
 const early = await page.evaluate(() => { const HG = window.HG, G = HG.G; return HG.AD.AD_lkFlags().map((f) => f.trig); });
 console.log("flagged on day 3:", JSON.stringify(early), "card:", (await card()) ? "shown" : "none");
@@ -41,7 +42,7 @@ t = await card(); console.log("card after reading:", t.replace(/\n+/g, " | ").sl
 const shownMsgs = await page.evaluate(() => [...document.querySelectorAll(".adlkmsg")].map((x) => x.innerText));
 console.log("open messages:", shownMsgs.length, "| bogus shown:", /Not in the batch|A second one/.test(t));
 if (shownMsgs.length !== 1 || /Not in the batch|A second one/.test(t) || !/Message from/.test(t)) fail("message checks failed");
-await page.evaluate(() => [...document.querySelectorAll("section.adv")].find((x) => /locker room/i.test(x.innerText)).scrollIntoView({ block: "start" })); await sleep(150);
+await page.evaluate(() => document.querySelector('[data-hc="locker"]').scrollIntoView({ block: "start" })); await sleep(150);
 await page.screenshot({ path: SHOTS + "/advisors-locker.png" });
 console.log("sideways scroll:", await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
 // open the minutes player's message and answer: more minutes
@@ -76,6 +77,7 @@ down = true;
 await page.evaluate(() => { const HG = window.HG; HG.UI.tab = "home"; HG.render(); });
 const anyFlag = await page.evaluate(() => { const fl = window.HG.AD.AD_lkFlags(); return fl.length ? fl[0].p.id : null; });
 if (anyFlag != null) {
+	await openCard(page, "locker");   // (the reload closed it)
 	await tap('[data-a="ai"][data-k^="locker:"]'); await sleep(300);
 	await tap(`[data-a="adlkopen"][data-id="${anyFlag}"]`);
 	const btns = await page.evaluate((id) => [...document.querySelectorAll(`[data-a="adlk"][data-id="${id}"]`)].map((b) => b.innerText), anyFlag);

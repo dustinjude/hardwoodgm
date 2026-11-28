@@ -5,7 +5,7 @@
 // kept on its own once written and read back after a reload without asking again; a player's page offers his career
 // story once he has three seasons; a player the game created has no real seasons.
 import fs from "node:fs";
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, openCard } from "./lib.mjs";
 
 const SHOTS = process.env.SHOTS || "tests/shots"; fs.mkdirSync(SHOTS, { recursive: true });
 const browser = await launch();
@@ -42,6 +42,7 @@ who = k0.n;
 
 // ---------- Home in the offseason ----------
 check(await until(() => /Retiring this year/i.test(document.body.innerText)), "Home in the offseason lists this year's retirees");
+await openCard(page, "retiring");
 const rows = await ev(() => document.querySelectorAll('[data-a="stcareer"]').length);
 check(rows === Math.min(6, kept.length), "one row a retiree (up to six)", String(rows));
 await page.screenshot({ path: SHOTS + "/stories-career-home.png" });

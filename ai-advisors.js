@@ -546,11 +546,11 @@ function AD_pgBox(n) {
 	}
 	return aiBox(key, { btn: "Try again", wait: `Scouting the ${o.name}…`, by: "Claude's report and plan. The practice games and every number are the game's.", show: (x) => AD_pgShow(key, x) });
 }
-addSlot("home-top", () => {
-	if (!G || (G.phase !== "regular" && G.phase !== "playoffs")) return "";
-	const n = AD_next(); if (!n) return "";
-	const o = team(n.opp);
-	return `<section class="adv"><h2 class="d">${n.today ? "Tonight" : "Next game"}</h2><p class="note">${n.h === AD_me() ? "vs" : "at"} the ${esc(tFull(o))} (${o.w}–${o.l})</p>${AD_pgBox(n)}</section>`;
+addHomeCard("tonight", 40, () => {
+	if (!G || (G.phase !== "regular" && G.phase !== "playoffs")) return null;
+	const n = AD_next(); if (!n) return null;
+	const o = team(n.opp), vs = `${n.h === AD_me() ? "vs" : "at"} the ${esc(tFull(o))} (${o.w}–${o.l})`;
+	return { title: n.today ? "Tonight" : "Next game", cls: "adv", line: `${vs}: scouting report and game plan`, body: `<p class="note">${vs}</p>${AD_pgBox(n)}` };
 });
 addSlot("play-sheet", (ph) => {
 	if (!G || (ph !== "regular" && ph !== "playoffs")) return "";
@@ -743,9 +743,9 @@ ACTS.adlk = (d) => {
 		act("shop", {}, null); window.scrollTo(0, 0); return false;
 	}
 };
-addSlot("home-top", () => {
-	if (!G) return "";
-	const fl = AD_lkFlags(); if (!fl.length) return "";
+addHomeCard("locker", 20, () => {
+	if (!G) return null;
+	const fl = AD_lkFlags(); if (!fl.length) return null;
 	const key = AD_lkKey(fl); AD_LK.batch[key] = fl; if (AD_LK.lastKey !== key) { AD_LK.lastKey = key; AD_LK.open = null; }
 	const msgs = AD_lkMsgs(key);
 	if (msgs && AD_LK.open == null) AD_LK.open = (fl.find((f) => msgs[f.p.id]) || fl[0]).p.id;
@@ -754,8 +754,9 @@ addSlot("home-top", () => {
 		return `<div class="adlk"><div class="adlkrow"><span><button class="linkbtn" data-a="player" data-id="${p.id}">${esc(p.n)}</button><span class="sub">${esc(why)}</span></span><button class="btn alt adlkbtn" data-a="adlkopen" data-id="${p.id}" aria-expanded="${open}">${open ? "Close" : msg ? "Read" : "Reply"}</button></div>
 		${open ? `<div class="adlkmsg">${msg ? `<p>${esc(msg)}</p><p class="note">Written by Claude in his voice, from the game's reason.</p>` : msgs ? AD_note("No message from him this time.") : ""}${ans ? AD_note(`You answered: ${esc(ans)}.`) : `<div class="adbtns">${AD_lkBtns(p, trig).map(([k, l]) => `<button class="btn alt" data-a="adlk" data-id="${p.id}" data-t="${trig}" data-k="${k}">${esc(l)}</button>`).join("")}</div>`}</div>` : ""}</div>`;
 	}).join("");
-	return `<section class="adv"><h2 class="d">Locker room</h2><p class="note">${fl.length === 1 ? "One player wants a word." : `${fl.length} players want a word.`}</p>${rows}
-	${aiBox(key, { btn: "Read their messages", about: "Claude writes each message from the game's reason. Your answers are the game's own buttons.", wait: "They're writing…", by: "Written by Claude from the game's reasons.", show: (r) => (AD_lkMsgs(key) && Object.keys(AD_lkMsgs(key)).length ? AD_note("Their messages are in. Open a name to read his.") : AD_unusable(key, "Those messages didn't fit, so the game left them out.")) })}</section>`;
+	const want = fl.length === 1 ? "One player wants a word" : `${fl.length} players want a word`;
+	return { title: "Locker room", cls: "adv", line: want + (fl.length <= 3 ? ": " + fl.map(({ p }) => esc(p.n)).join(", ") : ""), body: `<p class="note">${want}.</p>${rows}
+	${aiBox(key, { btn: "Read their messages", about: "Claude writes each message from the game's reason. Your answers are the game's own buttons.", wait: "They're writing…", by: "Written by Claude from the game's reasons.", show: (r) => (AD_lkMsgs(key) && Object.keys(AD_lkMsgs(key)).length ? AD_note("Their messages are in. Open a name to read his.") : AD_unusable(key, "Those messages didn't fit, so the game left them out.")) })}` };
 });
 addSlot("ai-actions", (key, r) => {
 	if (/^locker:/.test(key) && r && r.st === "done" && AD_LK.batch[key]) { const m = AD_lkMsgs(key) || {}; let n = 0; for (const f of AD_LK.batch[key]) if (m[f.p.id] && !AD_LK.cd[f.p.id + ":" + f.trig]) { AD_lkCool(f.p.id, f.trig); n++; } if (n) AD_lkSave(); }
@@ -1092,11 +1093,12 @@ ACTS.addlload = (d) => {
 	toast(`Loaded the deal for ${m.p.n}. Check it, then tap Make this trade.`); window.scrollTo(0, 0);
 };
 ACTS.addlopen = () => { AD_DL.open = !AD_DL.open; };
-addSlot("home-top", () => {
-	if (!AD_dlOn()) return "";
+addHomeCard("deadline", 30, () => {
+	if (!AD_dlOn()) return null;
 	const key = AD_dlKey(), r = AI[key], days = AD_dlDay() - G.day, when = `${days} day${days === 1 ? "" : "s"} ${opt("deadline") ? "to the trade deadline" : "of trading left"}`;
-	if (!AD_DL.open && !r) return `<section class="adv"><h2 class="d">Trade deadline <small>${when}</small></h2><button class="btn alt" data-a="addlopen">Buy, sell or hold?</button></section>`;
-	return `<section class="adv"><h2 class="d">Trade deadline <small>${when}</small></h2>${aiBox(key, { btn: "Ask your front office", about: "Sends the standings race, your schedule, injuries, contracts, picks and the owner's mood, all worked out by the game, to Claude, which says whether to buy, sell or stand pat and suggests up to three moves. Each move opens the game's own trade tools; nothing is traded from here.", wait: "Looking at the standings…", by: "Claude's call, from the game's numbers. Every move is checked by the game; prices and verdicts are the game's.", show: (x) => AD_dlShow(key, x) })}</section>`;
+	const card = (body) => ({ title: "Trade deadline", small: when, cls: "adv", line: r && r.st === "done" ? "Your front office has answered" : "Buy, sell or hold?", body });
+	if (!AD_DL.open && !r) return card('<button class="btn alt" data-a="addlopen">Buy, sell or hold?</button>');
+	return card(`${aiBox(key, { btn: "Ask your front office", about: "Sends the standings race, your schedule, injuries, contracts, picks and the owner's mood, all worked out by the game, to Claude, which says whether to buy, sell or stand pat and suggests up to three moves. Each move opens the game's own trade tools; nothing is traded from here.", wait: "Looking at the standings…", by: "Claude's call, from the game's numbers. Every move is checked by the game; prices and verdicts are the game's.", show: (x) => AD_dlShow(key, x) })}`);
 });
 
 /* ---------- C20 fashop: spend my cap room ----------

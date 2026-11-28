@@ -5,7 +5,7 @@
 // line (KEEP "summer") and sent with the next season's preview. The season's History page opens the preview again with
 // how each team finished.
 import fs from "node:fs";
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, openCard } from "./lib.mjs";
 
 const SHOTS = process.env.SHOTS || "tests/shots"; fs.mkdirSync(SHOTS, { recursive: true });
 const browser = await launch();
@@ -30,6 +30,7 @@ await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(600);
 await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); H.UI.tab = "home"; H.render(); });
 
 // ---------- the first season's preview ----------
+await until(() => !!document.querySelector('[data-hc="preview"]')); await openCard(page, "preview");
 check(await until(() => !!document.querySelector('[data-a="stpv"]')), "Home offers the season preview in the first two weeks");
 await page.screenshot({ path: SHOTS + "/stories-preseason-button.png" });
 await tap('[data-a="stpv"]');
@@ -60,6 +61,7 @@ check(kept && kept.tiers.length === 3 && Object.keys(kept.notes).length === 29 &
 await ev(() => window.HG.save()); await page.reload({ waitUntil: "networkidle2" }); await sleep(800);
 const n0 = stub.calls.length;
 await ev(() => { const H = window.HG; H.UI.tab = "home"; H.render(); });
+await until(() => !!document.querySelector('[data-hc="preview"]')); await openCard(page, "preview");
 check(await until(() => !!document.querySelector(".st-tier") && !document.querySelector('[data-a="stpv"]')), "after a reload Home shows the kept preview");
 check(stub.calls.length === n0, "without asking Claude again");
 
@@ -70,6 +72,7 @@ const sum = await ev(async (S) => window.HG.KEEP.get("summer", S), S2);
 console.log("summer lines:", sum && sum.length, JSON.stringify((sum || []).slice(0, 4)));
 check(S2 === 2017 && Array.isArray(sum) && sum.length >= 5 && / win the 2015–16 title\./.test(sum[0]) && sum.some((t) => /draft|signs|Trade/.test(t)) && !sum.some((t) => /will miss about/.test(t)), "the summer's news is collected after the title line");
 await ev(() => { const H = window.HG; H.UI.tab = "home"; H.UI.sheet = null; H.render(); });
+await until(() => !!document.querySelector('[data-hc="preview"]')); await openCard(page, "preview");
 await until(() => !!document.querySelector('[data-a="stpv"]'));
 await tap('[data-a="stpv"]');
 await until(() => !!document.querySelector('[data-aikey^="preseason:2017"] .st-tier'));

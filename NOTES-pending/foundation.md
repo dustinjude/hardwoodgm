@@ -58,11 +58,19 @@ listeners still run and the sim carries on, a migration is skipped, an action st
   saves from `old/v20` and `old/v21`, and gets `g`, which may not be `G` yet. Any change to the save shape still needs
   a test loading an older save (see t26, t27, mig).
 
+- **`addHomeCard(id, pri, () => card)`** (integration item 13) – a story or advice card on Home. `card` is `null` or
+  `{ title, small, line, body, cls }` (HTML; escape league text). One card shows whole, as a section with its heading
+  (`data-hc="<id>"`). Two or more share one section "Stories and advice": a row each (title, `small` next to it,
+  `line` under it while closed; at least 56 px tall), lower `pri` first, one open at a time under its row
+  (`UI.hc`, action `hcopen`); the open card stays open through renders until it leaves Home. Failure-isolated like
+  a slot. In use: press 10, locker 20, deadline 30, series 35, tonight 40, preview 60, yearbook 60, retiring 70.
+  Tests open a card as the player does with `openCard(page, id)` / `cardText(page, id)` (tests/lib.mjs).
+
 ### Slots
 
 | name | where | args |
 |---|---|---|
-| `home-top` | Home, under the team header (record, rank, rating) | – |
+| `home-top` | Home, under the team header (record, rank, rating), above the story and advice cards: for things to act on now (play-in game, backup reminder, owner's goals, summer plan) | – |
 | `home-bottom` | Home, under News, above Leagues | – |
 | `roster-mine` | Roster, your own team, under the player table | `tid` |
 | `roster-team` | Roster, another team, under the player table | `tid` |

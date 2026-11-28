@@ -4,7 +4,7 @@
 // balanced); both practice results are shown; Make it my team strategy; Play tonight with this plan uses it for that
 // game only and puts the strategy back; Coach tonight's game starts from it; the Play sheet has the same box; phone
 // layout. Prints "ERRORS []" when everything held.
-import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, openCard } from "./lib.mjs";
 const SHOTS = process.env.SHOTS || "tests/shots";
 const browser = await launch();
 const page = await phonePage(browser);
@@ -19,11 +19,13 @@ const waitFor = async (fn, ms = 30000) => { const t0 = Date.now(); while (Date.n
 const snap = () => page.evaluate(() => { const G = window.HG.G; return JSON.stringify({ s: G.players.reduce((a, p) => a + p.s[0] + p.s[2], 0), log: G.log.length, day: G.day, st: G.teams[G.userTid].st || null, w: G.teams.map((t) => t.w).join() }); });
 plan = (f) => ({ pace: 1, off: "star", star: f.us.rot[0].id, def: "press", rot: "tight" });
 
-console.log("Tonight card on Home:", await page.evaluate(() => { const s = [...document.querySelectorAll("section.adv")].find((x) => /tonight|next game/i.test(x.innerText)); return s ? s.innerText.replace(/\n+/g, " | ").slice(0, 160) : null; }));
+// The card on Home (opened as the player opens it when it shares the story and advice section with other cards).
+if (!(await openCard(page, "tonight"))) fail("no Tonight card on Home");
+console.log("Tonight card on Home:", await page.evaluate(() => { const s = document.querySelector('[data-hc="tonight"]'); return s ? s.innerText.replace(/\n+/g, " | ").slice(0, 160) : null; }));
 const before = await snap();
 const t0 = Date.now();
 if (!(await tap('[data-a="adpg"]'))) fail("no scout button");
-console.log("while practising:", await page.evaluate(() => (document.querySelector("section.adv") || {}).innerText.includes("practice games")));
+console.log("while practising:", await page.evaluate(() => (document.querySelector('[data-hc="tonight"]') || {}).innerText.includes("practice games")));
 if (!(await waitFor(() => { const AD = window.HG.AD, k = AD.AD_pgKey(AD.AD_next()), S = AD.AD_PG[k], r = window.HG.AI[k]; return r && r.st === "done" && S && S.plan; }))) fail("the plan was never tested");
 const secs = ((Date.now() - t0) / 1000).toFixed(1);
 const f = ctl.last().facts;
@@ -35,13 +37,13 @@ console.log("practice:", JSON.stringify(res), "whole tap to tested plan:", secs,
 const after = await snap();
 console.log("practice games changed nothing:", before === after);
 if (before !== after) fail("practice games changed the league: " + before + " vs " + after);
-const card = await page.evaluate(() => [...document.querySelectorAll("section.adv")].find((x) => /tonight/i.test(x.innerText)).innerText);
+const card = await page.evaluate(() => document.querySelector('[data-hc="tonight"]').innerText);
 console.log("card:", card.replace(/\n+/g, " | ").slice(0, 700));
 if (!/Fast pace · Feature .+ · Pressure the ball · Tight rotation/.test(card) || !/In 500 practice games: this plan won \d+%/.test(card) || !/Play tonight with this plan/.test(card)) fail("plan, test or buttons missing");
 if (/First paragraph/.test(card)) fail("report not folded");
 await tap('[data-a="adpgfold"]');
-if (!(await page.evaluate(() => /First paragraph/.test(document.querySelector("section.adv").innerText) && /Keys to the game/.test(document.querySelector("section.adv").innerText)))) fail("report does not open");
-await page.evaluate(() => [...document.querySelectorAll("section.adv")].find((x) => /tonight/i.test(x.innerText)).scrollIntoView({ block: "start" })); await sleep(150);
+if (!(await page.evaluate(() => /First paragraph/.test(document.querySelector('[data-hc="tonight"]').innerText) && /Keys to the game/.test(document.querySelector('[data-hc="tonight"]').innerText)))) fail("report does not open");
+await page.evaluate(() => document.querySelector('[data-hc="tonight"]').scrollIntoView({ block: "start" })); await sleep(150);
 await page.screenshot({ path: SHOTS + "/advisors-pregame.png" });
 console.log("sideways scroll:", await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
 

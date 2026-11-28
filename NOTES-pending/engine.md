@@ -323,14 +323,16 @@ button (exactly one season), two auto-play calls (two seasons, not seven). Scree
 
 ## P5: real-looking skills for the 2026 class, and a potential cap (commit 1b75e95)
 
-- In `data.json`, all 87 of `c2026` (and 174 rows across earlier classes, most undrafted) share one set of skills
-  r[1..15]; only overall, potential, scoring r[0] and shot volume r[16] follow the slot. `addClass` → `estClass(ps,
-  season)`: a skill set shared by `EST_SAME` = 3 or more prospects of a class is a stand-in, and `estShape(p)` replaces
+- In `data.json`, all 87 of `c2026` (and 86 rows across earlier classes, 2005-2025, most undrafted) share one set of
+  skills r[1..15] (the data builder's stand-in for a prospect with no stats, `EST_T`); only overall, potential, scoring
+  r[0] and shot volume r[16] follow the slot. `addClass` → `estClass(ps, season)`: the stand-in itself (`EST_T`, added in
+  the review so a lone one is caught too) or a skill set shared by `EST_SAME` = 3 or more prospects of a class (3 more rows
+  in 2019) is a stand-in, and `estShape(p)` replaces
   it with a real prospect like him: `estPool()` = every class row in data.json with its own skills (rim share > 0, not a
-  stand-in), same position (`posKey`: G, GF, F, FC split by height), within an inch of his height (else any height),
+  stand-in, never `EST_T`), same position (`posKey`: G, GF, F, FC split by height), within an inch of his height (else any height),
   the 8 closest in overall; one of them, blended 60/40 with the average of the 8, moved half a point per point of
   overall difference, ±3 noise; rim share and the two tendencies are not moved; r[0] and r[16] stay his. Seeded by name
-  and birth year (FNV hash, the draw swaps `Math.random` for a seeded generator only inside `estShape`), so a prospect
+  and birth year (an FNV hash seeds `estShape`'s own small generator; `Math.random` is not touched), so a prospect
   is the same in every league and after every reload. `p.est = 1` (optional field).
 - First version used `genPlayer`'s shapes (as the item said); its centers had rim protection 42 against 46-56 for real
   big prospects, passing and rebounding gaps twice the real ones, and Aday Mara drew 35. Real prospects as donors (only
@@ -344,8 +346,9 @@ button (exactly one season), two auto-play calls (two seasons, not seven). Scree
   Karaban (25, 63) 78 → 75; a 24-year-old 64 can still reach 82.
 - Player page: "Both are estimates, not real stats, and decide what he does in games." for `p.est` and invented players
   (`p.gen`), "Both come from his real stats…" otherwise.
-- Migration (`MIGRATIONS`): `estClass` on prospects still waiting for the draft (tid −2, no career games). Idempotent:
-  reshaped skills are no longer shared; the cap only lowers.
+- Migration (`MIGRATIONS`): `estClass` on prospects still waiting for the draft (tid −2, no career games), except in a
+  fantasy draft (review fix: there every player is tid −2, and the cap lowered real players' potential on each load).
+  Idempotent: reshaped skills are no longer shared; the cap only lowers.
 - `tests/engine-prospects.mjs`: 87 prospects reshaped and marked, slot/overall/scoring/shot volume/height kept; bigs and
   small guards differ the real way; Aday Mara plays like a center; caps hold; the same skills in a second league; draft
   list shows 4+ kinds of strengths; player page wording; a v21 2025-26 save (template skills) reshaped on load to the
@@ -436,3 +439,123 @@ For other areas:
   Aday Mara's page shows a rim protector, and its tendencies note says they are estimates.
 - Speed: "Finish free agency" and a 10-season auto-play feel quicker (not measured on an iPhone).
 
+
+# Review (independent check of parts 1 and 2)
+
+Every item was re-read against `items.json` (idea, evidence, check, must-fix notes) and tried against old saves, new
+leagues from 1990 (27 teams, no play-in) and 2026, fantasy drafts, a throwing season, the play-in from 7th to 10th,
+a full season and offseason, by hand and on auto-play.
+
+## Fixes (commit ff564df)
+
+- **B3: a season that throws no longer locks auto-play.** Before, an error inside `autoSeason` left `UI.autoN` set
+  for good: Office kept saying "Auto-playing season 1 of 3", Stop did nothing and every new auto-play tap was refused
+  ("Auto-play is already running") until a reload. `autoPlay`'s step now catches it, clears the run, logs
+  `Hardwood GM: auto-play stopped: …` (console error, so tests see it) and says "Auto-play stopped: something went wrong
+  during this season. You can carry on from here." `engine-auto` case 5.
+- **P5: fantasy drafts.** In a fantasy draft every player is tid −2, and real rookies have no career games, so the
+  prospect migration ran on them each time the save loaded and its potential cap cut real players' potential (2026
+  fantasy draft: DaRon Holmes 81 → 64, Johni Broome 75 → 63; 2020: Ty Jerome 80 → 70; 15 and 7 players). The migration
+  now skips a fantasy draft. `engine-prospects` case 7.
+- **P5: lone stand-ins.** Detection was "3 or more prospects of a class share their skills", which missed the data
+  builder's stand-in when it is alone in a class (JamesOn Curry, 2009, pick 51; Alex Scales, 2005, undrafted); both were
+  also used as models for other prospects. `EST_T` (the stand-in's skills 1-15) is now caught on its own and kept out of
+  `estPool`. 89 rows in 2005-2025 are reshaped (86 stand-ins, 3 shared in 2019). `engine-prospects` case 6.
+- Notes corrected: earlier classes hold 86 stand-in rows, not 174; `estShape` uses its own seeded generator and never
+  touches `Math.random`.
+
+## Checked and holding
+
+- R1/B5: no AI or auto-play signing below the asking price in 11 long runs (876 free-agent signings of 85+ players, none
+  at the minimum, all during free agency); the end-of-draft trades now run in `startSeason`.
+- R3: free agents 85+ unsigned at season start: 0 in every season of every run; re-signing is best first against
+  `committed`; over-the-cap text on the cap sheet, the free-agent list and the contract box; `t.oc` migration.
+- R2, R4, P1, R5, R6, B1, R7/F9, B4, P4, P5: behave as described in parts 1 and 2. Home games 41/41 for every team in
+  every season measured (1990 27 teams, 2024, 2026, 25-season runs).
+- Positions: `ext()`, `styleOf`, the foul weight and the position filter use `includes("G"/"F"/"C")`, so PG/SG/SF/PF/C
+  work everywhere; PF no longer counts as a big in `ext()` (as F did not before; real PFs have their own stats).
+- Not changed, noted: about 580 class rows in data.json have rim share 0 (prospects with a tiny first-season sample,
+  e.g. Kevon Looney, Nikola Topić); their skills sit close to the stand-in (bigs' rim protection 34 against 49 for
+  real bigs), but they are partly real, so they are left alone. With 27 or 29 teams and the 41-game setting one team
+  still plays 42 (settings screen).
+
+## Review measurements
+
+`node tests/test.mjs 2016 2`: 2016 ppg 102.6 (real 102.7), FG% 44.9, 3P% 33.9, FT% 75.6, 3PM 8.8, FTA 24.4, TOV 14.5,
+win SD 12.7, best 64, 90+ players 15; leaders Curry 32.2, Harden 27.2, Durant 27.1. 2017 ppg 105.7 (real 105.6), FG%
+46.0, 3P% 35.2, win SD 10.8, best 64, 90+ 15.
+
+`node tests/mc.mjs 2024 1500` (margin vs default coaching): plain −1.3, threes −1.5, inside −0.3, star −0.8, press
+−0.8, pack −1.0, slow −0.7, fast +0.5, ironman −1.0, hack −21.7, lateFoul −0.9, timeouts +0.2; coachDefault margin
+2.88, plain sim 2.27. Within noise of part 1's run (±0.5 a figure at 1500 games).
+
+Long runs (scratch harness, 2024 league, CHI, 25 seasons; "by hand" = draft, re-sign 70+, release to 15, `fillMine`,
+`faAdvance(1)` × 30; averages over seasons 4+):
+
+| | by hand (5 runs) | auto (6 runs) |
+|---|---|---|
+| seasons with a 70+ win team, per run | 7, 1, 1, 5, 2 (16 of 125) | 1, 4, 2, 2, 6, 2 (17 of 150) |
+| best record ever / best point differential | 76 / +15.6 | 72 / +14.4 |
+| best record, average | 64.6 | 64.3 |
+| win SD | 11.3 | 11.1 |
+| players 90+ / 30th / 100th best | 16.1 / 86.8 / 79.7 | 16.1 / 86.8 / 79.7 |
+| players 35+ rated 65+ / top-30 average age | 17.2 / 26.8 | 16.6 / 26.6 |
+| points per game | 115.6 | 115.7 |
+| free agents 85+ unsigned at season start | 0 | 0 |
+| AI players 80+ on ≤ $1.5M at season start | 0.9 | 1.0 |
+| 85+ retirements (under contract) | 6 (1) | 13 (4: LeBron 92 at game age 40 twice, Harden 90 at 37, a 37-year-old 87) |
+
+70+ win seasons come out at about 12% of seasons against 5% in real life (2 of 37), down from 25-55% before part 1, so
+the builder's "1-2 of 25" was the low end. The one 76-win season came from a roster 14.2 above the league average.
+Traced super teams (gap 9.5+) were built from the team's own picks and re-signings plus cheap young players who
+became stars (a second-round pick at $2.3M rated 92, over-the-cap signings at $5.5-7.7M rated 92-96 two years
+later), not from a rule being skipped. A tighter ceiling (`CEIL.w` 2, top at +9) was tried: 70+ seasons 2, 2, 3 by hand
+and 3, 0, 2, 3 on auto, best 77, so no better within the noise; `CEIL` is unchanged.
+
+2016 league on auto-play (season starts 2017-2028): LeBron 95, 90, 88, 85, 86, 79, 72, retired at game age 39; Curry
+98 to 90 by 2022, 67 in 2026; Durant 97 to 85 by 2022, 66 in 2028; Harden 95 to 83.
+
+Screenshots looked at (390×844): `rv-playin-out.png` (Home after losing 9 v 10: "Missed the playoffs", the game marked
+play-in), `rv-playin-coach.png` (coaching the 7 v 8 game), `rv-retire-draft.png` (draft screen: "Maxi Kleber is
+retiring."), `rv-prospect-page.png` (Aday Mara: rim protection 74, "Both are estimates, not real stats"),
+`rv-auto-office.png` (Office during a real auto-play run, with the card and the Stop button).
+
+## Tests (review)
+
+- Full regression `CHROME=/opt/pw-browsers/chromium PORT=4400 JOBS=2 RETRY=1 node tests/run-all.mjs`: 42 of 42 passed,
+  no retries, 2.7 min.
+- `engine-auto` case 5 (a throwing season), `engine-prospects` cases 6 (lone stand-in, 2009) and 7 (fantasy draft
+  reload) added; all ten engine tests pass on their own as well.
+
+## For the merge (review)
+
+Trial merge (`git merge-tree`) of this branch into the integration branch as it stands now (office and history already
+merged): four conflicts in app.js, all with office, and the LIST line in `tests/run-all.mjs`. Keep both sides:
+1. Top helpers: this branch's `let RC = null;` and RC-aware `roster`, with office's `payroll … + deadPay(tid)`.
+2. `canSign`: `(… cap-room rule … || ocFits(tid, ask)) && !(tid === G.userTid && chalStop("sign", …))`: `ocFits` goes
+   inside the OR group, before office's challenge check.
+3. `committed` / `canSignAt` / `canResignAt`: office's versions (extensions, dead money, `chalStop`), with
+   `|| ocFits(G.userTid, a)` added inside `canSignAt`'s OR group.
+4. `dealBox` fit sentence: office's `else` line and its `chalStop` line, with this branch's over-the-cap
+   `else if (ocFits(G.userTid, ask)) fit = …` inserted before office's `else`.
+5. `tests/run-all.mjs` LIST: both sides' additions (office/history names, then the engine-* names).
+
+Outside this area, left for their owners:
+- Claude recaps: the facts send `playoffs: !!g.po`, true for a play-in game. Suggested: `playoffs: !!g.po && g.d !==
+  999, playin: g.d === 999` in app.js (AIF recap) and `${b.playin ? ', play-in game' : b.playoffs ? ', playoffs' : ''}` in
+  `kinds/recap.mjs`.
+- Schedule sheet label: `g.d === 999 ? " · play-in" : g.po ? " · playoffs" : ""` (builder 4 edited that line).
+- `fillRosters(true)` (auto-play, new leagues) trims the user's roster over 15 by setting `tid = -1` directly, not through
+  office's `release()`, so under "Released players are still paid" those auto-play trims record no dead money (the
+  trim predates these items).
+- `tests/t31.mjs` "release and sign events" can fail when the user has 16 players after the draft (one release leaves
+  15, the signing is refused). Fewer retirements (P1) make that more common; releasing down to 14 first would make it
+  solid. t31 belongs to the groundwork and office edited it, so it is not changed here.
+
+Complete list of shared app.js lines this branch touches: `roster` (+ `let RC`), `sign()`, `canSign`, `canSignAt`,
+`dealBox` (fit line, "other teams could sign him" and price-drop sentences), `offSteps` (retirement line), `endDraft`
+(re-sign order, `aiTrade` calls moved to `startSeason`), `checkAch` (MVP maker), `coachMatch` and `nextOpp` (one
+play-in line each), `ROUND[0]`, `vHome` Last games label, `vLeague` return line (`pinTab`), `glHtml` label, `vSheet`
+player tendencies note and team results label. Registered: `addSlot` `fa-top`, `cap-bottom`, `home-top`, `play-sheet`,
+`leagues-box`; `ACTS.autostop`; two `MIGRATIONS.push` (`t.oc`, prospects). No new slot names, no new events, no change
+to `migrate()`, `index.html`, `kinds/index.mjs` or `tests/fn-claude.mjs`.

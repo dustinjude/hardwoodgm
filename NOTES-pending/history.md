@@ -31,7 +31,8 @@ assists per game, overall) and his real line from hist.json under it; the season
 the real line names the team the way it was that season (`HI_realAb(S, code)`: hist.json uses franchise codes, so the
 1997-98 Sonics are "OKC" there and show as SEA, the 2004-05 Nets BKN → NJ, the first Hornets NOL → CHH, NYC → NYK);
 gaps say "Did not play in this league", "Did not play" or "Retired in real life" (after his last real season), and the
-note names his last real season. Above it, a rating chart (`HI_realChart`): overall here (accent text colour, solid) and real
+note names his last real season. The season under way, before he has a line here (verify fix): "No games yet this
+season" while he is on a team or a free agent, or "Free agent now, after N games this season". Above it, a rating chart (`HI_realChart`): overall here (accent text colour, solid) and real
 (muted, dashed, 0.6 opacity), drawn when there are 3+ points. Nothing for invented players (`p.gen`), invented-player
 leagues, or before hist.json has loaded (boot.js re-renders the player sheet when it arrives). `HI_realPlayer(p)`.
 
@@ -51,7 +52,8 @@ No save-shape change for F3 (KEEP `gone` lives outside the save).
 **Tests.** `tests/history-real.mjs`: the table (37 rows, every field, 4-x results, 1998 and 2026 rows, award winners
 spelled as in data.json); a 1998 Bulls league: the season sheet's real Finals; Scottie Pippen's page (or the best player
 with a 1997-98 row): chip closed, then his 1997-98 lines here and real, the season in progress, the real 1998-99 line,
-the dashed real line on the chart; an invented player shows nothing; the team page card, every real player's where-now
+the dashed real line on the chart; opening day of 1998-99 ("No games yet this season") and a free agent with games
+this season (verify fix); an invented player shows nothing; the team page card, every real player's where-now
 checked against the league (one moved to another team on purpose), another team's card; an invented-player league
 shows no real-life piece anywhere. In `run-all` (LIST end).
 

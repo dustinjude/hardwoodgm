@@ -539,7 +539,18 @@ made independent of the random parts of a new league (which goal has offers, the
   minimum): the floor is on average 0.3-0.4% under his price (median 0, most at the 2% band, many rounding to no
   discount), at most 1.7-2.1%; the three best free agents together cost $0.4-1.0M a year less at their floors (on
   $40-68M). Late in free agency, when few teams have room, the 5% and 8% bands apply. Small enough not to tilt the
-  league; not yet measured over several played seasons with talks used every time.
+  league.
+- Measured over played seasons (verify-aiplumb, the judges' must_fix "compare payrolls over several seasons, as t20
+  did"; scratchpad `payroll.mjs`): the same league played twice with the same random numbers and the same signing rule
+  (re-sign every expiring player rated 55+ the game lets you keep; on the first day of free agency sign the best free
+  agents who are 2+ better than your 10th man, up to 14 players; trim to 15 as t20 does), once at every player's price
+  and once at the talks' floor on every one of those signings. Your payroll after free agency, talks against price:
+  2016 HOU 5 seasons 0 to -0.6% (-$0.0 to -0.4M); 2024 BOS 5 seasons -0.1 to -0.8% (-$0.1 to -0.6M); 2008 MEM 5
+  seasons -0.1 to -0.6% (-$0.1 to -0.7M); 2003 ORL 8 seasons 0 to -1.5% (-$0.0 to -1.1M). Signings: 25, 22, 22 and 43,
+  of which 4, 5, 7 and 9 came in under the price (the rest had no talks: minimum deals, a player who won't re-sign, or
+  a floor that rounds to his price), $0.7M, $0.9M, $0.8M and $2.2M a year saved in all. Same players signed, same
+  wins, cap room at most $1.1M better. That is the most talks can save on first-day deals; later in free agency the
+  bands are wider (above). No change made.
 - Test: `tests/advisors-talks.mjs` (second part: the rule's bands, 85+ half, none at the minimum; the floor within 8%
   of the price; a low offer countered between the floor and the price; the round facts carry the game's answer and no
   floor; kept in the save across a reload with the floor unchanged; three low offers end talks; an offer at the floor is
@@ -713,8 +724,9 @@ and the assistant GM.
   browser test stubs the function. The summer plan at low effort and the medium-effort kinds (draftboard, deadline,
   fashop, ask) are expected, not measured, to fit the 50 s limit.
 - The phone layouts on an actual iPhone; headless Chrome at 390 px only (dark mode was looked at in the review).
-- Contract talks' balance: measured in the review as the discount available over four played seasons (see Review);
-  not measured as payrolls of leagues where talks were actually used on every signing.
+- Contract talks' balance: measured in the review as the discount available over four played seasons (see Review),
+  and in verify-aiplumb as payrolls of leagues with talks used on every signing on the first day of free agency (0 to
+  1.5% lower, C24 "Measured over played seasons"); not measured for signings made late in free agency.
 - How these features behave once the engine, phone and stories branches are merged (the front office and history
   were tried in the review's trial merge).
 

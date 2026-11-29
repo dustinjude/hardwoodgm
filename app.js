@@ -893,7 +893,7 @@ addSlot("home-top", () => {
 addSlot("play-sheet", (ph) => (ph === "playoffs" && G.po && G.po.pin && pinMatch() ? '<button class="btn alt" data-a="go" data-k="coachpo">Coach your play-in game</button><button class="btn alt" data-a="go" data-k="watchpo">Watch your play-in game live</button>' : ""));
 // The bracket, once the play-in (if any) is done.
 function seedPlayoffs() {
-	const P = G.po.pin, nT = opt("pot"), series = [];
+	const P = G.po.pin, nT = [0, 8, 4, 2][P.r0], series = []; // the size fixed when the playoffs began (r0 comes from it), not today's setting
 	for (const c of P.cf) { const s = c.t ? [...c.top, c.a78[0], c.last[0]] : c.top; if (s.length === nT) for (const [x, y] of nT === 8 ? [[0, 7], [3, 4], [2, 5], [1, 6]] : nT === 4 ? [[0, 3], [1, 2]] : [[0, 1]]) series.push({ a: s[x], b: s[y], wa: 0, wb: 0, n: NEED(P.r0) }); }
 	G.po = { round: P.r0, series, seeds: series.flatMap((s) => [s.a, s.b]) };
 	G.ures = G.po.seeds.includes(G.userTid) ? "" : "Missed the playoffs";
@@ -902,6 +902,7 @@ function seedPlayoffs() {
 const ROUND = ["Play-in", "First round", "Conference semifinals", "Conference finals", "Finals"];
 function playoffDay() {
 	if (G.po.pin) return pinDay();
+	if (!G.po.series.length) return startPlayoffs(); // no bracket (a save left without one): start the playoffs again rather than count rounds forever
 	const m = dayCtx(), po = G.po; po.pd = (po.pd || 0) + 1;
 	for (const s of po.series) {
 		const need = s.n || 4; if (s.wa === need || s.wb === need) continue;
@@ -2764,10 +2765,10 @@ const SOPT = [
 		["deadline", "Trade deadline", [[1, "On"], [0, "Off"]], "When on, trading closes about 70% of the way through the season."],
 		["timeline", "Follow real league history", [[1, "On"], [0, "Off"]], "Team moves, new names and expansion teams arrive in their real years."]]],
 	["Playoffs", [
-		["pot", "Teams per conference", [[8, "8"], [4, "4"], [2, "2"]]],
+		["pot", "Teams per conference", [[8, "8"], [4, "4"], [2, "2"]], "Changed during the playoffs or the play-in, it counts from next season's playoffs."],
 		["po1", "First round", BESTOF, "Only used when eight teams per conference qualify."],
 		["po", "Later rounds", BESTOF],
-		["playin", "Play-in games", [["auto", "By era"], ["on", "Always"], ["off", "Never"]], "By era means from 2020-21 on, as in the real league."]]],
+		["playin", "Play-in games", [["auto", "By era"], ["on", "Always"], ["off", "Never"]], "By era means from 2020-21 on, as in the real league. Changed during the playoffs, it counts from next season's."]]],
 	["Money", [
 		["capType", "Salary cap", [["soft", "Soft"], ["hard", "Hard"], ["none", "None"]], "Soft: over the cap you can still re-sign your own players, add minimum contracts and trade for up to 125% of the salary you send out. Hard: nobody may add salary over the cap, except minimum contracts to fill a short roster. None: you can spend freely (other teams keep to a budget), and achievements stop."],
 		["cap", "Cap amount", [[60, "$60M"], [70, "$70M"], [80, "$80M"], [90, "$90M"], [100, "$100M"], [120, "$120M"]], "Salaries stay the same size, so a bigger cap means more room for everyone."],

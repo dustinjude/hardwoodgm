@@ -386,10 +386,11 @@ MIGRATIONS.push((g) => { if (g.pcap || !Array.isArray(g.players) || !g.season) r
 function sign(p, tid, sal, years) { const prev = p.tid; if (prev === -1 && ocUses(tid, sal)) team(tid).oc = G.season; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; rcDrop(); emit("sign", p, tid, sal, years, prev); rcDrop(); }
 // Teams short of 13 players take the best free agents who really ask for the minimum (the user's team: at their price
 // to him), or else a new player looking for a job. Anyone asking more goes through free agency like everyone else.
-function fillRosters(includeUser) { withRosters(() => fillTeams(includeUser)); }
-function fillTeams(includeUser) {
+function fillRosters(includeUser, only) { withRosters(() => fillTeams(includeUser, only)); }
+// only: just that team (auto-play fills the user's roster this way and leaves the computer teams to free agency).
+function fillTeams(includeUser, only) {
 	for (const t of G.teams) {
-		if (t.tid === G.userTid && !includeUser) continue;
+		if ((t.tid === G.userTid && !includeUser) || (only != null && t.tid !== only)) continue;
 		const mine = t.tid === G.userTid, price = (p) => (p.ask == null ? MINSAL : mine ? userAsk(p) : p.ask); let ps = roster(t.tid);
 		// Over the limit: the lowest-rated go. Yours (auto-play, a new league) go through release(), as if you had tapped
 		// Release: under "Released players are still paid" what he is owed stays on your books, and a news line says so.
@@ -1832,7 +1833,7 @@ const AUTO = { on: false };
 const autoBusy = () => !!(UI.autoN || AUTO.on);
 function autoSeason() { AUTO.on = true; try { autoSeason0(); } finally { AUTO.on = false; } }
 function autoSeason0() {
-	fillRosters(true);
+	fillRosters(true, G.userTid);
 	if (G.phase === "regular") playDays(999, true);
 	if (G.phase === "playoffs") playPlayoffs("all");
 	if (G.fired) return;
@@ -1850,7 +1851,7 @@ function autoMine0() {
 		if (!((ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3) && canSignAt(p, p.askY))) continue;
 		sign(p, tid, askFor(p, p.askY), p.askY); if (!G.auto) G.order.push(p.id); if (p.sal > 1.5) news(`You sign ${p.n} for ${money(p.sal)} a year.`);
 	}
-	fillRosters(true);
+	fillTeams(true, tid); // only the user's roster: computer teams fill in startSeason, after free agency, as in a season played by hand
 }
 /* Auto-play: whole seasons in a row, with a short pause between them so the screen updates and taps get through. A run
    belongs to the league it started in (UI.autoN.id): if another league is opened, or none, it stops instead of playing

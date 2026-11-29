@@ -16,7 +16,8 @@ own price for one year, or else a new `genPlayer` filler. The end-of-draft `aiTr
 **B5, auto-play.** `autoSeason` no longer calls `fillRosters(true)` on day 0 of free agency. New `autoMine()`: the
 best free agents the user's team wants (roster under 13, or 3+ better than its worst) and can sign by the normal rules
 (`canSignAt(p, p.askY)`: cap room, the over-the-cap signing or a minimum deal, at `askFor` = his price to you), with
-a "You sign X for $Y a year." news line above the minimum, then `fillRosters(true)` (trim to 15, minimum askers to 13).
+a "You sign X for $Y a year." news line above the minimum, then the user's roster only is filled (`fillTeams(true,
+G.userTid)`: trim to 15, minimum askers to 13; computer teams fill in `startSeason`, as by hand; verify fix engine-5).
 Called before the 30 days and again after them, then `startSeason()`.
 
 **R3, the market.**
@@ -41,7 +42,8 @@ Called before the 30 days and again after them, then `startSeason()`.
 - Text: Moves > Free agents (slot `fa-top`, draft and FA phases) and the cap sheet (slot `cap-bottom`): "Over-the-cap
   signing: once each offseason you may sign one free agent for up to $8M a year even when you are over the cap. Not
   used yet this offseason." / "Already used this offseason; it comes back next summer." / in season: "It opens again
-  after the season." Contract box (`dealBox`): new line "You are over the cap, but you can still sign him with your
+  after the season." Contract box (`dealBox`): new line (since verify fix engine-3 it starts "You have $3M of cap room,
+  less than his price, but…" or "You have no cap room, but…" when that is so) "You are over the cap, but you can still sign him with your
   over-the-cap signing (one free agent a year for up to $8M). Signing him uses it for this offseason."; "N other teams
   could sign him right now" (was "have room", now counts the signing); price note says 8% a day when no team can pay.
 
@@ -84,7 +86,8 @@ rating (85+ .3, 78+ .55, 70+ .85, 66+ 1.1, else 1.3) × contract (under contract
 contract), Durant .04, Curry .11, Harden .03.
 
 **Your own retirees** (P1): news "X is retiring at 39. His $6.5M a year comes off your books." (or "His contract was
-up anyway.", with career points/MVPs when notable); `G.retMine = { s, rows: [[name, salary freed, exp]] }` (optional
+up anyway.", with career points/MVPs when notable; an extension signed this season counts as money owed, verify fix
+engine-2); `G.retMine = { s, rows: [[name, salary freed, exp]] }` (optional
 save field, no migration) drives `retMineLine()`, shown in `offSteps()` during the draft and re-sign phases:
 "X is retiring. That takes $6.5M a year off your books." (several: "Retiring: A and B. …").
 
@@ -219,7 +222,8 @@ Before (review, in JavaScriptCore): 30 teams, 82 games: 29 to 53 home games; 30%
 `tests/engine-schedule.mjs`: 2024 (30 teams), 1990 (27) and 1996 (29) with 82/72/66/58/50/41 games, three schedules each:
 every team within one game of even (82: 41-41; 41 games: 20-21), every pair takes turns, nobody plays twice a day; a
 played 2024 season gives 41 home games to all 30 teams; the user's longest home or road stretch was 5 games.
-Not changed: with 27 or 29 teams and 41 games one team still plays 42 (an older game-count matter; the settings hint is in
+Not changed: with 27 or 29 teams and 41 games one team still plays 42 (since verify fix engine-6 the settings hint says so in
+such leagues; an older game-count matter; the settings hint is in
 the settings screen, not engine code).
 
 ## R7, F9: unique names and real positions for invented players (commit 08984fe)
@@ -297,7 +301,9 @@ button (exactly one season), two auto-play calls (two seasons, not seven). Scree
   (an injury carries over); `G.po.pd` counts the play-in days (so builder 2's long-sim loop sees progress; the first
   round starts a new `G.po` at 0); news for the user's result ("You beat the Trail Blazers in the play-in and take the
   seventh seed." / "One more chance…" / "Season over: the Spurs beat you in the play-in." with `G.ures` set at once). After
-  day 2, `seedPlayoffs` builds the bracket exactly as before. No `dayEnd` for play-in days (as before).
+  day 2, `seedPlayoffs` builds the bracket exactly as before, with the playoff size fixed when the playoffs began
+  (`[0, 8, 4, 2][pin.r0]`, verify fix engine-1: changing "Teams per conference" during the play-in no longer leaves an
+  empty bracket; `playoffDay` starts the playoffs again if a save has none). No `dayEnd` for play-in days (as before).
 - `pinMatch()` = the user's next play-in game `[home, away]`; `coachMatch(true)` and `nextOpp` use it, so Coach and
   Watch (`startCoach(true)`, `watchNext(true)`, `endCoach` → `playPlayoffs("day")`) work unchanged. Auto-play and
   `playPlayoffs("all"/"round")` run straight through ("round" = the play-in).
@@ -341,7 +347,8 @@ button (exactly one season), two auto-play calls (two seasons, not seven). Scree
   rebounding 64 (was 38 and the class template).
 - Draft list (Moves > Scouting, top 22): scorer 17, shooter 7, passer 7, rebounder 3, shot blocker 3, defender 3 (was
   scorer on all 22).
-- `potCap(p, season)`: for a prospect 24 or older at the draft, potential ≤ overall + Σ over each age from his draft age
+- `potCap(p, season)` (since verify fix engine-4 also every player in a new league, `potCap(p, season - 1)`, and once
+  for older saves, `g.pcap`): for a prospect 24 or older at the draft, potential ≤ overall + Σ over each age from his draft age
   to 27 of `AGE.c`'s top yearly gain while below potential (8 / 6 / 4). E.g. Yaxel Lendeborg (25, 69) 85 → 81, Alex
   Karaban (25, 63) 78 → 75; a 24-year-old 64 can still reach 82.
 - Player page: "Both are estimates, not real stats, and decide what he does in games." for `p.est` and invented players
@@ -477,7 +484,7 @@ a full season and offseason, by hand and on auto-play.
 - Not changed, noted: about 580 class rows in data.json have rim share 0 (prospects with a tiny first-season sample,
   e.g. Kevon Looney, Nikola Topić); their skills sit close to the stand-in (bigs' rim protection 34 against 49 for
   real bigs), but they are partly real, so they are left alone. With 27 or 29 teams and the 41-game setting one team
-  still plays 42 (settings screen).
+  still plays 42 (the settings hint says so since verify fix engine-6).
 
 ## Review measurements
 

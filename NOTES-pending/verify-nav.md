@@ -167,8 +167,9 @@ dark mode, a notch. Commits `03bd1f5`, `d8e1e62`, `28ae51b` and the one that car
   season, and the test passed 3 of 3 alone afterwards. No check was changed.
 - Old saves on the final tree: `ONLY=mig,t26,t27` pass, `node tests/mig.mjs 4121` passes (63 and 61 menu rows in the
   draft and re-signing), `phone-jsc` passes.
-- New checks against the code before each fix: the 2 chip checks in fix-nav-pages and 15 checks in fix-nav-menu
-  failed on `3870286`'s app.js; the Menu-button double tap failed on `d8e1e62`'s.
+- New checks against the code before each fix: the 2 chip checks in fix-nav-pages and 13 checks in fix-nav-menu
+  failed on `3870286`'s app.js (run with that file put back); the Menu-button double tap failed on `d8e1e62`'s; the
+  redraw-while-typing check was written after its fix, and the probe before it showed the box without the keyboard.
 - Screenshots (390x844): `scratchpad/shots/fix/nav/re/` (light `NN-*.png`, dark `d-*.png`, states `s-*.png`, with a
   notch `z-*.png`, after the fixes `final-*.png`).
 

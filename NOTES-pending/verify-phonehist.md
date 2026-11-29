@@ -15,3 +15,25 @@ Findings from the independent verifiers on `claude/all-ideas-tfnb1v` @ 0f78ea1, 
   that exact deal (team, players, picks), the offer left Home's list, and the sticky trade bar ("You send … · you get
   Stephen Curry … Make this trade") is inside the 390x844 screen. Also checked with an AI-made offer in a 2024
   league (probe): Moves > Trade, the bar on the first screen.
+
+## phonehist-2 (B8): run.sh said "all passed" when one old-save check failed
+
+- Cause: `run()` counted a failure only when the output had no `ERRORS []` line at all. `run oldsaves` ran both old
+  versions as one check, and a failing make step also printed its own `ERRORS []` (tail -3), so any passing line hid a
+  failure. Reproduced in a copy of the project with v20's make step making no save: `ERRORS ["old/v20 made no save"]`,
+  then "all passed", exit 0.
+- Fix (tests/jsc/run.sh): a check passes only with an `ERRORS []` line and no other ERRORS line; each old version is
+  its own check (`oldsave v`); the make step's own lines are shown as "the make step said: …".
+- Test: `tests/phone-jsc.mjs` now also runs run.sh in a temporary copy of the project (tests/jsc copied, the rest
+  linked) with a stand-in old.js that makes no save for v20, then for v21: both must end "1 failed", exit 1. On the old
+  run.sh both ended "all passed", exit 0. About 2.5 s each.
+
+## phonehist-3 (B8): home and road balance was printed, never checked
+
+- Cause: seasons.js printed " (uneven)" but never called `JSC_fail`.
+- Fix (tests/jsc/seasons.js): every team's home and road games are counted; a team whose two counts differ by more
+  than one fails the check (with B1 that holds for every games setting: 0 for an even number, 1 for an odd one), naming
+  up to four teams ("BOS 53-29, …").
+- Test: `tests/phone-jsc.mjs` runs `run.sh seasons n=1` with `homeAway` turned off (the schedule before B1): it must
+  fail with "home and road games differ by more than one for N teams". Measured: 29 to 53 home games, 28 teams off,
+  "1 failed", exit 1; the old seasons.js passed it. With B1: 41 to 41 (2016 and 1990 starts).

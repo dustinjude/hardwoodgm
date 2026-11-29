@@ -207,7 +207,9 @@ game again later).
   first. Without jsc it runs the same files with Node (`tests/jsc/node-jsc.mjs`, a stand-in for the jsc shell's
   `print`, `readFile`, `load`, `arguments`, one shared global scope). `JSC=/path/to/jsc` picks another engine.
   - `run.sh` (all, about 10 s with Node here), `run.sh seasons n=5 start=1990 seed=42`, `run.sh quota`, `run.sh old`.
-  - Each check ends with `ERRORS []` like the browser tests; run.sh ends "all passed" (exit 0) or "N failed".
+  - Each check ends with `ERRORS []` like the browser tests; run.sh ends "all passed" (exit 0) or "N failed". A check
+    counts as passed only with an `ERRORS []` line and no other ERRORS line; each old version is its own check
+    (`run oldsave old/v20`, `run oldsave old/v21`). Verify fix: before, any `ERRORS []` line hid a failing one.
 - `prelude.js` (all names `JSC_`): options after `--` as name=value (`root`, `game` e.g. old/v21, `seed` for a fixed
   Math.random, `quota`, `n`, `start`); timers on a pretend clock (`JSC_drain`); localStorage with a size limit that
   throws QuotaExceededError (default 2,621,440 characters, about 5 MB); a page with only `#app`; no IndexedDB (the
@@ -215,16 +217,18 @@ game again later).
   is an error. It keeps the shell's `load` as `JSC_loadFile` because app.js defines its own `load()`.
   `JSC_drawAll(where)` draws every tab, league and moves sub-tab, a player page, the play sheet and the last box score.
 - Checks: `seasons.js` (plays n seasons the auto-play way, draws everything in every phase, prints home games per
-  team and the save size per season), `quota.js` (storage full: refused saves counted, auto-play stops, the leagues list
+  team and the save size per season, and fails when a team's home and road games differ by more than one), `quota.js` (storage full: refused saves counted, auto-play stops, the leagues list
   matches what is stored, recovery), `autoswitch.js` (review fix, from the item's list: two leagues, auto-play in the
   first, the second opened after one season; fails if the second league moved once auto-play remembers its league
   (builder 1's B3, `UI.autoN.id`); before B3 it reports the old behaviour, "the second league played two seasons",
   and passes; against the engine branch's files it passes with the second league untouched), `old.js` (makes a save
   with old/v20 or old/v21, loads it here: migrates, gets a lasting id, draws, plays, saves).
-- Measured here (Node fallback, 2016 start): home games per team 29 to 53 in both seasons (uneven: builder 1's B1),
-  save 312k then 353k characters; storage full: 5 refused saves, auto-play stopped after one season, list and stored
+- Measured here (Node fallback, 2016 start): home games per team 29 to 53 in both seasons before builder 1's B1, 41
+  to 41 with it (1990 start too), save 312k then 353k characters; storage full: 5 refused saves, auto-play stopped after one season, list and stored
   league both 2015–16.
-- `tests/phone-jsc.mjs` runs `run.sh` inside `run-all` so the harness cannot rot.
+- `tests/phone-jsc.mjs` runs `run.sh` inside `run-all` so the harness cannot rot, and since the verify fixes also runs it
+  in a copy of the project with one check broken (an old version's make step that makes no save, for v20 and for v21;
+  `homeAway` turned off): each must end "1 failed" with a non-zero exit.
 - **Not verified:** jsc itself (there is no Mac here). Written for its documented shell functions (`load`, `readFile`,
   `print`, `arguments` after `--`, `globalThis`); the review that proposed B8 ran app.js in that jsc with similar stubs.
   If `arguments` is missing in some jsc build, run.sh still works with the defaults except `root`, which then falls back

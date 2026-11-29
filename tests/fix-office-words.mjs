@@ -1,5 +1,6 @@
 // Front-office wording (verifier findings office-5, office-9, office-6, office-8). The owner's review: "0 of 1 goal met;
-// missed: …" in the news and on the season-in-review page, and "Last season (…): 0 of 1 goal met" in Office.
+// missed: …" in the news and on the season-in-review page, and "Last season (…): 0 of 1 goal met" in Office. League >
+// History's You column names the team you ran each season.
 import { GAME, launch, phonePage, watchErrors, sleep } from "./lib.mjs";
 
 const browser = await launch();
@@ -34,6 +35,26 @@ check(r1.line.startsWith("The owner's review of 2015–16: 1 of 2 goals met (win
 check(/^Last season \(2015–16\): 1 of 2 goals met\. ✓ Win at least 5 games · ✗ Win at least 80 games$/.test(r1.last), "Office: 1 of 2 goals met", r1.last);
 const r2 = await review([{ k: "wins", n: 5 }]);
 check(r2.line.startsWith("The owner's review of 2015–16: 1 of 1 goal met (win at least 5 games). That moves the owner's mood up 0.4."), "news: 1 of 1 goal met (…), nothing missed", r2.line);
+
+// ---------- League > History names the team you ran each season (office-6) ----------
+const hist = await ev(() => {
+	const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "LAL")); const G = H.G;
+	H.playDays(999); H.playPlayoffs("all"); H.UI.sheet = null;
+	H.takeJob(G.teams.find((t) => t.ab === "BOS").tid);
+	H.simDraft(false); if (G.phase === "resign") H.finishResign();
+	const mine = () => G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr), fas = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr);
+	while (mine().length > 15) { const p = mine()[0]; p.tid = -1; setAsk(p); } while (mine().length < 13) { const p = fas.shift(); p.tid = G.userTid; p.sal = 1; p.exp = G.season + 1; delete p.ask; delete p.askY; }
+	H.startSeason(); H.playDays(999); H.playPlayoffs("all"); H.UI.sheet = null;
+	const old = { ...G.history[1] }; delete old.uab; G.history.push({ ...old, s: 2014 });
+	H.UI.tab = "league"; H.UI.league = "history"; H.render();
+	const cells = [...document.querySelectorAll('tr[data-a="hist"]')].map((tr) => [tr.dataset.s, tr.children[2].innerText]);
+	G.history.pop(); return { cells, rows: G.history.map((h) => [h.s, h.uab, h.rec, h.res]) };
+});
+console.log("history:", JSON.stringify(hist));
+const cell = (s) => (hist.cells.find((c) => c[0] === String(s)) || [])[1] || "";
+const row = (s) => hist.rows.find((r) => r[0] === s) || [];
+check(cell(2017) === `BOS · ${row(2017)[2]} · ${row(2017)[3]}` && cell(2016) === `LAL · ${row(2016)[2]} · ${row(2016)[3]}`, "the You column names the team you ran: BOS this season, LAL the one before", JSON.stringify([cell(2017), cell(2016)]));
+check(/^\d+–\d+ · /.test(cell(2014)), "a row from before teams were kept shows the record alone", cell(2014));
 
 console.log(fails.length ? `${fails.length} failed: ${fails.join("; ")}` : "all checks passed");
 if (fails.length) errors.push(...fails.map((f) => "CHECK " + f));

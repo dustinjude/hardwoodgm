@@ -1594,17 +1594,26 @@ function doTrade(force) {
 function whatWould() {
 	if (!(UI.tradeB.length + UI.tradePB.length)) return toast("First pick what you want from them.");
 	const a0 = UI.tradeA.slice(), p0 = UI.tradePA.slice();
-	for (let n = 0; n < 4 && !tradeCheck().ok; n++) {
+	// Each round tries every piece alone, least missed first. When none does it, one piece is added and the search goes
+	// on: the most valuable that keeps the deal within the rules (short only on value), or else the one that comes
+	// closest on a rule only more from you can fix (your salary or roster still to match). Never one that breaks a rule
+	// on their side, such as a player sent to a team already at 15 for a pick: more from you never mends that.
+	// How far your side is from the rules: [rules still broken, salary over the limit, players over the limit].
+	let full = 0; const side = (r) => (r.rule ? r.rule.me : null), gap = (r) => { const x = r.sides[0], cap = Math.max(0, x.in - x.lim), ros = rosterOver(x.now, x.n) ? x.n - Math.max(RMAX, x.now) : 0; return [(cap > 1e-9) + (ros > 0) + (r.why === "challenge"), cap, ros]; };
+	for (let n = 0; n < 4; n++) {
+		if (tradeCheck().ok) break;
 		const c = [...roster(G.userTid).filter((p) => !UI.tradeA.includes(p.id) && !expiring(p)).map((p) => ({ v: asset(p), l: UI.tradeA, x: p.id })), ...tradablePicks(G.userTid).filter((k) => !UI.tradePA.includes(pkKey(k))).map((k) => ({ v: pickVal(k), l: UI.tradePA, x: pkKey(k) }))].filter((x) => x.v > .5).sort((a, b) => a.v - b.v);
 		if (!c.length) break; let done = false;
-		for (const x of c) { x.l.push(x.x); if (tradeCheck().ok) { done = true; break; } x.l.pop(); }
-		if (!done) { const x = c[c.length - 1]; x.l.push(x.x); }
+		for (const x of c) { x.l.push(x.x); const r = tradeCheck(); if (r.ok) { done = true; break; } x.l.pop(); x.rank = r.why === "value" ? 2 : side(r) === true && /^(cap|roster|challenge)$/.test(r.why) ? 1 : 0; x.gap = gap(r); if (!x.rank && r.why === "roster" && side(r) === false) full = r.rule.now; }
+		if (done) break;
+		const ok = c.filter((x) => x.rank === 2), near = c.filter((x) => x.rank === 1).sort((a, b) => b.gap[0] - a.gap[0] || b.gap[1] - a.gap[1] || b.gap[2] - a.gap[2] || a.v - b.v);
+		const x = ok.length ? ok[ok.length - 1] : near[near.length - 1]; if (!x) break; x.l.push(x.x);
 	}
 	if (tradeCheck().ok) {
 		const add = [...UI.tradeA.filter((id) => !a0.includes(id)).map((id) => { const p = byId(id); return p ? `${p.n} (${p.ovr})` : ""; }), ...UI.tradePA.filter((k) => !p0.includes(k)).map((k) => { const x = pkFind(k); return x ? "your " + pkLabel(x) : ""; })].filter(Boolean);
 		UI.tradeNote = { sig: tradeSig(), add }; return toast("Found an offer they would accept. Check what you are sending.");
 	}
-	UI.tradeA = a0; UI.tradePA = p0; toast("Nothing you have gets this done.");
+	UI.tradeA = a0; UI.tradePA = p0; toast(full ? `Nothing you have gets this done. They have ${full} players, so they can't take more players than they send you, and your picks are not enough.` : "Nothing you have gets this done.");
 }
 // One string for the deal on the screen, so notes and Claude replies about an older version of it are not shown.
 const tradeSig = () => [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.tradeB.slice().sort().join(","), UI.tradePA.slice().sort().join(","), UI.tradePB.slice().sort().join(",")].join("|");

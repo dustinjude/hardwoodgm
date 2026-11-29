@@ -80,17 +80,12 @@ await page.screenshot({ path: SHOTS + "/stories-series-tab.png", fullPage: true 
 const done = await ev(() => { const H = window.HG; let n = 0; while (n++ < 20 && !window.STORIES.stMine().length) H.playPlayoffs("day"); const x = window.STORIES.stMine().slice(-1)[0]; H.UI.tab = "home"; H.UI.sheet = null; H.render(); return x; });
 console.log("series over:", JSON.stringify(done));
 check(done && (done.wa === 4 || done.wb === 4), "your first-round series is over");
-// (when yours was the last series of the round to finish, the next round starts the same day and Home shows that live
-// series instead; the story is then in League > Playoffs, "Your series stories")
+// (when yours was the last series of the round to finish, the next round starts the same day: Home's card then shows
+// the new series and, until its first game, the story of the one you just won; recheck-aiplumb)
 const nextLive = await ev(() => { const G = window.HG.G; return G.phase === "playoffs" && G.po.series.some((y) => (y.a === G.userTid || y.b === G.userTid) && y.wa < (y.n || 4) && y.wb < (y.n || 4)); });
-if (!nextLive) {
-	await until(() => !!document.querySelector('[data-hc="series"]')); await openCard(page, "series");
-	check(await until(() => !!document.querySelector('[data-a="ststory"]')), "Home offers the story of the series");
-} else {
-	console.log("the next round started the same day: the story is in League > Playoffs");
-	await ev(() => { const H = window.HG; H.UI.tab = "league"; H.UI.league = "playoffs"; H.render(); });
-	check(await until(() => !!document.querySelector('[data-a="ststory"]')), "League > Playoffs offers the story of the series (Home shows the next live series)");
-}
+if (nextLive) console.log("the next round started the same day: Home shows the new series with the story of this one");
+await until(() => !!document.querySelector('[data-hc="series"]')); await openCard(page, "series");
+check(await until(() => !!document.querySelector('[data-a="ststory"]')), "Home offers the story of the series" + (nextLive ? " (next to the new series)" : ""));
 await tap('[data-a="ststory"]');
 check(await until(() => !!document.querySelector('.sheet [data-a="ai"][data-k^="seriesstory:"]')), "the story sheet opens with the games and the game's facts");
 await until(() => !!document.querySelector(".sheet .st-facts"));

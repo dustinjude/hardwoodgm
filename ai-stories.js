@@ -631,8 +631,11 @@ addHomeCard("series", 35, () => {
 	const x = G.phase === "playoffs" ? G.po.series.find((y) => (y.a === G.userTid || y.b === G.userTid) && y.wa < (y.n || 4) && y.wb < (y.n || 4)) : null;
 	if (x) {
 		const o = ST.odds[stOddsKey(x)], score = `${esc(team(x.a).region)} ${x.wa}, ${esc(team(x.b).region)} ${x.wb}`;
+		// Until the new series' first game, the one you just won keeps its story here too: when yours was the last series
+		// of its round to end, the next round starts that same day and this card would otherwise skip straight past it.
+		const d = x.wa + x.wb === 0 ? stMine().slice(-1)[0] : null, just = d && d.r === G.po.round - 1 ? d : null;
 		return { title: "Your series", small: esc(ROUND[G.po.round]), line: score,
-			body: `<p class="note">${score}.${o && o.st === "done" ? " The game's odds: " + esc(stOddsWords(x, o).odds) + "." : ""}</p><button class="btn alt" data-a="stser" data-ta="${x.a}" data-tb="${x.b}">Series preview with the game's odds</button>` };
+			body: `<p class="note">${score}.${o && o.st === "done" ? " The game's odds: " + esc(stOddsWords(x, o).odds) + "." : ""}</p><button class="btn alt" data-a="stser" data-ta="${x.a}" data-tb="${x.b}">Series preview with the game's odds</button>${just ? `<button class="btn alt" data-a="ststory" data-r="${just.r}" data-ta="${just.a}" data-tb="${just.b}">Read the story of the series you just won</button>` : ""}` };
 	}
 	const d = stMine().slice(-1)[0]; if (!d) return null;
 	const W = d.wa > d.wb ? d.a : d.b, L = W === d.a ? d.b : d.a, said = `The ${esc(team(W).name)} beat the ${esc(team(L).name)} ${Math.max(d.wa, d.wb)}–${Math.min(d.wa, d.wb)} in the ${esc((ROUND[d.r] || "playoffs").toLowerCase())}`;

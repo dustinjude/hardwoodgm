@@ -22,9 +22,11 @@ one-for-one was refused there too ("payroll $79.6M … Roster after: 16 of 15").
   re-signing does not check the roster (unchanged). `tradeSides` gives `now`, `n` and `up` (how many were left out).
 - AI-to-AI trades (`aiTradeOnce`) use `rosterOver` for both teams; before, only the seller was checked and a buyer at 15
   could go to 16 (then cut by `fillRosters`).
-- `doTrade` no longer calls `fillRosters(false)` in the offseason: after any user trade it cut every computer team over
-  15 at once, which in the middle of the draft released their newest rookies. Rosters are filled and cut when the season
-  starts (`startSeason`: `fillRosters(false)` before the summer's AI trades; `rosterProblem` stops your season at 16+).
+- `doTrade` calls `fillRosters(false)` only in the season and the playoffs (re-check: it was "not in the offseason",
+  which still ran it in a fantasy draft; see the end). In the offseason it cut every computer team over 15 at once after
+  any user trade, which in the middle of the draft released their newest rookies. Rosters are filled and cut when the
+  season starts (`startSeason`: `fillRosters(false)` before the summer's AI trades; `rosterProblem` stops your season at
+  16+), and at the end of a fantasy draft (`endFantasy`: `fillRosters(true)`).
 - office.js: the summary says "Roster after: 11 of 15, not counting 6 whose contracts are up." and, for a side left over
   15 by a swap, "You will need to get down to 15 before the season starts." / "They will cut down to 15 before the season
   starts." (red only when the rule stops the deal).
@@ -138,3 +140,41 @@ pick-for-pick and one-way wording. `tests/office-trade.mjs` expects the limit ro
   tries did not narrow it: the spread is between leagues, not offers).
 - `styleRanks` (player styles, app.js `STY`) is cached by season, phase and day without the league, the same pattern as
   office-4; not front-office code, left for its owner.
+
+## Re-check (second pair of eyes)
+
+Every finding's original repro was run again against this branch and against a copy of 0f78ea1 (served side by side),
+the four new tests were run against the old code, and the fixes were pushed on: leagues from 1990, 2026 and an invented
+2026 league through a season and offseason with a trade and What would it take? in every phase (season, draft, re-sign,
+free agency); saves made on main (114f30a), v20 and v21 loaded here at the draft and in the re-sign phase (History's You
+column shows the record alone, draft swaps after your first pick and re-sign one-for-ones judged on value, the next
+season starts with every roster at 12 to 15); five quick taps on Trade a pick; light and dark mode at 390 × 844.
+
+- office-1, office-3: fixed. Draft probe (2024 BOS): after your first pick 29 of 29 swaps refused → 29 judged on value;
+  trading up 8 of 8 refused → 0. Re-sign probe (2016 LAL, 2024 BOS, 2005 DET, 1995 CHI): 28–29 of 29 one-for-ones
+  refused for your roster → 0. The AI-to-AI buyer check is a behaviour change beyond the finding (a buyer at 15 paying
+  with a pick alone is now refused instead of trading and cutting a player); before, 2 of 52 AI trades over 30 seasons
+  were that kind, so it costs little.
+- **Found and fixed here: a trade during a fantasy draft filled every roster with made-up players.** `doTrade` ran
+  `fillRosters(false)` whenever `off()` was false, and `off()` is false in a fantasy draft (on 0f78ea1 it ran after
+  every trade). Three rounds in, every computer roster has 3 players, so one trade filled 29 rosters to 13 with 290
+  generated players. Now it runs only in the season and the playoffs; `endFantasy` fills and cuts the rosters as before.
+  Test: `tests/fix-office-roster.mjs` (fantasy section: the trade moves only its two players, nothing is added, the
+  draft still ends with every roster at 13 to 15). Old code: 290 players added. Commit 45638b9.
+- office-2: fixed. Verifier's probe (3 leagues × Nos. 3, 5, 10): every ask where your firsts alone are accepted now
+  finds a deal (before: "Nothing" in 6 of 9, two of them accepted picks-only offers); the rest get the roster toast. A
+  small leftover: the toast ends "and your picks are not enough" even when you have no picks left (true, but plainer
+  would be "you have no picks to offer"). Not changed.
+- office-4: fixed. Stale probe: 13 of 30 labels wrong after switching leagues on the old code → 0.
+- office-5, office-9: fixed (news, season-in-review page, Office's Last season line). Other "goals met" text is the
+  career tile label, which is fine.
+- office-6: fixed. The table is 402–452 px wide in its own scroll box (the page stays 390), the season column stays put.
+  A screenshot taken after `scrollIntoView` on the table shows the Champion heading half under the fixed season column;
+  that is the box scrolled a few pixels, not the layout (scrollLeft 0 shows it whole).
+- office-7: fixed. 358 × 46 in light and dark; five quick taps leave it open with the right label and `aria-expanded`.
+- office-8: fixed. A limit of $1.35M (125% rule) now reads $1.3M, $1.05M (hard cap) reads $1M.
+- New tests fail on 0f78ea1: fix-office-roster 17 checks, fix-office-whatwould 3, fix-office-cache 2, fix-office-words
+  8; office-picks' new size check fails on the old link (74 × 18). `office-trade` now expects the rounded-down limit,
+  which is the new behaviour, not a weaker check (it still checks the exact `lim`).
+- Tests after the re-check: full regression (`JOBS=2 RETRY=1`, port 3700) 101 of 101 passed, no retries, 6.7 min;
+  `ONLY=mig,t26,t27` 3 of 3.

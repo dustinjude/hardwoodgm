@@ -2437,8 +2437,8 @@ function exportLeague(all, at) {
 	const ids = all ? leagues().map((l) => l.id) : [G.id], wait = ids.filter((id) => !KEEP.ready.has(KEEP.lid(id)));
 	if (!ids.length) return toast("There is no league to back up yet.");
 	if (wait.length) {
-		UI.file = { st: "wait", all: !!all, at }; render();
-		Promise.all(wait.map((id) => KEEP.all(id))).then(() => { if (UI.file && UI.file.st === "wait") { UI.file = Object.assign(leagueFile(all), { st: "ready", at }); UI.keepScroll = true; render(); } });
+		const w = UI.file = { st: "wait", all: !!all, at }; render();   // (only the latest tap's wait ends in a button: a second tap elsewhere moves the box there)
+		Promise.all(wait.map((id) => KEEP.all(id))).then(() => { if (UI.file === w) { UI.file = Object.assign(leagueFile(all), { st: "ready", at }); UI.keepScroll = true; render(); } });
 		return;
 	}
 	giveFile(Object.assign(leagueFile(all), { at }));

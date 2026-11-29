@@ -108,7 +108,20 @@ await ev(() => { const b = [...document.querySelectorAll('main [data-a="export"]
 const wo = await where();
 check(wo.wait.length === 1 && wo.wait[0] === "page", "Office's Back up now: the box is on Office, not on the red line", JSON.stringify(wo));
 check(await until(() => !!document.querySelector('main [data-a="filego"]'), 4000) && (await where()).go.join() === "page", "...and Save the file comes up there");
-await ev(() => { window.HG.UI.file = null; const K = window.HG.KEEP; K.all = window.__all; window.HG.render(); });
+// Two taps while the pieces are read: Back up now on the red line, then Fix it and Back up now on its sheet. The box
+// follows the last tap: Save the file comes up on the sheet, not on the red line behind it (the first tap's read
+// answering first used to put it there and empty the sheet's box).
+await ev(() => { const H = window.HG; H.UI.file = null; H.UI.tab = "home"; H.render(); H.KEEP.ready.clear(); });
+await ev((BAR) => document.querySelector(`${BAR} [data-a="export"]`).click(), BAR);
+check((await where()).wait.join() === "bar", "two taps: the first waits on the red line");
+await sleep(300);
+await ev(() => document.querySelector('.top .ph-bar [data-a="phroom"]').click()); await sleep(100);
+await ev(() => document.querySelector('.sheet [data-a="export"]').click());
+check((await where()).wait.join() === "sheet", "two taps: the second waits on the Fix it sheet", JSON.stringify(await where()));
+await sleep(2200);
+const wr = await where();
+check(wr.go.join() === "sheet" && !wr.wait.length, "two taps: Save the file comes up on the sheet (the last tap), only there", JSON.stringify(wr));
+await ev(() => { window.HG.UI.file = null; window.HG.UI.sheet = null; const K = window.HG.KEEP; K.all = window.__all; window.HG.render(); });
 
 // ---------- the share sheet refuses the tap (it came too late): the button comes up on the red line ----------
 await ev(() => { window.__share.mode = "deny"; });

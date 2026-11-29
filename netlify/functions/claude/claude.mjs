@@ -26,9 +26,11 @@ const enc = new TextEncoder();
 
 export const settings = (kind) => ({ ...DEFAULTS, ...KINDS[kind], ...(KINDS[kind].schema ? { stream: false } : {}) });
 
-// The request for one kind. Opus 5.5 always thinks (adaptive): no disabled thinking, no budget_tokens and no
+// The request for one kind. The default model always thinks (adaptive): no disabled thinking, no budget_tokens and no
 // temperature / top_p / top_k, all of which it refuses. Effort is set explicitly, and a refused reply is retried on
-// Anthropic's recommended model for that kind of refusal (server-side fallbacks).
+// Anthropic's recommended model for that kind of refusal (server-side fallbacks). A kind on another model may set its
+// own thinking (radiofast turns it off) and turn fallbacks off where that model has none; tests/fn-claude.mjs checks
+// that every kind on the default model keeps adaptive thinking and fallbacks.
 export function request(kind, facts) {
   const K = settings(kind);
   return {
@@ -36,10 +38,9 @@ export function request(kind, facts) {
     max_tokens: K.maxTokens,
     system: K.system,
     messages: [{ role: 'user', content: K.facts(facts) }],
-    thinking: { type: 'adaptive' },
+    thinking: K.thinking,
     output_config: { effort: K.effort, ...(K.schema ? { format: { type: 'json_schema', schema: K.schema } } : {}) },
-    betas: [FALLBACK_BETA],
-    fallbacks: 'default',
+    ...(K.fallbacks ? { betas: [FALLBACK_BETA], fallbacks: 'default' } : {}),
   };
 }
 

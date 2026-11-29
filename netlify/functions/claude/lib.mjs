@@ -7,7 +7,9 @@ import { getStore } from '@netlify/blobs';
 // Every kind starts from these and overrides what it needs (see kinds/index.mjs).
 export const DEFAULTS = {
   model: 'claude-opus-5-5',
-  effort: 'low',        // 'low' for writing, 'medium' where reasoning matters. Opus 5.5 always thinks; effort is the control.
+  effort: 'low',        // 'low' for writing, 'medium' where reasoning matters. The default model always thinks; effort is the control.
+  thinking: { type: 'adaptive' },   // the only setting the default model accepts; a kind on another model may change it
+  fallbacks: true,      // server-side fallbacks on a refusal; off for a model that has none
   maxTokens: 16000,     // thinking plus text; generous so a reply is never cut off. Length is set in the prompt.
   timeoutMs: 50000,     // the whole call, retries included; Netlify stops a function at 60 s
   maxChars: 4000,       // the reply text is cut to this many characters
@@ -48,7 +50,7 @@ export const PRICES = [
   ['claude-sonnet-5-5', 2, 10],
   ['claude-haiku-5-5', 0.1, 0.5],
 ];
-const FALLBACK_PRICE = [null, 5, 25];   // anything else (a fallback model such as an older Opus): priced high, to be safe
+const FALLBACK_PRICE = [null, 5, 25];   // anything else (a fallback model, an older one): priced high, to be safe
 export const priceOf = (model) => PRICES.find(([m]) => String(model || '').startsWith(m)) || FALLBACK_PRICE;
 const one = (u, model) => { const [, i, o] = priceOf(model); return ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * i / 1e6 + (u.output_tokens || 0) * o / 1e6; };
 // The cost of one reply from its usage. With fallbacks, usage.iterations has one entry per model that ran; the top-level

@@ -307,7 +307,18 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 	check("radiofast: the smaller model, low effort, the radio call's prompt, facts and schema", a.model === "claude-haiku-5-5" && a.output_config.effort === "low" && a.system === b.system && a.messages[0].content === b.messages[0].content && JSON.stringify(a.output_config.format) === JSON.stringify(b.output_config.format) && !K.stream, { model: a.model, effort: a.output_config.effort });
 	reply = { text: JSON.stringify({ lines: [{ at: 401, say: "From way downtown!" }] }) };
 	const r = await call("radiofast", f), q = seen[seen.length - 1];
-	check("radiofast: one JSON reply with the lines, sent to the smaller model with adaptive thinking", r.status === 200 && r.json && r.json.data && r.json.data.lines[0].at === 401 && q.body.model === "claude-haiku-5-5" && q.body.thinking.type === "adaptive", { status: r.status, model: q.body.model });
+	check("radiofast: one JSON reply with the lines, sent to the smaller model with thinking off and no fallbacks (it has none)", r.status === 200 && r.json && r.json.data && r.json.data.lines[0].at === 401 && q.body.model === "claude-haiku-5-5" && q.body.thinking && q.body.thinking.type === "disabled" && Object.keys(q.body.thinking).length === 1 && !("fallbacks" in q.body) && !/server-side-fallback/.test(q.headers["anthropic-beta"] || ""), { status: r.status, model: q.body.model, thinking: q.body.thinking, fallbacks: q.body.fallbacks, beta: q.headers["anthropic-beta"] });
+	// verify-aiplumb (aiplumb-5): only a kind on another model may change thinking, and only to what that model accepts at
+	// its effort; every kind on the default model keeps adaptive thinking and the server-side fallbacks
+	const onDefault = [], other = [];
+	for (const k of Object.keys(fn.KINDS)) {
+		const S = fn.settings(k), b = fn.request(k, {});
+		(S.model === lib.DEFAULTS.model ? onDefault : other).push(k);
+		if (S.model === lib.DEFAULTS.model) { if (!(b.thinking && b.thinking.type === "adaptive" && Object.keys(b.thinking).length === 1 && b.fallbacks === "default" && (b.betas || []).includes(lib.FALLBACK_BETA))) check(`${k}: the default model keeps adaptive thinking and fallbacks`, false, { thinking: b.thinking, fallbacks: b.fallbacks }); }
+		else if (!(["adaptive", "disabled"].includes(b.thinking && b.thinking.type) && !("budget_tokens" in b.thinking) && (b.thinking.type !== "disabled" || ["low", "medium", "high"].includes(b.output_config.effort)))) check(`${k}: thinking on another model is adaptive, or off at effort high or below`, false, { model: b.model, thinking: b.thinking, effort: b.output_config.effort });
+	}
+	check("every kind on the default model thinks adaptively with fallbacks; only radiofast is on another model", onDefault.length >= 30 && JSON.stringify(other) === JSON.stringify(["radiofast"]), { onDefault: onDefault.length, other });
+	check("lib.DEFAULTS: adaptive thinking and fallbacks", lib.DEFAULTS.thinking.type === "adaptive" && lib.DEFAULTS.fallbacks === true, lib.DEFAULTS);
 }
 
 // The recap's facts say play-in for a play-in game (not a playoff game) and playoffs for a playoff game.

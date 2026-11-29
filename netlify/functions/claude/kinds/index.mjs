@@ -4,8 +4,11 @@
 // A kind file's default export:
 //   system     the system prompt (keep the shared rules: NO_REAL, PLAIN, and "the game decides" where it applies)
 //   facts(b)   turns the game's facts object into the user message; clean every value with txt / num / list
-//   model      optional, default claude-opus-5-5
-//   effort     'low' for writing, 'medium' where reasoning matters (always set: Opus 5.5 defaults to medium)
+//   model      optional, default DEFAULTS.model (lib.mjs)
+//   effort     'low' for writing, 'medium' where reasoning matters (always set: the default model's own default is medium)
+//   thinking   optional, default { type: 'adaptive' }: only a kind on another model may change it (the default model
+//              refuses anything else; fn-claude checks it), and only where that model accepts it at the kind's effort
+//   fallbacks  optional, default true: server-side fallbacks on a refusal; false for a model that has none
 //   maxTokens  optional, default 16000 (thinking plus text: keep it generous, set length in the prompt)
 //   timeoutMs  optional, default 50000 (Netlify stops the function at 60 s)
 //   maxChars   optional, default 4000: the reply text is cut to this

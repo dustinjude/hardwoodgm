@@ -934,19 +934,29 @@ function playoffDay() {
 function playPlayoffs(mode) { const r = G.po.round; let n = 0; while (G.phase === "playoffs" && n++ < 200) { playoffDay(); if (mode === "day" || (mode === "round" && G.phase === "playoffs" && G.po.round !== r)) break; } save(); render(); }
 
 /* ---------- offseason ---------- */
+/* The award ladders: every candidate for each award, best first, by the game's award scores (VAL, MVS, DPS). endSeason
+   gives the awards from these lists (and All-League, All-Defensive and All-Rookie from the top of the first three), and
+   the award race column (ai-stories.js stLadders) shows the same lists, so the race's leader is the player who would win
+   today. Eligible: 60% of his team's games (rookies 40%; sixth men 50% and outside their team's top five in minutes a
+   game; most improved 27 or younger, with 30+ games in his last season in this league, and not the MVP leader). */
+function awardLadders() {
+	const S = G.season, el = (f) => G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= f * (team(p.tid).w + team(p.tid).l)), top = (ps, f) => ps.slice().sort((a, b) => f(b) - f(a));
+	const mvp = top(el(.6), MVS), bench = new Set(G.teams.flatMap((t) => roster(t.tid).slice().sort((a, b) => b.s[1] / (b.s[0] || 1) - a.s[1] / (a.s[0] || 1)).slice(5).map((p) => p.id)));
+	const lastRow = (p) => (p.h && p.h.length ? p.h[p.h.length - 1] : null), mip = (p) => { const x = lastRow(p); return p.s[2] / p.s[0] - x[5] / x[3] + (p.ovr - x[2]) * .5; };
+	return { MVP: mvp, "Defensive Player of the Year": top(el(.6), DPS), "Rookie of the Year": top(el(.4).filter((p) => p.dy === S - 1), VAL), "Sixth Man": top(el(.5).filter((p) => bench.has(p.id)), VAL),
+		"Most Improved": top(el(.6).filter((p) => { const x = lastRow(p); return age(p) <= 27 && x && x[3] >= 30 && p !== mvp[0]; }), mip) };
+}
 function endSeason(champ) {
 	const S = G.season, ct = team(champ); if (champ === G.userTid) G.ures = "Champions";
 	const el = (f) => G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= f * (team(p.tid).w + team(p.tid).l));
-	const val = (p) => (p.s[2] + .7 * p.s[3] + 1.1 * p.s[4] + 1.5 * (p.s[5] + p.s[6])) / p.s[0], mv = (p) => val(p) * (.6 + pct(team(p.tid))) * (p.ovr / 90);
 	const top = (ps, f) => ps.slice().sort((a, b) => f(b) - f(a)), give = (p, l) => { if (p) (p.aws = p.aws || []).push([S, l]); return p ? p.n : ""; };
-	const rank = top(el(.6), mv), mvp = rank[0], dpoy = top(el(.6), (p) => (p.s[5] + 1.3 * p.s[6]) / p.s[0] * (p.r[4] / 70) * (.8 + .4 * pct(team(p.tid))))[0], roy = top(el(.4).filter((p) => p.dy === S - 1), val)[0], fmvp = top(G.players.filter((p) => p.tid === champ && p.ps && p.ps[0] > 3), (p) => (p.ps[2] + .7 * p.ps[3] + 1.1 * p.ps[4] + 1.5 * (p.ps[5] + p.ps[6])) / p.ps[0])[0] || top(G.players.filter((p) => p.tid === champ && p.s[0] > 20), (p) => val(p) * p.ovr)[0];
-	const dS = (p) => (p.s[5] + 1.3 * p.s[6]) / p.s[0] * (p.r[4] / 70) * (.8 + .4 * pct(team(p.tid))), bench = new Set(G.teams.flatMap((t) => roster(t.tid).sort((a, b) => b.s[1] / (b.s[0] || 1) - a.s[1] / (a.s[0] || 1)).slice(5).map((p) => p.id))), six = top(el(.5).filter((p) => bench.has(p.id)), val)[0];
-	const lastRow = (p) => p.h && p.h.length ? p.h[p.h.length - 1] : null, mip = top(el(.6).filter((p) => { const x = lastRow(p); return age(p) <= 27 && x && x[3] >= 30 && p !== mvp; }), (p) => { const x = lastRow(p); return p.s[2] / p.s[0] - x[5] / x[3] + (p.ovr - x[2]) * .5; })[0];
+	const L = awardLadders(), rank = L.MVP, mvp = rank[0], dpoy = L["Defensive Player of the Year"][0], roy = L["Rookie of the Year"][0], six = L["Sixth Man"][0], mip = L["Most Improved"][0];
+	const fmvp = top(G.players.filter((p) => p.tid === champ && p.ps && p.ps[0] > 3), (p) => (p.ps[2] + .7 * p.ps[3] + 1.1 * p.ps[4] + 1.5 * (p.ps[5] + p.ps[6])) / p.ps[0])[0] || top(G.players.filter((p) => p.tid === champ && p.s[0] > 20), (p) => VAL(p) * p.ovr)[0];
 	if (mvp) mvp.aw++; ct.titles = (ct.titles || 0) + 1;
 	const u = team(G.userTid); closeBooks();
 	for (const t of G.teams) { (t.hist = t.hist || []).push([S, t.w, t.l, t.tid === champ ? 5 : ((G.po && G.po.out) || {})[t.tid] || 0]); if (t.hist.length > 60) t.hist.shift(); }
 	if (G.rec) [2, 3, 4].forEach((ix, k) => { const b = top(el(.6), (p) => p.s[ix] / p.s[0])[0], r = G.rec.s[k]; if (b && (!r || b.s[ix] / b.s[0] > r[0])) G.rec.s[k] = [Math.round(b.s[ix] / b.s[0] * 10) / 10, b.n, team(b.tid).ab, S]; });
-	G.history.unshift({ s: S, champ: ct.ab, mvp: give(mvp, "MVP"), line: mvp ? `${f1(mvp.s[2] / mvp.s[0])} pts, ${f1(mvp.s[3] / mvp.s[0])} reb, ${f1(mvp.s[4] / mvp.s[0])} ast` : "", rec: `${u.w}–${u.l}`, res: G.ures, dpoy: give(dpoy, "Defensive Player of the Year"), roy: give(roy, "Rookie of the Year"), fmvp: give(fmvp, "Finals MVP"), all: rank.slice(0, 5).map((p) => give(p, "All-League")), all2: rank.slice(5, 10).map((p) => give(p, "All-League 2nd team")), all3: rank.slice(10, 15).map((p) => give(p, "All-League 3rd team")), alld: top(el(.6), dS).slice(0, 5).map((p) => give(p, "All-Defensive")), allr: top(el(.4).filter((p) => p.dy === S - 1), val).slice(0, 5).map((p) => give(p, "All-Rookie")), six: give(six, "Sixth Man"), mip: give(mip, "Most Improved"), as: G.as || null });
+	G.history.unshift({ s: S, champ: ct.ab, mvp: give(mvp, "MVP"), line: mvp ? `${f1(mvp.s[2] / mvp.s[0])} pts, ${f1(mvp.s[3] / mvp.s[0])} reb, ${f1(mvp.s[4] / mvp.s[0])} ast` : "", rec: `${u.w}–${u.l}`, res: G.ures, dpoy: give(dpoy, "Defensive Player of the Year"), roy: give(roy, "Rookie of the Year"), fmvp: give(fmvp, "Finals MVP"), all: rank.slice(0, 5).map((p) => give(p, "All-League")), all2: rank.slice(5, 10).map((p) => give(p, "All-League 2nd team")), all3: rank.slice(10, 15).map((p) => give(p, "All-League 3rd team")), alld: L["Defensive Player of the Year"].slice(0, 5).map((p) => give(p, "All-Defensive")), allr: L["Rookie of the Year"].slice(0, 5).map((p) => give(p, "All-Rookie")), six: give(six, "Sixth Man"), mip: give(mip, "Most Improved"), as: G.as || null });
 	G.as = null; ownerReview();
 	news(`${ct.region} ${ct.name} win the ${seasonName(S)} title.` + (mvp ? ` MVP: ${mvp.n} (${team(mvp.tid).ab}).` : ""));
 	const gone = new Set(), mine = [];

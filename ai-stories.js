@@ -767,24 +767,17 @@ addSlot("history-season", (S) => {
 
 /* ---------- the award race column (C9) ----------
    League > Awards gains the Sixth Man and Most Improved ladders, and from week 3 a column every two weeks (key
-   awardrace:<season>:<two-week period>). The ladders (stLadders) copy endSeason's award formulas exactly: eligibility
+   awardrace:<season>:<two-week period>). The ladders (stLadders) are app.js's awardLadders(), which endSeason gives the awards from: eligibility
    (60% of team games; rookies 40%; sixth men 50% and outside their team's top five in minutes a game; most improved
    27 or younger with 30+ games last season and not the MVP leader), the same scores and the same stable sort, so the
    column's leader is the player who would win today. The test checks every leader against the real winners at the end
-   of two seasons. endSeason keeps its own copy (builder 1's code): if its formulas change, change these with them.
+   of two seasons.
    Each column's top three per award is kept (KEEP "awardrace") so the next column can say who moved, and the yearbook
    can say how the race looked late in the season. */
 const ST_AWARDS = ["MVP", "Defensive Player of the Year", "Rookie of the Year", "Sixth Man", "Most Improved"];
 function stLadders(n) {
-	n = n || 5;
-	const S = G.season, el = (f) => G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= f * (team(p.tid).w + team(p.tid).l));
-	const val = (p) => (p.s[2] + .7 * p.s[3] + 1.1 * p.s[4] + 1.5 * (p.s[5] + p.s[6])) / p.s[0], mv = (p) => val(p) * (.6 + pct(team(p.tid))) * (p.ovr / 90);
-	const top = (ps, f) => ps.slice().sort((a, b) => f(b) - f(a)), rank = top(el(.6), mv), mvp = rank[0];
-	const dS = (p) => (p.s[5] + 1.3 * p.s[6]) / p.s[0] * (p.r[4] / 70) * (.8 + .4 * pct(team(p.tid)));
-	const bench = new Set(G.teams.flatMap((t) => roster(t.tid).sort((a, b) => b.s[1] / (b.s[0] || 1) - a.s[1] / (a.s[0] || 1)).slice(5).map((p) => p.id)));
-	const lastRow = (p) => (p.h && p.h.length ? p.h[p.h.length - 1] : null), mip = (p) => { const x = lastRow(p); return p.s[2] / p.s[0] - x[5] / x[3] + (p.ovr - x[2]) * .5; };
-	return { MVP: rank.slice(0, n), "Defensive Player of the Year": top(el(.6), dS).slice(0, n), "Rookie of the Year": top(el(.4).filter((p) => p.dy === S - 1), val).slice(0, n),
-		"Sixth Man": top(el(.5).filter((p) => bench.has(p.id)), val).slice(0, n), "Most Improved": top(el(.6).filter((p) => { const x = lastRow(p); return age(p) <= 27 && x && x[3] >= 30 && p !== mvp; }), mip).slice(0, n) };
+	n = n || 5; const L = awardLadders(); // the same ladders endSeason gives the awards from (app.js)
+	return Object.fromEntries(ST_AWARDS.map((a) => [a, L[a].slice(0, n)]));
 }
 const stPg = (p, k) => f1(p.s[k] / (p.s[0] || 1));
 function stLine(a, p) {

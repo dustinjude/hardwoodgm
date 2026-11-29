@@ -3,7 +3,7 @@
 // It waits for an open sheet to close, never opens during auto-play or after you are fired, opens again from the
 // offseason steps and the season sheet, and comes back from KEEP after a reload.
 // Screenshots: set SHOTS=<folder> to save the 390x844 views.
-import { GAME, launch, phonePage, watchErrors, sleep } from "./lib.mjs";
+import { GAME, OLD20, launch, phonePage, watchErrors, sleep } from "./lib.mjs";
 
 const browser = await launch(), page = await phonePage(browser), errors = [], fails = [];
 watchErrors(page, errors);
@@ -66,11 +66,23 @@ await ev(() => { const H = window.HG; H.UI.sheet = { k: "review", s: H.G.season 
 await sleep(300);
 const t3 = await sheetText();
 check(/RETIRING/i.test(t3) && /CHAMPIONS/i.test(t3) && /beat the .+ in the Finals/.test(t3), "after a reload the review comes back from KEEP");
+// The note under the retirements (verify fix): with nobody listed above it, "N players retired.", not "N other players
+// retired."; with one listed, "And N-1 other players retired." The review's own data is changed in memory and put back.
+const rn = await ev(() => {
+	const H = window.HG, x = HI.rev && HI.rev.x; if (!x || !x.retired || x.retired.length < 3) return null;
+	const keep = JSON.stringify(x.retired), sec = () => { H.render(); const s = [...document.querySelectorAll(".sheet section")].find((e) => /^Retiring$/i.test((e.querySelector("h2") || {}).textContent || "")); return s ? { rows: s.querySelectorAll(".list > div").length, note: (s.querySelector(".note") || {}).textContent || "" } : null; };
+	for (const r of x.retired) Object.assign(r, { tid: -1, mine: false, pts: 0, mvp: 0, hof: false });
+	const none = sec(); x.retired[0].pts = 20000; const one = sec(); x.retired = JSON.parse(keep); H.render();
+	return { n: x.retired.length, none, one };
+});
+check(rn && rn.none && rn.none.rows === 0 && rn.none.note === `${rn.n} players retired.` && rn.one.rows === 1 && rn.one.note === `And ${rn.n - 1} other players retired.`, "the retirements note says 'other' only when someone is listed above it", JSON.stringify(rn));
 // ---------- the season sheet: real life and a way back to the review ----------
 await ev(() => { const H = window.HG; H.UI.sheet = { k: "season", s: H.G.season }; H.render(); });
-await sleep(100);
+for (let i = 0; i < 40 && !(await ev(() => !!document.querySelector(".sheet .st-cmp"))); i++) await sleep(100);
 const t4 = await sheetText();
-check(/IN REAL LIFE/i.test(t4) && /Season in review/i.test(t4), "the season sheet shows real life and the review button");
+// The real Finals counted without the "Here:" lines (this league's own results, which can repeat the real matchup).
+const realFinals = (t4.replace(/Here: [^\n]*/g, "").match(/Cleveland Cavaliers beat (the )?Golden State Warriors/g) || []).length;
+check(/WHAT REALLY HAPPENED/i.test(t4) && realFinals === 1 && /Season in review/i.test(t4), "the season sheet shows the real season once and the review button", `${realFinals} times`);
 await ev(() => { const s = document.querySelector(".sheet"); s.scrollTop = s.scrollHeight; }); await shot("season-sheet");
 await ev(() => { document.querySelector('.sheet [data-a="hirev"]').click(); }); await sleep(100);
 check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "review", "the season sheet opens the review");
@@ -91,6 +103,25 @@ const fr = await ev(() => {
 	H.render(); out.after = H.UI.sheet && H.UI.sheet.k; return out;
 });
 check(fr.fired && fr.k !== "review" && /fired/i.test(fr.sheet) && fr.after !== "review", "being fired: the job offers, not the review", JSON.stringify({ fired: fr.fired, k: fr.k, after: fr.after }));
+
+// ---------- an old save (v20, before season snapshots) whose champion has moved since (verify fix) ----------
+// Seattle wins 2007-08 in old/v20 and the real timeline moves them to Oklahoma City for 2008-09. The review of 2007-08
+// here has no snapshot: it names the champion as it was (Seattle SuperSonics, an SEA badge), not the bare "SEA".
+const old = await browser.newPage(); watchErrors(old, errors, { prefix: "v20 " });
+await old.goto(OLD20, { waitUntil: "networkidle2" }); await sleep(600);
+const sv = await old.evaluate(() => {
+	localStorage.clear(); const H = window.HG; H.newGame(2008, H.DATA.s2008.teams.findIndex((t) => t[0] === "SEA"));
+	for (const p of H.G.players) if (p.tid === H.G.userTid) { p.r = p.r.map((v) => Math.min(99, v + 40)); p.ovr = 95; }
+	H.autoSeason(); return { save: localStorage.getItem("hardwoodgm1"), champ: H.G.history[0].champ, ab: H.G.teams[H.G.userTid].ab };
+});
+await old.close();
+await ev((s) => { localStorage.clear(); localStorage.setItem("hardwoodgm1", s); localStorage.setItem("hardwoodgm:cur", "1"); }, sv.save);
+await page.reload({ waitUntil: "networkidle2" }); await sleep(800);
+await ev(() => { const H = window.HG; H.UI.sheet = { k: "review", s: 2008 }; H.render(); });
+for (let i = 0; i < 20 && /Loading…/.test(await sheetText()); i++) await sleep(100);
+const oc = await ev(() => { const c = document.querySelector(".sheet .hi-champ"); return c ? { text: c.innerText.replace(/\s+/g, " "), badge: (c.querySelector("svg.bdg text") || {}).textContent || "", snap: !!(HI.rev && HI.rev.x) } : null; });
+check(sv.champ === "SEA" && sv.ab === "OKC" && oc && !oc.snap && /CHAMPIONS Seattle SuperSonics/i.test(oc.text) && oc.badge === "SEA", "an old save's 2007-08 review names the Seattle SuperSonics, with their badge", JSON.stringify({ champ: sv.champ, now: sv.ab, oc }));
+await shot("old-champ");
 
 console.log("FAILS", JSON.stringify(fails));
 console.log("ERRORS", JSON.stringify([...errors, ...fails.map((f) => "FAIL " + f)]));

@@ -31,12 +31,33 @@ check(!names.length, "award winners are spelled as in data.json", names.join(", 
 await ev(() => { localStorage.clear(); const H = window.HG; H.UI.season = 1998; H.newGame(1998, H.DATA.s1998.teams.findIndex((t) => t[0] === "CHI")); H.UI.tab = "home"; H.render(); });
 await ev(() => { const H = window.HG; H.playDays(999); H.playPlayoffs("all"); H.UI.sheet = null; H.render(); });
 await ev(() => { const H = window.HG; H.UI.sheet = { k: "season", s: 1998 }; H.render(); });
-const ss = await text(".sheet");
-check(/IN REAL LIFE/i.test(ss) && ss.includes("the Chicago Bulls beat the Utah Jazz 4–2") && /MVP\s+Michael Jordan/.test(ss), "season sheet: the real 1997-98 Finals and MVP");
+// C13's "What really happened" lines open with the same real Finals ("The season"): once they are on the sheet, this
+// block steps aside so the real result shows once (verify fix). Without those lines the block shows.
+for (let i = 0; i < 40 && !(await ev(() => !!document.querySelector(".sheet .st-cmp"))); i++) await sleep(100);
+// Counted without the "Here:" lines (this league's own results): a league whose Finals repeat the real ones (the Bulls
+// over the Jazz, about one league in ten) names that matchup there too.
+const once = await text(".sheet"), finals = (once.replace(/Here: [^\n]*/g, "").match(/Chicago Bulls beat (the )?Utah Jazz/g) || []).length;
+check(finals === 1 && !/IN REAL LIFE/i.test(once) && /WHAT REALLY HAPPENED/i.test(once) && /Real: Chicago Bulls beat Utah Jazz 4.2\. MVP Michael Jordan, Finals MVP Michael Jordan\./.test(once), "season sheet: the real 1997-98 Finals shown once, in What really happened", `${finals} times`);
+// While the real stats are still loading (HIST not there yet), What really happened has no lines: this block shows.
+const ss = await ev(() => { const H = window.HG, h = HIST; HIST = null; H.render(); const t = document.querySelector(".sheet").innerText; HIST = h; H.render(); return t; });
+check(/IN REAL LIFE/i.test(ss) && ss.includes("the Chicago Bulls beat the Utah Jazz 4–2") && /MVP\s+Michael Jordan/.test(ss) && (ss.match(/Chicago Bulls beat (the )?Utah Jazz/g) || []).length === 1, "season sheet before those lines: the real 1997-98 Finals and MVP", (ss.match(/Chicago Bulls beat (the )?Utah Jazz/g) || []).length + " times");
 
 // ---------- the player page: what really happened ----------
 // Play into 1998-99 so a player has a finished league season and one in progress.
-await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); H.playDays(20); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); });
+// Opening day of 1998-99 (verify fix): the season under way says "No games yet this season" for every player on a team,
+// not "Did not play in this league" (kept for past seasons). A free agent who played earlier this season says so.
+const day0 = await ev(() => {
+	const H = window.HG, G = H.G, was = HI.realOn; HI.realOn = true;
+	const p = G.players.filter((x) => x.tid >= 0 && !x.gen && (x.h || []).some((h) => h[0] === 1998) && H.HIST[PIDX[x.n + "|" + x.born]] && H.HIST[PIDX[x.n + "|" + x.born]].some((r) => r[0] === 1999)).sort((a, b) => b.ovr - a.ovr)[0];
+	H.UI.sheet = { k: "player", id: p.id }; H.render(); const t = document.querySelector(".sheet .hi-rt").innerText.replace(/\s+/g, " ");
+	const fa = HI_realPlayer({ ...p, tid: -1, s: p.s.map((v, k) => (k === 0 ? 12 : v)) }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+	HI.realOn = was; H.UI.sheet = null; H.render();
+	return { n: p.n, day: G.day, ph: G.phase, t, fa };
+});
+check(day0.day === 0 && day0.ph === "regular" && /1998–99 here, so far No games yet this season/.test(day0.t) && !/Did not play in this league/.test(day0.t), "opening day: the season under way says no games yet", `${day0.n}: ${day0.t.slice(0, 120)}`);
+check(/1998–99 here, so far Free agent now, after 12 games this season/.test(day0.fa), "a free agent who played earlier this season", day0.fa.slice(0, 160));
+await ev(() => { window.HG.playDays(20); });
 const pip = await ev(() => { const H = window.HG, G = H.G; let p = G.players.find((x) => x.n === "Scottie Pippen"); if (!p || p.tid < 0) p = G.players.filter((x) => x.tid >= 0 && !x.gen && (x.h || []).some((h) => h[0] === 1998) && x.s[0] > 5).sort((a, b) => b.ovr - a.ovr)[0]; const i = H.DATA.players.findIndex((b) => b[0] === p.n && b[1] === p.born); return { id: p.id, n: p.n, i, h: (p.h || []).find((h) => h[0] === 1998), real: (H.HIST[i] || []).filter((x) => x[0] >= 1998 && x[0] <= 1999) }; });
 await ev((id) => { const H = window.HG; H.UI.sheet = { k: "player", id }; H.render(); }, pip.id);
 const p0 = await text(".sheet");
@@ -45,7 +66,7 @@ await ev(() => { document.querySelector('[data-a="hireal"]').click(); }); await 
 const p1 = await text(".sheet"), pg = (v, g) => (Math.round(v / g * 10) / 10).toFixed(1);
 const r98 = pip.real.find((x) => x[0] === 1998), r99 = pip.real.find((x) => x[0] === 1999);
 check(/1997–98\s*here/.test(p1) && p1.includes(pg(pip.h[5], pip.h[3])), "this league's 1997-98 line", `${pip.h[1]} ${pg(pip.h[5], pip.h[3])}`);
-const ab98 = r98 ? await ev((code) => HI_realAb(1998, code), r98[1]) : "";
+const ab98 = r98 ? await ev((code) => realAb(1998, code), r98[1]) : "";
 check(r98 && p1.includes(pg(r98[5], r98[3])) && p1.includes(ab98), "his real 1997-98 line under it", r98 ? `${ab98} ${pg(r98[5], r98[3])}` : "none");
 check(/1998–99\s*here, so far/.test(p1), "the season in progress, so far");
 check(!r99 || p1.includes(pg(r99[5], r99[3])), "his real 1998-99 line", r99 ? `${r99[1]} ${pg(r99[5], r99[3])}` : "none");
@@ -54,9 +75,12 @@ check(chart && chart.dash && /real life/.test(chart.label), "the rating chart ha
 await ev(() => { const s = document.querySelector(".sheet"), h = [...s.querySelectorAll("h2")].find((x) => /real life/i.test(x.textContent)); s.scrollTop = h.offsetTop - 60; }); await shot("player-real");
 // Real rows name the team the way it was that season: hist.json's franchise codes (OKC for the 1997-98 Sonics, BKN for
 // the Nets in New Jersey, NOL for the first Charlotte Hornets) become that season's abbreviations.
-check(await ev(() => [[1998, "OKC"], [2005, "BKN"], [1995, "NOL"], [2026, "NYC"], [2024, "GS"], [1997, "MEM"]].map(([s, c]) => HI_realAb(s, c)).join()) === "SEA,NJ,CHH,NYK,GSW,VAN", "real rows: franchise codes become that season's abbreviations");
+check(await ev(() => [[1998, "OKC"], [2005, "BKN"], [1995, "NOL"], [2026, "NYC"], [2024, "GS"], [1997, "MEM"]].map(([s, c]) => realAb(s, c)).join()) === "SEA,NJ,CHH,NYK,GSW,VAN", "real rows: franchise codes become that season's abbreviations");
 const gp = await ev(() => { const H = window.HG, p = H.G.players.find((x) => x.n === "Gary Payton"); if (!p) return null; H.UI.sheet = { k: "player", id: p.id }; H.render(); return [...document.querySelectorAll(".sheet .hi-rl")].map((r) => r.innerText.replace(/\s+/g, " ")); });
 check(gp && gp.some((r) => /\bSEA\b/.test(r)) && !gp.some((r) => /\bOKC\b/.test(r)), "Gary Payton's real rows say SEA, not OKC", JSON.stringify(gp));
+// His career table's real seasons from before the league (app.js, the same helper, verify fix): 1990-91 to 1996-97 SEA.
+const gpc = await ev(() => [...document.querySelectorAll(".sheet table tr")].filter((r) => r.cells[0] && r.cells[0].classList.contains("mute")).map((r) => r.cells[0].textContent + " " + r.cells[1].textContent));
+check(gpc.length >= 7 && gpc.every((r) => / SEA$/.test(r)), "Gary Payton's career table: his real seasons before the league say SEA", gpc.join(" | "));
 // A player with no real seasons (invented) shows nothing.
 const gen = await ev(() => { const H = window.HG, p = H.G.players.find((x) => x.gen); if (!p) return "none"; H.UI.sheet = { k: "player", id: p.id }; H.render(); return /What really happened/.test(document.querySelector(".sheet").innerText) ? "shown" : "hidden"; });
 check(gen !== "shown", "an invented player has no real-life section", gen);
@@ -82,6 +106,18 @@ check(/THE REAL 1998–99 JAZZ/i.test(other), "another team's page: their real r
 // A new league that reuses the id "1" does not inherit the retirements remembered for the old one.
 const reuse = await ev(() => { const H = window.HG, before = !!(HI.gone && HI.gone.id === H.G.id && HI.gone.m), id = H.G.id; localStorage.clear(); H.UI.viewTid = null; H.newGame(1998, H.DATA.s1998.teams.findIndex((t) => t[0] === "CHI")); return { before, same: H.G.id === id, now: HI.gone }; });
 check(reuse.before && reuse.same && reuse.now === null, "a new league with the same id starts without the old one's retirements", JSON.stringify(reuse));
+
+// ---------- the career table's real seasons, before the league began (verify fix) ----------
+// A 2005 league: Jason Kidd's New Jersey years read NJ (hist.json: BKN). A 1990 league: Xavier McDaniel's 1980s Sonics
+// years read SEA (hist.json: OKC; data.json has no season before 1990, so the 1990 table names them).
+const career = await ev(() => {
+	const H = window.HG, out = {}, rows = () => [...document.querySelectorAll(".sheet table tr")].filter((r) => r.cells[0] && r.cells[0].classList.contains("mute")).map((r) => r.cells[0].textContent + " " + r.cells[1].textContent);
+	for (const [y, n] of [[2005, "Jason Kidd"], [1990, "Xavier McDaniel"]]) { localStorage.clear(); H.UI.viewTid = null; H.newGame(y, 0); const p = H.G.players.find((x) => x.n === n); if (!p) { out[n] = null; continue; } H.UI.sheet = { k: "player", id: p.id }; H.render(); out[n] = rows(); }
+	H.UI.sheet = null; return out;
+});
+const kidd = career["Jason Kidd"] || [], xm = career["Xavier McDaniel"] || [];
+check(["2001–02 NJ", "2002–03 NJ", "2003–04 NJ"].every((r) => kidd.includes(r)) && kidd.includes("1996–97 PHO") && !kidd.some((r) => /BKN/.test(r)), "Jason Kidd's career table: NJ, not BKN", kidd.join(" | "));
+check(xm.length >= 3 && xm.every((r) => / SEA$/.test(r)), "Xavier McDaniel's 1980s Sonics seasons: SEA, not OKC", xm.join(" | "));
 
 // ---------- an invented-player league: nothing from real life ----------
 await ev(() => { const H = window.HG; H.UI.viewTid = null; H.UI.mode = "fake"; H.newGame(2026, 0, { fake: true }); H.render(); });

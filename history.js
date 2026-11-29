@@ -36,7 +36,12 @@ function HI_realHtml(S) {
 	const r = HI_realRow(S); if (!r) return "";
 	return `<section class="hi-real"><h2 class="d hi-h3">In real life</h2><p>The real ${seasonName(S)} Finals: the <b>${esc(r.champ)}</b> beat the ${esc(r.runnerUp)} ${esc(HI_dash(r.result))}.</p><div class="list"><div><span class="mute">MVP</span><b class="hi-r">${esc(r.mvp)}</b></div><div><span class="mute">Finals MVP</span><b class="hi-r">${esc(r.finalsMvp)}</b></div></div><p class="note">What happened in the real league that season. Your league plays out on its own.</p></section>`;
 }
-addSlot("history-season", (s) => HI_realHtml(s));
+// On the season sheet, C13's "What really happened" (ai-stories.js) opens with the same real Finals, MVP and Finals MVP,
+// next to this league's, as its first line ("The season"). While its lines are on the sheet this block steps aside, so
+// the real result shows once; it shows while those lines are still loading or when they cannot be drawn. The season
+// review (P2) has no such lines and always shows it.
+function HI_c13Lines(S) { try { const st = window.STORIES; return !!(HIST && st && typeof st.stRealItems === "function" && st.stRealItems(S)); } catch (e) { return false; } }
+addSlot("history-season", (s) => (HI_c13Lines(s) ? "" : HI_realHtml(s)));
 
 /* ---------- F3: the player page (What really happened) ---------- */
 function HI_realPlayer(p) {
@@ -44,24 +49,26 @@ function HI_realPlayer(p) {
 	const i = PIDX[p.n + "|" + p.born]; if (i == null) return "";
 	const all = HIST[i] || [], end = Math.min(G.season, 2026), real = new Map(all.filter((x) => x[0] >= G.start && x[0] <= end).map((x) => [x[0], x]));
 	const here = new Map((p.h || []).filter((x) => x[0] >= G.start && x[0] <= end).map((x) => [x[0], x]));
-	const live = (G.phase === "regular" || G.phase === "playoffs") && p.s[0] > 0 && G.season <= 2026 && p.tid >= 0 && !here.has(G.season);
+	// The season under way (no row yet): his line so far once he has played; until then, while he is on a team or a free
+	// agent in this league, it says so instead of "Did not play in this league" (kept for past seasons).
+	const under = (G.phase === "regular" || G.phase === "playoffs") && G.season <= 2026 && !here.has(G.season) && p.tid >= -1;
+	const live = under && p.s[0] > 0 && p.tid >= 0, yet = under && !live ? (p.s[0] > 0 ? `Free agent now, after ${p.s[0]} game${p.s[0] === 1 ? "" : "s"} this season` : "No games yet this season") : "";
 	if (!here.size && !live) return "";
 	const lastReal = all.reduce((m, x) => Math.max(m, x[0]), 0), seasons = [...new Set([...here.keys(), ...real.keys(), ...(live ? [G.season] : [])])].filter((s) => s <= end).sort((a, b) => b - a);
 	const head = `<h2 class="d">Real life <small>next to this league</small></h2><div class="chips"><button class="chip" aria-pressed="${HI.realOn}" data-a="hireal">What really happened</button></div>`;
 	if (!HI.realOn) return `${head}<p class="note">Tap to see his real seasons next to the ones he has played in this league.</p>`;
-	const pg = (v, g) => (g ? f1(v / g) : "–"), line = (x, real) => [real ? HI_realAb(x[0], x[1]) : x[1], x[3], pg(x[5], x[3]), pg(x[6], x[3]), pg(x[7], x[3]), x[2] || "–"];
+	const pg = (v, g) => (g ? f1(v / g) : "–"), line = (x, real) => [real ? realAb(x[0], x[1]) : x[1], x[3], pg(x[5], x[3]), pg(x[6], x[3]), pg(x[7], x[3]), x[2] || "–"];
 	const tr = (lab, cells, cls) => `<tr class="${cls || ""}"><td>${lab}</td>${cells.map((c, k) => `<td>${k === 2 ? `<b>${esc(c)}</b>` : esc(c)}</td>`).join("")}</tr>`;
 	const gap = (lab, why, cls) => `<tr class="${cls || ""}"><td>${lab}</td><td colspan="6" class="hi-gap"><span class="mute">${why}</span></td></tr>`;
 	const body = seasons.map((s) => {
-		const h = here.get(s), r = real.get(s), now = live && s === G.season, lab = `${seasonName(s)}<span class="sub">${now ? "here, so far" : "here"}</span>`;
-		const hRow = now ? tr(lab, [team(p.tid).ab, p.s[0], pg(p.s[2], p.s[0]), pg(p.s[3], p.s[0]), pg(p.s[4], p.s[0]), p.ovr]) : h ? tr(lab, line(h)) : gap(lab, "Did not play in this league");
+		const h = here.get(s), r = real.get(s), now = (live || yet) && s === G.season, lab = `${seasonName(s)}<span class="sub">${now ? "here, so far" : "here"}</span>`;
+		const hRow = now && live ? tr(lab, [team(p.tid).ab, p.s[0], pg(p.s[2], p.s[0]), pg(p.s[3], p.s[0]), pg(p.s[4], p.s[0]), p.ovr]) : now ? gap(lab, yet) : h ? tr(lab, line(h)) : gap(lab, "Did not play in this league");
 		return hRow + (r ? tr('<span class="sub">Real</span>', line(r, true), "hi-rl") : gap('<span class="sub">Real</span>', s > lastReal ? "Retired in real life" : "Did not play", "hi-rl"));
 	}).join("");
 	return `${head}${HI_realChart(p, here, real, live)}<div class="scroll"><table class="hi-rt"><tr><th>Season</th><th>Tm</th><th>GP</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Ovr</th></tr>${body}</table></div><p class="note">"Here" is this league and "Real" is what he really did that season, per game.${lastReal && lastReal < end ? ` His last real season was ${seasonName(lastReal)}.` : ""} Real seasons go up to ${seasonName(2026)}.</p>`;
 }
-// hist.json names each real team by its franchise code (the 1997-98 Sonics are "OKC", the 2004-05 Nets "BKN"): show the
-// abbreviation the real team wore that season instead, from data.json's table for the season.
-function HI_realAb(S, code) { const fr = HI_HFR[code] || code, d = DATA["s" + S] && DATA["s" + S].teams.find((t) => t[8] === fr); return d ? d[0] : code; }
+// Real rows name the team the way it was that season: realAb (app.js) turns hist.json's franchise codes ("OKC" for the
+// 1997-98 Sonics) into that season's abbreviation (SEA).
 // Overall rating by season: this league (solid) and real life (faint, dashed).
 function HI_realChart(p, here, real, live) {
 	const a = [...here.values()].map((x) => [x[0], x[2]]); if (live) a.push([G.season, p.ovr]);
@@ -206,9 +213,8 @@ function HI_frTotals(p, live) {
 	return m;
 }
 // Games he played for this team in his real seasons before the league began (they count toward Honor him). hist.json
-// names each real team by a franchise code that stays the same through moves; six differ from data.json's.
-const HI_HFR = { BKN: "BRK", CHA: "CHO", GS: "GSW", NOL: "NOP", NYC: "NYK", SA: "SAS" };
-function HI_realGp(p, tid) { const t = team(tid); if (p.gen || !t || !HIST || !PIDX) return 0; const i = PIDX[p.n + "|" + p.born]; return i == null ? 0 : (HIST[i] || []).filter((x) => x[0] < G.start && (HI_HFR[x[1]] || x[1]) === t.fr).reduce((s, x) => s + (x[3] || 0), 0); }
+// names each real team by a franchise code that stays the same through moves; realFr (app.js) maps it to data.json's.
+function HI_realGp(p, tid) { const t = team(tid); if (p.gen || !t || !HIST || !PIDX) return 0; const i = PIDX[p.n + "|" + p.born]; return i == null ? 0 : (HIST[i] || []).filter((x) => x[0] < G.start && realFr(x[1]) === t.fr).reduce((s, x) => s + (x[3] || 0), 0); }
 function HI_keep(L, tid, p, a) {
 	const k = String(tid), l = (L.ret[k] || []).filter((r) => r[0] !== p.id); l.push([p.id, p.n, a[0], a[1], a[2], a[3], a[4], a[5], HI_realGp(p, tid)]);
 	const keep = new Set((L.hon[k] || []).map((h) => h[0]));
@@ -316,6 +322,16 @@ function HI_ownerLine(o, own) {
 	if (own) return `${HI_ownerLine(o, "")} ${own}`;
 	return t < -2.5 ? "The owner is furious with how things are going." : t < -1.5 ? "The owner is losing patience. Your job is at risk." : t < 0 ? "The owner wants to see more from the team." : t < 1.5 ? "The owner is satisfied with the season." : "The owner is thrilled with the job you are doing.";
 }
+// The champion of season S as the team was that season: the season snapshot's record (x.champ), else, for saves from
+// before snapshots, the team that wore that abbreviation that season (HI_tidOf: a team that has moved since, like the
+// 2007-08 Sonics, is found too). Name and badge colours are the real team's that season when data.json has it and the
+// abbreviation matches, else the team's own.
+function HI_champOf(S, x, ab) {
+	const c = x && x.champ, tid = c ? c.tid : HI_tidOf(S, ab), t = tid != null ? team(tid) : null; if (!t) return null;
+	const T = !G.fake && S <= 2026 && DATA["s" + S], d = T ? T.teams.find((r) => r[8] === t.fr) : null, was = c ? c.ab : ab;
+	const real = d && d[0] === was ? { ab: d[0], region: d[1], name: d[2], c1: d[3], c2: d[4] } : null;
+	return { tid, ab: was || t.ab, region: c ? c.region : real ? real.region : t.region, name: c ? c.name : real ? real.name : t.name, c1: real ? real.c1 : t.c1, c2: real ? real.c2 : t.c2 };
+}
 function HI_review(S) {
 	const H = G.history.find((h) => h.s === S); if (!H) return "";
 	const d = HI_revData(S); if (!d) return `<h2 class="d">Season in review <small>${seasonName(S)}</small></h2><p class="mute">Loading…</p>`;
@@ -325,9 +341,9 @@ function HI_review(S) {
 	const aw = (label, f) => (x && x.awards && x.awards[label] ? x.awards[label] : (Array.isArray(H[f]) ? H[f] : H[f] ? [H[f]] : []).map((n) => ({ n })));
 	const out = [];
 	// The champion
-	const ct = x ? x.champ : G.teams.find((t) => t.ab === H.champ), cobj = ct ? team(ct.tid) : null, fin = x && x.finals, fm = aw("Finals MVP", "fmvp")[0];
+	const ct = HI_champOf(S, x, H.champ), fin = x && x.finals, fm = aw("Finals MVP", "fmvp")[0];
 	out.push(`<h2 class="d">Season in review <small>${seasonName(S)}</small></h2>`);
-	out.push(`<section class="hi-champ"><div class="hi-champ-top">${cobj ? badge(cobj, 52) : ""}<div><span class="hi-kick">Champions</span><b class="d">${esc(ct ? ct.region + " " + ct.name : H.champ)}</b></div></div>${fin ? `<p>They beat the ${esc(tm(fin.l).region + " " + tm(fin.l).name)} ${fin.wins[0]}–${fin.wins[1]} in the Finals.</p>` : ""}${fm ? `<p>Finals MVP: <b>${who(fm)}</b></p>` : ""}</section>`);
+	out.push(`<section class="hi-champ"><div class="hi-champ-top">${ct ? badge(ct, 52) : ""}<div><span class="hi-kick">Champions</span><b class="d">${esc(ct ? ct.region + " " + ct.name : H.champ)}</b></div></div>${fin ? `<p>They beat the ${esc(tm(fin.l).region + " " + tm(fin.l).name)} ${fin.wins[0]}–${fin.wins[1]} in the Finals.</p>` : ""}${fm ? `<p>Finals MVP: <b>${who(fm)}</b></p>` : ""}</section>`);
 	// Your season
 	const ut = x ? x.teams[utid] : null, rank = ut && ut.rank ? `, ${ORD(ut.rank)} in the ${ut.cid ? "West" : "East"}` : "", ol = HI_ownerLine(x ? x.owner : S === G.season ? G.owner : null, d.own);
 	out.push(`<section><h2 class="d hi-h3">Your season</h2><div class="list"><div><span class="mute">Record</span><b class="hi-r">${esc(H.rec)}${rank}</b></div><div><span class="mute">How far you went</span><b class="hi-r">${esc(H.res || "–")}</b></div></div>${ol ? `<p><b>${esc(ol)}</b></p>` : ""}</section>`);
@@ -337,7 +353,7 @@ function HI_review(S) {
 	// Retirements: yours first
 	if (x && x.retired && x.retired.length) {
 		const rk = (r) => (r.tid === utid ? 0 : r.mine ? 1 : 2), shown = x.retired.filter((r) => r.tid === utid || r.mine || r.pts >= 10000 || r.mvp || r.hof).sort((a, b) => rk(a) - rk(b) || b.pts - a.pts).slice(0, 10), more = x.retired.length - shown.length;
-		out.push(`<section><h2 class="d hi-h3">Retiring</h2>${shown.length ? `<div class="list">${shown.map((r) => `<div><span><b>${esc(r.n)}</b>${r.tid === utid ? " " + HI_yours : r.mine ? ' <span class="tag q">you drafted him</span>' : ""}<span class="sub">age ${r.age}${r.ab ? " · " + esc(r.ab) : " · free agent"} · ${(r.pts || 0).toLocaleString()} career points${r.mvp ? ` · ${r.mvp}× MVP` : ""}${r.hof ? " · Hall of Fame" : ""}</span></span>${HI_honorBtn(r.id)}</div>`).join("")}</div>` : ""}${more > 0 ? `<p class="note">${shown.length ? "And " : ""}${more} other player${more === 1 ? "" : "s"} retired.</p>` : ""}</section>`);
+		out.push(`<section><h2 class="d hi-h3">Retiring</h2>${shown.length ? `<div class="list">${shown.map((r) => `<div><span><b>${esc(r.n)}</b>${r.tid === utid ? " " + HI_yours : r.mine ? ' <span class="tag q">you drafted him</span>' : ""}<span class="sub">age ${r.age}${r.ab ? " · " + esc(r.ab) : " · free agent"} · ${(r.pts || 0).toLocaleString()} career points${r.mvp ? ` · ${r.mvp}× MVP` : ""}${r.hof ? " · Hall of Fame" : ""}</span></span>${HI_honorBtn(r.id)}</div>`).join("")}</div>` : ""}${more > 0 ? `<p class="note">${shown.length ? `And ${more} other` : more} player${more === 1 ? "" : "s"} retired.</p>` : ""}</section>`);
 	}
 	// Contracts ending and the draft: only for the season that just ended
 	if (cur && (G.phase === "draft" || G.phase === "resign")) {

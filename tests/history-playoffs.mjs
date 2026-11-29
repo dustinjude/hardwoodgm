@@ -84,14 +84,17 @@ check(tr.length === 2 && tr[0].includes(`${rv.met} playoff meetings since 2013â€
 await ev(() => { const s = document.querySelector(".hi-ph"); window.scrollTo(0, s.getBoundingClientRect().top + window.scrollY - 70); }); await shot("f8-team-rivals");
 
 // ---------- season two's playoffs: rematch, revenge, Finals rematch ----------
-// Your players are made a little better first, so the team surely makes the playoffs.
-await ev(() => { const H = window.HG, G = H.G; for (const p of G.players) if (p.tid === G.userTid) p.ovr = Math.min(99, p.ovr + 8); H.playDays(999); });
+// Your players are made better first, so the team surely makes the playoffs. (+8 overall was not always enough: when
+// the stars leave in the first offseason the team can fall to 28-54, about one run in twelve.)
+await ev(() => { const H = window.HG, G = H.G; for (const p of G.players) if (p.tid === G.userTid) { p.ovr = Math.min(99, p.ovr + 20); p.r = p.r.map((v) => Math.min(99, v + 20)); } H.playDays(999); });
 const ps = await ev(() => { const G = window.HG.G, u = G.userTid, s = G.po && G.po.series.find((x) => x.a === u || x.b === u); return s ? { o: s.a === u ? s.b : s.a, phase: G.phase } : { o: null, phase: G.phase }; });
 check(ps.phase === "playoffs" && ps.o != null, "you are in the playoffs again", JSON.stringify(ps));
 if (ps.o == null) { console.log("ERRORS", JSON.stringify([...errors, ...fails.map((f) => "FAIL " + f)])); process.exit(1); }
-// Last year's meeting with this opponent: they won it. The rematch line comes at the start of the series.
+// Last year's meeting with this opponent: they won it, and no meeting before it (the opponent can be the playoff rival
+// given 2014 and 2015 meetings above, which made it "the fourth year running"). The rematch line comes at the start of
+// the series.
 const rm = await ev((o) => {
-	const H = window.HG, G = H.G, u = G.userTid; G.poHist.l = G.poHist.l.filter((r) => !(r[0] === 2016 && (r[2] === o || r[3] === o) && (r[2] === u || r[3] === u)));
+	const H = window.HG, G = H.G, u = G.userTid; G.poHist.l = G.poHist.l.filter((r) => !(r[0] <= 2016 && (r[2] === o || r[3] === o) && (r[2] === u || r[3] === u)));
 	G.poHist.l.push([2016, 3, o, u, 4, 2]); G.news = G.news.filter((n) => !/rematch/i.test(n.t)); HI.phSeen.clear(); H.save();
 	const n = G.teams[o]; return { got: G.news.filter((x) => /^Playoff rematch/.test(x.t)).map((x) => x.t), want: `Playoff rematch: you face the ${n.region} ${n.name} for the second year running. They knocked you out last year.` };
 }, ps.o);

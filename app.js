@@ -2572,7 +2572,10 @@ function connectCloud() {
 // Days, playoff games and free-agency days played from the Play sheet. phone.js plays long stretches a few days at a
 // time with a progress sheet and stops for big news (B7, P10), and writes the summary (P3); without it, in one go.
 function simGo(k, v) { if (typeof PH_simStart === "function") return PH_simStart(k, v); return k === "days" ? playDays(+v) : k === "po" ? playPlayoffs(v) : faAdvance(+v); }
-function toast(t) { UI.toast = t; clearTimeout(toastT); toastT = setTimeout(() => { UI.toast = ""; const e = $(".toast"); if (e) e.remove(); }, 3200); render(); }
+// How long a message stays: 3.2 s for a short one, longer for a long one (about 200 words a minute after a moment to
+// notice it), at most 10 s.
+const toastMs = (t) => Math.min(10000, Math.max(3200, 1200 + 300 * String(t || "").split(/\s+/).filter(Boolean).length));
+function toast(t) { UI.toast = t; clearTimeout(toastT); toastT = setTimeout(() => { UI.toast = ""; const e = $(".toast"); if (e) e.remove(); }, toastMs(t)); render(); }
 const tname = (t, s) => `<span class="team">${badge(t, s || 22)}<span>${esc(t.ab)}</span></span>`;
 const pc = (m, a) => (a ? (100 * m / a).toFixed(1) + "%" : "–");
 const pg = (p, k) => { const s = off() && p.ls ? p.ls : p.s; return s[0] ? f1(s[k] / s[0]) : "–"; };
@@ -2774,6 +2777,14 @@ function cmpBlock(p) {
 }
 // Real seasons from before this league began, for players who were already in the league then.
 function realRows(p) { if (!HIST || !PIDX || p.gen) return []; const i = PIDX[p.n + "|" + p.born]; return i == null ? [] : (HIST[i] || []).filter((x) => x[0] < G.start && !(p.h || []).some((h) => h[0] === x[0])); }
+// hist.json names each real team by its franchise's code today (the 1997-98 Sonics are "OKC", the 2004-05 Nets "BKN");
+// six of those codes differ from data.json's franchise ids. realFr gives the franchise id, and realAb the abbreviation
+// the real team wore in season S, from data.json's table for that season. Seasons before 1990 (data.json's first) use
+// the 1990 table: the Sonics, Nets and Hornets read SEA, NJ and CHH; the few teams that moved before 1990 (Kings,
+// Clippers, Jazz) read their 1990 names. A code with no team that season stays as it is.
+const REAL_FR = { BKN: "BRK", CHA: "CHO", GS: "GSW", NOL: "NOP", NYC: "NYK", SA: "SAS" };
+const realFr = (code) => REAL_FR[code] || code;
+function realAb(S, code) { const fr = realFr(code), T = DATA["s" + Math.max(S, 1990)], d = T && T.teams.find((t) => t[8] === fr); return d ? d[0] : code; }
 // A small line of overall rating by season: real seasons first, then seasons played in this league, then today.
 function ovrLine(p, real) {
 	const pts = [...real.filter((x) => x[2]).map((x) => [x[0], x[2]]), ...(p.h || []).map((x) => [x[0], x[2]]), ...(p.tid >= -1 && !(p.h || []).some((x) => x[0] === G.season) && !off() ? [[G.season, p.ovr]] : [])].sort((a, b) => a[0] - b[0]);
@@ -2853,7 +2864,7 @@ function vSheet() {
 		${glHtml(p)}
 		${p.c[0] ? `<p class="note">Career: ${p.c[0].toLocaleString()} games, ${p.c[1].toLocaleString()} points (${f1(p.c[1] / p.c[0])} a game), ${f1(p.c[2] / p.c[0])} rebounds, ${f1(p.c[3] / p.c[0])} assists.</p>` : ""}
 		${ovrLine(p, real)}
-		${(p.h && p.h.length) || real.length ? `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${(p.h || []).slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[11], x[12])}</td><td>${pc(x[10], x[13])}</td></tr>`).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(x[1])}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[9], x[10])}</td><td>${pc(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}` : ""}
+		${(p.h && p.h.length) || real.length ? `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${(p.h || []).slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[11], x[12])}</td><td>${pc(x[10], x[13])}</td></tr>`).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(realAb(x[0], x[1]))}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[9], x[10])}</td><td>${pc(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}` : ""}
 		${p.hp && p.hp.length ? `<h2 class="d">Playoffs</h2><div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${p.hp.slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]}</td><td>${f1(x[3] / x[2])}</td><td><b>${f1(x[4] / x[2])}</b></td><td>${f1(x[5] / x[2])}</td><td>${f1(x[6] / x[2])}</td><td>${pc(x[10], x[11])}</td><td>${pc(x[9], x[12])}</td></tr>`).join("")}</table></div>` : ""}
 		${slot("player-bottom", p)}`;
 	} else if (s.k === "box") {

@@ -22,16 +22,21 @@ seen as search results. Nothing came from a zengm file.
 
 **Season sheet** (League > History > a season, slot `history-season`): "In real life" for real-player leagues
 (`!G.fake`) and seasons in the table: "The real 1997–98 Finals: the Chicago Bulls beat the Utah Jazz 4–2", MVP and
-Finals MVP, and a note that the league plays out on its own. `HI_realHtml(S)`.
+Finals MVP, and a note that the league plays out on its own. `HI_realHtml(S)`. Since the verify fixes it steps aside on
+the season sheet while C13's "What really happened" lines are there (`HI_c13Lines`: their first line, "The season",
+carries the same real Finals and awards next to this league's), so the real result shows once; it shows while those
+lines load. The season review (P2) always shows it.
 
 **Player page** (slot `player-bottom`, after the playoff table): section "Real life, next to this league" with a chip
 "What really happened" (closed by default; `HI.realOn`, one switch for every player, memory only). Open: a table with,
 for each season since the league began up to 2025-26 (newest first), his line here (team, GP, points, rebounds,
 assists per game, overall) and his real line from hist.json under it; the season in progress shows "here, so far";
-the real line names the team the way it was that season (`HI_realAb(S, code)`: hist.json uses franchise codes, so the
-1997-98 Sonics are "OKC" there and show as SEA, the 2004-05 Nets BKN → NJ, the first Hornets NOL → CHH, NYC → NYK);
+the real line names the team the way it was that season (`realAb(S, code)`, shared in app.js since the verify fixes:
+hist.json uses franchise codes, so the 1997-98 Sonics are "OKC" there and show as SEA, the 2004-05 Nets BKN → NJ, the
+first Hornets NOL → CHH, NYC → NYK; the player sheet's career table uses it too);
 gaps say "Did not play in this league", "Did not play" or "Retired in real life" (after his last real season), and the
-note names his last real season. Above it, a rating chart (`HI_realChart`): overall here (accent text colour, solid) and real
+note names his last real season. The season under way, before he has a line here (verify fix): "No games yet this
+season" while he is on a team or a free agent, or "Free agent now, after N games this season". Above it, a rating chart (`HI_realChart`): overall here (accent text colour, solid) and real
 (muted, dashed, 0.6 opacity), drawn when there are 3+ points. Nothing for invented players (`p.gen`), invented-player
 leagues, or before hist.json has loaded (boot.js re-renders the player sheet when it arrives). `HI_realPlayer(p)`.
 
@@ -51,12 +56,13 @@ No save-shape change for F3 (KEEP `gone` lives outside the save).
 **Tests.** `tests/history-real.mjs`: the table (37 rows, every field, 4-x results, 1998 and 2026 rows, award winners
 spelled as in data.json); a 1998 Bulls league: the season sheet's real Finals; Scottie Pippen's page (or the best player
 with a 1997-98 row): chip closed, then his 1997-98 lines here and real, the season in progress, the real 1998-99 line,
-the dashed real line on the chart; an invented player shows nothing; the team page card, every real player's where-now
+the dashed real line on the chart; opening day of 1998-99 ("No games yet this season") and a free agent with games
+this season (verify fix); an invented player shows nothing; the team page card, every real player's where-now
 checked against the league (one moved to another team on purpose), another team's card; an invented-player league
 shows no real-life piece anywhere. In `run-all` (LIST end).
 
-**On the phone.** Start a real-player league (say 1997-98), play a season. League > History > the season: "In real
-life" at the bottom. Open a player who has played a season here, scroll to the bottom, tap "What really happened".
+**On the phone.** Start a real-player league (say 1997-98), play a season. League > History > the season: the real
+Finals and MVPs, as the first line of "What really happened" ("In real life" while those lines load). Open a player who has played a season here, scroll to the bottom, tap "What really happened".
 Roster tab (yours or any team's): "The real 1998–99 …" card, tap "Show the real roster".
 
 ## F7 Milestones, records and franchise legends
@@ -99,8 +105,8 @@ Roster tab (yours or any team's): "The real 1998–99 …" card, tap "Show the r
   in games, points, rebounds and assists among those kept, plus anyone honored: at most 20 rows, usually 5 to 8.
   Measured: 10.8 KB after 12 seasons from 2016 (save 556 KB).
 - `realGp` (index 8): his games for that franchise in real seasons before the league began, from hist.json. hist.json
-  names teams by franchise codes; six differ from data.json's (`HI_HFR`: BKN→BRK, CHA→CHO, GS→GSW, NOL→NOP, NYC→NYK,
-  SA→SAS).
+  names teams by franchise codes; six differ from data.json's (`REAL_FR` / `realFr` in app.js, was `HI_HFR`: BKN→BRK,
+  CHA→CHO, GS→GSW, NOL→NOP, NYC→NYK, SA→SAS).
 - Team page (slots `roster-mine` / `roster-team`): "Franchise legends since 1997–98", chips Games / Points / Rebounds /
   Assists (`HI.leg`, memory), top five with seasons and status (with the team now / now with SEA / free agent /
   retired), "honored" tag, a note that only seasons played in this league count (and "Players who left before X are
@@ -139,19 +145,23 @@ A one-time page after the Finals, before the draft (`SHEETS.review`, `UI.sheet =
   the draft does not open it again.
 - **What it shows** (`HI_review(S)`), from the season snapshot (KEEP `season`; `LASTSNAP` straight after the season,
   `KEEP.get` after a reload, "Loading…" meanwhile; seasons from before snapshots fall back to the `G.history` row):
-  the champion card (badge, "Champions", the Finals opponent and series score, Finals MVP); your season (record and
+  the champion card (badge, "Champions", the Finals opponent and series score, Finals MVP; `HI_champOf`: the team as it
+  was that season, the snapshot's name or, for older saves, the team that wore that abbreviation then via `HI_tidOf`,
+  with the real team's badge colours that season; verify fix); your season (record and
   conference rank, how far you went, the owner's verdict: the owner's own news lines written while the season closed,
   captured from `playoffsEnd` to `seasonEnd`, else a sentence from the owner's total using the Office thresholds);
   awards (MVP with his line, Defensive Player, Rookie of the Year, Sixth Man, Most Improved, All-League first, second,
   third teams; your players tagged "yours" by team at season end); retirements (yours first, then players you drafted,
-  then the notable: 10,000+ points, an MVP or the Hall of Fame; up to 10, then "And N other players retired"), with
+  then the notable: 10,000+ points, an MVP or the Hall of Fame; up to 10, then "And N other players retired", or "N
+  players retired" when none is listed), with
   Honor him (F7) for your franchise's greats; for the season just ended: contracts ending (yours with `exp <= season`,
   draft and re-sign phases only) and the draft (your pick numbers, second-round marked, who you took, and the lottery
   move of your own pick; after the draft, "You drafted …" from the snapshot); "In real life" (F3); the button "On to
   the draft" (draft phase only: closes it and shows Moves > Draft); then slot `review-bottom` (args `S`, the snapshot or
   null) for other features.
 - **Open it again:** a chip "2015–16 season in review ›" in the offseason steps (slot `offsteps`: draft, re-sign, free
-  agency) and a "Season in review" button on every season sheet (slot `history-season`, under "In real life").
+  agency) and a "Season in review" button on every season sheet (slot `history-season`, under "In real life" when it
+  shows; see F3).
 - No save-shape change.
 
 **app.js, outside my ownership (one line):** in `render()`, right after the `progPending` line:
@@ -165,8 +175,8 @@ render. Listeners must be cheap (render runs after every tap).
 end stays open and the review follows when it closes; title, champion and Finals result, Finals MVP, record and result,
 owner, awards (your winners tagged), retirements, contracts ending, your first pick, the real 2015-16 Finals; On to
 the draft closes it and it does not come back by itself; the offseason chip reopens it; after the draft it lists your
-picks and has no draft button; after a reload it comes back from KEEP; the season sheet has "In real life" and the
-button; auto-play never opens it; being fired shows the job offers, not the review. `tests/history-legends.mjs` also
+picks and has no draft button; after a reload it comes back from KEEP; the season sheet shows the real season once
+(What really happened, since the verify fixes) and the button; auto-play never opens it; being fired shows the job offers, not the review. `tests/history-legends.mjs` also
 checks that the review offers Honor him for a retired great. In `run-all` (LIST end).
 
 **For other tests:** a test that plays through the Finals and then renders will now find this sheet open (on the
@@ -364,7 +374,8 @@ keeps a traded player's games with his old team and uses the scrolling table).
 - F3 (`04155ee`): the real rows on the player page showed hist.json's franchise codes ("OKC" for the 1997-98 Sonics,
   "BKN" for the Nets in New Jersey). `HI_realAb(S, code)` shows that season's abbreviation from data.json; every hist
   row 1990-2026 maps to a team that season (checked over the whole file). The existing season table in app.js
-  (`realRows`, seasons before the league) still shows the codes: not this file's code, left for the merge to decide.
+  (`realRows`, seasons before the league) still showed the codes; the verify fixes moved the helper to app.js
+  (`realAb`) and use it there too (see verify-phonehist.md, phonehist-6).
 - F7 (`9f217e1`): moving into 10th on the career list was never news (the list kept ten, so nobody was left behind to
   have been passed). It keeps eleven now. The same pass is news once a season (two players close on the list could
   trade places for days).

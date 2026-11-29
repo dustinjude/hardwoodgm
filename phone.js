@@ -283,7 +283,7 @@ function PH_simCheck(S) {
 		if (p.inj > 0 && !was) { if (!S.hurt.includes(p.id)) S.hurt.push(p.id); if (left && p.inj >= 10 && top.has(p.id) && !S.why) S.why = { k: "inj", id: p.id, text: `${p.n} has a ${p.injN || "injury"} and will miss about ${p.inj} games.` }; }
 	}
 	const o = (G.offers || []).find((x) => !S.offers.has(x)); // a new offer (an old one leaving the list is not news)
-	if (o) { S.offers.add(o); if (left && !S.why) S.why = { k: "offer", text: `The ${team(o.tid).name} have made you an offer: ${offerText(o, 0)} for ${offerText(o, 1)}.` }; }
+	if (o) { S.offers.add(o); if (left && !S.why) S.why = { k: "offer", o, text: `The ${team(o.tid).name} have made you an offer: ${offerText(o, 0)} for ${offerText(o, 1)}.` }; }
 	if (left && !S.why && opt("deadline") && G.day === DEADLINE() - 1) S.why = { k: "deadline", text: "The trade deadline is a day away. You can still trade today; trading closes after the next day's games." };
 }
 function PH_simStep() {
@@ -351,7 +351,7 @@ function PH_simBody(S) {
 SHEETS.lsim = () => {
 	const S = UI.longSim; if (!S) return "";
 	if (S.run || !S.why) return `<h2 class="d">${S.stop ? "Stopping…" : "Playing…"}</h2><div id="phsim" aria-live="polite">${PH_simBody(S)}</div><button class="btn alt" data-a="phsimstop" ${S.stop ? "disabled" : ""}>Stop after this day</button><p class="note">Your league is saved when this stretch ends.</p>`;
-	const left = S.n - S.did, go = { inj: ["See his page", "player"], offer: ["See the offer on Home", "home"], deadline: ["Go to trades", "trade"] }[S.why.k];
+	const left = S.n - S.did, go = { inj: ["See his page", "player"], offer: ["Review the offer", "offer"], deadline: ["Go to trades", "trade"] }[S.why.k];
 	return `<h2 class="d">Stopped for news</h2><p><b>${esc(S.why.text)}</b></p><div id="phsim">${PH_simBody(S)}</div>
 	<button class="btn go" data-a="phsimend" data-k="${go[1]}" ${S.why.id != null ? `data-id="${S.why.id}"` : ""}>${go[0]}</button>
 	${left > 0 && G.phase === "regular" ? `<button class="btn alt" data-a="phsimgo">Keep playing (${left} more day${left === 1 ? "" : "s"})</button>` : ""}
@@ -368,7 +368,11 @@ ACTS.phsimgo = () => { const S = UI.longSim; if (!S || S.run || !S.why) return; 
 ACTS.phsimend = (d) => {
 	const S = UI.longSim; UI.longSim = null; UI.sheet = null;
 	if (d.k === "player" && byId(+d.id)) UI.sheet = { k: "player", id: +d.id };
-	else if (d.k === "home") { UI.tab = "home"; UI.keepScroll = false; }
+	else if (d.k === "offer") { // the offer that stopped the stretch, opened on the trade screen the way Home's Review button does
+		const o = S && S.why && S.why.o, i = o ? (G.offers || []).indexOf(o) : -1;
+		if (i >= 0 && offerLive(o)) { act("offer", { i: String(i) }); return false; }
+		UI.tab = "home"; UI.keepScroll = false; toast("That offer is no longer on the table."); return false;
+	}
 	else if (d.k === "trade") { UI.tab = "moves"; UI.moves = "trade"; UI.keepScroll = false; }
 	if (S && !d.k) { const m = PH_simSummary(S); if (m) { toast(m); return false; } }
 };

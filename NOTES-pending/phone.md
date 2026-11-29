@@ -207,7 +207,11 @@ game again later).
   first. Without jsc it runs the same files with Node (`tests/jsc/node-jsc.mjs`, a stand-in for the jsc shell's
   `print`, `readFile`, `load`, `arguments`, one shared global scope). `JSC=/path/to/jsc` picks another engine.
   - `run.sh` (all, about 10 s with Node here), `run.sh seasons n=5 start=1990 seed=42`, `run.sh quota`, `run.sh old`.
-  - Each check ends with `ERRORS []` like the browser tests; run.sh ends "all passed" (exit 0) or "N failed".
+  - Each check ends with `ERRORS []` like the browser tests; run.sh ends "all passed" (exit 0) or "N failed". A check
+    counts as passed only with an `ERRORS []` line and no other ERRORS line; each old version is its own check
+    (`run oldsave old/v20`, `run oldsave old/v21`). Verify fix: before, any `ERRORS []` line hid a failing one. An
+    old version's make step that makes no save, or makes it with errors on the way, fails that check ("made no save",
+    "made its save with errors", with the make step's own ERRORS line shown).
 - `prelude.js` (all names `JSC_`): options after `--` as name=value (`root`, `game` e.g. old/v21, `seed` for a fixed
   Math.random, `quota`, `n`, `start`); timers on a pretend clock (`JSC_drain`); localStorage with a size limit that
   throws QuotaExceededError (default 2,621,440 characters, about 5 MB); a page with only `#app`; no IndexedDB (the
@@ -215,16 +219,18 @@ game again later).
   is an error. It keeps the shell's `load` as `JSC_loadFile` because app.js defines its own `load()`.
   `JSC_drawAll(where)` draws every tab, league and moves sub-tab, a player page, the play sheet and the last box score.
 - Checks: `seasons.js` (plays n seasons the auto-play way, draws everything in every phase, prints home games per
-  team and the save size per season), `quota.js` (storage full: refused saves counted, auto-play stops, the leagues list
+  team and the save size per season, and fails when a team's home and road games differ by more than one), `quota.js` (storage full: refused saves counted, auto-play stops, the leagues list
   matches what is stored, recovery), `autoswitch.js` (review fix, from the item's list: two leagues, auto-play in the
   first, the second opened after one season; fails if the second league moved once auto-play remembers its league
   (builder 1's B3, `UI.autoN.id`); before B3 it reports the old behaviour, "the second league played two seasons",
   and passes; against the engine branch's files it passes with the second league untouched), `old.js` (makes a save
   with old/v20 or old/v21, loads it here: migrates, gets a lasting id, draws, plays, saves).
-- Measured here (Node fallback, 2016 start): home games per team 29 to 53 in both seasons (uneven: builder 1's B1),
-  save 312k then 353k characters; storage full: 5 refused saves, auto-play stopped after one season, list and stored
+- Measured here (Node fallback, 2016 start): home games per team 29 to 53 in both seasons before builder 1's B1, 41
+  to 41 with it (1990 start too), save 312k then 353k characters; storage full: 5 refused saves, auto-play stopped after one season, list and stored
   league both 2015–16.
-- `tests/phone-jsc.mjs` runs `run.sh` inside `run-all` so the harness cannot rot.
+- `tests/phone-jsc.mjs` runs `run.sh` inside `run-all` so the harness cannot rot, and since the verify fixes also runs it
+  in a copy of the project with one check broken (an old version's make step that makes no save, for v20 and for v21;
+  v20's make step with an error on the way; `homeAway` turned off): each must end "1 failed" with a non-zero exit.
 - **Not verified:** jsc itself (there is no Mac here). Written for its documented shell functions (`load`, `readFile`,
   `print`, `arguments` after `--`, `globalThis`); the review that proposed B8 ran app.js in that jsc with similar stubs.
   If `arguments` is missing in some jsc build, run.sh still works with the defaults except `root`, which then falls back
@@ -381,6 +387,11 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   playoffs go on." (was "Conference semifinals: CHI 0–0 ATL."). Free agency that ends in a new season: no message
   (the days' own "Day 29 of free agency…" is cleared, review fix).
 - Phone: after Play a month, the message names who got hurt; Home's card says who is out.
+- How long a message stays (verify fix, `toastMs` next to `toast()` in app.js): 1.2 s plus 0.3 s a word, 3.2 s at
+  least and 10 s at most (the 22-word summary above stays 7.8 s). phone.css: the message lets taps through
+  (`pointer-events: none`) and takes the width it needs up to the screen less 16 px a side (`width: max-content`:
+  centred at `left: 50%` it wrapped at half the screen, the 22-word summary in six lines 195 px wide; now three lines,
+  359 px).
 
 ## P8: the standings' playoff lines (141f35d)
 - `poCut(n)` (app.js, next to the ratings) mirrors startPlayoffs: top = 6 with the play-in (8 teams a conference and
@@ -416,8 +427,8 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   players (overall) newly hurt for 10+ games; a new trade offer (one not on `G.offers` when the stretch began, kept in
   `S.offers`; review fix: comparing `G.offers[0]` stopped for an old offer moving up when the first ran out);
   `G.day === DEADLINE() − 1`
-  with the deadline on. Sheet "Stopped for news": the news, the progress, "See his page" / "See the offer on Home" /
-  "Go to trades", "Keep playing (N more days)" (same stretch, same summary), "Done for now" (summary message).
+  with the deadline on. Sheet "Stopped for news": the news, the progress, "See his page" / "Review the offer" (opens
+  that offer on the trade screen, as Home's Review button does; verify fix) / "Go to trades", "Keep playing (N more days)" (same stretch, same summary), "Done for now" (summary message).
 - Timings here (headless Chrome, Linux): a whole regular season 0.2-0.8 s in one go and 0.55-0.67 s in steps (same
   within noise); the playtester measured about 3 s on a Mac in Safari, more on older phones.
 - Auto-play (autoSeason), coach mode, watch, and every test hook still call playDays / playPlayoffs / faAdvance

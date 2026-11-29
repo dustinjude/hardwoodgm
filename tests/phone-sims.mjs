@@ -137,9 +137,21 @@ await ev(() => { window.HG.G.offers = []; });
 await ev(() => { const H = window.HG, G = H.G, at = G.day + 3, mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr)[3], them = G.players.filter((p) => p.tid === 2).sort((a, b) => b.ovr - a.ovr)[0]; const off = H.on("dayEnd", (d) => { if (d === at) { G.offers.unshift({ tid: 2, A: [mine.id], PA: [], B: [them.id], PB: [], v: 1, s: G.season, day: G.day }); off(); } }); });
 await go("days:30"); await simDone(); await sleep(100);
 const of = await ev(() => document.querySelector(".sheet")?.innerText.replace(/\s+/g, " "));
-check(/have made you an offer: .+ for .+\./.test(of) && /See the offer on Home/i.test(of), "a trade offer stops it, with a way to the offer", of.slice(0, 200));
-await click('.sheet [data-a="phsimend"][data-k="home"]');
-check((await ev(() => window.HG.UI.tab === "home" && !window.HG.UI.sheet && !window.HG.UI.longSim)) && /Trade offers/i.test(await txt("main")), "See the offer on Home goes there");
+check(/have made you an offer: .+ for .+\./.test(of) && /Review the offer/i.test(of), "a trade offer stops it, with a way to the offer", of.slice(0, 200));
+// A real tap on Review the offer opens that offer on the trade screen (as Home's Review does), and the deal is on the
+// first screen at 390x844: the bar names the player he would get and has Make this trade.
+const want = await ev(() => { const o = window.HG.UI.longSim.why.o, G = window.HG.G; window.__stop = window.HG.UI.longSim; return { deal: JSON.stringify([o.tid, o.A, o.B, o.PA, o.PB]), get: G.players.find((p) => p.id === o.B[0]).n, n: G.offers.length }; });
+await page.tap('.sheet [data-a="phsimend"][data-k="offer"]'); await sleep(150);
+const opened = await ev(() => { const U = window.HG.UI, b = document.querySelector("#of-bar"), r = b && b.getBoundingClientRect(); return { at: U.tab + "/" + U.moves, sheet: !!U.sheet, sim: !!U.longSim, deal: JSON.stringify([U.tradeTid, U.tradeA, U.tradeB, U.tradePA, U.tradePB]), n: window.HG.G.offers.length, bar: b ? b.innerText.replace(/\s+/g, " ") : "", seen: !!r && r.top >= 0 && r.bottom <= innerHeight }; });
+check(opened.at === "moves/trade" && !opened.sheet && !opened.sim && opened.deal === want.deal && opened.n === want.n - 1, "Review the offer opens that offer on the trade screen", JSON.stringify(opened).slice(0, 300));
+check(opened.seen && opened.bar.includes(want.get) && /Make this trade/.test(opened.bar), "the offer is on the first screen", opened.bar);
+await shot("p10-offer-opened");
+// The same stop again once its offer has left the list (the tap above took it): Home, with a plain line saying so.
+await ev(() => { const H = window.HG; H.UI.longSim = window.__stop; H.UI.sheet = { k: "lsim" }; H.UI.tab = "moves"; H.render(); });
+await page.tap('.sheet [data-a="phsimend"][data-k="offer"]'); await sleep(150);
+const left = await ev(() => { const U = window.HG.UI; return { tab: U.tab, sheet: !!U.sheet, sim: !!U.longSim, toast: document.querySelector(".toast")?.innerText || "", y: scrollY }; });
+check(left.tab === "home" && !left.sheet && !left.sim && left.toast === "That offer is no longer on the table." && left.y === 0, "an offer no longer on the table: Home, and a line saying so", JSON.stringify(left));
+await ev(() => { delete window.__stop; window.HG.UI.toast = ""; window.HG.render(); });
 // The trade deadline a day away (only when the stretch would go past it).
 await ev(() => { const H = window.HG; localStorage.clear(); H.newGame(2024, H.DATA.s2024.teams.findIndex((t) => t[0] === "LAL")); H.G.set = { inj: 0, deadline: 1 }; const G = H.G, dl = Math.floor(G.sched.length * .7); H.playDays(dl - 6); G.offers = []; H.UI.sheet = null; H.UI.toast = ""; H.render(); });
 await go("days:999"); await simDone(); await sleep(100);
@@ -149,6 +161,20 @@ await click('.sheet [data-a="phsimend"]:not([data-k])'); await sleep(60);
 check(!(await ev(() => !!window.HG.UI.sheet)) && /over the last \d+ games/.test(await txt(".toast")), "Done for now closes it with the summary", await txt(".toast"));
 await go("days:1"); await sleep(60);
 check((await ev(() => window.HG.G.day)) === dl.dl && !(await ev(() => !!window.HG.UI.sheet)), "one more day passes the deadline without a stop");
+// P3 (verify fix): a long message stays long enough to read on a phone. It used to go after 3.2 s whatever its length.
+// 22 words: 1.2 s + 0.3 s a word = 7.8 s. A short one still goes after 3.2 s. Taps go through the message.
+const LONG = "Regular season over. You finished 39–43. Next: the play-in, at Phoenix (44–38). LeBron James has a sprained ankle: out about 14 games.";
+await ev((m) => { window.HG.UI.sheet = null; toast(m); }, LONG); const t0 = Date.now();
+const through = await ev(() => getComputedStyle(document.querySelector(".toast")).pointerEvents);
+// It uses the screen's width (16 px each side), not half of it: three lines, not six.
+const box = await ev(() => { const r = document.querySelector(".toast").getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth }; });
+check(box.w >= 340 && box.l >= 12 && box.r <= box.vw - 12 && box.h <= 90, "a long message is as wide as the screen allows, so it takes three lines", JSON.stringify(box));
+const toastAt = async (ms) => { await sleep(Math.max(0, ms - (Date.now() - t0))); return txt(".toast"); };
+const long = [await toastAt(3600), await toastAt(7000), await toastAt(8600)];
+check(long[0] === LONG && long[1] === LONG && !long[2], "a 22-word message stays about 7.8 s (there at 3.6 s and 7 s, gone at 8.6 s)", JSON.stringify(long.map((x) => x.length)));
+check(through === "none", "taps go through the message to the screen under it", through);
+await ev(() => toast("Saved.")); await sleep(3500);
+check(!(await txt(".toast")), "a short message still goes after 3.2 s");
 
 // ---------- P3: Home's team card ----------
 await ev(() => { const H = window.HG; localStorage.clear(); H.newGame(2024, H.DATA.s2024.teams.findIndex((t) => t[0] === "LAL")); H.playDays(25); const G = H.G; for (const p of G.players) if (p.tid === G.userTid) p.inj = 0; const best = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr)[0]; best.inj = 36; best.injN = "broken foot"; H.UI.sheet = null; H.UI.toast = ""; H.UI.tab = "home"; H.render(); });

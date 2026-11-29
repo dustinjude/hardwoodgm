@@ -77,7 +77,8 @@ function emit(evt, ...args) {
 	const fs = HOOKS[evt]; if (!fs || !fs.length) return;
 	for (const f of fs.slice()) { try { f(...args); } catch (e) { featureFailed("hook " + evt, e); } }
 }
-// A league has just been loaded and migrated into G (startup, switching leagues, import, cloud restore).
+// A league has just been loaded and migrated into G (startup, switching leagues, import, cloud restore), or newGame has
+// just built a new one: "load" tells every feature to start its per-league memory over.
 function loaded() { aiForget(); if (G) emit("load", G); }
 
 /* ---------- colors ---------- */
@@ -140,8 +141,12 @@ function newGame(season, userTid, opts) {
 	}
 	fillRosters(true); makeSchedule();
 	// The league's starting spread of each skill, kept so later seasons can be held to the same shape.
-	G.dist = mkDist(G, []); G.sc = {}; G.h2h = {}; G.devV = 2; BX.prune(G.id, null); KEEP.dropLeague(G.id); aiForget();
-	G.picks = [...mkPicks(season), ...mkPicks(season + 1), ...mkPicks(season + 2)]; if (opts && opts.fantasy) startFantasy(); else addClass();
+	G.dist = mkDist(G, []); G.sc = {}; G.h2h = {}; G.devV = 2; BX.prune(G.id, null); KEEP.dropLeague(G.id);
+	G.picks = [...mkPicks(season), ...mkPicks(season + 1), ...mkPicks(season + 2)]; if (!(opts && opts.fantasy)) addClass();
+	// The new league is built: everything kept in memory per league starts over from it, as when a league is opened
+	// ("load"), before its first news line, the fantasy draft's start and its first season start.
+	loaded();
+	if (opts && opts.fantasy) startFantasy();
 	news(`You take over the ${team(userTid).region} ${team(userTid).name} for the ${seasonName(season)} season.`);
 	if (!G.draft) emit("seasonStart", season, true);
 	UI.tab = G.draft ? "moves" : "home"; save(true);
@@ -1981,13 +1986,15 @@ const AIF = {
 };
 const AIO = {};   // key -> the options its box was last drawn with, so a stream can repaint just that box
 // Replies belong to the league they were written for, but most keys do not name it ("recap:2016:3", "scout:2016:812").
-// So when another league comes in (opened, imported, restored from the cloud, or started: loaded() and newGame) every
+// So when another league comes in (opened, imported, restored from the cloud, or started: loaded(), which newGame calls) every
 // stored reply and box is dropped, for every kind; so are they when the league they belong to is deleted. A reply still
-// on its way is then ignored when it arrives: the stream and aiEnd only write to the AI[key] they started.
+// on its way is then ignored when it arrives: the stream and aiEnd only write to the AI[key] they started. The assistant
+// GM's questions (UI.asks) and the one half typed (UI.askQ) go with them: they were asked about the other league.
 let AILG = null;
 function aiForget() {
 	for (const k of Object.keys(AI)) { clearTimeout(AI[k] && AI[k].paint); delete AI[k]; }
 	for (const k of Object.keys(AIO)) delete AIO[k];
+	UI.asks = []; UI.askQ = "";
 	AILG = G ? G.id : null;
 }
 on("leagueDelete", (id) => { if (AILG === id) aiForget(); });

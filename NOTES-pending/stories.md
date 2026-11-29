@@ -17,7 +17,9 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   it arrives, through `stRender()`), `null` when there is none. A value put while the read was on its way wins.
   `stList(kind)` – every value of a kind as a Map (key → value), the same way. `stPut` / `stDel` write through both.
   `stNeed([[kind, key], …])` – a promise that resolves once all are read (for actions that must not start without
-  them). Everything is cleared on `load`, `leagueDelete`, a new league (`seasonStart` with first) and a fantasy draft.
+  them). Everything is cleared on `load` (since verify-aiplumb also fired by `newGame`, so a new league started in the
+  same visit starts clean: before that only the caches went at its first `seasonStart` and the odds, editions,
+  projections and grades stayed), `leagueDelete`, a new league (`seasonStart` with first) and a fantasy draft.
   Review: on `load`, a new league and a fantasy draft `stDropReplies()` also deletes this area's replies from `AI` (and
   `AIO`), the press answers and any franchise run: the keys carry no league id, so the last league's yearbook, preview or
   questions used to show in the next league opened in the same visit, and the pieces kept on their own were then saved

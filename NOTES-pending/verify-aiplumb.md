@@ -117,8 +117,8 @@ To be folded into NOTES.md with the other stage entries. One entry per finding o
 ## aiplumb-11: assistant GM lookups matched inside words (C28)
 
 - Cause: `new RegExp("\\b" + "a|b|c")` anchors only the first alternative.
-- Fix: whole words, every alternative, with the plurals and endings listed (`\b(?:…)\b`); "big" only as "bigs" or
-  "big man/men", "point" no longer matches "points".
+- Fix: whole words, every alternative, with the plurals and endings listed (`\b(?:…)\b`); "big" as "bigs", "big
+  man/men", or "a/another big" alone (recheck below), "point" no longer matches "points".
 - Test: fix-aiplumb-advisors: "postseason" gives every position and no trade prices, "budget" no trade lookups,
   "prime"/"ideal" nothing; center, point guard, wings, "trade for a better rebounder", "get" still work. Commit afb0d79.
 
@@ -130,7 +130,8 @@ To be folded into NOTES.md with the other stage entries. One entry per finding o
 - Fix (ai-advisors.js): once a pick has been made since the board or the summer plan was built (or since the draft
   began, for kept ones), both shrink to one line by default ("Best left on your board: X", with "Draft X with pick #n"
   when you are on the clock; "Summer plan: n of m done. Show"); the player's own Show or Hide holds for the visit. Before
-  the first pick, and right after building, they show whole. Measured (2016 SAC and BOS, both built): the clock section
+  the first pick, and right after building, they show whole (right after building mid-draft only since the recheck,
+  below). Measured (2016 SAC and BOS, both built): the clock section
   at 2,860-3,194 px before, about 573-723 px after a pick.
 - Test: fix-aiplumb-advisors (sizes, the fold after a pick, the pick button on the clock, Show); advisors-draft now
   reads the folded board on the clock, then opens it for its older checks. Screenshots `draft-*.png`. Commit d7dc7e5.
@@ -167,10 +168,11 @@ To be folded into NOTES.md with the other stage entries. One entry per finding o
 
 - Cause: the test played the playoffs until your first-round series was over and then expected Home's series card to
   offer the story. When yours is the last series of the round to finish, the next round starts the same day and Home
-  shows that live series instead (by design); the story is in League > Playoffs, "Your series stories". Seen in the
+  showed that live series instead; the story was only in League > Playoffs, "Your series stories". Seen in the
   first full regression (passed on retry), then 4 of 25 parallel runs here and 1 of 16 on the code before these fixes.
-- Fix: in that case the test opens League > Playoffs and taps the same story; all later checks are unchanged. 0 of 20
-  parallel runs failed after, two of them on that path. Commit 816c281.
+- Fix: in that case the test opened League > Playoffs and tapped the same story. Commit 816c281. Superseded in the
+  recheck (below): C8 puts the story's button on Home too, so Home's card now offers it next to the new series until
+  that series' first game, and the test again requires Home in both cases.
 
 ## Regression
 
@@ -195,3 +197,44 @@ To be folded into NOTES.md with the other stage entries. One entry per finding o
   live check.
 - On an actual iPhone: headless Chrome at 390 px only. The heading rows use `:has()` (iOS Safari 15.4 and later); on
   an older Safari the link stays 44 px tall but sits under the heading's text.
+
+## Recheck (an independent second pass over these fixes)
+
+Every finding's original repro was run again against this branch (probes copied into the scratchpad's
+`recheck/aiplumb/`), the diff was read, and the three new tests were run on the code from before the fixes (they fail
+there: 25, 11 and 21 checks; fn-claude's two new checks too). Also run: a 1990 season and offseason with every advisor
+screen and button (`p2.mjs`), a 2026 one in dark mode, the stories walk for 1990 and 2026, the main-branch saves at
+every phase loaded and played on to the next season (`mainsave.mjs`): no errors.
+
+- Fixed and checked as the fixer left them: aiplumb-1 (p8: the first Back up now tap on the red line hands the file
+  over; p7: no "Save the file" detour), -2 (odds2: 0 of 8 of league B's series carry league A's odds; a practice run
+  from league A still going when B starts writes nothing, `ST.odds[k] !== o`), -3, -4, -6 (keepdata: plan, subjects,
+  fans, "Week 3"), -5 (the claude-api skill confirms the smaller model takes thinking off at effort high or below and
+  has no server-side fallback), -7, -8 (every age 18-44 against `AGE.c`; `AD_EV` against `develop()`), -10, -14, -15,
+  -16 (`payroll.out` read: four leagues, 5-8 seasons), -17 (no model named in comments or the new commit messages).
+- aiplumb-12, fixed by me (commit 4d5a620): the default fold folded a board or summer plan asked for in the middle of
+  the draft the moment it arrived, so the player never saw it, and since its whole box was never drawn its keep step
+  never ran: not kept, gone after a reload (probe `midraft.mjs`: built at pick 6, "Best left on your board" at once,
+  KEEP empty). Now only one already drawn whole once (kept, or read back from an earlier visit) folds by default, and a
+  board the game could not use never folds into "Nobody on your board is left" (its note and Ask again stay).
+- aiplumb-11, finished by me (commit e827474): whole-word matching dropped endings the old prefix match had caught:
+  "Should X be traded?" started no trade lookups, "affordable" was no money question, and "Should we sign a big?"
+  asked for no position. The trade and money words take their endings; "a big" or "another big" alone (at the end, or
+  before who, that, to, and, or, for, with, in) asks for centers; "a big trade" and "a big contract" still ask for none.
+- aiplumb-9 and -13, wording finished by me (commit 460eedd): with a five-season grace (Rebuild) the card read "or the
+  next 3"; now "or the next three reviews". A deal agreed in the draft read "Then the talks start over at his price
+  then"; now "After the draft the talks start over at his price then".
+- stories-series (816c281), redone by me (commit 295ef4c): the test had been changed to look in League > Playoffs when
+  the next round started the same day. C8 puts the story's button on Home too, so Home's card now offers "Read the
+  story of the series you just won" next to the new series until its first game, and the test requires Home again.
+- New test `tests/fix-aiplumb-recheck.mjs` (appended to LIST): the mid-draft board and plan (shown whole, kept, 44 px
+  Hide, folded at the next pick, read back folded after a reload, an unusable board never folds), Home's card when the
+  second round starts and after its first game, the lookup words, the five-season wording. On the fixer's code 10
+  checks fail.
+- Still open, not mine: the phone's "Getting the file ready" path draws no Save the file button on the red line, the
+  room or the leave sheets (now reached only when the keep store opens late).
+- Screenshots (390×844, light and dark), looked at: scratchpad `shots/recheck/aiplumb/`: `home-series-next`,
+  `draft-midbuilt`, `draft-nextpick`, `deadline-owner`, `midraft-built` (the bug, before the fix).
+- Regression after the recheck's last change: `CHROME=/opt/pw-browsers/chromium PORT=4000 JOBS=2 RETRY=1 node
+  tests/run-all.mjs`: 101 of 101, no retries, 6.7 min. Old saves: `ONLY=mig,t26,t27` pass; `node tests/mig.mjs 4021`
+  (v21 saves) passes. No save shape changed in the recheck.

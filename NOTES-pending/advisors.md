@@ -362,7 +362,10 @@ made independent of the random parts of a new league (which goal has offers, the
   the whole board"). Once a pick has been made since the board was built (or since the draft began, for a kept board)
   it is folded by default, and so is the summer plan, so the draft's own buttons stay near the top (verify-aiplumb:
   with both built they had sat about 3,000 px down; now about 700 px); the player's own Show or Hide holds for the
-  visit (`AD_DB.fold` / `AD_SU.hide`: null = this default; `AD_DB.at` / `AD_SU.at`: the pick it was built at).
+  visit (`AD_DB.fold` / `AD_SU.hide`: null = this default; `AD_DB.at` / `AD_SU.at`: the pick it was built at). Only a
+  board or plan already drawn whole once (kept: `AD_DB.saved` / `AD_SU.saved`, set by its keep step or when read back
+  from an earlier visit) folds by default, so one built in the middle of the draft shows whole and is kept until the
+  next pick; a board the game could not use never folds (recheck-aiplumb).
   Every advisor action drawn as a link (`.linkbtn[data-a^="ad"]`: Close, Hide, Show, Read the report, Choose players
   you won't trade, Open it, Start a new conversation) is at least 44 by 44 px (ai-advisors.css). A prospect's page says "On your draft board: number 2, Claude's first
   choice at #14" (slot `player-top`).
@@ -626,7 +629,8 @@ made independent of the random parts of a new league (which goal has offers, the
 - Lookups (`AD_gmLook(question)`), all the game's; names match as typed on a phone (`AD_norm`: any case, accents
   left off, curly or straight apostrophes, possessives); the words that pick a position, a trade or a money question
   match whole words only, with the plurals and endings listed (verify-aiplumb: "postseason" had meant centers,
-  "budget" a trade question, also "prime", "ideal", "escape", "drawing", "points"): teams named (name, city or abbreviation; two at most): record, rank,
+  "budget" a trade question, also "prime", "ideal", "escape", "drawing", "points"; recheck-aiplumb: "traded",
+  "dealt", "affordable" and the like count again, and "a big" alone is a center but "a big trade" is not): teams named (name, city or abbreviation; two at most): record, rank,
   payroll, roster with ids and trade values, tradable picks with keys; players named (full name, or a last name of 4+
   letters that only one player has; four at most): contract, where he is, trade value, every rating, style, injury;
   when the question is about signing, the cap, money, a position, or isn't about trades: the best 10 free agents (at

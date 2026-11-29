@@ -209,7 +209,9 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   worked out this visit, each game (home team, score, overtime, top three scorers a side, your game plans from
   `G.log`), series averages for the top three a side, player of the series, turning point.
 - **Where**: Home (slot `home-top`) after your series ends (during the playoffs when you have no live series, and in
-  the draft phase): "Your series is over" › Read the story of the series; League › Playoffs: "Your series stories".
+  the draft phase): "Your series is over" › Read the story of the series; when your next series has started but not
+  yet played a game (the round can turn over the same day yours ends), "Your series" also carries "Read the story of
+  the series you just won" (recheck-aiplumb); League › Playoffs: "Your series stories".
   Both open `SHEETS.ststory`: every game (tap for its box score), the game's facts box, then the story with Keep.
   A kept story stores `about` ("SAC beat GSW 4–2 · First round") and `data` (player of the series, turning point),
   which the scrapbook draws above the text (`ST_SHOW.seriesstory`).

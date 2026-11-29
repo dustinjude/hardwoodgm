@@ -97,6 +97,18 @@ save field, no migration) drives `retMineLine()`, shown in `offSteps()` during t
 Test: `tests/engine-age.mjs` (retirement chances in 2026, your retiree's news and draft-screen notice; with R6: the
 90+ count, 30th best, a free agent's skill rebalanced). Screenshot looked at: the draft screen notice at 390 px.
 
+**Long leagues once the real players are gone** (verify finding engine-9). The table below averages seasons 4-25, which
+still hold real players. From about 2030 the league had settled younger than any real season (2040-2069, auto-play):
+mean age 26.2 (real 1990-2026: 26.7-28.7, 27.7 on average), 17 players 35+ (17-52, 30.8), 11 of them rated 65+
+(10-42, 22.1), top-30 age 26.4 (26.3-29.9, 28.2), and about 107 players under 23 on rosters (3-71, 36). The age curve
+was not the cause (t25 matches real): invented draft classes (`addClass`, every class after the last real one in
+data.json) were 19-20 almost to a man, about two years younger than real classes (in draft-season years: picks 1-10
+18.6 vs 20.0, 11-30 19.0 vs 20.9, 31-60 19.6 vs 22.0, undrafted 20.2 vs 23.6). Since the fix their age is
+`clamp(20 + floor(|gauss| × 1.6 + i / 22), 20, 26)` (his first-season age), within half a year of the real classes in
+each range; potential `o + rnd(4, 20) − max(0, a − 21) × 2` keeps the real level (picks 1-10 83.9 vs 83.7, 11-30 78.6
+vs 78.3), and a prospect 24 or older gets `potCap`. Steady state now (2040-2069, two runs): mean age 27.7, 35 players
+35+, 25 of them rated 65+, top-30 age 27.7, 54 under 23. Test: `tests/fix-engine-classes.mjs`.
+
 ## R5: ceiling on lopsided teams (commit 96e52af)
 
 `makeGame`: `M = (lopsided(net(h)) − lopsided(net(a)) + hca) × DRIFT`. `lopsided(n, ctx)` = `K_MARGIN ×` the team's
@@ -112,6 +124,13 @@ Test: `tests/engine-ceiling.mjs`: the function's values; a five-star 2024 team (
 `develop()` rank rebalance: weight toward `rankOvr(rank)` = `AGE.top` (.75) for ranks ≤ 40, easing linearly to .5 by
 rank 80, .5 below (ranks scaled by 30/teams). Unsigned free agents (not fresh) get the rating of the rank their raw
 rating would hold among rostered players; the skill-spread step (`G.dist`) places them the same way.
+
+Steady state (verify finding engine-10; season starts 2028-2049, 25-season runs from 2024; real 1990-2026: 13-16
+players 90+, 14.6 on average, 30th best 85-86, 100th 77-78): with the old invented classes 16.2 at 90+ (14-18, 17 or
+more in a third of seasons), 30th 86.8, 100th 79.8; since verify fix engine-9 (real-age classes) 15.5 (14-17, 17 in 3%
+of seasons), 30th 86.4, 100th 79.1. `AGE.top` .9 was tried (90+ 15.1, 30th 86.0, 100th 79.7) and not kept: 70-win
+teams came out at 9.0% of 400 seasons (6.8% without) with a 77-win season. The 100th-best excess sits at ranks 80+,
+where the pull is .5; it was on main too (80.6).
 
 ## Measurements (old = main before these changes, new = this branch)
 
@@ -350,7 +369,7 @@ button (exactly one season), two auto-play calls (two seasons, not seven). Scree
   rebounding 64 (was 38 and the class template).
 - Draft list (Moves > Scouting, top 22): scorer 17, shooter 7, passer 7, rebounder 3, shot blocker 3, defender 3 (was
   scorer on all 22).
-- `potCap(p, season)` (since verify fix engine-4 also every player in a new league, `potCap(p, season - 1)`, and once
+- `potCap(p, season)` (since verify fix engine-9 also invented prospects in `addClass`; since verify fix engine-4 also every player in a new league, `potCap(p, season - 1)`, and once
   for older saves, `g.pcap`): for a prospect 24 or older at the draft, potential ≤ overall + Σ over each age from his draft age
   to 27 of `AGE.c`'s top yearly gain while below potential (8 / 6 / 4). E.g. Yaxel Lendeborg (25, 69) 85 → 81, Alex
   Karaban (25, 63) 78 → 75; a 24-year-old 64 can still reach 82.

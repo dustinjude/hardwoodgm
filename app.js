@@ -319,10 +319,15 @@ function pkProj(k) {
 	if (P.t <= 1.2) return q <= 5 ? "likely a top-5 pick" : q <= 10 ? "likely a top-10 pick" : q <= 14 ? "likely a lottery pick" : q <= 20 ? "likely mid first round" : "likely late first round";
 	return q <= 8 ? "could be high: a weak team today" : q >= 23 ? "likely late: a strong team today" : "too early to tell";
 }
+/* An invented class (after the last real one in data.json, and every class in an invented league) has the ages of real
+   classes: in draft-season years, about 20 for the top 10 picks, 21 for the rest of the first round, 22 for the second
+   and 23 for the undrafted (a = his age in his first season, a year more). Younger invented classes (19-20 for almost
+   everyone) filled long leagues with players under 23 and left them younger than any real season (verify finding
+   engine-9). Potential keeps the real classes' level, and a prospect 24 or older gets the potential cap. */
 function addClass() {
 	if (G.players.some((p) => p.tid === -2)) return; const cls = G.fake ? null : DATA["c" + G.season];
 	if (cls) { const ps = cls.map((c) => mkP(c[0], -2, c[2], c[3], c.slice(4), c[1])); G.players.push(...ps); estClass(ps, G.season); }
-	else for (let i = 0; i < 75; i++) { const a = clamp(19 + Math.floor(Math.abs(gauss()) * 1.3 + i / 40), 19, 23), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84); G.players.push(genPlayer(o, clamp(o + rnd(4, 20) - (a - 19) * 2, o, 97), a, -2, i + 1, true)); }
+	else for (let i = 0; i < 75; i++) { const a = clamp(20 + Math.floor(Math.abs(gauss()) * 1.6 + i / 22), 20, 26), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84), p = genPlayer(o, clamp(o + rnd(4, 20) - Math.max(0, a - 21) * 2, o, 97), a, -2, i + 1, true); potCap(p, G.season); G.players.push(p); }
 }
 /* ---------- prospects without real stats ----------
    Some real prospects come with one shared set of skills in data.json (the whole 2026 class, and a few players in earlier

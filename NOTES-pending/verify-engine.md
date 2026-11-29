@@ -124,10 +124,51 @@ with the fix stashed) and passes after. New tests are appended to LIST in `tests
   SD 11.9, 90+ 15; 2017 ppg 105.7, 90+ 15 (NOTES values). `t25 2005 6`: +2.5, +0.8, −0.8, −1.4, −2.4, −2.5.
 - engine-7 status: the by-hand rate the finding singled out (13%) is now 5%, and the overall 6.8% is close to real
   life; auto-play stays a little high (8.7%). What is left is homegrown: draft picks who became stars on rookie
-  deals, kept by their teams, as with the real 2016 Warriors or 2025 Thunder. No further change.
+  deals, kept by their teams, as with the real 2016 Warriors or 2025 Thunder. With the engine-9 fix on top (400
+  seasons): 7.5%, best 75 once, within the noise of 6.8%.
 - Test: `tests/fix-engine-resign.mjs`: with the walk-away roll forced to be lost, a 90 and an 85 who fit are kept, a 78
   walks and a 92 turning 37 walks; with it won, an 86 owed $91M + $17M (over `AIMAX`, inside the allowance) is kept and
   a 90 over the allowance and an 80 over `AIMAX` walk; then two offseasons by hand (2024) and two auto seasons (2016):
   every computer-team star who fit was kept (45-49 of them). On the old rule: three of the cases and the offseason
   check fail (five 2017 stars let go, e.g. Damian Lillard 92 owed $55M).
 - Not changed: Moves' advisor note (ai-advisors.js, "about 85% of those rated 70+…") is still true on the whole.
+
+## engine-9 (R4): long leagues settle younger than any real season
+
+- Measured (the measuring verifier's `ages.mjs`, auto-play from 2024 for 45 seasons, seasons 2040-2069; real =
+  `newGame` for every real season 1990-2026): mean age 26.2 (real 26.7-28.7, 27.7 on average), 17 players 35+ (real
+  17-52, 30.8), 11 of them rated 65+ (10-42, 22.1), top-30 age 26.4 (26.3-29.9, 28.2). The one count far outside the
+  real range: about 107 players under 23 on rosters (real 3-71, 36), up from 41-48 in 2025-2027 to 108 by 2030, as soon
+  as the invented draft classes arrive.
+- Cause: not the age curve (`t25` matches real development by age) but `addClass`'s invented classes: 19-20 almost to a
+  man, about two years younger than real classes (draft-season ages: picks 1-10 18.6 vs real 20.0, 11-30 19.0 vs 20.9,
+  31-60 19.6 vs 22.0, undrafted 20.2 vs 23.6; data.json classes 2005-2026). Rated like real prospects, they took roster
+  spots from veterans and spent more years growing.
+- Fix: invented prospects get the real classes' ages (`clamp(20 + floor(|gauss| × 1.6 + i / 22), 20, 26)` as first-season
+  age; draft-season ages now 20.0 / 20.7 / 21.8 / 22.9), the potential formula keeps the real level (`− max(0, a − 21) ×
+  2` instead of `− (a − 19) × 2`: picks 1-10 83.9 vs real 83.7, 11-30 78.6 vs 78.3), and a prospect 24 or older gets
+  `potCap`, as real ones do. One line in `addClass` (invented branch only; real classes unchanged, no save change).
+- After (two 45-season runs, 2040-2069): mean age 27.7, 35 players 35+, 25 of them rated 65+, top-30 age 27.7, 54 under
+  23: all inside the real range. 25-season runs (16, 400 seasons, 4 auto + 4 by hand twice): 70+ win teams 7.5% (30;
+  6.8% before this change, within the noise), best record 75 once; 90+ 15.5, 30th / 100th best 86.4 / 79.1; free agents
+  rated 85+ unsigned at season start 0; rosters 13-15; computer teams' 85+ signings for $8M or less 3 of 246; no page
+  errors. Payroll now levels off at about $84M with 18 teams over the cap (with the younger classes it kept creeping to
+  $90-91M and 24-26 teams by 2040), average from the fourth season $83.5M / 17.2. `test.mjs 2024 25`: ppg 113.7-115.9,
+  flat at 115.6; 3P% 35.9-36.7; minutes-weighted age 27.3-28.0 every season (the verifier saw it fall to 26.1); FT% still
+  drifts from 78 to about 75 (as on main). `t25`, `office-age` (AGEDEV), `test.mjs 2016 2` use real classes only and are
+  unchanged.
+- Test: `tests/fix-engine-classes.mjs`: 40 invented classes against data.json's real ones (each pick range within half
+  a year, potential within 1.5 for the first round, none under 19, the potential cap held for 24+), and a 2024 league
+  auto-played to 2031 has at most 80 players under 23 from 2029 (now 50-64; old code 88, 116, 121, and every class
+  check fails). Screenshot looked at: `classes-draft-2031.png` (the 2031 draft list, ages 20-23, 390 px).
+
+## engine-10 (R6): the top of the league at or above the real range
+
+- Measured (season starts 2028-2049, 25-season runs from 2024; real 1990-2026: 90+ 13-16, 14.6 on average, 30th best
+  85-86, 100th 77-78): before, 16.2 players 90+ (14-18; 17 or more in a third of seasons), 30th 86.8, 100th 79.8.
+- `AGE.top` .9 tried (16 runs): 90+ 15.1 (14-16), 30th 86.0, 100th 79.7, but 70-win teams 9.0% of 400 seasons (6.8%
+  without) with a 77-win season, so it was not kept.
+- Since the engine-9 fix (real-age invented classes, fewer of their players become stars): 90+ 15.5 (14-17; 17 in 3% of
+  seasons), 30th 86.4, 100th 79.1, all closer to real; 90+ and the 30th best are now within a point of the real range.
+  The 100th-best excess sits at ranks 80+, where the pull is .5; main had it too (80.6). Left there; recorded in
+  NOTES-pending/engine.md (R6).

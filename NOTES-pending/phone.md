@@ -416,8 +416,8 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   players (overall) newly hurt for 10+ games; a new trade offer (one not on `G.offers` when the stretch began, kept in
   `S.offers`; review fix: comparing `G.offers[0]` stopped for an old offer moving up when the first ran out);
   `G.day === DEADLINE() − 1`
-  with the deadline on. Sheet "Stopped for news": the news, the progress, "See his page" / "See the offer on Home" /
-  "Go to trades", "Keep playing (N more days)" (same stretch, same summary), "Done for now" (summary message).
+  with the deadline on. Sheet "Stopped for news": the news, the progress, "See his page" / "Review the offer" (opens
+  that offer on the trade screen, as Home's Review button does; verify fix) / "Go to trades", "Keep playing (N more days)" (same stretch, same summary), "Done for now" (summary message).
 - Timings here (headless Chrome, Linux): a whole regular season 0.2-0.8 s in one go and 0.55-0.67 s in steps (same
   within noise); the playtester measured about 3 s on a Mac in Safari, more on older phones.
 - Auto-play (autoSeason), coach mode, watch, and every test hook still call playDays / playPlayoffs / faAdvance

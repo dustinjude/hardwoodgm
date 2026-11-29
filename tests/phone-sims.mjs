@@ -137,9 +137,15 @@ await ev(() => { window.HG.G.offers = []; });
 await ev(() => { const H = window.HG, G = H.G, at = G.day + 3, mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr)[3], them = G.players.filter((p) => p.tid === 2).sort((a, b) => b.ovr - a.ovr)[0]; const off = H.on("dayEnd", (d) => { if (d === at) { G.offers.unshift({ tid: 2, A: [mine.id], PA: [], B: [them.id], PB: [], v: 1, s: G.season, day: G.day }); off(); } }); });
 await go("days:30"); await simDone(); await sleep(100);
 const of = await ev(() => document.querySelector(".sheet")?.innerText.replace(/\s+/g, " "));
-check(/have made you an offer: .+ for .+\./.test(of) && /See the offer on Home/i.test(of), "a trade offer stops it, with a way to the offer", of.slice(0, 200));
-await click('.sheet [data-a="phsimend"][data-k="home"]');
-check((await ev(() => window.HG.UI.tab === "home" && !window.HG.UI.sheet && !window.HG.UI.longSim)) && /Trade offers/i.test(await txt("main")), "See the offer on Home goes there");
+check(/have made you an offer: .+ for .+\./.test(of) && /Review the offer/i.test(of), "a trade offer stops it, with a way to the offer", of.slice(0, 200));
+// A real tap on Review the offer opens that offer on the trade screen (as Home's Review does), and the deal is on the
+// first screen at 390x844: the bar names the player he would get and has Make this trade.
+const want = await ev(() => { const o = window.HG.UI.longSim.why.o, G = window.HG.G; return { deal: JSON.stringify([o.tid, o.A, o.B, o.PA, o.PB]), get: G.players.find((p) => p.id === o.B[0]).n, n: G.offers.length }; });
+await page.tap('.sheet [data-a="phsimend"][data-k="offer"]'); await sleep(150);
+const opened = await ev(() => { const U = window.HG.UI, b = document.querySelector("#of-bar"), r = b && b.getBoundingClientRect(); return { at: U.tab + "/" + U.moves, sheet: !!U.sheet, sim: !!U.longSim, deal: JSON.stringify([U.tradeTid, U.tradeA, U.tradeB, U.tradePA, U.tradePB]), n: window.HG.G.offers.length, bar: b ? b.innerText.replace(/\s+/g, " ") : "", seen: !!r && r.top >= 0 && r.bottom <= innerHeight }; });
+check(opened.at === "moves/trade" && !opened.sheet && !opened.sim && opened.deal === want.deal && opened.n === want.n - 1, "Review the offer opens that offer on the trade screen", JSON.stringify(opened).slice(0, 300));
+check(opened.seen && opened.bar.includes(want.get) && /Make this trade/.test(opened.bar), "the offer is on the first screen", opened.bar);
+await shot("p10-offer-opened");
 // The trade deadline a day away (only when the stretch would go past it).
 await ev(() => { const H = window.HG; localStorage.clear(); H.newGame(2024, H.DATA.s2024.teams.findIndex((t) => t[0] === "LAL")); H.G.set = { inj: 0, deadline: 1 }; const G = H.G, dl = Math.floor(G.sched.length * .7); H.playDays(dl - 6); G.offers = []; H.UI.sheet = null; H.UI.toast = ""; H.render(); });
 await go("days:999"); await simDone(); await sleep(100);

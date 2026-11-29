@@ -278,7 +278,7 @@ played in this one." No league (start screen): stops quietly (used to throw on `
 `stop`; the next pause ends the run: "Auto-play stopped after 1 season." A second auto-play tap while one runs is refused
 ("Auto-play is already running. Tap Stop after this season to end it.") instead of starting a second loop on the same
 counter. Anything that sets `UI.autoN = null` (builder 2's failed-save stop) still ends it.
-Slot `leagues-box` (the Leagues box at the top of Office, where the screen lands after each season): "Auto-playing
+Slots `leagues-box` (the Leagues box: Home and Office › Leagues) and `office-auto` (Office › Auto-play, where it is started and where the screen lands after each season), both drawing `autoLine()`: "Auto-playing
 season 3 of 10 in this league. Opening another league stops auto-play first; nothing is played there." and a "Stop after
 this season" button ("Auto-play stops after this season (2 of 10 played)." once tapped). The league buttons are not
 greyed out (they are in builder 2's leagues box); they are safe instead.

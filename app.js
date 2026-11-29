@@ -3089,6 +3089,8 @@ document.addEventListener("input", (e) => {
 	UI.navQ = String(i.value || "").slice(0, 40);
 	const l = $("#navlist"); if (l) l.innerHTML = navList();
 });
+// The keyboard's Search key puts the keyboard away so the whole list shows.
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.id === "navq") e.target.blur(); });
 // A jump stops landing again as soon as the player touches the screen.
 for (const ev of ["touchstart", "pointerdown", "wheel", "click"]) document.addEventListener(ev, () => { UI.navTo = null; }, { capture: true, passive: true });
 
@@ -3152,6 +3154,7 @@ addNav({ id: "records", area: "league", ord: 63, label: "Records", hint: "The be
 addNav({ id: "career-pts", area: "league", ord: 64, label: "Career points", hint: "The ten highest scorers of all time", words: "all time scoring list", to: { league: "history", sec: "h:Career points" } });
 
 addNav({ id: "fa", area: "moves", ord: 10, page: true, label: "Free agents", hint: "Players any team can sign", words: "sign signing free agency market", to: { moves: "fa" } });
+addNav({ id: "fa-list", area: "moves", ord: 11, label: "The list of free agents", hint: "Straight to the players, past the offseason steps", words: "free agents list players available", to: { moves: "fa", sec: "h:Free agents" } });
 addNav({ id: "trade", area: "moves", ord: 20, page: true, label: "Trade", hint: "Build a trade with any team", words: "deal swap trading picks", to: { moves: "trade" } });
 addNav({ id: "draft", area: "moves", ord: 30, page: true, label: () => (G.phase === "draft" ? "Draft" : "Scouting"), hint: () => (G.phase === "draft" ? "The draft, pick by pick" : "The next draft class, and the picks you hold"), words: "draft scouting prospects rookies class picks", to: { moves: "draft" } });
 addNav({ id: "lottery", area: "moves", ord: 36, label: "Draft lottery", hint: "Where the teams that missed the playoffs pick", words: "lottery order", when: () => (G.phase === "draft" && !!G.draft && !!G.draft.lot && G.draft.lot.length > 0) || "Shown during the draft.", to: { moves: "draft", sec: "h:Lottery" } });
@@ -3184,7 +3187,7 @@ function render() {
 	emit("render"); // every full render, before the screen is drawn: a feature may open a one-time sheet here (UI.sheet)
 	const osh = $(".sheet"), ost = osh ? osh.scrollTop : 0, shk = sheetKey(UI.sheet), backY = sheetNav(ost);
 	const y = window.scrollY, v = UI.tab === "home" ? vHome() : UI.tab === "roster" ? vRoster() : UI.tab === "league" ? vLeague() : UI.tab === "moves" ? vMoves() : vMore();
-	app.innerHTML = `<header class="top">${badge(t, 44)}<div class="who"><div class="d rec">${t.w}–${t.l}</div><div class="ph">${ph}</div></div><button class="menu" data-a="menu" aria-label="Menu: every page, and search"><span class="menu-i" aria-hidden="true"></span><span>Menu</span></button><button class="play" data-a="play">${off() ? "Next" : "Play"}</button>${slot("top-bar")}</header><main>${v}</main>
+	app.innerHTML = `<header class="top">${badge(t, 44)}<div class="who"><div class="d rec">${t.w}–${t.l}</div><div class="ph">${ph.split(" · ").map((x) => `<span>${x}</span>`).join(" · ")}</div></div><button class="menu" data-a="menu" aria-label="Menu: every page, and search"><span class="menu-i" aria-hidden="true"></span><span>Menu</span></button><button class="play" data-a="play">${off() ? "Next" : "Play"}</button>${slot("top-bar")}</header><main>${v}</main>
 	<nav class="tabs" aria-label="Sections"><div>${[["home", "Home"], ["roster", "Roster"], ["league", "League"], ["moves", "Moves"], ["more", "Office"]].map(([k, l]) => `<button data-a="tab" data-k="${k}" aria-current="${UI.tab === k}">${l}</button>`).join("")}</div></nav>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}${vSheet()}`;
 	window.scrollTo(0, UI.keepScroll ? y : 0); UI.keepScroll = false;
 	const nsh = $(".sheet"); if (nsh && backY != null) nsh.scrollTop = backY; else if (nsh && shk && shk === UI.shk && ost) nsh.scrollTop = ost; UI.shk = shk;

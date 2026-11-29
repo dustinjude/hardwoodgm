@@ -163,6 +163,21 @@ async function oldSave(url, name) {
 }
 await oldSave(OLD20, "v20"); await oldSave(OLD21, "v21");
 
+// ---------- an invented league in its fantasy draft; and the row that only shows while saving fails ----------
+const fz = await phonePage(browser); watchErrors(fz, errors, { prefix: "fantasy " });
+await fz.goto(GAME, { waitUntil: "networkidle2" }); await fz.evaluate(() => localStorage.clear()); await fz.reload({ waitUntil: "networkidle2" }); await sleep(500);
+const fan = await fz.evaluate(() => {
+	const H = window.HG, U = H.UI; H.newGame(2026, 3, { fake: true, diff: 1, fantasy: true }); const G = H.G, out = { phase: G.phase, fantasy: !!(G.draft && G.draft.fantasy), landed: 0, bad: [] };
+	H.act("menu", {}); out.rows = document.querySelectorAll(".sheet .nav-r").length;
+	for (const r of H.NAV) { if (H.navWhen(r) !== true) continue; U.sheet = { k: "menu" }; H.act("nav", { k: r.id }); out.landed++; const t = r.to || {}; if (t.sec && !t.sheet && !H.navFind(t.sec)) out.bad.push(r.id); }
+	U.sheet = null; U.tab = "home"; H.render();
+	const room = H.NAV.find((r) => r.id === "room"); out.roomOff = H.navWhen(room); SAVE.fail = 1; out.roomOn = H.navWhen(room); H.act("menu", {}); out.roomBtn = !!document.querySelector('.sheet button.nav-r[data-k="room"]'); H.act("nav", { k: "room" }); out.roomSheet = U.sheet && U.sheet.k; out.roomText = (document.querySelector(".sheet h2") || {}).innerText; SAVE.fail = 0; U.sheet = null; H.render();
+	return out;
+});
+check(fan.phase === "draft" && fan.fantasy && fan.rows >= 25 && fan.landed >= 25 && !fan.bad.length, "an invented league in its fantasy draft: the menu opens and every row that applies lands", JSON.stringify({ rows: fan.rows, landed: fan.landed, bad: fan.bad }));
+check(fan.roomOff === false && fan.roomOn === true && fan.roomBtn && fan.roomSheet === "room" && /Not saved/i.test(fan.roomText), "Make room so the game can save is in the menu only while saving fails, and opens that pop-up", JSON.stringify({ off: fan.roomOff, on: fan.roomOn, sheet: fan.roomSheet }));
+await fz.close();
+
 console.log("     Office pages, in screens: " + tall.join(", "));
 console.log(fails.length ? "FAILED " + JSON.stringify(fails) : "all checks passed");
 console.log("ERRORS", JSON.stringify(errors.concat(fails.map((f) => "CHECK " + f)).slice(0, 8)));

@@ -53,7 +53,7 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   `${slot("live-side", L)}` in the live game sheet, between its button row and `#lvbox`, and `emit("liveTick", L, e);`
   at the end of `liveTick()` (after the score is painted). Every other piece uses existing slots (`ai-actions`,
   `league-bottom`, `history-season`, `home-top`, `draft-top`, `draft-bottom`, `awards-bottom`, `player-stats`,
-  `roster-mine`, `roster-team`, `box-bottom`, `office-bottom`) and events (`news`, `save`, `load`, `seasonStart`,
+  `roster-mine`, `roster-team`, `box-bottom`, `office-money`) and events (`news`, `save`, `load`, `seasonStart`,
   `seasonEnd`, `draftStart`, `draftPick`, `draftEnd`, `leagueDelete`, `trade`).
 
 ## C3 Scrapbook
@@ -504,7 +504,7 @@ on the smaller, faster model, for late taps). All effort `low`; every other kind
 
 ## C29 Fan mailbag
 
-- **Where**: Office, at the end (slot `office-bottom`), under Finances where the ticket price is set; one button.
+- **Where**: Office › Money, at the end (slot `office-money`; it was `office-bottom` before the menu work), under Finances where the ticket price is set; one button.
 - **The game's plan** (`stMailPlan`, up to 4 letters): the last six results (pleased with 4+ wins; 2 or fewer: angry
   when fan interest `hype()` is under .45, else worried; otherwise joking); the ticket price over 115% of
   `fairPrice()` (angry) or under 90% (pleased); your moves, injuries and big games in this season's news since the last

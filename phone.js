@@ -385,3 +385,7 @@ ACTS.phsimend = (d) => {
 
 // For the tests.
 Object.assign(window.HG, { PH_sw, PH_swCheck, PH_wake, PH_simStart, SAVE, ROOM, roomUsed, leagueBytes, deleteLeague, backupOf, setBackup, leagueText, leagueFile, readLeagueFile, twinOf, addLeague, importFiles, giveFile });
+
+/* ---------- menu rows (addNav in app.js; NOTES-pending/nav.md lists every row) ---------- */
+// Only while saving fails (the red Not saved line is up): the same pop-up its Make room button opens.
+addNav({ id: "room", area: "more", ord: 24, label: "Make room so the game can save", hint: "This league is not saved right now", words: "storage full not saved room delete space", when: () => SAVE.fail > 0, to: { sheet: () => { UI.phDel = null; return { k: "room" }; } } });

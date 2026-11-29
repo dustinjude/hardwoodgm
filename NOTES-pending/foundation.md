@@ -33,7 +33,8 @@ Rules for feature files:
 ## Extension points (app.js, section "extension points")
 
 All registries are `Object.create(null)` (no inherited keys) and on `window.HG`: `ACTS, SHEETS, SLOTS, HOOKS,
-MIGRATIONS, slot, addSlot, on, emit, KEEP, seasonSnap, act, vSheet`.
+MIGRATIONS, slot, addSlot, on, emit, KEEP, seasonSnap, act, vSheet`. The menu's registry is there too: `NAV`, `addNav`
+(an array of rows, one `addNav({ … })` per page or feature; `NOTES-pending/nav.md` has the row shape and every row).
 
 Failure isolation: every call into a feature is wrapped. A throw is logged with
 `console.error("Hardwood GM: a feature failed (<where>): <stack>")` and skipped: a slot adds nothing, a hook's other
@@ -88,8 +89,9 @@ listeners still run and the sim carries on, a migration is skipped, an action st
 | `awards-bottom` | League > Awards, at the end | – |
 | `league-bottom` | League, every tab, at the end | `UI.league` (tab key) |
 | `history-season` | Season sheet (League > History > a season), end | `s` (season), `x` (the `G.history` row) |
-| `office-top` / `office-bottom` | Office, under Leagues / at the end | – |
-| `leagues-box` | Inside the Leagues box (Home bottom and Office top), at its end | – |
+| `office-owner`, `office-money`, `office-leagues`, `office-settings`, `office-auto`, `office-career`, `office-about` | Office is seven pages (`UI.more`; nav.md): each page's own slot, at its end (`office-career`: at the top of Career, above Achievements; `office-auto`: inside the Auto-play section) | – |
+| `office-top` / `office-bottom` | Office › Owner (the page Office opens on), at its top / its end. Kept for old registrations; a new one should name its page | – |
+| `leagues-box` | Inside the Leagues box (Home bottom and Office › Leagues), at its end | – |
 | `prog-bottom` | Development report sheet, end (only when there is a report) | – |
 | `compare-bottom` | Side by side block on a player sheet | `o` (the player compared with), `p` |
 | `cap-bottom` | Cap and contracts sheet, end | – |

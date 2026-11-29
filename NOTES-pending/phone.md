@@ -209,7 +209,9 @@ game again later).
   - `run.sh` (all, about 10 s with Node here), `run.sh seasons n=5 start=1990 seed=42`, `run.sh quota`, `run.sh old`.
   - Each check ends with `ERRORS []` like the browser tests; run.sh ends "all passed" (exit 0) or "N failed". A check
     counts as passed only with an `ERRORS []` line and no other ERRORS line; each old version is its own check
-    (`run oldsave old/v20`, `run oldsave old/v21`). Verify fix: before, any `ERRORS []` line hid a failing one.
+    (`run oldsave old/v20`, `run oldsave old/v21`). Verify fix: before, any `ERRORS []` line hid a failing one. An
+    old version's make step that makes no save, or makes it with errors on the way, fails that check ("made no save",
+    "made its save with errors", with the make step's own ERRORS line shown).
 - `prelude.js` (all names `JSC_`): options after `--` as name=value (`root`, `game` e.g. old/v21, `seed` for a fixed
   Math.random, `quota`, `n`, `start`); timers on a pretend clock (`JSC_drain`); localStorage with a size limit that
   throws QuotaExceededError (default 2,621,440 characters, about 5 MB); a page with only `#app`; no IndexedDB (the
@@ -228,7 +230,7 @@ game again later).
   league both 2015–16.
 - `tests/phone-jsc.mjs` runs `run.sh` inside `run-all` so the harness cannot rot, and since the verify fixes also runs it
   in a copy of the project with one check broken (an old version's make step that makes no save, for v20 and for v21;
-  `homeAway` turned off): each must end "1 failed" with a non-zero exit.
+  v20's make step with an error on the way; `homeAway` turned off): each must end "1 failed" with a non-zero exit.
 - **Not verified:** jsc itself (there is no Mac here). Written for its documented shell functions (`load`, `readFile`,
   `print`, `arguments` after `--`, `globalThis`); the review that proposed B8 ran app.js in that jsc with similar stubs.
   If `arguments` is missing in some jsc build, run.sh still works with the defaults except `root`, which then falls back
@@ -385,6 +387,11 @@ New tests (end of `LIST`): `phone-screens` (H12, H9, P11, H7, H6, P9), `phone-pl
   playoffs go on." (was "Conference semifinals: CHI 0–0 ATL."). Free agency that ends in a new season: no message
   (the days' own "Day 29 of free agency…" is cleared, review fix).
 - Phone: after Play a month, the message names who got hurt; Home's card says who is out.
+- How long a message stays (verify fix, `toastMs` next to `toast()` in app.js): 1.2 s plus 0.3 s a word, 3.2 s at
+  least and 10 s at most (the 22-word summary above stays 7.8 s). phone.css: the message lets taps through
+  (`pointer-events: none`) and takes the width it needs up to the screen less 16 px a side (`width: max-content`:
+  centred at `left: 50%` it wrapped at half the screen, the 22-word summary in six lines 195 px wide; now three lines,
+  359 px).
 
 ## P8: the standings' playoff lines (141f35d)
 - `poCut(n)` (app.js, next to the ratings) mirrors startPlayoffs: top = 6 with the play-in (8 teams a conference and

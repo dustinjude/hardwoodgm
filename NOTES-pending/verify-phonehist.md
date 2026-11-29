@@ -152,3 +152,83 @@ Findings from the independent verifiers on `claude/all-ideas-tfnb1v` @ 0f78ea1, 
   old save's 2007-08 review (Seattle SuperSonics, SEA badge), the review's "3 players retired.", the 2012-13 season sheet
   with the real Finals once.
 - Not verified: jsc itself (no Mac here; run.sh ran with its Node stand-in), a real iPhone.
+
+## Re-check (a second pair of eyes, after 93d4110)
+
+Each finding's repro was run again against the fixed game, the diff read, and the new checks run against the code
+before the fixes (a copy of the project with the old app.js, history.js, ai-stories.js, phone.js, phone.css, and with
+the old tests/jsc/run.sh and seasons.js).
+
+- phonehist-1 (P10): fixed. A natural AI offer in a 2024 league (iPhone UA, Home Screen tip showing): a real touch tap,
+  and a double tap, on Review the offer open that exact deal on Moves > Trade with the trade bar at y = 700-789 of 844;
+  the offer leaves Home's list once. The fallback ("That offer is no longer on the table.", Home, top of the page) had
+  no test: `phone-sims` now taps the same stop again after its offer was taken (4598810). Old code: the new checks fail
+  ("See the offer on Home", then no `why.o`).
+- phonehist-2 (B8): fixed. The new phone-jsc cases fail on the old run.sh ("all passed", exit 0) and pass now ("1
+  failed", exit 1). One more hole, closed in 23a4f93: the make step's own output was read only when it made no save, so
+  an old version that made its save with errors on the way passed. It now fails ("old/v20 made its save with errors",
+  with the make step's ERRORS line shown); phone-jsc checks it (the fixer's run.sh: "all passed", exit 0). run() prints
+  with printf (dash's echo, /bin/sh here, reads backslashes as escapes). Also run under `bash --posix` (the Mac's sh):
+  all passed.
+- phonehist-3 (B8): fixed. `run.sh seasons`: 41 to 41 from 1990 (two seasons), 2016 and 2026 starts; with `homeAway`
+  off, 29 to 53 and "1 failed" (the old seasons.js passed it).
+- phonehist-4 (P3): fixed, plus one more change (d9acb43). The message stayed long enough but, centred at left: 50%,
+  wrapped at half the screen: the 22-word summary in six lines, 195 x 138 px, over the middle of the screen for 7.8 s.
+  phone.css gives it `width: max-content` (the existing `max-width: 92%` holds it inside the screen): three lines, 359 x
+  79 px, 16 px each side; "Saved." stays 77 px wide. `phone-sims` checks the width (fails on the fixer's phone.css:
+  195 px). Light and dark, Home and the trade screen (where it sits above the trade bar) looked at.
+- phonehist-5 (F3): fixed. Curry on 2016-17 opening day: "2016–17 here, so far | No games yet this season" above his real
+  line; a player on a team with no games all season (during the playoffs) and a free agent with none read the same;
+  past seasons keep "Did not play in this league". Old code: the history-real checks fail.
+- phonehist-6 (F3): fixed. Career tables: a 2005 league, Kidd NJ 2001-04 and PHO, Payton SEA 1990-91 to 2002-03, Gasol
+  MEM; a 1990 league, McDaniel and Ellis SEA in the 1980s; a 2026 league, Durant SEA 2007-08 and OKC after, Paul NOL and
+  SA (data.json's own abbreviations for the Hornets/Pelicans and the Spurs, as on every other screen). Old code: the
+  career-table checks cannot pass (`esc(x[1])`); history-real stops at the first `realAb` call.
+- phonehist-7 (P2): fixed. A fresh invented-player league's review: "10 players retired." Old code: "45 other players
+  retired." in history-review.
+- phonehist-8 (P2): fixed. Saves from old/v20, old/v21 and main (114f30a, no snapshots): Seattle wins 2007-08, moves to
+  OKC; the review reads "Champions Seattle SuperSonics" with a green SEA badge, light and dark. A 1990 league's review
+  shows its own champion and the real Pistons-Blazers Finals.
+- phonehist-9 (F3 + C13): fixed (in history.js, which is fine: it removes the duplicate without touching ai-stories.js,
+  and the real result shows in every state: F3's block while hist.json or the season snapshot is still being read, C13's
+  line once it is drawn). Right after a page load the F3 block shows for about 20 ms, until the season snapshot is read,
+  then gives way: measured 1998 and 1999 sheets, 16-25 ms. `stRealItems` costs about 1 ms a call, now twice a draw of
+  that sheet. A 1990 league's and the main save's sheets name the real Finals once.
+  The fixer's two new checks were flaky (0d3233a): they counted the real matchup anywhere on the sheet, and when this
+  league's own Finals repeat the real ones (the Bulls over the Jazz: 2 leagues in 21, then 2 in 49), C13's "Here:"
+  line names it too. The first full regression after the fix failed history-real twice that way (and history-review
+  once, passed on retry). They count it without the "Here:" lines now: 1 in those repeat leagues, still 2 on the code
+  before the fix.
+- history-playoffs (F8, not a finding; it failed once in a group run and once in six runs alone): season two's opponent
+  could be the playoff rival the test gives 2014 and 2015 meetings ("the fourth year running" instead of "second"), and
+  +8 overall did not always get a team whose stars had left in the offseason into the playoffs (28-54, 1 run in 12). The
+  test clears earlier meetings with that opponent and raises ratings by 20 (0d3233a); ten runs in a row passed.
+- No check was weakened: the season-sheet checks that used to look for "In real life" now count the real Finals (once)
+  and still check F3's block word for word in the state where it shows; history-review still checks the review's "In
+  real life" block.
+- Seen in passing, not this group's code (for the merge): in a save from before season snapshots, C13's "The season"
+  line names this league's champion by today's name ("Here: Oklahoma City Thunder beat Boston Celtics" for Seattle's
+  2007-08 title; stRealItems uses `stFull(c.tid)`), while the review now says Seattle SuperSonics. C10's compare facts
+  (ai-advisors.js `AD_cmpP`, `realRows(p).slice(-5)`) send hist.json's franchise codes as the team, like C12's career
+  facts; `realAb(x[0], x[1])` fixes both.
+
+### Re-check: commits, checks, what the merge must watch
+
+- Commits: 23a4f93 (run.sh: a save made with errors fails; printf), 4598810 (phone-sims: the gone offer), d9acb43 (the
+  message uses the screen's width), 0d3233a (history-real, history-review and history-playoffs: no failure when a
+  league repeats real life), and these notes.
+- Full regression (`PORT=3800 JOBS=2 RETRY=1`): 97 of 97 passed in 7.3 min, none on a retry (the run before 0d3233a:
+  history-real failed twice, history-review once, as above). Old saves `ONLY=mig,t26,t27`: 3 of 3;
+  `node tests/mig.mjs 3821` (v21): ERRORS []. `sh tests/jsc/run.sh`: all passed (also seasons from 1990 and 2026, and
+  `run.sh old` under `bash --posix`).
+- 390x844 screenshots looked at (light and dark): the stop sheet and the trade screen Review the offer opens, the gone
+  offer's line on Home, the 22-word message on Home and over the trade bar, Curry's opening-day table, Chris Paul's
+  career table in a 2026 league, the 2007-08 review from v21 and main saves (Seattle SuperSonics, SEA badge), the main
+  save's season sheet, a 1990 league's review, an invented league's "10 players retired.".
+- Shared lines for the merge (unchanged by the re-check): app.js `toastMs` + `toast()`; `REAL_FR`, `realFr`, `realAb`
+  after `realRows`; the career table's real team cell `esc(realAb(x[0], x[1]))`. history.js reads
+  `window.STORIES.stRealItems` (ai-stories.js) to know whether C13's lines are on the season sheet: if that name or its
+  "null / undefined / object" answers change, the real Finals shows twice again (never zero: it is in a try/catch and
+  falls back to showing F3's block). fix-engine also edits vSheet in app.js, 30 lines below the career-table line: no
+  overlap. fix-aiplumb's ai-stories.js hunk at `stCareerFacts` sits next to C12's `t: x[1]` (the place for
+  `realAb(x[0], x[1])`).

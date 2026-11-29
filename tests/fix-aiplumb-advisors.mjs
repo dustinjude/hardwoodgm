@@ -115,5 +115,20 @@ if (!look.err) check(!fcs(look.prime) && !fcs(look.ideal) && !look.ideal.prices,
 if (!look.err) check(fcs(look.center) && look.guard.look.some((l) => /\(guards\)/.test(l)) && look.wing.look.some((l) => /\(forwards\)/.test(l)) && !look.points.look.some((l) => /\(guards\)/.test(l)), "whole words still find the position asked about (center, point guard, wings; 'points' is no position)", JSON.stringify([look.center.look, look.guard.look, look.wing.look, look.points.look]));
 if (!look.err) check(look.trade.prices && fcs(look.trade) && look.get.prices, "trade words and plurals still start trade lookups ('trade', 'rebounder', 'get')", JSON.stringify([look.trade.look, look.get.look]));
 
+// ---------- aiplumb-13: contract talks in the playoffs and the draft ----------
+const talk = await safe(() => {
+	const H = window.HG, G = H.G, AD = H.AD; H.UI.sheet = null; H.playDays(999);
+	let n = 0; while (G.po && G.po.pin && n++ < 10) H.playPlayoffs("day");
+	const p = G.players.filter((x) => x.tid === -1 && x.ask != null && AD.AD_tkRule(x, false) > 0).sort((a, b) => b.ovr - a.ovr)[0];
+	if (!p) { const q = G.players.filter((x) => x.tid === -1 && x.ask != null).sort((a, b) => b.ovr - a.ovr)[0]; return { none: true, q: q && q.n }; }
+	for (let i = 0; i < 3; i++) AD.AD_tkOffer(p, 1.5, p.askY, false);
+	const off = !!(AD.AD_tkTalk(p) && AD.AD_tkTalk(p).x), day = AD.AD_tkDay();
+	H.playPlayoffs("day");
+	return { id: p.id, phase: G.phase, off, day, day2: AD.AD_tkDay(), reopened: !AD.AD_tkTalk(p) };
+});
+check(!talk.none && talk.off && talk.phase === "playoffs" && talk.day !== talk.day2 && talk.reopened, "talks that are off in the playoffs reopen the next playoff day", JSON.stringify(talk));
+const draft = await safe(() => { const H = window.HG, G = H.G, AD = H.AD; H.playPlayoffs("all"); return { phase: G.phase, until: AD.AD_tkUntil(), span: AD.AD_tkSpan(), day: AD.AD_tkDay() }; });
+check(draft.phase === "draft" && draft.until === "the draft is over" && draft.span === "during the draft", "in the draft, talks last until the draft is over, and say so", JSON.stringify(draft));
+
 await browser.close();
 console.log("ERRORS", JSON.stringify(errors));

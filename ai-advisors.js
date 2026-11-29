@@ -1398,7 +1398,11 @@ function AD_tkMigrate(g) {
 	}
 }
 MIGRATIONS.push(AD_tkMigrate);
-const AD_tkDay = () => `${G.season}:${G.phase}:${G.phase === "fa" ? G.faDay || 0 : G.phase === "regular" ? G.day : 0}`;
+// Talks last a day: a day of the season, of the playoffs (G.po.pd) or of free agency. The draft and re-signing have no
+// days, so there they last until that step is over (AD_tkSpan / AD_tkUntil say so).
+const AD_tkDay = () => `${G.season}:${G.phase}:${G.phase === "fa" ? G.faDay || 0 : G.phase === "regular" ? G.day : G.phase === "playoffs" ? (G.po && G.po.pd) || 0 : 0}`;
+const AD_tkSpan = () => (G.phase === "resign" ? "while you re-sign" : G.phase === "draft" ? "during the draft" : "today");
+const AD_tkUntil = () => (G.phase === "resign" ? "you finish re-signing" : G.phase === "draft" ? "the draft is over" : "tomorrow");
 const AD_tkTalk = (p) => (p.talk && p.talk.k === AD_tkDay() ? p.talk : null);
 // A number from 0 to 1 fixed by the league, the player and the season: where his lowest price sits in the range.
 function AD_tkFrac(p) { let h = 2166136261; for (const ch of `${G.id}|${p.id}|${G.season}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return (h % 1000) / 999; }
@@ -1448,7 +1452,7 @@ function AD_tkLine(p, t) {
 	const l = t && t.log.length ? t.log[t.log.length - 1] : null; if (!l) return "";
 	const yrs = (y) => `${y} year${y > 1 ? "s" : ""}`;
 	if (l[2] === "yes") return `He'll take ${money(l[0])} a year for ${yrs(l[1])}.`;
-	if (l[2] === "off") return `No. Talks are off until ${G.phase === "resign" ? "you finish re-signing" : "tomorrow"}. You can still sign him at his price.`;
+	if (l[2] === "off") return `No. Talks are off until ${AD_tkUntil()}. You can still sign him at his price.`;
 	return `His agent counters at ${money(l[3])} a year for ${yrs(l[1])}.`;
 }
 function AD_tkFacts(key, base, p) {
@@ -1515,10 +1519,10 @@ addSlot("deal-box", (p, re) => {
 	return `<div class="adv adtk"><h3 class="adtkh">Make an offer</h3>
 	${t && t.ok ? "" : `<div class="chips">${lines.join("")}</div>
 	<div class="adtkrow">${step(-.5, "−0.5")}${step(-.1, "−0.1")}<span class="adtkamt"><strong>${money(x.s)}</strong><span class="sub">a year · ${money(x.s * x.y)} in all</span></span>${step(.1, "+0.1")}${step(.5, "+0.5")}</div>
-	<p class="note">His price for ${x.y} year${x.y > 1 ? "s" : ""}: ${money(a)}. ${done ? "" : `${left} offer${left === 1 ? "" : "s"} left today.`}</p>
+	<p class="note">His price for ${x.y} year${x.y > 1 ? "s" : ""}: ${money(a)}. ${done ? "" : `${left} offer${left === 1 ? "" : "s"} left ${AD_tkSpan()}.`}</p>
 	${done ? "" : `<button class="btn go" data-a="adtksend" data-id="${p.id}" data-re="${r1}">Send offer: ${money(x.s)} for ${x.y} yr${x.y > 1 ? "s" : ""}</button>`}`}
 	${line ? `<p class="${t.ok ? "good" : t.x ? "bad" : ""} adtkans"><strong>${esc(line)}</strong></p>` : ""}
-	${t && t.ok ? (AD_tkCan(p, t.ok.s, t.ok.y, !!re) ? `<button class="btn go" data-a="adtksign" data-id="${p.id}" data-re="${r1}">${re ? "Re-sign" : "Sign"} him: ${money(t.ok.s)} a year through ${seasonName(capYear() + t.ok.y - 1)}</button>${re ? "" : AD_note("The deal holds until the end of today. Tomorrow the talks start over at his price then.")}` : AD_note(esc(AD_tkStop(p, t.ok.s, !!re)) || (re ? "The hard cap leaves no room for this deal." : "You can't fit him at that salary today: clear room or a roster spot first."))) : ""}
+	${t && t.ok ? (AD_tkCan(p, t.ok.s, t.ok.y, !!re) ? `<button class="btn go" data-a="adtksign" data-id="${p.id}" data-re="${r1}">${re ? "Re-sign" : "Sign"} him: ${money(t.ok.s)} a year through ${seasonName(capYear() + t.ok.y - 1)}</button>${re ? "" : AD_note(G.phase === "draft" ? "The deal holds until the draft is over. Then the talks start over at his price then." : "The deal holds until the end of today. Tomorrow the talks start over at his price then.")}` : AD_note(esc(AD_tkStop(p, t.ok.s, !!re)) || (re ? "The hard cap leaves no room for this deal." : "You can't fit him at that salary today: clear room or a roster spot first."))) : ""}
 	${roundKey ? aiBox(roundKey, { btn: "Hear his agent on your offer", about: "", wait: "Calling his agent…", by: "Claude speaking as his agent. The answer in bold is the game's.", show: AD_tkShowAgent(roundKey, p, !!re) }) : ""}
 	${done ? "" : `<p class="note"><button class="linkbtn" data-a="adtkmore" data-id="${p.id}">${AD_TK.more === p.id ? "Hide the other ways" : "More ways to make an offer"}</button></p>${AD_TK.more !== p.id ? "" : `<div class="adtkmore">
 	${aiBox(adviceKey, { btn: "What should I offer?", about: "His agent suggests a next offer. The game decides the answer.", wait: "Calling his agent…", by: "Claude speaking as his agent; the game checks any number before it goes in your offer.", show: AD_tkShowAgent(adviceKey, p, !!re) })}
@@ -1856,7 +1860,7 @@ addSlot("ask-box", () => {
 });
 
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_ages, AD_evWords, AD_events, AD_EV, AD_jobWhen, AD_safeReviews, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_ages, AD_evWords, AD_events, AD_EV, AD_jobWhen, AD_safeReviews, AD_tkUntil, AD_tkSpan, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
 	AD_DB, AD_dbOn, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
 	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds,
 	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan,

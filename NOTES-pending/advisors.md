@@ -508,8 +508,9 @@ made independent of the random parts of a new league (which goal has offers, the
   lower than his price less the rule's whole share, so one low offer never lands the counter on the floor), rounded
   up, never under the floor
   ("His agent counters at $X a year for N years", the stepper fills with it); the third offer below the floor: "No.
-  Talks are off until tomorrow. You can still sign him at his price" (until you finish re-signing, while re-signing).
-  Three offers a day (free-agency day, season day, or the whole re-signing phase).
+  Talks are off until tomorrow. You can still sign him at his price" (until you finish re-signing, while re-signing;
+  until the draft is over, in the draft). Three offers a day (free-agency day, season day, playoff day, or the whole
+  re-signing phase or draft; verify-aiplumb: the playoffs used to count as one long day).
 - Accepted: "Sign him: $X a year through 2017–18" (`adtksign`): checks again that he is still available and that you
   can pay that salary today (`AD_tkCan`: yes whenever `canSignAt` / `canResignAt` say yes at his full price for that
   length, since every rule only gets easier as the salary drops; otherwise the same rules at the agreed salary, with

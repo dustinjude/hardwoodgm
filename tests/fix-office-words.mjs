@@ -20,7 +20,7 @@ const review = (list) => ev((list) => {
 	H.simDraft(false); if (G.phase === "resign") H.finishResign();
 	const mine = () => G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr), fas = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr);
 	while (mine().length > 15) { const p = mine()[0]; p.tid = -1; setAsk(p); } while (mine().length < 13) { const p = fas.shift(); p.tid = G.userTid; p.sal = 1; p.exp = G.season + 1; delete p.ask; delete p.askY; }
-	H.startSeason(); H.UI.sheet = null; H.UI.tab = "more"; H.render();
+	H.startSeason(); H.UI.sheet = null; H.UI.tab = "more"; H.UI.more = "owner"; H.render();
 	const last = [...document.querySelectorAll("p.note")].map((p) => p.innerText).find((t) => /^Last season \(2015–16\):/.test(t)) || "";
 	return { line, rev, last, phase: H.G.phase, fired: !!G.fired };
 }, list);

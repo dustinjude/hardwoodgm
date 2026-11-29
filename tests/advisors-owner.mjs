@@ -12,10 +12,13 @@ const ctl = await stubClaude(page, (c) => (c.kind === "owner" ? { stream: `You'v
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 const tap = async (sel) => { const ok = await page.evaluate((s) => { const e = document.querySelector(s); if (!e) return false; e.click(); return true; }, sel); await sleep(500); return ok; };
 const sect = () => page.evaluate(() => { const s = [...document.querySelectorAll("section.adv")].find((x) => /meet the owner/i.test(x.innerText)); return s ? s.innerText : null; });
-await page.evaluate(() => { const HG = window.HG; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.playDays(20); HG.UI.tab = "more"; HG.render(); });
-const placed = await page.evaluate(() => { const s = [...document.querySelectorAll("section.adv")].find((x) => /meet the owner/i.test(x.innerText)), o = [...document.querySelectorAll("main h2")].find((h) => /^the owner/i.test(h.innerText)); return !!s && !!o && !!(s.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING); });
-console.log("box right above the owner's section:", placed);
-if (!placed) fail("owner box not above the owner section");
+await page.evaluate(() => { const HG = window.HG; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.playDays(20); HG.UI.tab = "more"; HG.UI.more = "owner"; HG.render(); });
+// Office › Owner: the owner's own section (the game's scores and goals) first, the meeting right under it.
+const placed = await page.evaluate(() => { const s = [...document.querySelectorAll("section.adv")].find((x) => /meet the owner/i.test(x.innerText)), o = [...document.querySelectorAll("main h2")].find((h) => /^the owner/i.test(h.innerText)), os = o && o.closest("section"); return !!s && !!os && os.nextElementSibling === s && document.querySelector('main > .subnav .chip[aria-pressed="true"]').dataset.k === "owner"; });
+console.log("box right under the owner's section, on Office › Owner:", placed);
+if (!placed) fail("owner box not right under the owner section on Office › Owner");
+const elsewhere = await page.evaluate(() => { const H = window.HG, out = []; for (const [k] of H.MORE) { if (k === "owner") continue; H.UI.more = k; H.render(); if ([...document.querySelectorAll("section.adv")].some((x) => /meet the owner/i.test(x.innerText))) out.push(k); } H.UI.more = "owner"; H.render(); return out; });
+if (elsewhere.length) fail("the owner box also shows on " + elsewhere.join(", "));
 const owner0 = await page.evaluate(() => JSON.stringify(window.HG.G.owner));
 // a check-in during the season
 if (!(await tap('[data-a="ai"][data-k^="owner:"]'))) fail("no meet button");

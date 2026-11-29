@@ -14,7 +14,7 @@ await tap('[data-a="team"][data-tid="3"]'); console.log("summary:", await page.e
 await tap('[data-a="start"]'); console.log("started:", await state());
 await page.evaluate(() => window.HG.playDays(10)); await page.evaluate(() => { window.HG.UI.tab = "home"; window.HG.render(); });
 console.log("home leagues box:", await page.evaluate(() => { const s = [...document.querySelectorAll("main section")].find((x) => /^Leagues/i.test(x.querySelector("h2")?.innerText || "")); return s ? s.innerText.replace(/\s+/g, " ").slice(0, 200) : null; }));
-await page.evaluate(() => { window.HG.UI.tab = "more"; window.HG.render(); }); console.log("office first section:", await page.evaluate(() => document.querySelector("main section h2").innerText));
+await page.evaluate(() => { window.HG.UI.tab = "more"; window.HG.UI.more = "leagues"; window.HG.render(); }); console.log("office › leagues first section:", await page.evaluate(() => document.querySelector("main section h2").innerText));
 // start a new league from Office
 const first = await state(); await tap('main [data-a="newleague"]'); console.log("new league screen:", await heads()); await page.screenshot({ path: "tests/shots/t23-new.png" });
 console.log("back button:", await page.evaluate(() => [...document.querySelectorAll('main [data-a="openleague"]')].map((b) => b.innerText).join(" / ")));

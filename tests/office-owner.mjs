@@ -32,14 +32,14 @@ check(g.tax.includes("tax"), "a team near the tax line is asked to stay under it
 const h = await page.evaluate(() => {
 	const H = window.HG, G = H.G; H.playDays(20); H.UI.tab = "home"; H.UI.sheet = null; H.render();
 	const card = document.querySelector(".of-goals"), txt = card ? card.textContent : "";
-	H.UI.tab = "more"; H.render(); const sec = [...document.querySelectorAll("main section")].find((x) => /The owner/.test(x.textContent));
+	H.UI.tab = "more"; H.UI.more = "owner"; H.render(); const sec = [...document.querySelectorAll("main section")].find((x) => /The owner/.test(x.textContent));
 	return { txt, office: sec ? sec.textContent : "", labels: G.owner.goals.list.map((x) => goalLabel(x)) };
 });
 check(/The owner's goals/.test(h.txt) && h.labels.every((l) => h.txt.includes(l)) && /on pace for \d+ wins/.test(h.txt) && /(On track|Behind)/.test(h.txt), "Home shows the goals with progress", h.txt.slice(0, 200));
 check(/judges you on four things/.test(h.office) && /Goals for 2015–16/.test(h.office) && /Each goal met lifts the owner's mood by 0.4/.test(h.office) && /Mood now: (0|[+−][\d.]+);/.test(h.office), "Office shows the goals, the fourth bar and the mood number", h.office.slice(0, 160));
 await page.evaluate(() => { window.HG.UI.tab = "home"; window.HG.render(); window.scrollTo(0, 0); });
 await shot(page, "owner-home", "The owner's goals");
-await page.evaluate(() => { window.HG.UI.tab = "more"; window.HG.render(); });
+await page.evaluate(() => { window.HG.UI.tab = "more"; window.HG.UI.more = "owner"; window.HG.render(); });
 await shot(page, "owner-office", "The owner");
 
 // ---------- the review at the end of the season ----------
@@ -57,8 +57,10 @@ check(r.row.foy && r.news.some((t) => /the league's Front Office of the Year: /.
 // ---------- your career ----------
 const c = await page.evaluate(() => {
 	const H = window.HG, G = H.G; G.history.push({ s: G.season - 1, champ: "X", mvp: "", rec: "40–42", res: "Missed the playoffs" });
-	H.UI.tab = "more"; H.render(); const sec = document.querySelector(".of-career");
-	return { txt: sec ? sec.textContent : "", rows: sec ? sec.querySelectorAll(".list > div").length : 0, offTxt: [...document.querySelectorAll("main section")].map((x) => x.textContent).find((t) => /The owner/.test(t)) || "" };
+	// The career is on Office › Career, the owner's section on Office › Owner.
+	H.UI.tab = "more"; H.UI.more = "career"; H.render(); const sec = document.querySelector(".of-career"), txt = sec ? sec.textContent : "", rows = sec ? sec.querySelectorAll(".list > div").length : 0;
+	H.UI.more = "owner"; H.render();
+	return { txt, rows, offTxt: [...document.querySelectorAll("main section")].map((x) => x.textContent).find((t) => /The owner/.test(t)) || "" };
 });
 check(/Your career/.test(c.txt) && c.rows === 2 && new RegExp(`2015–16 · ${r.ab}`).test(c.txt) && /goals \d of \d/.test(c.txt), "Office lists each season with team, record, result and goals", c.txt.slice(0, 220));
 check(/2014–15 · –/.test(c.txt) && /seasons from before this league kept track of your team/.test(c.txt), "a season from before shows – for the team");
@@ -94,7 +96,10 @@ const iso = await page.evaluate(() => {
 	H.takeJob(G.userTid); G.owner.goals = { s: G.season, tid: G.userTid, rank: 10, list: [{ k: "po" }, { k: "wins", n: 25 }] };
 	GOALS.po.met = boom; GOALS.wins.met = boom; window.foyAward = boom; window.chalReview = boom; window.ofOwnerBody = boom;
 	H.playDays(999); H.playPlayoffs("all"); const out = { phase: G.phase, row: G.history[0].s === G.season && G.history[0].uab };
-	H.UI.sheet = null; G.fired = false; H.UI.tab = "more"; H.render(); out.office = !!document.querySelector('[data-a="settings"]');
+	// With the owner's section throwing, Office › Owner still draws its page chips and the section after it, and the
+	// other pages are untouched (League settings on Office › Settings).
+	H.UI.sheet = null; G.fired = false; H.UI.tab = "more"; H.UI.more = "owner"; H.render(); out.office = document.querySelectorAll("main > .subnav .chip").length === H.MORE.length && [...document.querySelectorAll("main > section h2")].some((h) => /Meet the owner/i.test(h.textContent));
+	H.UI.more = "settings"; H.render(); out.office = out.office && !!document.querySelector('main [data-a="settings"]'); H.UI.more = "owner";
 	[GOALS.po.met, GOALS.wins.met, window.foyAward, window.chalReview, window.ofOwnerBody] = keep; H.render(); out.back = /The owner/.test(document.querySelector("main").textContent);
 	return out;
 });
@@ -112,7 +117,8 @@ for (const [url, label] of [[OLD21, "v21"], [OLD20, "v20"]]) {
 	await pg.evaluate((sv) => { localStorage.clear(); localStorage.setItem("hardwoodgm1", sv); }, sv.sv); await pg.reload({ waitUntil: "networkidle2" }); await sleep(400);
 	const x = await pg.evaluate(() => {
 		const H = window.HG, G = H.G, season0 = G.season; H.UI.tab = "home"; H.render(); const card = !!document.querySelector(".of-goals");
-		H.UI.tab = "more"; H.render(); const own = [...document.querySelectorAll("main section")].map((s) => s.textContent).find((t) => /The owner/.test(t)) || "", car = (document.querySelector(".of-career") || {}).textContent || "";
+		H.UI.tab = "more"; H.UI.more = "career"; H.render(); const car = (document.querySelector(".of-career") || {}).textContent || "";
+		H.UI.more = "owner"; H.render(); const own = [...document.querySelectorAll("main section")].map((s) => s.textContent).find((t) => /The owner/.test(t)) || "";
 		H.playDays(999); H.playPlayoffs("all"); const row = G.history[0];
 		return { season0, season: G.season, card, own, car, goals: G.owner.goals || null, row: { ut: row.ut, goals: row.goals || null }, tid: G.userTid };
 	});

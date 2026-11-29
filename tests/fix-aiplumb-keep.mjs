@@ -40,7 +40,7 @@ await ev(() => { for (const pre of ["radio:", "film:"]) document.querySelector(`
 await sleep(300);
 
 // ---------- the mailbag in the Office (week 3), kept ----------
-await ev(() => { const H = window.HG; H.UI.sheet = null; H.playDays(15 - H.G.day); H.UI.tab = "more"; H.render(); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.playDays(15 - H.G.day); H.UI.tab = "more"; H.UI.more = "money"; H.render(); });
 await settle(page);
 await ev(() => document.querySelector('[data-a="ai"][data-k^="mailbag:"]').click());
 check(await until(() => !!document.querySelector('[data-a="stkeep"][data-k^="mailbag:"]')), "the mailbag arrives with a Keep button");

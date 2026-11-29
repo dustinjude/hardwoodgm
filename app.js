@@ -1637,9 +1637,9 @@ function tradeView() {
 	const o = team(UI.tradeTid), c = tradeCheck();
 	const pks = (tid, sel, side) => `<div class="list">${tradablePicks(tid).map((k) => `<label><span><input type="checkbox" id="k${side}${pkKey(k)}" data-a="tpick" data-side="${side}" data-k="${pkKey(k)}" ${sel.includes(pkKey(k)) ? "checked" : ""}> <b>${esc(pkLabel(k))}</b>${pkProj(k) ? `<span class="sub">${esc(pkProj(k))}</span>` : ""}</span></label>`).join("")}</div>`;
 	const pick = (ps, sel, side) => `<div class="list">${ps.map((p) => { const up = expiring(p); return `<label class="${up ? "of-off" : ""}"><span><input type="checkbox" id="t${side}${p.id}" data-a="tsel" data-side="${side}" data-id="${p.id}" ${sel.includes(p.id) && !up ? "checked" : ""} ${up ? "disabled" : ""}> <b>${esc(p.n)}</b> <span class="sub">${up ? "His contract is up. Re-sign him first or let him go." : `${esc(p.pos)} · ${age(p) + (off() ? 1 : 0)} · ${money(p.sal)} to ${p.exp}${p.ext ? `, then ${money(p.ext.sal)} to ${p.ext.exp}` : ""}`}</span></span><span class="ovr">${p.ovr}</span></label>`; }).join("")}</div>`;
-	if (tradeShut()) return slot("trade-top", o.tid) + `<section><h2 class="d">Trade</h2><p class="mute">${G.phase === "playoffs" ? "Trading reopens after the playoffs." : "The trade deadline has passed. Trading reopens after the playoffs."}</p></section>` + slot("trade-bottom", o.tid);
+	if (tradeShut()) return toolRow(slot("trade-top", o.tid)) + `<section><h2 class="d">Trade</h2><p class="mute">${G.phase === "playoffs" ? "Trading reopens after the playoffs." : "The trade deadline has passed. Trading reopens after the playoffs."}</p></section>` + slot("trade-bottom", o.tid);
 	const block = UI.block ? `<div class="list">${UI.block.map((x, i) => `<div><span><b>${esc(team(x.tid).name)}</b> would give <span class="sub">${esc(offerText(x, 0))}</span></span><button class="btn" data-a="blockpick" data-i="${i}">Review</button></div>`).join("") || '<div class="mute">Nobody is offering anything for that.</div>'}</div>` : "";
-	return slot("trade-top", o.tid) + `<section><h2 class="d">Trade</h2><div class="row"><label for="tradeteam" class="note">With</label><select id="tradeteam" data-a="tradeteam">${G.teams.filter((t) => t.tid !== G.userTid).map((t) => `<option value="${t.tid}" ${t.tid === o.tid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select></div>${slot("trade-team", o.tid)}<p class="${c.ok ? "good" : "note"}"><b>${esc(c.msg)}</b></p>${slot("trade-verdict", o.tid, c)}${tradeTalkHtml()}<div class="row"><button class="btn go" data-a="trade" ${c.ok ? "" : "disabled"}>Make this trade</button>${c.ok ? "" : '<button class="btn alt" data-a="whatwould">What would it take?</button>'}<button class="btn alt" data-a="shop" ${UI.tradeA.length + UI.tradePA.length ? "" : "disabled"}>Shop what I send to every team</button>${G.god && !c.ok ? '<button class="btn alt" data-a="forcetrade">Force this trade</button>' : ""}</div>${block}<h2 class="d">You send</h2>${pick(sortRoster(G.userTid), UI.tradeA, "A")}${pks(G.userTid, UI.tradePA, "A")}<h2 class="d">${esc(o.name)} send</h2>${pick(sortRoster(o.tid), UI.tradeB, "B")}${pks(o.tid, UI.tradePB, "B")}${slot("trade-bar", o.tid, c)}</section>` + slot("trade-bottom", o.tid);
+	return toolRow(slot("trade-top", o.tid)) + `<section><h2 class="d">Trade</h2><div class="row"><label for="tradeteam" class="note">With</label><select id="tradeteam" data-a="tradeteam">${G.teams.filter((t) => t.tid !== G.userTid).map((t) => `<option value="${t.tid}" ${t.tid === o.tid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select></div>${slot("trade-team", o.tid)}<p class="${c.ok ? "good" : "note"}"><b>${esc(c.msg)}</b></p>${slot("trade-verdict", o.tid, c)}${tradeTalkHtml()}<div class="row"><button class="btn go" data-a="trade" ${c.ok ? "" : "disabled"}>Make this trade</button>${c.ok ? "" : '<button class="btn alt" data-a="whatwould">What would it take?</button>'}<button class="btn alt" data-a="shop" ${UI.tradeA.length + UI.tradePA.length ? "" : "disabled"}>Shop what I send to every team</button>${G.god && !c.ok ? '<button class="btn alt" data-a="forcetrade">Force this trade</button>' : ""}</div>${block}<h2 class="d">You send</h2>${pick(sortRoster(G.userTid), UI.tradeA, "A")}${pks(G.userTid, UI.tradePA, "A")}<h2 class="d">${esc(o.name)} send</h2>${pick(sortRoster(o.tid), UI.tradeB, "B")}${pks(o.tid, UI.tradePB, "B")}${slot("trade-bar", o.tid, c)}</section>` + slot("trade-bottom", o.tid);
 }
 // Computer teams deal with each other: a team chasing a title takes a veteran (27 or older, 74+, one of the seller's
 // two best) from a team building for later, for
@@ -1799,7 +1799,7 @@ function ownerReview() {
 // skipped, as for feature files (goals, the award and the challenge never stop a season from ending).
 function ofSafe(where, f, d = "") { try { return f(); } catch (e) { featureFailed(where, e); return d; } }
 // The owner on the Office tab: mood, the four things judged, this season's goals with progress and last season's review.
-// Slots owner-top / owner-bottom (front office features: challenge, GM career).
+// Slots owner-top / owner-bottom (front office features: the challenge; the GM career is on Office › Career, slot office-career).
 function ownerHtml() { return ofSafe("owner", ofOwnerBody); }
 function ofOwnerBody() {
 	const o = G.owner, tot = ownerTot(o) + (chalOn("thrift") ? o.m : 0), bar = (l, v) => `<div class="rt"><span>${l}</span><div class="bar"><i style="width:${Math.round(clamp((v + 3) / 6, 0, 1) * 100)}%"></i></div><b>${v > .5 ? "+" : v < -.5 ? "−" : "="}</b></div>`, grace = ownerGrace();
@@ -1899,13 +1899,15 @@ function autoPlay(n) {
 	step();
 }
 ACTS.autostop = () => { if (UI.autoN) { UI.autoN.stop = true; toast("Auto-play will stop after this season."); } return false; };
-// While auto-play runs, the Leagues box (top of Office, where the screen lands after each season) says how far it is
-// and offers the Stop button; opening another league from there stops auto-play first.
-addSlot("leagues-box", () => {
+// While auto-play runs, the Leagues box (Home and Office › Leagues) and Office › Auto-play (where it was started, and
+// where the screen lands after each season) say how far it is and offer the Stop button; opening another league from
+// there stops auto-play first.
+const autoLine = () => {
 	const a = UI.autoN; if (!a || !G || a.id !== G.id) return "";
 	const now = Math.min(a.i + 1, a.n);
 	return `<div class="note" style="margin-top:12px"><b>${a.stop ? `Auto-play stops after this season (${a.i} of ${a.n} played).` : `Auto-playing season ${now} of ${a.n} in this league.`}</b> Opening another league stops auto-play first; nothing is played there.</div>${a.stop ? "" : '<button class="btn alt" data-a="autostop">Stop after this season</button>'}`;
-});
+};
+addSlot("leagues-box", autoLine); addSlot("office-auto", autoLine);
 
 /* ---------- play-by-play ---------- */
 // Your game is simulated first; the feed is then written from its box score, so the two always agree.
@@ -2657,12 +2659,12 @@ function vLeague() {
 	let body = "";
 	if (UI.league === "standings") body = [0, 1].map((cid) => { const st = standings(cid); if (!st.length) return ""; const lead = st[0], cut = poCut(st.length); return `<section><h2 class="d">${cid ? "Western" : "Eastern"} conference</h2><div class="scroll"><table><tr><th>Team</th><th>W</th><th>L</th><th>Pct</th><th>GB</th><th>Diff</th></tr>${st.map((t, i) => `<tr data-a="viewteam" data-tid="${t.tid}" class="${t.tid === G.userTid ? "me" : ""} ${i === cut.top - 1 && i < st.length - 1 ? "cut" : i === cut.pi - 1 && i < st.length - 1 ? "picut" : ""}"><td>${tname(t)}</td><td>${t.w}</td><td>${t.l}</td><td>${pct(t).toFixed(3).slice(1)}</td><td>${i ? f1(((lead.w - t.w) + (t.l - lead.l)) / 2) : "–"}</td><td>${t.w + t.l ? ((t.pf - t.pa) / (t.w + t.l) >= 0 ? "+" : "") + f1((t.pf - t.pa) / (t.w + t.l)) : "–"}</td></tr>`).join("")}</table></div></section>`; }).join("") + (() => { const c = poCut(standings(0).length); return `<p class="note ph-key"><span class="ph-k1"></span> ${c.pi ? `The top ${c.top} in each conference go to the playoffs. <span class="ph-k2"></span> 7th to 10th play in for the last two places.` : `The top ${c.top} in each conference go to the playoffs.`}</p>`; })() + slot("standings-bottom");
 	else if (UI.league === "leaders") {
-		const modeChips = `<div class="chips">${[["stat", "Stats"], ["p36", "Per 36"], ["adv", "Advanced"], ["rat", "Ratings"]].map(([x, l]) => `<button class="chip" aria-pressed="${(UI.pmode || "stat") === x}" data-a="pmode" data-k="${x}">${l}</button>`).join("")}</div>`;
+		const modeChips = `<div class="chips sw" data-sw="pmode">${[["stat", "Stats"], ["p36", "Per 36"], ["adv", "Advanced"], ["rat", "Ratings"]].map(([x, l]) => `<button class="chip" aria-pressed="${(UI.pmode || "stat") === x}" data-a="pmode" data-k="${x}">${l}</button>`).join("")}</div>`;
 		if (UI.pmode === "rat") {
 			const rc = [["Ovr", (p) => p.ovr], ["Pot", (p) => p.pot], ["Age", (p) => age(p) + (off() ? 1 : 0)], ...[["Cre", 0], ["Ins", 7], ["3pt", 8], ["FT", 9], ["Pas", 2], ["Hnd", 10], ["OReb", 11], ["DReb", 12], ["Def", 4], ["Rim", 13], ["Stl", 14], ["Sta", 5]].map(([l, x]) => [l, (p) => p.r[x]])], k = Math.min(UI.rsort || 0, rc.length - 1), pf = UI.pf === "po" ? "all" : UI.pf || "all";
 			const nq = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), q = nq(UI.pq || "").trim();
 			const ps = G.players.filter((p) => (q ? nq(p.n).includes(q) : pf === "mine" ? p.tid === G.userTid : pf === "watch" ? p.w : pf === "rook" ? p.tid >= 0 && p.dy === G.season - 1 : pf === "fa" ? p.tid === -1 : p.tid >= 0)).sort((a, b) => rc[k][1](b) - rc[k][1](a)).slice(0, 60);
-			body = `<section>${modeChips}<div class="chips">${[["all", "Everyone"], ["mine", "My team"], ["watch", "Watch list"], ["rook", "Rookies"], ["fa", "Free agents"]].map(([x, l]) => `<button class="chip" aria-pressed="${pf === x}" data-a="pfilter" data-k="${x}">${l}</button>`).join("")}</div><div class="row"><input type="text" id="psearch" data-a="psearch" value="${esc(UI.pq || "")}" placeholder="Find a player by name" aria-label="Find a player by name" autocomplete="off" enterkeyhint="search">${UI.pq ? '<button class="btn alt" data-a="psearchclear" style="flex:0 0 auto">Clear</button>' : ""}</div><p class="note">${q ? "Everyone whose name matches, free agents and prospects included. " : ""}Tap a column to sort. Creation, inside, three-point shot, free throws, passing, handling, offensive and defensive rebounding, defense, rim protection, steals, stamina.</p><div class="scroll"><table><tr><th>Player</th>${rc.map((c, i) => `<th><button class="thb" data-a="rsort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${ps.map((p, i) => `<tr data-a="player" data-id="${p.id}" class="${p.tid === G.userTid ? "me" : ""}"><td><span class="nm">${i + 1}. ${esc(p.n)}</span><span class="sub">${p.tid >= 0 ? esc(team(p.tid).ab) : p.tid === -1 ? "FA" : "prospect"} · ${esc(p.pos)}</span></td>${rc.map((c, j) => `<td>${j === k ? "<b>" : ""}${c[1](p)}${j === k ? "</b>" : ""}</td>`).join("")}</tr>`).join("") || '<tr><td class="mute">Nobody here yet.</td></tr>'}</table></div></section>`;
+			body = `<section>${modeChips}<div class="chips sw" data-sw="pfilter">${[["all", "Everyone"], ["mine", "My team"], ["watch", "Watch list"], ["rook", "Rookies"], ["fa", "Free agents"]].map(([x, l]) => `<button class="chip" aria-pressed="${pf === x}" data-a="pfilter" data-k="${x}">${l}</button>`).join("")}</div><div class="row"><input type="text" id="psearch" data-a="psearch" value="${esc(UI.pq || "")}" placeholder="Find a player by name" aria-label="Find a player by name" autocomplete="off" enterkeyhint="search">${UI.pq ? '<button class="btn alt" data-a="psearchclear" style="flex:0 0 auto">Clear</button>' : ""}</div><p class="note">${q ? "Everyone whose name matches, free agents and prospects included. " : ""}Tap a column to sort. Creation, inside, three-point shot, free throws, passing, handling, offensive and defensive rebounding, defense, rim protection, steals, stamina.</p><div class="scroll"><table><tr><th>Player</th>${rc.map((c, i) => `<th><button class="thb" data-a="rsort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${ps.map((p, i) => `<tr data-a="player" data-id="${p.id}" class="${p.tid === G.userTid ? "me" : ""}"><td><span class="nm">${i + 1}. ${esc(p.n)}</span><span class="sub">${p.tid >= 0 ? esc(team(p.tid).ab) : p.tid === -1 ? "FA" : "prospect"} · ${esc(p.pos)}</span></td>${rc.map((c, j) => `<td>${j === k ? "<b>" : ""}${c[1](p)}${j === k ? "</b>" : ""}</td>`).join("")}</tr>`).join("") || '<tr><td class="mute">Nobody here yet.</td></tr>'}</table></div></section>`;
 		} else {
 		const po = UI.pf === "po" && G.phase === "playoffs", st = (p) => (po ? p.ps || Z() : off() && p.ls ? p.ls : p.s), mode = UI.pmode === "adv" || UI.pmode === "p36" ? UI.pmode : "stat", A = mode === "adv" ? advCtx(G.players.map(st)) : null, q = (s, v) => (s[1] >= 8 * s[0] ? v : -1);
 		const cols = mode === "adv" ? [["GP", (s) => s[0], 0], ["Min", (s) => s[1] / s[0], 1], ["PER", (s) => q(s, ADV.per(s, A)), 1], ["EWA", (s) => ADV.ewa(s, A), 1, 1], ["TS%", (s) => q(s, ADV.ts(s)), 1], ["eFG%", (s) => q(s, ADV.efg(s)), 1], ["USG%", (s) => q(s, ADV.usg(s, A)), 1], ["AST%", (s) => q(s, ADV.ast(s, A)), 1], ["REB%", (s) => q(s, ADV.reb(s, A)), 1], ["STL%", (s) => q(s, ADV.stl(s, A)), 1], ["BLK%", (s) => q(s, ADV.blk(s, A)), 1], ["TOV%", (s) => q(s, ADV.tov(s)), 1]]
@@ -2670,7 +2672,7 @@ function vLeague() {
 			: [["GP", (s) => s[0], 0], ["Min", (s) => s[1] / s[0], 1], ["Pts", (s) => s[2] / s[0], 1], ["Reb", (s) => s[3] / s[0], 1], ["Ast", (s) => s[4] / s[0], 1], ["Stl", (s) => s[5] / s[0], 1], ["Blk", (s) => s[6] / s[0], 1], ["3PM", (s) => s[7] / s[0], 1], ["TO", (s) => s[14] / s[0], 1], ["+/−", (s) => s[16] / s[0], 1], ["FG%", (s) => (s[9] >= 3 * s[0] ? 100 * s[8] / s[9] : -1), 1], ["3P%", (s) => (s[10] >= s[0] ? 100 * s[7] / s[10] : -1), 1], ["FT%", (s) => (s[12] >= 1.5 * s[0] ? 100 * s[11] / s[12] : -1), 1], ["TS%", (s) => (s[9] >= 3 * s[0] ? 100 * s[2] / (2 * (s[9] + .44 * s[12])) : -1), 1], ["Eff", (s) => (s[2] + s[3] + s[4] + s[5] + s[6] - (s[9] - s[8]) - (s[12] - s[11]) - s[14]) / s[0], 1]];
 
 		const k = Math.min(mode === "stat" ? UI.psort : UI["ps" + mode] != null ? UI["ps" + mode] : 2, cols.length - 1), f = cols[k][1], pf = UI.pf || "all", ps = G.players.filter((p) => p.tid >= 0 && st(p)[0] >= (pf === "all" ? Math.max(1, .6 * (off() ? NG() : team(p.tid).w + team(p.tid).l)) : 1) && (pf === "mine" ? p.tid === G.userTid : pf === "watch" ? p.w : pf === "rook" ? p.dy === G.season - 1 : true)).sort((a, b) => f(st(b)) - f(st(a))).slice(0, 40);
-		body = `<section>${modeChips}<div class="chips">${[["all", "Everyone"], ["mine", "My team"], ["watch", "Watch list"], ["rook", "Rookies"], ...(G.phase === "playoffs" ? [["po", "Playoffs"]] : [])].map(([x, l]) => `<button class="chip" aria-pressed="${pf === x}" data-a="pfilter" data-k="${x}">${l}</button>`).join("")}</div><p class="note">Tap a column to sort.${pf === "all" ? " Players need 60% of their team's games to qualify." : ""} ${mode === "adv" ? "PER rates all-round production per minute, with 15 as league average. EWA estimates wins added over a bench-level player. USG% is the share of team plays a player uses; the others are shares of what was available while he played. Rates need 8 minutes a game." : mode === "p36" ? "What each player produces per 36 minutes on the floor. Needs 8 minutes a game." : "TS% is true shooting; Eff adds up the box score, minus misses and turnovers."}</p><div class="scroll"><table><tr><th>Player</th>${cols.map((c, i) => `<th><button class="thb" data-a="psort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${ps.map((p, i) => `<tr data-a="player" data-id="${p.id}" class="${p.tid === G.userTid ? "me" : ""}"><td><span class="nm">${i + 1}. ${esc(p.n)}</span><span class="sub">${esc(team(p.tid).ab)} · ${esc(p.pos)}</span></td>${cols.map((c, j) => { const v = c[1](st(p)); return `<td>${j === k ? "<b>" : ""}${v < 0 && !c[3] ? "–" : c[2] ? f1(v) : v}${j === k ? "</b>" : ""}</td>`; }).join("")}</tr>`).join("") || '<tr><td class="mute">No games played yet.</td></tr>'}</table></div></section>`;
+		body = `<section>${modeChips}<div class="chips sw" data-sw="pfilter">${[["all", "Everyone"], ["mine", "My team"], ["watch", "Watch list"], ["rook", "Rookies"], ...(G.phase === "playoffs" ? [["po", "Playoffs"]] : [])].map(([x, l]) => `<button class="chip" aria-pressed="${pf === x}" data-a="pfilter" data-k="${x}">${l}</button>`).join("")}</div><p class="note">Tap a column to sort.${pf === "all" ? " Players need 60% of their team's games to qualify." : ""} ${mode === "adv" ? "PER rates all-round production per minute, with 15 as league average. EWA estimates wins added over a bench-level player. USG% is the share of team plays a player uses; the others are shares of what was available while he played. Rates need 8 minutes a game." : mode === "p36" ? "What each player produces per 36 minutes on the floor. Needs 8 minutes a game." : "TS% is true shooting; Eff adds up the box score, minus misses and turnovers."}</p><div class="scroll"><table><tr><th>Player</th>${cols.map((c, i) => `<th><button class="thb" data-a="psort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${ps.map((p, i) => `<tr data-a="player" data-id="${p.id}" class="${p.tid === G.userTid ? "me" : ""}"><td><span class="nm">${i + 1}. ${esc(p.n)}</span><span class="sub">${esc(team(p.tid).ab)} · ${esc(p.pos)}</span></td>${cols.map((c, j) => { const v = c[1](st(p)); return `<td>${j === k ? "<b>" : ""}${v < 0 && !c[3] ? "–" : c[2] ? f1(v) : v}${j === k ? "</b>" : ""}</td>`; }).join("")}</tr>`).join("") || '<tr><td class="mute">No games played yet.</td></tr>'}</table></div></section>`;
 		}
 	}
 	else if (UI.league === "teams") {
@@ -2695,10 +2697,10 @@ function vLeague() {
 	}
 	else if (UI.league === "playoffs") {
 		const po = G.po, row = (x, live) => `<div class="${x.a === G.userTid || x.b === G.userTid ? "me" : ""}"><span>${x.wa >= x.wb ? "<b>" : ""}${tname(team(x.a))}${x.wa >= x.wb ? "</b>" : ""} &nbsp;${x.wa}–${x.wb}&nbsp; ${x.wb > x.wa ? "<b>" : ""}${tname(team(x.b))}${x.wb > x.wa ? "</b>" : ""}</span><span class="mute">${x.wa === (x.n || 4) || x.wb === (x.n || 4) ? "Final" : live ? ((x.n || 4) === 1 ? "One game" : "Best of " + (2 * (x.n || 4) - 1)) : ""}</span></div>`;
-		body = !po ? `<section><h2 class="d">Playoffs</h2><p class="mute">The top ${opt("pot")} teams in each conference qualify once the regular season ends.${opt("pot") === 8 && opt("playin") !== "off" ? (opt("playin") === "on" ? " Seeds seven to ten play in first." : " From 2020-21 on, seeds seven to ten play in first.") : ""} You can change the format in Office, under League settings.</p></section>` : [4, 3, 2, 1].map((r) => { const done = (po.done || []).filter((x) => x.r === r), live = G.phase === "playoffs" && po.round === r ? po.series : []; return done.length + live.length ? `<section><h2 class="d">${ROUND[r]}</h2><div class="list">${(live.length ? live : done).map((x) => row(x, live.length)).join("")}</div></section>` : ""; }).join("") || '<section><h2 class="d">Playoffs</h2><p class="mute">The champion for this season is in the History tab.</p></section>';
+		body = !po ? `<section><h2 class="d">Playoffs</h2><p class="mute">The top ${opt("pot")} teams in each conference qualify once the regular season ends.${opt("pot") === 8 && opt("playin") !== "off" ? (opt("playin") === "on" ? " Seeds seven to ten play in first." : " From 2020-21 on, seeds seven to ten play in first.") : ""} You can change the format in Office › Settings, under League settings.</p></section>` : [4, 3, 2, 1].map((r) => { const done = (po.done || []).filter((x) => x.r === r), live = G.phase === "playoffs" && po.round === r ? po.series : []; return done.length + live.length ? `<section><h2 class="d">${ROUND[r]}</h2><div class="list">${(live.length ? live : done).map((x) => row(x, live.length)).join("")}</div></section>` : ""; }).join("") || '<section><h2 class="d">Playoffs</h2><p class="mute">The champion for this season is in the History tab.</p></section>';
 	}
 	else body = `<section><h2 class="d">Season by season</h2>${G.history.length ? `<div class="scroll"><table><tr><th>Season</th><th>Champion</th><th>You</th><th>MVP</th></tr>${G.history.map((h) => `<tr data-a="hist" data-s="${h.s}"><td>${seasonName(h.s)} ›</td><td>${esc(h.champ)}</td><td>${h.uab ? `<b>${esc(h.uab)}</b> · ` : ""}${esc(h.rec)} · ${esc(h.res)}</td><td>${esc(h.mvp)}</td></tr>`).join("")}</table></div>` : '<p class="mute">Finish a season and it shows up here.</p>'}</section>${G.hof && G.hof.length ? `<section><h2 class="d">Hall of Fame</h2><div class="list">${G.hof.slice(0, 40).map((x) => `<div><span><b>${esc(x.n)}</b> <span class="sub">retired ${x.y} · ${x.gp} games</span></span><span class="mute">${x.pts.toLocaleString()} pts${x.mvp ? " · " + x.mvp + "× MVP" : ""}</span></div>`).join("")}</div></section>` : ""}${vRecords()}`;
-	return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip" aria-pressed="${UI.league === k}" data-a="league" data-k="${k}">${l}</button>`).join("")}</div>${UI.league === "playoffs" && G.po && G.po.pin ? pinTab() : body}${slot("league-bottom", UI.league)}`;
+	return `${subNav("league", UI.league, tabs)}${UI.league === "playoffs" && G.po && G.po.pin ? pinTab() : body}${slot("league-bottom", UI.league)}`;
 }
 function vRecords() {
 	const r = G.rec || { g: [], s: [] }, row = (l, x, u) => (x ? `<div><span>${l}</span><b style="text-align:right">${x[0]}${u} · ${esc(x[1])} <span class="sub">${esc(x[2])}, ${seasonName(x[3])}</span></b></div>` : "");
@@ -2731,7 +2733,7 @@ function vMoves() {
 	else if (UI.moves === "draft" && G.phase !== "draft") { const y = G.season + (off() ? 1 : 0), ps = prospects(), mine = G.picks.filter((k) => k.t === G.userTid && k.y === y); body = `<section><h2 class="d">${y} draft class</h2><p class="note">You hold: ${esc(mine.map(pkLabel).join(", ") || "no picks in this draft")}.${ps.length ? " Your scouts rank the class below, with where each player would likely go." : " The class arrives when the season starts."}</p>${ps.length ? prospectTable("scout", ps) : ""}</section>${slot("draft-bottom", false)}`; body = slot("draft-top", false) + body; }
 	else if (UI.moves === "draft") { const d = G.draft; body = `${slot("draft-top", true)}${draftView()}${d.lot && d.lot.length ? `<section><h2 class="d">Lottery <small>teams that missed the playoffs</small></h2><div class="scroll"><table><tr><th>Pick</th><th style="text-align:left">Team</th><th>Record</th><th>Move</th></tr>${d.lot.map((x) => `<tr class="${x[0] === G.userTid ? "me" : ""}"><td>${x[2] + 1}</td><td style="text-align:left">${tname(team(x[0]))}${d.order[x[2]] !== x[0] ? ` <span class="sub">to ${esc(team(d.order[x[2]]).ab)}</span>` : ""}</td><td>${x[3]}–${x[4]}</td><td class="${x[1] > x[2] ? "good" : x[1] < x[2] ? "bad" : "mute"}">${x[1] > x[2] ? "▲ " + (x[1] - x[2]) : x[1] < x[2] ? "▼ " + (x[2] - x[1]) : "–"}</td></tr>`).join("")}</table></div><p class="note">${opt("lot") === "none" ? "No lottery in this league: the worst record picks first." : opt("lot") === "flat" ? "The three top picks are drawn with even odds." : "The three top picks are drawn; worse records get better odds."}</p></section>` : ""}${slot("draft-bottom", true)}`; }
 	else body = tradeView();
-	return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip" aria-pressed="${UI.moves === k}" data-a="moves" data-k="${k}">${l}</button>`).join("")}</div>${body}`;
+	return `${subNav("moves", UI.moves, tabs)}${body}`;
 }
 function vFin() {
 	const f = G.fin, c = f.cur, pay = payroll(G.userTid), rev = c.gate + c.merch + c.tv, exp = c.sal + c.bud, tax = 1.5 * Math.max(0, pay - TAXL()), names = ["Coaching", "Medical staff", "Arena"], what = ["Better coaching helps your players develop.", "Better doctors shorten injuries.", "A better arena draws bigger crowds."];
@@ -2746,15 +2748,25 @@ function vFin() {
 	<section><h2 class="d">Staff and arena <small>${money(budget())} a season</small></h2><div class="list">${names.map((n, i) => `<div><span><b>${n}: level ${f.lv[i]} of 5</b><span class="sub">${what[i]} ${money(LV[i][f.lv[i] - 1])} a season.</span></span><span class="row" style="flex-wrap:nowrap"><button class="btn alt" data-a="finlv" data-i="${i}" data-k="-1" ${f.lv[i] <= 1 ? "disabled" : ""} aria-label="Lower ${n}">−</button><button class="btn alt" data-a="finlv" data-i="${i}" data-k="1" ${f.lv[i] >= 5 ? "disabled" : ""} aria-label="Raise ${n}">+</button></span></div>`).join("")}</div></section>
 	${f.hist.length ? `<section><h2 class="d">Past seasons</h2><div class="scroll"><table><tr><th>Season</th><th>Revenue</th><th>Costs</th><th>Profit</th><th>Cash</th></tr>${f.hist.map((x) => `<tr><td>${seasonName(x.s)}</td><td>${money(x.rev)}</td><td>${money(x.exp)}</td><td class="${x.rev - x.exp < 0 ? "bad" : "good"}">${money(x.rev - x.exp)}</td><td>${money(x.cash)}</td></tr>`).join("")}</table></div></section>` : ""}`;
 }
+// Office is seven pages, one shown at a time (UI.more; the chips in MORE, the menu's rows): everything that used to be
+// one long scroll sits on exactly one of them. Each page has its own slot for feature files, "office-<page>", at its
+// end (Career: at its top, above Achievements; Auto-play: inside its section). "office-top" and "office-bottom" are the
+// top and the end of the Owner page, the page Office opens on.
 function vMore() {
-	return `${leaguesBox()}${slot("office-top")}${ownerHtml()}
-	${vFin()}<section><h2 class="d">Auto-play</h2><p class="note">Hand everything to the coach and front office and let seasons run. Your lineup, draft picks, re-signings and free agents are all decided for you.</p><div class="row"><button class="btn alt" data-a="autoplay" data-k="1">1 season</button><button class="btn alt" data-a="autoplay" data-k="5">5 seasons</button><button class="btn alt" data-a="autoplay" data-k="10">10 seasons</button></div></section>
-	<section><h2 class="d">How it works</h2><p>Every roster, from ${seasonName(1990)} to ${seasonName(2026)}, is the real one for that season. Ratings come from each player's real production that year. Real draft classes arrive on schedule through 2026; after that the prospects are invented.</p><p>Once you start, the future is yours: players develop and decline on their own, and nothing follows real history.</p><p class="note">This is an original game with its own simulation. Every game is played out possession by possession, so the box score and the play-by-play are the game itself. In real-player leagues, expansion teams, moves and renames happen on their real dates through 2026.</p></section>
-	<section><h2 class="d">Your league</h2><p class="note">Started in ${seasonName(G.start)}. The game saves in this browser after every move${cloud ? ((leagues().find((l) => l.id === G.id) || {}).size || 0) < 900000 ? " and backs up to your Claude account at the start of each season" : ". It is too big for the copy in your Claude account, so back it up to a file below" : ""}.</p><div class="row"><button class="btn alt" style="flex:1" data-a="settings">League settings</button></div><p class="note">Season length, playoff format, salary cap, injuries, lottery and more.</p><p class="note">Trade difficulty</p><div class="chips">${["Easy", "Normal", "Hard"].map((l, i) => `<button class="chip" aria-pressed="${(G.diff == null ? 1 : G.diff) === i}" data-a="setdiff" data-k="${i}">${l}</button>`).join("")}</div>${backupBox()}</section>
-	<section><h2 class="d">Achievements <small>${Object.keys(G.ach || {}).length} of ${ACH.length}</small></h2>${G.godUsed ? '<p class="note">Achievements stopped counting in this league when commissioner mode, or a no-injuries or no-cap rule, was first used.</p>' : ""}<div class="list">${ACH.map((a) => `<div><span><b class="${(G.ach || {})[a[0]] ? "good" : "mute"}">${a[1]}</b><span class="sub">${a[2]}</span></span><span class="mute">${(G.ach || {})[a[0]] ? seasonName(G.ach[a[0]]) : ""}</span></div>`).join("")}</div></section>
-	<section><h2 class="d">Commissioner mode</h2><p class="note">Edit any player, force any trade and switch off the rules. The owner cannot fire you while it is on, and achievements stop counting in this league for good.</p><div class="chips"><button class="chip" aria-pressed="${!!G.god}" data-a="godtoggle" data-k="god">Commissioner mode</button>${G.god ? `<button class="chip" aria-pressed="${!!G.noInj}" data-a="godtoggle" data-k="noInj">No injuries</button><button class="chip" aria-pressed="${!!G.noCap}" data-a="godtoggle" data-k="noCap">No salary cap for me</button>` : ""}</div>${G.god ? `<p class="note">Your team's name, short name and colors</p><div class="row"><input type="text" id="te-region" data-a="teamedit" data-k="region" value="${esc(team(G.userTid).region)}" aria-label="City"><input type="text" id="te-name" data-a="teamedit" data-k="name" value="${esc(team(G.userTid).name)}" aria-label="Team name"></div><div class="row"><input type="text" id="te-ab" data-a="teamedit" data-k="ab" value="${esc(team(G.userTid).ab)}" maxlength="4" style="flex:0 0 90px" aria-label="Short name"><input type="color" id="te-c1" data-a="teamedit" data-k="c1" value="${esc(team(G.userTid).c1)}" aria-label="Main color"><input type="color" id="te-c2" data-a="teamedit" data-k="c2" value="${esc(team(G.userTid).c2)}" aria-label="Second color"></div><p class="note">Run a different team</p><select id="switchteam" data-a="switchteam" aria-label="Run a different team">${G.teams.map((t) => `<option value="${t.tid}" ${t.tid === G.userTid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select>` : ""}</section>${slot("office-bottom")}`;
+	if (!MORE.some((t) => t[0] === UI.more)) UI.more = "owner";
+	const k = UI.more; let body = "";
+	if (k === "owner") body = `${slot("office-top")}${ownerHtml()}${slot("office-owner")}${slot("office-bottom")}`;
+	else if (k === "money") body = `${vFin()}${slot("office-money")}`;
+	else if (k === "leagues") body = `${leaguesBox()}<section><h2 class="d">Back up this league</h2><p class="note">Started in ${seasonName(G.start)}. The game saves in this browser after every move${cloud ? ((leagues().find((l) => l.id === G.id) || {}).size || 0) < 900000 ? " and backs up to your Claude account at the start of each season" : ". It is too big for the copy in your Claude account, so back it up to a file below" : ""}.</p>${backupBox()}</section>${slot("office-leagues")}`;
+	else if (k === "settings") body = `<section><h2 class="d">League rules</h2><p class="note">Season length, playoff format, salary cap, injuries, lottery and more. They apply to every team in this league.</p><div class="row"><button class="btn alt" style="flex:1" data-a="settings">League settings</button></div></section>
+	<section><h2 class="d">Trade difficulty</h2><p class="note">How hard other teams bargain in trades.</p><div class="chips">${["Easy", "Normal", "Hard"].map((l, i) => `<button class="chip" aria-pressed="${(G.diff == null ? 1 : G.diff) === i}" data-a="setdiff" data-k="${i}">${l}</button>`).join("")}</div></section>
+	<section><h2 class="d">Commissioner mode</h2><p class="note">Edit any player, force any trade and switch off the rules. The owner cannot fire you while it is on, and achievements stop counting in this league for good.</p><div class="chips"><button class="chip" aria-pressed="${!!G.god}" data-a="godtoggle" data-k="god">Commissioner mode</button>${G.god ? `<button class="chip" aria-pressed="${!!G.noInj}" data-a="godtoggle" data-k="noInj">No injuries</button><button class="chip" aria-pressed="${!!G.noCap}" data-a="godtoggle" data-k="noCap">No salary cap for me</button>` : ""}</div>${G.god ? `<p class="note">Your team's name, short name and colors</p><div class="row"><input type="text" id="te-region" data-a="teamedit" data-k="region" value="${esc(team(G.userTid).region)}" aria-label="City"><input type="text" id="te-name" data-a="teamedit" data-k="name" value="${esc(team(G.userTid).name)}" aria-label="Team name"></div><div class="row"><input type="text" id="te-ab" data-a="teamedit" data-k="ab" value="${esc(team(G.userTid).ab)}" maxlength="4" style="flex:0 0 90px" aria-label="Short name"><input type="color" id="te-c1" data-a="teamedit" data-k="c1" value="${esc(team(G.userTid).c1)}" aria-label="Main color"><input type="color" id="te-c2" data-a="teamedit" data-k="c2" value="${esc(team(G.userTid).c2)}" aria-label="Second color"></div><p class="note">Run a different team</p><select id="switchteam" data-a="switchteam" aria-label="Run a different team">${G.teams.map((t) => `<option value="${t.tid}" ${t.tid === G.userTid ? "selected" : ""}>${esc(t.region)} ${esc(t.name)}</option>`).join("")}</select>` : ""}</section>${slot("office-settings")}`;
+	else if (k === "auto") body = `<section><h2 class="d">Auto-play</h2><p class="note">Hand everything to the coach and front office and let seasons run. Your lineup, draft picks, re-signings and free agents are all decided for you.</p><div class="row"><button class="btn alt" data-a="autoplay" data-k="1">1 season</button><button class="btn alt" data-a="autoplay" data-k="5">5 seasons</button><button class="btn alt" data-a="autoplay" data-k="10">10 seasons</button></div>${slot("office-auto")}</section>`;
+	else if (k === "career") body = `${slot("office-career")}<section><h2 class="d">Achievements <small>${Object.keys(G.ach || {}).length} of ${ACH.length}</small></h2>${G.godUsed ? '<p class="note">Achievements stopped counting in this league when commissioner mode, or a no-injuries or no-cap rule, was first used.</p>' : ""}<div class="list">${ACH.map((a) => `<div><span><b class="${(G.ach || {})[a[0]] ? "good" : "mute"}">${a[1]}</b><span class="sub">${a[2]}</span></span><span class="mute">${(G.ach || {})[a[0]] ? seasonName(G.ach[a[0]]) : ""}</span></div>`).join("")}</div></section>`;
+	else body = `<section><h2 class="d">How it works</h2><p>Every roster, from ${seasonName(1990)} to ${seasonName(2026)}, is the real one for that season. Ratings come from each player's real production that year. Real draft classes arrive on schedule through 2026; after that the prospects are invented.</p><p>Once you start, the future is yours: players develop and decline on their own, and nothing follows real history.</p><p class="note">This is an original game with its own simulation. Every game is played out possession by possession, so the box score and the play-by-play are the game itself. In real-player leagues, expansion teams, moves and renames happen on their real dates through 2026.</p></section>${slot("office-about")}`;
+	return subNav("more", k, MORE) + body;
 }
-// Start a new league or switch to another saved one. Shown on Home and at the top of Office.
+// Start a new league or switch to another saved one. Shown on Home and on Office › Leagues.
 function leaguesBox() {
 	const others = leagues().filter((l) => l.id !== G.id);
 	return `<section><h2 class="d">Leagues</h2><p class="note">Every league is saved on its own in this browser. Starting a new one keeps this one, and you can switch back any time.</p><button class="btn go" data-a="newleague">Start a new league</button><button class="btn alt" data-a="leagues">All leagues: switch, delete or import</button>${others.length ? `<p class="note"><b>Your other leagues</b></p><div class="list">${others.map((l) => `<div><span><b>${esc(l.name)}</b><span class="sub">${seasonName(l.season)} · ${mb(leagueBytes(l))}</span></span><button class="btn alt" style="flex:none" data-a="openleague" data-id="${esc(l.id)}">Play</button></div>`).join("")}</div>` : ""}${roomLine(false)}${slot("leagues-box")}</section>`;
@@ -2927,7 +2939,7 @@ function vSheet() {
 	const coaching = s.k === "coach" && UI.coach && !UI.coach.done, modal = !!(SHEETS[s.k] && SHEETS[s.k].modal), shut = coaching ? "Sim to the end" : "Close";
 	// A bar that stays at the top while the sheet scrolls: Close on the right, Back when this sheet was opened from another
 	// one (H7). A modal sheet (the long-sim progress) has neither and cannot be closed by tapping outside it.
-	const bar = modal ? "" : `<div class="shbar">${(UI.shStack || []).length ? '<button class="shb" data-a="shback">‹ Back</button>' : "<span></span>"}<button class="shb" data-a="close">${shut}</button></div>`;
+	const bar = modal ? "" : `<div class="shbar">${(UI.shStack || []).length ? '<button class="shb" data-a="shback">‹ Back</button>' : "<span></span>"}${s.k === "menu" || s.k === "coach" || s.k === "live" ? "" : '<button class="shb shb-menu" data-a="menu">Menu</button>'}<button class="shb" data-a="close">${shut}</button></div>`;
 	// The sheet slides up only when it opens, not on every tap inside it (P11).
 	return `<div class="veil" ${s.k === "coach" || modal ? "" : 'data-a="close"'}><div class="sheet${s.k === "live" || s.k === "coach" || (SHEETS[s.k] && SHEETS[s.k].full) ? " full" : ""}${sheetKey(s) === UI.shk ? " still" : ""}" role="dialog" aria-modal="true">${bar}${h}${modal ? "" : `<button class="btn alt" data-a="close">${shut}</button>`}</div></div>`;
 }
@@ -2946,6 +2958,222 @@ function sheetNav(ost) {
 	else st.length = 0;
 	return null;
 }
+/* ---------- navigation ----------
+   One menu on every screen (the Menu button in the top bar and in each pop-up's bar) lists every page and feature of the
+   game under the five areas of the bottom bar, with a search box that also finds players and teams. Rows come from one
+   registry, NAV, so each feature file adds its own. The menu only navigates: it sets screen state (UI), opens a pop-up
+   or scrolls; it never changes the league and never saves. NOTES-pending/nav.md lists every row and what it reaches.
+     addNav({ id, area, ord, label, hint, words, page, when, to, go })
+       id     unique; a second row with the same id replaces the first
+       area   "home" | "roster" | "league" | "moves" | "more": the bottom-bar area it is listed under
+       ord    its place in the area, lower first; a feature's row takes a number just after the page it lives on
+       label  the name on the row; hint: one short line under it when the name alone is not enough (text or () => text)
+       words  more words the search should find it by
+       page   true for a tab or a chip page (drawn in bold, and marked while you are on it)
+       when   () => true when it can be opened now; a sentence when it cannot (the row is greyed and shows the sentence
+              instead of being a button: a page stays in the list that way, a feature is then only found by typing);
+              false to leave it out altogether. No `when` means always.
+       to     where it goes: { tab, league, moves, more, ui, sec, hc, sheet }
+                tab (default: the area) and its page chip (league / moves / more); ui: more screen state to set on UI;
+                sec: the part of the page to bring to the top: a CSS selector inside <main>, or "h:Words" for the
+                section whose heading starts with those words; hc: a Home card to open; sheet: a pop-up to open
+                instead ({ k, … } or () => that), over the page you are on, with Back to the menu
+       go     () => … screen state `to` cannot set (a feature's own "open" flag); runs after `to`, before the screen
+              is drawn. It must not change the league.
+   Every call into a row is guarded: a row that throws is left out (or does nothing) and logged, like a slot. */
+const NAV = [], NAV_AREAS = [["home", "Home"], ["roster", "Roster"], ["league", "League"], ["moves", "Moves"], ["more", "Office"]];
+// Office's pages (UI.more), in chip order. Each page ends with its own slot, "office-<key>" (Career: at its top).
+const MORE = [["owner", "Owner"], ["money", "Money"], ["leagues", "Leagues"], ["settings", "Settings"], ["auto", "Auto-play"], ["career", "Career"], ["about", "About"]];
+function addNav(row) { const i = NAV.findIndex((r) => r.id === row.id); if (i >= 0) NAV[i] = row; else NAV.push(row); return row; }
+const navTxt = (r, k) => { try { const v = typeof r[k] === "function" ? r[k]() : r[k]; return v == null ? "" : String(v); } catch (e) { featureFailed("menu row " + r.id, e); return ""; } };
+// true: it can be opened now. A sentence: it cannot, and why. false: left out (also when the row throws).
+function navWhen(r) { if (!r.when) return true; try { const w = r.when(); return w === true ? true : typeof w === "string" && w ? w : false; } catch (e) { featureFailed("menu row " + r.id, e); return false; } }
+// The row of the page on screen now (pages only).
+function navHere(r) {
+	if (!r.page) return false;
+	try { if (r.here) return !!r.here(); } catch (e) { return false; }
+	const t = r.to || {}; if (t.sheet || (t.tab || r.area) !== UI.tab || (UI.tab === "roster" && UI.viewTid != null)) return false;
+	return (!t.league || t.league === UI.league) && (!t.moves || t.moves === UI.moves) && (!t.more || t.more === UI.more);
+}
+// Every row that is listed now, in menu order: { r, w (true or why not), label, hint }.
+function navRows() {
+	const out = [], ai = (a) => { const i = NAV_AREAS.findIndex((x) => x[0] === a); return i < 0 ? 99 : i; };
+	for (const r of NAV) { const w = navWhen(r); if (w === false) continue; const label = navTxt(r, "label"); if (!label) continue; out.push({ r, w, label, hint: navTxt(r, "hint") }); }
+	return out.map((x, i) => [x, i]).sort((a, b) => ai(a[0].r.area) - ai(b[0].r.area) || (a[0].r.ord || 0) - (b[0].r.ord || 0) || a[1] - b[1]).map((x) => x[0]);
+}
+// The part of the page a row points at ("h:Words": the section whose heading starts with those words).
+function navFind(sec) {
+	const main = $("main"); if (!sec || !main) return null;
+	if (sec.slice(0, 2) === "h:") {
+		const want = sec.slice(2).toLowerCase();
+		for (const h of main.querySelectorAll("h2")) if (h.textContent.trim().toLowerCase().startsWith(want)) { const s = h.closest("section"); return s && s.firstElementChild === h ? s : h; }
+		return null;
+	}
+	try { return main.querySelector(sec); } catch (e) { return null; }
+}
+// After a jump: bring that part of the page up under the sticky top bar and chip row. Screens that redraw themselves a
+// moment later (a kept piece read from storage) land again, until the player touches the screen or 1.5 s have passed.
+function navLand() {
+	const n = UI.navTo; if (!n) return; if (Date.now() > n.until) { UI.navTo = null; return; }
+	const el = navFind(n.sec); if (!el) return;
+	const top = $(".top"), sub = $("main > .subnav"), y = el.getBoundingClientRect().top + window.scrollY - (top ? top.offsetHeight : 0) - (sub ? sub.offsetHeight : 0) - 10;
+	window.scrollTo(0, Math.max(0, Math.round(y))); el.classList.add("nav-hit");
+}
+function navGo(id) {
+	const r = NAV.find((x) => x.id === id); if (!r || navWhen(r) !== true) return;
+	const t = r.to || {}; let sheet = null;
+	try { sheet = typeof t.sheet === "function" ? t.sheet() : t.sheet || null; } catch (e) { featureFailed("menu row " + r.id, e); return; }
+	UI.navTo = null;
+	if (sheet) UI.sheet = sheet;
+	else {
+		UI.sheet = null; UI.tab = t.tab || r.area; UI.viewTid = null; UI.keepScroll = false;
+		if (t.league) UI.league = t.league; if (t.moves) UI.moves = t.moves; if (t.more) UI.more = t.more;
+		if (t.ui) Object.assign(UI, t.ui);
+		if (t.hc) UI.hc = t.hc;
+		const sec = t.sec || (t.hc ? `[data-hc="${t.hc}"]` : ""); if (sec) UI.navTo = { sec, until: Date.now() + 1500 };
+	}
+	if (r.go) { try { r.go(); } catch (e) { featureFailed("menu row " + r.id, e); } }
+}
+// Search: every word typed must be in the name (accents and capitals do not matter).
+const navNorm = (s) => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+function navSearch(q, rows) {
+	const ws = navNorm(q).split(/\s+/).filter(Boolean), has = (hay) => ws.every((w) => hay.includes(w)), an = (a) => (NAV_AREAS.find((x) => x[0] === a) || ["", ""])[1];
+	const first = ws[0] || "", rank = (name) => { const n = navNorm(name); return n.startsWith(navNorm(q).trim()) ? 0 : n.split(/[\s-]+/).some((w) => w.startsWith(first)) ? 1 : 2; };
+	// Pages whose own name has a word starting with what was typed come first; ones that only mention it (in their line
+	// or their other words) come after the teams and players.
+	const all = rows.filter((x) => has(navNorm(`${x.label} ${x.hint} ${x.r.words || ""} ${an(x.r.area)}`))), named = (x) => navNorm(x.label).split(/[^a-z0-9]+/).some((w) => w.startsWith(first)) && ws.every((w) => navNorm(x.label).includes(w));
+	const pages = all.filter(named), more = all.filter((x) => !named(x));
+	const long = navNorm(q).replace(/\s/g, "").length >= 2;
+	const ps = long ? G.players.filter((p) => p.tid >= -2 && has(navNorm(p.n))).sort((a, b) => rank(a.n) - rank(b.n) || b.ovr - a.ovr) : [];
+	const ts = long ? G.teams.filter((t) => has(navNorm(`${t.region} ${t.name} ${t.ab}`))) : [];
+	return { pages, more, players: ps.slice(0, 12), np: ps.length, teams: ts.slice(0, 8), short: !long };
+}
+function navRowHtml(x, withArea) {
+	const no = x.w !== true, area = (NAV_AREAS.find((a) => a[0] === x.r.area) || ["", ""])[1], sub = no ? x.w : withArea ? area + (x.hint ? " · " + x.hint : "") : x.hint;
+	const here = !no && navHere(x.r), inner = `<span class="nav-t"><b>${esc(x.label)}${here ? ' <i class="nav-here">You are here</i>' : ""}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</span>`, cls = `nav-r${x.r.page ? " pg" : ""}`;
+	if (no) return `<div class="${cls} off" data-k="${esc(x.r.id)}" aria-disabled="true">${inner}</div>`;
+	return `<button class="${cls}" data-a="nav" data-k="${esc(x.r.id)}"${here ? ' aria-current="page"' : ""}>${inner}<span class="nav-go" aria-hidden="true">›</span></button>`;
+}
+// The list under the search box: every area with its rows, or what the typed words find.
+function navList() {
+	const rows = UI.navRows || (UI.navRows = navRows()), q = (UI.navQ || "").trim();
+	// The plain list: every page (one that is closed now stays, greyed, with why) and every feature that is on its page
+	// right now. A feature that is not there now is left out here; typing its name still finds it, greyed, with why.
+	if (!q) return NAV_AREAS.map(([a, l]) => { const rs = rows.filter((x) => x.r.area === a && (x.w === true || x.r.page)); return rs.length ? `<h2 class="d nav-h">${l}</h2><div class="nav-g">${rs.map((x) => navRowHtml(x)).join("")}</div>` : ""; }).join("");
+	const f = navSearch(q, rows), plus = off() ? 1 : 0;
+	const pl = f.players.map((p) => `<button class="nav-r" data-a="player" data-id="${p.id}"><span class="nav-t"><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · ${age(p) + plus} · ${p.tid >= 0 ? esc(team(p.tid).region + " " + team(p.tid).name) : p.tid === -1 ? "Free agent" : "Draft prospect"}</span></span><span class="ovr">${p.ovr}</span></button>`).join("");
+	const tm = f.teams.map((t) => `<button class="nav-r" data-a="navteam" data-tid="${t.tid}"><span class="nav-t"><b>${esc(t.region)} ${esc(t.name)}</b><span class="sub">${t.w}–${t.l}${t.tid === G.userTid ? " · your team" : ""}</span></span>${badge(t, 30)}</button>`).join("");
+	const out = [];
+	if (f.pages.length) out.push(`<h2 class="d nav-h">Pages</h2><div class="nav-g">${f.pages.map((x) => navRowHtml(x, true)).join("")}</div>`);
+	if (tm) out.push(`<h2 class="d nav-h">Teams</h2><div class="nav-g">${tm}</div>`);
+	if (pl) out.push(`<h2 class="d nav-h">Players${f.np > f.players.length ? ` <small>the best ${f.players.length} of ${f.np}: type more of the name</small>` : ""}</h2><div class="nav-g">${pl}</div>`);
+	if (f.more.length) out.push(`<h2 class="d nav-h">${out.length ? "More pages" : "Pages"}</h2><div class="nav-g">${f.more.map((x) => navRowHtml(x, true)).join("")}</div>`);
+	if (!out.length) out.push(`<p class="note nav-none">${f.short ? "Nothing yet. Type one more letter to look for players and teams too." : `Nothing found for “${esc(q)}”. Try fewer letters, or part of a name.`}</p>`);
+	return out.join("");
+}
+SHEETS.menu = () => {
+	UI.navRows = navRows(); // worked out once for each drawing of the menu; typing filters these
+	return `<div class="nav-top"><input type="text" id="navq" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Find a page, a player or a team" aria-label="Find a page, a player or a team" value="${esc(UI.navQ || "")}"><button class="shb" data-a="navclear">Clear</button></div><div id="navlist" class="nav-list">${navList()}</div>`;
+};
+SHEETS.menu.full = true;
+// The Menu button. Not while a game is being coached or watched, a long sim plays, or the fired notice is up.
+const menuShut = () => { const s = UI.sheet; return !G || !!G.fired || !!(s && (s.k === "coach" || s.k === "live" || (SHEETS[s.k] && SHEETS[s.k].modal))); };
+ACTS.menu = () => { if (menuShut()) return false; UI.navQ = ""; UI.sheet = { k: "menu" }; };
+ACTS.nav = (d) => { navGo(d.k); };
+ACTS.navteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; };
+ACTS.navclear = () => { UI.navQ = ""; const i = $("#navq"), l = $("#navlist"); if (i) { i.value = ""; i.focus(); } if (l) l.innerHTML = navList(); return false; };
+ACTS.more = (d) => { if (UI.more !== d.k) UI.keepScroll = false; UI.more = d.k; };
+// Typing in the search box redraws the list under it only, so the box keeps the keyboard.
+document.addEventListener("input", (e) => {
+	const i = e.target; if (!i || i.id !== "navq" || !G) return;
+	UI.navQ = String(i.value || "").slice(0, 40);
+	const l = $("#navlist"); if (l) l.innerHTML = navList();
+});
+// A jump stops landing again as soon as the player touches the screen.
+for (const ev of ["touchstart", "pointerdown", "wheel", "click"]) document.addEventListener(ev, () => { UI.navTo = null; }, { capture: true, passive: true });
+
+// A row of chips that chooses a page (League, Moves, Office): one row that swipes sideways and stays under the top bar.
+function subNav(a, cur, tabs) { return `<nav class="subnav" aria-label="Pages"><div class="subnav-s" data-sw="${a}">${tabs.map(([k, l]) => `<button class="chip" aria-pressed="${cur === k}" data-a="${a}" data-k="${k}">${l}</button>`).join("")}</div></nav>`; }
+// Tool buttons above a screen's main content (slot "trade-top"): closed, they share one line (index.html, .tools).
+const toolRow = (h) => (h ? `<div class="tools">${h}</div>` : "");
+// Swipe rows after each drawing: where each was scrolled to is remembered (the screen is redrawn whole), the chosen page
+// chip is brought into view, and an edge fades while more chips are off that side.
+const SWX = Object.create(null);
+function swipeRows() {
+	const rows = document.querySelectorAll(".subnav-s, .sortbar, .chips.sw"); if (!rows || !rows.length) return;
+	[...rows].forEach((el, i) => {
+		const sub = el.classList.contains("subnav-s"), key = (el.closest(".sheet") ? "sheet:" : UI.tab + ":") + (el.dataset.sw || i), on = sub ? el.querySelector('[aria-pressed="true"]') : null, onK = on ? on.dataset.k : "", st = SWX[key];
+		let x = st ? st.x : 0;
+		if (on && (!st || st.on !== onK)) { const l = on.offsetLeft, r = l + on.offsetWidth, pad = 40; if (l - pad < x) x = l - pad; else if (r + pad > x + el.clientWidth) x = r + pad - el.clientWidth; }
+		el.scrollLeft = Math.max(0, x);
+		const mark = () => { el.classList.toggle("more-l", el.scrollLeft > 4); el.classList.toggle("more-r", el.scrollLeft + el.clientWidth < el.scrollWidth - 4); };
+		SWX[key] = { x: el.scrollLeft, on: onK }; mark();
+		el.addEventListener("scroll", () => { SWX[key] = { x: el.scrollLeft, on: onK }; mark(); }, { passive: true });
+	});
+}
+// The top bar's height, for what sticks under it (the page chips).
+function topHeight() { const t = $(".top"); if (t && t.getBoundingClientRect) document.documentElement.style.setProperty("--top-h", Math.max(0, Math.floor(t.getBoundingClientRect().height) - 1) + "px"); }
+window.addEventListener("resize", () => { topHeight(); swipeRows(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { topHeight(); swipeRows(); }).catch(() => {});
+
+// The game's own rows. Feature files add theirs at their end (a Home card's row: navCard(id) says whether it is on Home now).
+const navCard = (id) => { const c = HCARDS.find((x) => x.id === id), x = c ? c.fn() : null; return !!(x && x.body); };
+addNav({ id: "home", area: "home", ord: 0, page: true, label: "Home", hint: "Your team today: next game, results and news", words: "start front today overview" });
+addNav({ id: "play", area: "home", ord: 10, label: () => (off() ? "Next step of the offseason" : "Play games"), hint: () => (off() ? "Move on through the draft, re-signing and free agency" : "Play, coach or watch your next game, or sim ahead"), words: "play next sim simulate coach watch live day week month season advance", to: { sheet: { k: "play" } } });
+addNav({ id: "sched", area: "home", ord: 20, label: "Schedule and results", hint: "Every game this season; tap one for its box score", words: "calendar fixtures games coming up box score", when: () => G.log.length > 0 || (G.phase === "regular" && G.day < G.sched.length) || "No games yet this season.", to: { sheet: { k: "sched" } } });
+addNav({ id: "home-last", area: "home", ord: 30, label: "Last games", hint: "Your latest results", words: "results scores recent box score", when: () => G.log.length > 0 || "You have not played a game yet.", to: { sec: "h:Last games" } });
+addNav({ id: "home-leaders", area: "home", ord: 40, label: "Team leaders", hint: "Who leads your team in points, rebounds and assists", words: "best scorer top", when: () => G.phase === "regular" || G.phase === "playoffs" || "Back when the season starts.", to: { sec: "h:Team leaders" } });
+addNav({ id: "home-offers", area: "home", ord: 50, label: "Trade offers", hint: "What other teams have offered you", words: "offer proposal deal", when: () => (G.offers || []).some(offerLive) || "No team has an offer for you right now.", to: { sec: "h:Trade offers" } });
+addNav({ id: "home-around", area: "home", ord: 80, label: "Around the League", hint: "This week's newsletter, written by Claude when you tap", words: "newsletter claude story week", to: { sec: "h:Around the League" } });
+addNav({ id: "home-ask", area: "home", ord: 85, label: "Ask your assistant GM", hint: "Type a question about your team; Claude answers from your league", words: "question claude advice help assistant", to: { sec: "h:Ask your assistant GM" } });
+addNav({ id: "home-news", area: "home", ord: 90, label: "News", hint: "Trades, signings, injuries and big games", words: "headlines transactions", to: { sec: "h:News" } });
+
+addNav({ id: "roster", area: "roster", ord: 0, page: true, label: "Roster and lineup", hint: "Your players, who starts, who sits", words: "team players lineup starters bench minutes order depth" });
+addNav({ id: "strat", area: "roster", ord: 10, label: "Team strategy", hint: "How your team plays: pace, offense and defense", words: "tactics game plan coach style tempo star", to: { sheet: { k: "strat" } } });
+addNav({ id: "cap", area: "roster", ord: 20, label: "Cap and contracts", hint: "Payroll, cap room and every contract, year by year", words: "salary salaries money luxury tax payroll deals expiring", to: { sheet: { k: "cap" } } });
+addNav({ id: "prog", area: "roster", ord: 30, label: "Player development", hint: "How each player changed before this season", words: "progress improved declined ratings growth report training", when: () => !!G.prog || "The first report comes before your second season.", to: { sheet: { k: "prog" } }, go: () => { UI.progPending = false; } });
+addNav({ id: "tlog", area: "roster", ord: 40, label: "Results and head-to-head", hint: "Your games, and your record against every team", words: "record versus opponents rivals game log", to: { sheet: () => ({ k: "tlog", tid: G.userTid, id: G.userTid }) } });
+addNav({ id: "fran-hist", area: "roster", ord: 80, label: "Franchise history", hint: "Your team's record, season by season", words: "past seasons titles", when: () => (team(G.userTid).hist || []).length > 0 || "Shows after your first season.", to: { sec: "h:Franchise history" } });
+
+addNav({ id: "standings", area: "league", ord: 0, page: true, label: "Standings", hint: "Both conferences, and who is in the playoff places", words: "table ranking east west conference seeds", to: { league: "standings" } });
+addNav({ id: "scores", area: "league", ord: 10, page: true, label: "Scores", hint: "Every game in the league, day by day", words: "results box scores games other teams", to: { league: "scores" } });
+addNav({ id: "teams", area: "league", ord: 20, page: true, label: "Teams", hint: "Power rankings; tap a team to see its roster", words: "power rankings other teams rosters payroll", to: { league: "teams" } });
+addNav({ id: "injuries", area: "league", ord: 26, label: "Injury report", hint: "The best players who are out, on every team", words: "injured hurt out", when: () => G.players.some((p) => p.tid >= 0 && p.inj > 0) || "Nobody is injured right now.", to: { league: "teams", sec: "h:Injury report" } });
+addNav({ id: "leaders", area: "league", ord: 30, page: true, label: "Player stats", hint: "League leaders; tap a column to sort", words: "stats leaders points rebounds assists scoring", here: () => UI.tab === "league" && UI.league === "leaders", to: { league: "leaders", ui: { pmode: "stat" } } });
+addNav({ id: "stats-p36", area: "league", ord: 31, label: "Stats per 36 minutes", words: "per 36 rate", to: { league: "leaders", ui: { pmode: "p36" } } });
+addNav({ id: "stats-adv", area: "league", ord: 32, label: "Advanced stats", hint: "PER, true shooting, usage and more", words: "per ewa ts efg usg advanced efficiency", to: { league: "leaders", ui: { pmode: "adv" } } });
+addNav({ id: "stats-rat", area: "league", ord: 33, label: "Player ratings", hint: "Every player's ratings, with a search by name", words: "overall potential ovr pot ratings skills find player search", to: { league: "leaders", ui: { pmode: "rat" } } });
+addNav({ id: "awards", area: "league", ord: 40, page: true, label: "Awards", hint: "The races for MVP and the other awards", words: "mvp defensive rookie sixth man most improved race", to: { league: "awards" } });
+addNav({ id: "allstars", area: "league", ord: 42, label: "All-Stars", hint: "This season's All-Star teams and the game", words: "all star game east west", when: () => (!off() && !!G.as) || "Named at mid-season.", to: { league: "awards", sec: "h:All-Stars" } });
+addNav({ id: "playoffs", area: "league", ord: 50, page: true, label: "Playoffs", hint: "The bracket and every series", words: "bracket series finals play-in postseason", to: { league: "playoffs" } });
+addNav({ id: "history", area: "league", ord: 60, page: true, label: "History", hint: "Champions and award winners, season by season", words: "past seasons champions winners archive", to: { league: "history" } });
+addNav({ id: "hof", area: "league", ord: 62, label: "Hall of Fame", hint: "The retired greats of this league", words: "hall fame retired legends", when: () => (G.hof || []).length > 0 || "Nobody has been voted in yet.", to: { league: "history", sec: "h:Hall of Fame" } });
+addNav({ id: "records", area: "league", ord: 63, label: "Records", hint: "The best games and seasons since this league began", words: "record most points single game", to: { league: "history", sec: "h:Records" } });
+addNav({ id: "career-pts", area: "league", ord: 64, label: "Career points", hint: "The ten highest scorers of all time", words: "all time scoring list", to: { league: "history", sec: "h:Career points" } });
+
+addNav({ id: "fa", area: "moves", ord: 10, page: true, label: "Free agents", hint: "Players any team can sign", words: "sign signing free agency market", to: { moves: "fa" } });
+addNav({ id: "trade", area: "moves", ord: 20, page: true, label: "Trade", hint: "Build a trade with any team", words: "deal swap trading picks", to: { moves: "trade" } });
+addNav({ id: "draft", area: "moves", ord: 30, page: true, label: () => (G.phase === "draft" ? "Draft" : "Scouting"), hint: () => (G.phase === "draft" ? "The draft, pick by pick" : "The next draft class, and the picks you hold"), words: "draft scouting prospects rookies class picks", to: { moves: "draft" } });
+addNav({ id: "lottery", area: "moves", ord: 36, label: "Draft lottery", hint: "Where the teams that missed the playoffs pick", words: "lottery order", when: () => (G.phase === "draft" && !!G.draft && !!G.draft.lot && G.draft.lot.length > 0) || "Shown during the draft.", to: { moves: "draft", sec: "h:Lottery" } });
+addNav({ id: "resign", area: "moves", ord: 40, page: true, label: "Re-sign your players", hint: "Players whose contracts are up", words: "resign re-sign extend contracts expiring keep", when: () => G.phase === "resign" || "Opens after the draft, before free agency.", to: { moves: "resign" } });
+
+addNav({ id: "owner", area: "more", ord: 0, page: true, label: "Owner", hint: "How the owner rates you, and this season's goals", words: "boss job fired mood patience", to: { more: "owner" } });
+addNav({ id: "goals", area: "more", ord: 2, label: "The owner's goals", hint: "What the owner wants from this season", words: "targets expectations", to: { more: "owner", sec: "h:Goals for" } });
+addNav({ id: "money", area: "more", ord: 10, page: true, label: "Money", hint: "Cash, revenue, profit and the luxury tax", words: "finances budget cash profit revenue tax", to: { more: "money" } });
+addNav({ id: "tickets", area: "more", ord: 12, label: "Ticket price", hint: "Set what fans pay; it changes the crowd", words: "tickets attendance price fans gate", to: { more: "money", sec: "h:Tickets" } });
+addNav({ id: "staff", area: "more", ord: 14, label: "Staff and arena", hint: "Spend on coaching, doctors and the building", words: "coaching medical arena budget levels facilities", to: { more: "money", sec: "h:Staff and arena" } });
+addNav({ id: "money-past", area: "more", ord: 15, label: "Money in past seasons", words: "finances history revenue profit", when: () => (G.fin.hist || []).length > 0 || "Shows after your first season.", to: { more: "money", sec: "h:Past seasons" } });
+addNav({ id: "leagues", area: "more", ord: 20, page: true, label: "Leagues", hint: "Start a new league, or switch to another one", words: "new league switch saves delete import load another", to: { more: "leagues" } });
+addNav({ id: "backup", area: "more", ord: 22, label: "Back up this league", hint: "Save a file you can bring back if the phone loses it", words: "backup export save file download copy import restore", to: { more: "leagues", sec: "h:Back up" } });
+addNav({ id: "settings", area: "more", ord: 30, page: true, label: "Settings", hint: "League rules, trade difficulty, commissioner mode", words: "options rules preferences", to: { more: "settings" } });
+addNav({ id: "rules", area: "more", ord: 32, label: "League settings", hint: "Season length, playoffs, salary cap, injuries, lottery", words: "rules games playoff format play-in cap hard soft tax injuries lottery deadline", to: { sheet: { k: "settings" } } });
+addNav({ id: "diff", area: "more", ord: 34, label: "Trade difficulty", hint: "How hard other teams bargain", words: "easy normal hard", to: { more: "settings", sec: "h:Trade difficulty" } });
+addNav({ id: "god", area: "more", ord: 36, label: "Commissioner mode", hint: "Edit players, force trades, switch off rules", words: "god cheat edit force commissioner no injuries team name colors", to: { more: "settings", sec: "h:Commissioner mode" } });
+addNav({ id: "auto", area: "more", ord: 40, page: true, label: "Auto-play", hint: "Let whole seasons play on their own", words: "sim simulate seasons automatic hands off", to: { more: "auto" } });
+addNav({ id: "career", area: "more", ord: 50, page: true, label: "Career", hint: "Every season you have run a team", words: "gm career record resume history titles", to: { more: "career" } });
+addNav({ id: "ach", area: "more", ord: 54, label: "Achievements", hint: () => `${Object.keys(G.ach || {}).length} of ${ACH.length} earned`, words: "trophies badges goals unlocked", to: { more: "career", sec: "h:Achievements" } });
+addNav({ id: "about", area: "more", ord: 60, page: true, label: "About the game", hint: "Where the rosters and ratings come from", words: "how it works help real players info", to: { more: "about" } });
+
 function render() {
 	if (UI.simHold) return; // a long sim is playing a stretch of days; its progress sheet is painted in place (phone.js)
 	const app = $("#app");
@@ -2956,10 +3184,11 @@ function render() {
 	emit("render"); // every full render, before the screen is drawn: a feature may open a one-time sheet here (UI.sheet)
 	const osh = $(".sheet"), ost = osh ? osh.scrollTop : 0, shk = sheetKey(UI.sheet), backY = sheetNav(ost);
 	const y = window.scrollY, v = UI.tab === "home" ? vHome() : UI.tab === "roster" ? vRoster() : UI.tab === "league" ? vLeague() : UI.tab === "moves" ? vMoves() : vMore();
-	app.innerHTML = `<header class="top">${badge(t, 44)}<div class="who"><div class="d rec">${t.w}–${t.l}</div><div class="ph">${ph}</div></div><button class="play" data-a="play">${off() ? "Next" : "Play"}</button>${slot("top-bar")}</header><main>${v}</main>
+	app.innerHTML = `<header class="top">${badge(t, 44)}<div class="who"><div class="d rec">${t.w}–${t.l}</div><div class="ph">${ph}</div></div><button class="menu" data-a="menu" aria-label="Menu: every page, and search"><span class="menu-i" aria-hidden="true"></span><span>Menu</span></button><button class="play" data-a="play">${off() ? "Next" : "Play"}</button>${slot("top-bar")}</header><main>${v}</main>
 	<nav class="tabs" aria-label="Sections"><div>${[["home", "Home"], ["roster", "Roster"], ["league", "League"], ["moves", "Moves"], ["more", "Office"]].map(([k, l]) => `<button data-a="tab" data-k="${k}" aria-current="${UI.tab === k}">${l}</button>`).join("")}</div></nav>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}${vSheet()}`;
 	window.scrollTo(0, UI.keepScroll ? y : 0); UI.keepScroll = false;
 	const nsh = $(".sheet"); if (nsh && backY != null) nsh.scrollTop = backY; else if (nsh && shk && shk === UI.shk && ost) nsh.scrollTop = ost; UI.shk = shk;
+	topHeight(); swipeRows(); navLand();
 }
 function act(a, d, el) {
 	UI.keepScroll = true; UI.shFrom = UI.sheet && el && el.closest && el.closest(".sheet") ? UI.sheet : null; // H7: which sheet the tap came from
@@ -3033,8 +3262,8 @@ function act(a, d, el) {
 	else if (a === "import") { const fs = el.files ? [...el.files] : []; el.value = ""; if (fs.length) importFiles(fs).catch(() => toast("Those files could not be read.")); return; }
 	else if (a === "pt") { byId(+d.id).pt = +d.k; save(); }
 	else if (a === "tab") { UI.tab = d.k; UI.viewTid = null; UI.keepScroll = false; }
-	else if (a === "league") UI.league = d.k;
-	else if (a === "moves") UI.moves = d.k;
+	else if (a === "league") { if (UI.league !== d.k) UI.keepScroll = false; UI.league = d.k; }
+	else if (a === "moves") { if (UI.moves !== d.k) UI.keepScroll = false; UI.moves = d.k; }
 	else if (a === "lead") UI.lead = +d.k;
 	else if (a === "play") UI.sheet = { k: "play" };
 	else if (a === "player") UI.sheet = { k: "player", id: +d.id };
@@ -3079,4 +3308,4 @@ function act(a, d, el) {
 	else if (a === "go") { UI.sheet = null; const [k, v] = d.k.split(":"); if (k === "days") return simGo(k, v); if (k === "coach") return startCoach(false); if (k === "coachpo") return startCoach(true); if (k === "watch") return watchNext(false); if (k === "watchpo") return watchNext(true); if (k === "po") return simGo(k, v); if (k === "simdraft") return simDraft(!!v); if (k === "autopick") { aiPick(); save(); } else if (k === "finishresign") return finishResign(); else if (k === "startseason") return startSeason(); else if (k === "fa") return simGo(k, v); }
 	render();
 }
-window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, addHomeCard, HCARDS, homeCards, on, emit, KEEP, seasonSnap, act, vSheet, AI, AIF, aiFetch, aiBox, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings };
+window.HG = { get G() { return G; }, ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS, slot, addSlot, addHomeCard, HCARDS, homeCards, on, emit, KEEP, seasonSnap, act, vSheet, AI, AIF, aiFetch, aiBox, endSeason, startDraft, endDraft, planFor, autoPlan, styleOf, identity, stratOf, rotation, progSummary, askFor, committed, capYear, canSignAt, faAdvance, fillMine, aiFreeAgencyDay, offSteps, get HIST() { return HIST; }, advCtx, ADV, opt, BX, gameLog, bxNeed, makeGame, dayCtx, startCoach, coachSim, get COACH() { return COACH; }, startFantasy, exportLeague, leagues, load, save, checkAch, allRatings, autoSeason, autoPlay, buildOffer, aiOffer, allStar, mood, ownerReview, takeJob, startLive, buildFeed, watchNext, asset, pickVal, hype, crowd, migrate, aiTrade, whatWould, tradeCheck, newGame, playDays, playPlayoffs, simDraft, finishResign, startSeason, render, UI, DATA, teamRating, standings, NAV, NAV_AREAS, MORE, addNav, navRows, navWhen, navGo, navFind, navSearch };

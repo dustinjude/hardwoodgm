@@ -41,7 +41,7 @@ await page.evaluateOnNewDocument(stubs);
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(500);
 
 // ---------- a league with kept pieces ----------
-await ev(async () => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); H.playDays(12); await H.KEEP.put("scrap", "001", { text: "A night to remember", n: 1 }); await H.KEEP.put("year", "2016", { title: "Green and gold" }); H.UI.tab = "more"; H.render(); });
+await ev(async () => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); H.playDays(12); await H.KEEP.put("scrap", "001", { text: "A night to remember", n: 1 }); await H.KEEP.put("year", "2016", { title: "Green and gold" }); H.UI.tab = "more"; H.UI.more = "leagues"; H.render(); });
 await sleep(300);
 check(/Not backed up yet/.test(await txt("main")), "Office says the league is not backed up yet");
 const inTap = await tap('[data-a="export"]');
@@ -98,7 +98,7 @@ await ev(() => { const H = window.HG; H.G.start = H.G.season; H.save(); });
 // ---------- import: the same league asks first ----------
 const one = path.join(TMP, "one.json"); fs.writeFileSync(one, f1.text);
 const origId = await ev(() => window.HG.G.id);
-await click('[data-a="tab"][data-k="more"]'); await click('[data-a="leagues"]');
+await click('[data-a="tab"][data-k="more"]'); await click('[data-a="more"][data-k="leagues"]'); await click('[data-a="leagues"]');
 await upload("#imp", one);
 const ask = await txt(".ph-imp");
 check(/Boston Celtics[^]*is already here/.test(ask) && /Add a second copy/.test(ask), "importing a league that is already here asks first", ask.slice(0, 160));
@@ -139,7 +139,7 @@ check(await ev(() => !!window.HG.G && window.HG.G.teams[window.HG.G.userTid].ab 
 // (a computer's share menu offers Mail or AirDrop but no way to just keep the file)
 const desk = await browser.newPage(); watchErrors(desk, errors, { prefix: "desktop " }); await desk.setViewport({ width: 1200, height: 800 });
 await desk.evaluateOnNewDocument(stubs); await desk.goto(GAME, { waitUntil: "networkidle2" }); await sleep(400);
-await desk.evaluate(() => { const H = window.HG; H.UI.tab = "more"; H.render(); document.querySelector('[data-a="export"]').click(); }); await sleep(400);
+await desk.evaluate(() => { const H = window.HG; H.UI.tab = "more"; H.UI.more = "leagues"; H.render(); document.querySelector('[data-a="export"]').click(); }); await sleep(400);
 const dsk = await desk.evaluate(() => ({ shares: window.__share.calls, dl: window.__dl.map((d) => d.name), toast: document.querySelector(".toast")?.innerText || "" }));
 check(dsk.shares === 0 && dsk.dl.length === 1 && /\.json$/.test(dsk.dl[0]) && /Backup file downloaded/.test(dsk.toast), "on a computer Back up now downloads the file instead of opening a share menu", JSON.stringify(dsk));
 await desk.close();
@@ -150,11 +150,11 @@ await old.goto(OLD20, { waitUntil: "networkidle2" }); await sleep(800);
 const oldText = await old.evaluate(() => { localStorage.clear(); const H = window.HG; H.newGame(2003, 5); H.playDays(40); H.save(true); return JSON.stringify(H.G); });
 await old.close();
 const oldPath = path.join(TMP, "old.json"); fs.writeFileSync(oldPath, oldText);
-await click('[data-a="tab"][data-k="more"]'); await click('[data-a="leagues"]');
+await click('[data-a="tab"][data-k="more"]'); await click('[data-a="more"][data-k="leagues"]'); await click('[data-a="leagues"]');
 await upload("#imp", oldPath);
 const o1 = await ev(() => ({ g: !!window.HG.G, uid: window.HG.G && window.HG.G.uid, toast: document.querySelector(".toast")?.innerText || "", n: window.HG.leagues().length }));
 check(o1.g && !!o1.uid && /^Imported .+, 2002–03, day 41\.$/.test(o1.toast) && o1.n === 3, "a v20 file opens at once and says what came in", JSON.stringify(o1));
-await ev(() => window.HG.playDays(3)); await click('[data-a="tab"][data-k="more"]'); await click('[data-a="leagues"]');
+await ev(() => window.HG.playDays(3)); await click('[data-a="tab"][data-k="more"]'); await click('[data-a="more"][data-k="leagues"]'); await click('[data-a="leagues"]');
 await upload("#imp", oldPath);
 check(/is already here/.test(await txt(".ph-imp")), "importing the same old file again asks first, even after playing on", await txt(".ph-imp"));
 await click('.ph-imp [data-a="phimp"][data-k="skip"]');

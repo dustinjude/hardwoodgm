@@ -62,7 +62,7 @@ check(/Home Screen app, not in a Safari tab/.test(await txt(ip, ".ph-move")), "a
 await shot(ip, "start-iphone");
 await ip.evaluate(() => { const H = window.HG; H.newGame(2016, 9); H.UI.tab = "home"; H.render(); });
 const tip2 = await txt(ip, "main .ph-tip");
-check(/Back up your league here first \(Office › Your league › Back up now\)/.test(tip2) && /import the file/.test(tip2), "on Home with a league, the tip says to back up and import in the app", tip2.slice(0, 200));
+check(/Back up your league here first \(Office › Leagues › Back up now\)/.test(tip2) && /import the file/.test(tip2), "on Home with a league, the tip says to back up and import in the app", tip2.slice(0, 200));
 await shot(ip, "home-install-tip");
 await ip.evaluate(() => document.querySelector('[data-a="phtip"][data-k="install"]').click()); await sleep(100);
 await ip.reload({ waitUntil: "networkidle2" }); await sleep(400);

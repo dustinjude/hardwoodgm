@@ -146,3 +146,20 @@ export async function stubClaude(page, handler, { live = false } = {}) {
 	});
 	return ctl;
 }
+
+/* ---------- getting around (the menu, Office's pages) ----------
+   Office is seven pages, one at a time: owner (the page it opens on), money, leagues, settings, auto, career, about.
+   officePage taps the Office tab and then that page's chip, as the player does. menuGo opens the menu from the Menu
+   button and taps the row with that id (window.HG.NAV lists them); it resolves false when the row is not a button now. */
+export async function officePage(page, sub = "owner") {
+	await page.evaluate((sub) => { document.querySelector('[data-a="tab"][data-k="more"]').click(); const c = document.querySelector(`[data-a="more"][data-k="${sub}"]`); if (c) c.click(); }, sub);
+	await settle(page);
+}
+export async function menuGo(page, id) {
+	const ok = await page.evaluate((id) => {
+		const m = document.querySelector('.shbar [data-a="menu"]') || document.querySelector('.top [data-a="menu"]'); if (!m) return false; m.click();
+		const r = document.querySelector(`.sheet button[data-a="nav"][data-k="${id}"]`); if (!r) return false; r.click(); return true;
+	}, id);
+	await settle(page);
+	return ok;
+}

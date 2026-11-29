@@ -133,6 +133,7 @@ function newGame(season, userTid, opts) {
 	G.fin = newFin(); G.owner = { w: 0, p: 0, m: 0, yrs: 0 }; G.offers = [];
 	G.players = G.fake ? fakePlayers() : snap.rows.map((r) => mkP(r[0], r[1], r[2], r[3], r.slice(4, 11).concat(r.slice(15, 23), r.slice(23, 25)), 0, r.slice(11, 15)));
 	for (const t of G.teams) { const ps = roster(t.tid).sort((a, b) => b.ovr - a.ovr); ps.slice(RMAX).forEach((p) => { p.tid = -1; }); }
+	for (const p of G.players) potCap(p, season - 1); G.pcap = 1; // potential no higher than his age still allows (first growth after this season)
 	for (const p of G.players) {
 		const a = age(p);
 		if (p.tid < 0) { setAsk(p); continue; }
@@ -327,10 +328,15 @@ function pkProj(k) {
 	if (P.t <= 1.2) return q <= 5 ? "likely a top-5 pick" : q <= 10 ? "likely a top-10 pick" : q <= 14 ? "likely a lottery pick" : q <= 20 ? "likely mid first round" : "likely late first round";
 	return q <= 8 ? "could be high: a weak team today" : q >= 23 ? "likely late: a strong team today" : "too early to tell";
 }
+/* An invented class (after the last real one in data.json, and every class in an invented league) has the ages of real
+   classes: in draft-season years, about 20 for the top 10 picks, 21 for the rest of the first round, 22 for the second
+   and 23 for the undrafted (a = his age in his first season, a year more). Younger invented classes (19-20 for almost
+   everyone) filled long leagues with players under 23 and left them younger than any real season (verify finding
+   engine-9). Potential keeps the real classes' level, and a prospect 24 or older gets the potential cap. */
 function addClass() {
 	if (G.players.some((p) => p.tid === -2)) return; const cls = G.fake ? null : DATA["c" + G.season];
 	if (cls) { const ps = cls.map((c) => mkP(c[0], -2, c[2], c[3], c.slice(4), c[1])); G.players.push(...ps); estClass(ps, G.season); }
-	else for (let i = 0; i < 75; i++) { const a = clamp(19 + Math.floor(Math.abs(gauss()) * 1.3 + i / 40), 19, 23), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84); G.players.push(genPlayer(o, clamp(o + rnd(4, 20) - (a - 19) * 2, o, 97), a, -2, i + 1, true)); }
+	else for (let i = 0; i < 75; i++) { const a = clamp(20 + Math.floor(Math.abs(gauss()) * 1.6 + i / 22), 20, 26), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84), p = genPlayer(o, clamp(o + rnd(4, 20) - Math.max(0, a - 21) * 2, o, 97), a, -2, i + 1, true); potCap(p, G.season); G.players.push(p); }
 }
 /* ---------- prospects without real stats ----------
    Some real prospects come with one shared set of skills in data.json (the whole 2026 class, and a few players in earlier
@@ -375,6 +381,8 @@ function estShape(p) {
 	const r = d.r.map((v, k) => { const x = .6 * v + .4 * avg(k); return k === 6 || k >= 15 ? Math.round(x) : clamp(Math.round(x + (p.ovr - oo) * .5 + (R() - .5) * 6), 25, 99); });
 	r[0] = p.r[0]; r[16] = p.r[16]; p.r = r; p.est = 1;
 }
+// potCap(p, season): his first development is after the season following `season` (age season - born + 1), as for a
+// prospect in that season's class; a player already in the league develops after this season, so he takes season - 1.
 function potCap(p, season) {
 	let cap = p.ovr; for (let a = season - p.born + 1; a <= 27; a++) cap += (AGE.c.find((x) => a <= x[0]) || AGE.c[AGE.c.length - 1])[2];
 	if (season - p.born + 1 >= 24 && p.pot > cap) p.pot = Math.max(p.ovr, cap);
@@ -384,14 +392,19 @@ function potCap(p, season) {
 // to be picked there, real veterans and rookies included). Runs on every load; reshaped skills are no longer shared,
 // so it does nothing the second time.
 MIGRATIONS.push((g) => { if (!Array.isArray(g.players) || !g.season || (g.draft && g.draft.fantasy)) return; estClass(g.players.filter((p) => p.tid === -2 && Array.isArray(p.r) && !(p.c && p.c[0])), g.season); });
+// Saves made before the cap reached players already in the league (rostered and free agents; in a fantasy draft, every
+// player waiting to be picked): their potential is capped once, the way a new league's is. g.pcap = 1 marks a league
+// that has had it (new leagues are capped when made), so later seasons' potentials are never touched again.
+MIGRATIONS.push((g) => { if (g.pcap || !Array.isArray(g.players) || !g.season) return; const fan = !!(g.draft && g.draft.fantasy); for (const p of g.players) if ((p.tid >= -1 || (fan && p.tid === -2)) && Number.isFinite(p.pot) && Number.isFinite(p.ovr) && p.born) potCap(p, p.fresh === g.season ? g.season : g.season - 1); g.pcap = 1; });
 // prev in the sign event is where he was: -1 a free agent, -2 a draft prospect, the same team for a re-signing.
 function sign(p, tid, sal, years) { const prev = p.tid; if (prev === -1 && ocUses(tid, sal)) team(tid).oc = G.season; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; rcDrop(); emit("sign", p, tid, sal, years, prev); rcDrop(); }
 // Teams short of 13 players take the best free agents who really ask for the minimum (the user's team: at their price
 // to him), or else a new player looking for a job. Anyone asking more goes through free agency like everyone else.
-function fillRosters(includeUser) { withRosters(() => fillTeams(includeUser)); }
-function fillTeams(includeUser) {
+function fillRosters(includeUser, only) { withRosters(() => fillTeams(includeUser, only)); }
+// only: just that team (auto-play fills the user's roster this way and leaves the computer teams to free agency).
+function fillTeams(includeUser, only) {
 	for (const t of G.teams) {
-		if (t.tid === G.userTid && !includeUser) continue;
+		if ((t.tid === G.userTid && !includeUser) || (only != null && t.tid !== only)) continue;
 		const mine = t.tid === G.userTid, price = (p) => (p.ask == null ? MINSAL : mine ? userAsk(p) : p.ask); let ps = roster(t.tid);
 		// Over the limit: the lowest-rated go. Yours (auto-play, a new league) go through release(), as if you had tapped
 		// Release: under "Released players are still paid" what he is owed stays on your books, and a news line says so.
@@ -902,7 +915,7 @@ addSlot("home-top", () => {
 addSlot("play-sheet", (ph) => (ph === "playoffs" && G.po && G.po.pin && pinMatch() ? '<button class="btn alt" data-a="go" data-k="coachpo">Coach your play-in game</button><button class="btn alt" data-a="go" data-k="watchpo">Watch your play-in game live</button>' : ""));
 // The bracket, once the play-in (if any) is done.
 function seedPlayoffs() {
-	const P = G.po.pin, nT = opt("pot"), series = [];
+	const P = G.po.pin, nT = [0, 8, 4, 2][P.r0], series = []; // the size fixed when the playoffs began (r0 comes from it), not today's setting
 	for (const c of P.cf) { const s = c.t ? [...c.top, c.a78[0], c.last[0]] : c.top; if (s.length === nT) for (const [x, y] of nT === 8 ? [[0, 7], [3, 4], [2, 5], [1, 6]] : nT === 4 ? [[0, 3], [1, 2]] : [[0, 1]]) series.push({ a: s[x], b: s[y], wa: 0, wb: 0, n: NEED(P.r0) }); }
 	G.po = { round: P.r0, series, seeds: series.flatMap((s) => [s.a, s.b]) };
 	G.ures = G.po.seeds.includes(G.userTid) ? "" : "Missed the playoffs";
@@ -911,6 +924,7 @@ function seedPlayoffs() {
 const ROUND = ["Play-in", "First round", "Conference semifinals", "Conference finals", "Finals"];
 function playoffDay() {
 	if (G.po.pin) return pinDay();
+	if (!G.po.series.length) return startPlayoffs(); // no bracket (a save left without one): start the playoffs again rather than count rounds forever
 	const m = dayCtx(), po = G.po; po.pd = (po.pd || 0) + 1;
 	for (const s of po.series) {
 		const need = s.n || 4; if (s.wa === need || s.wb === need) continue;
@@ -934,19 +948,29 @@ function playoffDay() {
 function playPlayoffs(mode) { const r = G.po.round; let n = 0; while (G.phase === "playoffs" && n++ < 200) { playoffDay(); if (mode === "day" || (mode === "round" && G.phase === "playoffs" && G.po.round !== r)) break; } save(); render(); }
 
 /* ---------- offseason ---------- */
+/* The award ladders: every candidate for each award, best first, by the game's award scores (VAL, MVS, DPS). endSeason
+   gives the awards from these lists (and All-League, All-Defensive and All-Rookie from the top of the first three), and
+   the award race column (ai-stories.js stLadders) shows the same lists, so the race's leader is the player who would win
+   today. Eligible: 60% of his team's games (rookies 40%; sixth men 50% and outside their team's top five in minutes a
+   game; most improved 27 or younger, with 30+ games in his last season in this league, and not the MVP leader). */
+function awardLadders() {
+	const S = G.season, el = (f) => G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= f * (team(p.tid).w + team(p.tid).l)), top = (ps, f) => ps.slice().sort((a, b) => f(b) - f(a));
+	const mvp = top(el(.6), MVS), bench = new Set(G.teams.flatMap((t) => roster(t.tid).slice().sort((a, b) => b.s[1] / (b.s[0] || 1) - a.s[1] / (a.s[0] || 1)).slice(5).map((p) => p.id)));
+	const lastRow = (p) => (p.h && p.h.length ? p.h[p.h.length - 1] : null), mip = (p) => { const x = lastRow(p); return p.s[2] / p.s[0] - x[5] / x[3] + (p.ovr - x[2]) * .5; };
+	return { MVP: mvp, "Defensive Player of the Year": top(el(.6), DPS), "Rookie of the Year": top(el(.4).filter((p) => p.dy === S - 1), VAL), "Sixth Man": top(el(.5).filter((p) => bench.has(p.id)), VAL),
+		"Most Improved": top(el(.6).filter((p) => { const x = lastRow(p); return age(p) <= 27 && x && x[3] >= 30 && p !== mvp[0]; }), mip) };
+}
 function endSeason(champ) {
 	const S = G.season, ct = team(champ); if (champ === G.userTid) G.ures = "Champions";
 	const el = (f) => G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= f * (team(p.tid).w + team(p.tid).l));
-	const val = (p) => (p.s[2] + .7 * p.s[3] + 1.1 * p.s[4] + 1.5 * (p.s[5] + p.s[6])) / p.s[0], mv = (p) => val(p) * (.6 + pct(team(p.tid))) * (p.ovr / 90);
 	const top = (ps, f) => ps.slice().sort((a, b) => f(b) - f(a)), give = (p, l) => { if (p) (p.aws = p.aws || []).push([S, l]); return p ? p.n : ""; };
-	const rank = top(el(.6), mv), mvp = rank[0], dpoy = top(el(.6), (p) => (p.s[5] + 1.3 * p.s[6]) / p.s[0] * (p.r[4] / 70) * (.8 + .4 * pct(team(p.tid))))[0], roy = top(el(.4).filter((p) => p.dy === S - 1), val)[0], fmvp = top(G.players.filter((p) => p.tid === champ && p.ps && p.ps[0] > 3), (p) => (p.ps[2] + .7 * p.ps[3] + 1.1 * p.ps[4] + 1.5 * (p.ps[5] + p.ps[6])) / p.ps[0])[0] || top(G.players.filter((p) => p.tid === champ && p.s[0] > 20), (p) => val(p) * p.ovr)[0];
-	const dS = (p) => (p.s[5] + 1.3 * p.s[6]) / p.s[0] * (p.r[4] / 70) * (.8 + .4 * pct(team(p.tid))), bench = new Set(G.teams.flatMap((t) => roster(t.tid).sort((a, b) => b.s[1] / (b.s[0] || 1) - a.s[1] / (a.s[0] || 1)).slice(5).map((p) => p.id))), six = top(el(.5).filter((p) => bench.has(p.id)), val)[0];
-	const lastRow = (p) => p.h && p.h.length ? p.h[p.h.length - 1] : null, mip = top(el(.6).filter((p) => { const x = lastRow(p); return age(p) <= 27 && x && x[3] >= 30 && p !== mvp; }), (p) => { const x = lastRow(p); return p.s[2] / p.s[0] - x[5] / x[3] + (p.ovr - x[2]) * .5; })[0];
+	const L = awardLadders(), rank = L.MVP, mvp = rank[0], dpoy = L["Defensive Player of the Year"][0], roy = L["Rookie of the Year"][0], six = L["Sixth Man"][0], mip = L["Most Improved"][0];
+	const fmvp = top(G.players.filter((p) => p.tid === champ && p.ps && p.ps[0] > 3), (p) => (p.ps[2] + .7 * p.ps[3] + 1.1 * p.ps[4] + 1.5 * (p.ps[5] + p.ps[6])) / p.ps[0])[0] || top(G.players.filter((p) => p.tid === champ && p.s[0] > 20), (p) => VAL(p) * p.ovr)[0];
 	if (mvp) mvp.aw++; ct.titles = (ct.titles || 0) + 1;
 	const u = team(G.userTid); closeBooks();
 	for (const t of G.teams) { (t.hist = t.hist || []).push([S, t.w, t.l, t.tid === champ ? 5 : ((G.po && G.po.out) || {})[t.tid] || 0]); if (t.hist.length > 60) t.hist.shift(); }
 	if (G.rec) [2, 3, 4].forEach((ix, k) => { const b = top(el(.6), (p) => p.s[ix] / p.s[0])[0], r = G.rec.s[k]; if (b && (!r || b.s[ix] / b.s[0] > r[0])) G.rec.s[k] = [Math.round(b.s[ix] / b.s[0] * 10) / 10, b.n, team(b.tid).ab, S]; });
-	G.history.unshift({ s: S, champ: ct.ab, mvp: give(mvp, "MVP"), line: mvp ? `${f1(mvp.s[2] / mvp.s[0])} pts, ${f1(mvp.s[3] / mvp.s[0])} reb, ${f1(mvp.s[4] / mvp.s[0])} ast` : "", rec: `${u.w}–${u.l}`, res: G.ures, dpoy: give(dpoy, "Defensive Player of the Year"), roy: give(roy, "Rookie of the Year"), fmvp: give(fmvp, "Finals MVP"), all: rank.slice(0, 5).map((p) => give(p, "All-League")), all2: rank.slice(5, 10).map((p) => give(p, "All-League 2nd team")), all3: rank.slice(10, 15).map((p) => give(p, "All-League 3rd team")), alld: top(el(.6), dS).slice(0, 5).map((p) => give(p, "All-Defensive")), allr: top(el(.4).filter((p) => p.dy === S - 1), val).slice(0, 5).map((p) => give(p, "All-Rookie")), six: give(six, "Sixth Man"), mip: give(mip, "Most Improved"), as: G.as || null });
+	G.history.unshift({ s: S, champ: ct.ab, mvp: give(mvp, "MVP"), line: mvp ? `${f1(mvp.s[2] / mvp.s[0])} pts, ${f1(mvp.s[3] / mvp.s[0])} reb, ${f1(mvp.s[4] / mvp.s[0])} ast` : "", rec: `${u.w}–${u.l}`, res: G.ures, dpoy: give(dpoy, "Defensive Player of the Year"), roy: give(roy, "Rookie of the Year"), fmvp: give(fmvp, "Finals MVP"), all: rank.slice(0, 5).map((p) => give(p, "All-League")), all2: rank.slice(5, 10).map((p) => give(p, "All-League 2nd team")), all3: rank.slice(10, 15).map((p) => give(p, "All-League 3rd team")), alld: L["Defensive Player of the Year"].slice(0, 5).map((p) => give(p, "All-Defensive")), allr: L["Rookie of the Year"].slice(0, 5).map((p) => give(p, "All-Rookie")), six: give(six, "Sixth Man"), mip: give(mip, "Most Improved"), as: G.as || null });
 	G.as = null; ownerReview();
 	news(`${ct.region} ${ct.name} win the ${seasonName(S)} title.` + (mvp ? ` MVP: ${mvp.n} (${team(mvp.tid).ab}).` : ""));
 	const gone = new Set(), mine = [];
@@ -959,7 +983,8 @@ function endSeason(champ) {
 		const a = age(p);
 		if (Math.random() < retireChance(p, a, S)) { gone.add(p.id); if (p.c[1] >= 17000 || p.aw || (p.aws || []).filter((x) => x[1] === "All-League").length >= 4) { G.hof.unshift({ n: p.n, y: S, gp: p.c[0], pts: p.c[1], mvp: p.aw }); if (p.mine) UI.hallFlag = true; }
 			const career = `${p.c[1].toLocaleString()} career points${p.aw ? " and " + p.aw + " MVP award" + (p.aw > 1 ? "s" : "") : ""}`;
-			if (p.tid === G.userTid) { mine.push([p.n, p.exp > S ? p.sal : 0, p.exp]); news(`${p.n} is retiring at ${a}${p.c[1] > 12000 || p.aw ? `, with ${career}` : ""}. ${p.exp > S ? `His ${money(p.sal)} a year comes off your books.` : "His contract was up anyway."}`); }
+			if (p.tid === G.userTid) { const owed = p.exp > S ? [p.sal, p.exp] : p.ext && p.ext.exp > S ? [p.ext.sal, p.ext.exp] : null; // an extension signed this season is money owed too
+				mine.push([p.n, owed ? owed[0] : 0, owed ? owed[1] : p.exp]); news(`${p.n} is retiring at ${a}${p.c[1] > 12000 || p.aw ? `, with ${career}` : ""}. ${owed ? `His ${money(owed[0])} a year comes off your books.` : "His contract was up anyway."}`); }
 			else if (p.c[1] > 12000 || p.aw) news(`${p.n} retires at ${a} with ${career}.`); }
 	}
 	G.retMine = { s: S, rows: mine };
@@ -1044,6 +1069,12 @@ function draftPick(p) {
 }
 function aiPick() { const ps = prospects(); let best = ps[0], bs = -1; for (const p of ps) { const v = .45 * p.ovr + .55 * p.pot + gauss() * 1.5; if (v > bs) { bs = v; best = p; } } draftPick(best); }
 function simDraft(toUser) { let n = 0; while (G.phase === "draft" && n++ < 2000) { if (toUser && G.draft.order[G.draft.i] === G.userTid) break; aiPick(); } save(); render(); }
+/* Computer teams' re-sign rule (endDraft): a player they want (70+, or 25 or younger with 74+ potential, under 37) stays
+   with chance `keep`, and always when he is rated `star` or better: almost no team has cap room, so a star who walked
+   could only sign elsewhere for the over-the-cap price ($8M), and those cheap stars built the 70-win teams. The payroll
+   limit is AIMAX(), plus `bird` for players rated `birdAt` or better (his own team can go further to keep him). Knobs,
+   so a harness can change them. */
+const RESIGN = { keep: .85, star: 85, bird: 15, birdAt: 85 };
 function endDraft() {
 	if (G.draft) emit("draftEnd", G.draft);
 	if (G.draft && G.draft.fantasy) return endFantasy();
@@ -1060,7 +1091,7 @@ function endDraft() {
 	// coming off his first contract is kept before lesser players fill the payroll.
 	for (const p of up.sort((a, b) => b.ovr - a.ovr || b.pot - a.pot)) {
 		const a = age(p) + 1;
-		if ((p.ovr >= 70 || (a <= 25 && p.pot >= 74)) && a < 37 && Math.random() < .85 && committed(G.season + 1, p.tid) + p.ask <= (hardCap() ? opt("cap") : AIMAX() + (p.ovr >= 88 ? 15 : 0))) sign(p, p.tid, p.ask, p.askY);
+		if ((p.ovr >= 70 || (a <= 25 && p.pot >= 74)) && a < 37 && (p.ovr >= RESIGN.star || Math.random() < RESIGN.keep) && committed(G.season + 1, p.tid) + p.ask <= (hardCap() ? opt("cap") : AIMAX() + (p.ovr >= RESIGN.birdAt ? RESIGN.bird : 0))) sign(p, p.tid, p.ask, p.askY);
 		else p.tid = -1;
 	}
 	G.phase = G.resign.length ? "resign" : "fa"; G.faDay = 0; UI.tab = "moves"; UI.moves = G.phase === "resign" ? "resign" : "fa";
@@ -1144,7 +1175,7 @@ function dealBox(p, re) {
 	else if (ask <= 1.5) fit = `He asks ${money(1.5)} or less, so you can sign him even over the cap.`;
 	else if (broke()) fit = "You are too deep in debt, so the owner will only approve minimum deals.";
 	else if (ask <= room + 1e-9) fit = `You have ${money(room)} of cap room. Signing him at ${money(ask)} leaves ${money(room - ask)}.`;
-	else if (ocFits(G.userTid, ask)) fit = `You are over the cap, but you can still sign him with your over-the-cap signing (one free agent a year for up to ${money(OCX())}). Signing him uses it for this offseason.`;
+	else if (ocFits(G.userTid, ask)) fit = `${room > .05 ? `You have ${money(room)} of cap room, less than his price` : room > -.05 ? "You have no cap room" : "You are over the cap"}, but you can still sign him with your over-the-cap signing (one free agent a year for up to ${money(OCX())}). Signing him uses it for this offseason.`;
 	else fit = `You have ${room > .05 ? money(room) + " of" : "no"} cap room and he wants ${money(ask)}, so you are ${money(ask - Math.max(0, room))} short. Make room by trading${opt("dead") ? "" : " or releasing"} players with salary, or wait for his price to drop.`;
 	{ const cs = re ? chalStop("resign", ask, pay) : G.phase !== "resign" ? chalStop("sign", ask, payroll(G.userTid), roster(G.userTid).length) : ""; if (cs) fit = cs + " " + fit; }
 	const btn = (y) => { const a = askFor(p, y), ok = re ? canResignAt(p, y) : canSignAt(p, y); return `<button class="btn ${y === y0 ? "go" : "alt"}" style="flex:1 1 40%" data-a="${re ? "resign" : "sign"}" data-id="${p.id}" data-y="${y}" ${ok ? "" : "disabled"}>${y} yr${y > 1 ? "s" : ""} · ${money(a)}</button>`; };
@@ -1856,7 +1887,7 @@ const AUTO = { on: false };
 const autoBusy = () => !!(UI.autoN || AUTO.on);
 function autoSeason() { AUTO.on = true; try { autoSeason0(); } finally { AUTO.on = false; } }
 function autoSeason0() {
-	fillRosters(true);
+	fillRosters(true, G.userTid);
 	if (G.phase === "regular") playDays(999, true);
 	if (G.phase === "playoffs") playPlayoffs("all");
 	if (G.fired) return;
@@ -1874,7 +1905,7 @@ function autoMine0() {
 		if (!((ps.length < 13 || p.ovr >= Math.min(...ps.map((x) => x.ovr)) + 3) && canSignAt(p, p.askY))) continue;
 		sign(p, tid, askFor(p, p.askY), p.askY); if (!G.auto) G.order.push(p.id); if (p.sal > 1.5) news(`You sign ${p.n} for ${money(p.sal)} a year.`);
 	}
-	fillRosters(true);
+	fillTeams(true, tid); // only the user's roster: computer teams fill in startSeason, after free agency, as in a season played by hand
 }
 /* Auto-play: whole seasons in a row, with a short pause between them so the screen updates and taps get through. A run
    belongs to the league it started in (UI.autoN.id): if another league is opened, or none, it stops instead of playing
@@ -2815,16 +2846,16 @@ function ovrLine(p, real) {
 const BESTOF = [[7, "Best of 7"], [5, "Best of 5"], [3, "Best of 3"], [1, "One game"]];
 const SOPT = [
 	["Season", [
-		["games", "Games per team", [[82, "82"], [72, "72"], [66, "66"], [58, "58"], [50, "50"], [41, "41"]], "Used the next time a schedule is made. Before the first game of a season, that is right away."],
+		["games", "Games per team", [[82, "82"], [72, "72"], [66, "66"], [58, "58"], [50, "50"], [41, "41"]], () => "Used the next time a schedule is made. Before the first game of a season, that is right away." + (G && G.teams.length % 2 ? ` This league has ${G.teams.length} teams, an odd number, so with 41 games one team plays 42.` : "")],
 		["inj", "Injuries", [[0, "Off"], [.5, "Fewer"], [1, "Normal"], [2, "More"]], "Switching injuries off stops achievements in this league."],
 		["hca", "Home-court edge", [[0, "None"], [3, "Normal"], [5, "Strong"]]],
 		["deadline", "Trade deadline", [[1, "On"], [0, "Off"]], "When on, trading closes about 70% of the way through the season."],
 		["timeline", "Follow real league history", [[1, "On"], [0, "Off"]], "Team moves, new names and expansion teams arrive in their real years."]]],
 	["Playoffs", [
-		["pot", "Teams per conference", [[8, "8"], [4, "4"], [2, "2"]]],
+		["pot", "Teams per conference", [[8, "8"], [4, "4"], [2, "2"]], "Changed during the playoffs or the play-in, it counts from next season's playoffs."],
 		["po1", "First round", BESTOF, "Only used when eight teams per conference qualify."],
 		["po", "Later rounds", BESTOF],
-		["playin", "Play-in games", [["auto", "By era"], ["on", "Always"], ["off", "Never"]], "By era means from 2020-21 on, as in the real league."]]],
+		["playin", "Play-in games", [["auto", "By era"], ["on", "Always"], ["off", "Never"]], "By era means from 2020-21 on, as in the real league. Changed during the playoffs, it counts from next season's."]]],
 	["Money", [
 		["capType", "Salary cap", [["soft", "Soft"], ["hard", "Hard"], ["none", "None"]], "Soft: over the cap you can still re-sign your own players, add minimum contracts and trade for up to 125% of the salary you send out. Hard: nobody may add salary over the cap, except minimum contracts to fill a short roster. None: you can spend freely (other teams keep to a budget), and achievements stop."],
 		["cap", "Cap amount", [[60, "$60M"], [70, "$70M"], [80, "$80M"], [90, "$90M"], [100, "$100M"], [120, "$120M"]], "Salaries stay the same size, so a bigger cap means more room for everyone."],
@@ -2916,7 +2947,7 @@ function vSheet() {
 	} else if (s.k === "strat") {
 		h = stratHtml();
 	} else if (s.k === "settings") {
-		h = `<h2 class="d">League settings</h2><p class="note">These rules apply to every team in this league. Changes are saved as you tap.</p>${SOPT.map(([g, rows]) => `<h2 class="d" style="font-size:22px">${g}</h2>${rows.map(([k, l, os, hint]) => `<p class="note" style="margin-bottom:4px"><b>${l}</b></p><div class="chips">${os.map(([v, t]) => `<button class="chip" aria-pressed="${opt(k) === v}" data-a="setopt" data-k="${k}" data-v="${v}">${t}</button>`).join("")}</div>${hint ? `<p class="note">${hint}</p>` : ""}`).join("")}`).join("")}<button class="btn alt" data-a="setreset">Back to the standard rules</button>`;
+		h = `<h2 class="d">League settings</h2><p class="note">These rules apply to every team in this league. Changes are saved as you tap.</p>${SOPT.map(([g, rows]) => `<h2 class="d" style="font-size:22px">${g}</h2>${rows.map(([k, l, os, hint]) => `<p class="note" style="margin-bottom:4px"><b>${l}</b></p><div class="chips">${os.map(([v, t]) => `<button class="chip" aria-pressed="${opt(k) === v}" data-a="setopt" data-k="${k}" data-v="${v}">${t}</button>`).join("")}</div>${(hint = typeof hint === "function" ? hint() : hint) ? `<p class="note">${hint}</p>` : ""}`).join("")}`).join("")}<button class="btn alt" data-a="setreset">Back to the standard rules</button>`;
 	} else if (s.k === "sched") {
 		const t = team(G.userTid), fut = []; for (let d = G.day; G.phase === "regular" && d < G.sched.length; d++) { const g = G.sched[d].find((x) => x.includes(t.tid)); if (g) fut.push(g); }
 		h = `<h2 class="d">${seasonName(G.season)} schedule</h2><div class="list">${G.log.map((g, i) => `<div ${g.b ? `data-a="box" data-i="${i}" style="cursor:pointer"` : g.d != null ? `data-a="gbox" data-d="${g.d}" data-i="${g.gi}" style="cursor:pointer"` : ""}><span>${i + 1}. <b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}${g.d === 999 ? " · play-in" : g.po ? " · playoffs" : ""}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}${fut.map((g, i) => { const o = team(g[0] === t.tid ? g[1] : g[0]); return `<div><span class="mute">${G.log.length + i + 1}. ${g[0] === t.tid ? "vs" : "at"} ${tname(o)}${slot("opp-tag", t.tid, o.tid)}</span><span class="mute">${o.w}–${o.l}</span></div>`; }).join("")}</div>`;

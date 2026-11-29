@@ -16,13 +16,17 @@ own price for one year, or else a new `genPlayer` filler. The end-of-draft `aiTr
 **B5, auto-play.** `autoSeason` no longer calls `fillRosters(true)` on day 0 of free agency. New `autoMine()`: the
 best free agents the user's team wants (roster under 13, or 3+ better than its worst) and can sign by the normal rules
 (`canSignAt(p, p.askY)`: cap room, the over-the-cap signing or a minimum deal, at `askFor` = his price to you), with
-a "You sign X for $Y a year." news line above the minimum, then `fillRosters(true)` (trim to 15, minimum askers to 13).
+a "You sign X for $Y a year." news line above the minimum, then the user's roster only is filled (`fillTeams(true,
+G.userTid)`: trim to 15, minimum askers to 13; computer teams fill in `startSeason`, as by hand; verify fix engine-5).
 Called before the 30 days and again after them, then `startSeason()`.
 
 **R3, the market.**
 - Re-signing (`endDraft`): computer teams' expiring players are decided best first (`ovr`, then `pot`) against
   `committed(G.season + 1, tid)` (salary already owed next season, so undecided expiring players no longer count). Same
   rules otherwise (70+ or young with 74+ potential, under 37, 85% chance, limit `AIMAX()` (+15 for 88+), hard cap).
+  Since verify fix engine-8 the rule's numbers are the knob object `RESIGN` = `{ keep: .85, star: 85, bird: 15,
+  birdAt: 85 }`: a player rated 85+ the team wants is always kept when he fits (no 15% walk-away), and the +15 starts
+  at 85 (was 88).
 - Over-the-cap signing: once each offseason a team over the cap (user included) may sign one free agent for up to
   `OCX()` = 10% of the cap ($8M at $80M). Not in hard-cap leagues, not for the user under "no cap". Helpers in the
   free agency section: `ocLeft(tid)`, `ocFits(tid, ask)`, `ocUses(tid, sal)`. `canSign` and `canSignAt` gained
@@ -41,7 +45,8 @@ Called before the 30 days and again after them, then `startSeason()`.
 - Text: Moves > Free agents (slot `fa-top`, draft and FA phases) and the cap sheet (slot `cap-bottom`): "Over-the-cap
   signing: once each offseason you may sign one free agent for up to $8M a year even when you are over the cap. Not
   used yet this offseason." / "Already used this offseason; it comes back next summer." / in season: "It opens again
-  after the season." Contract box (`dealBox`): new line "You are over the cap, but you can still sign him with your
+  after the season." Contract box (`dealBox`): new line (since verify fix engine-3 it starts "You have $3M of cap room,
+  less than his price, but…" or "You have no cap room, but…" when that is so) "You are over the cap, but you can still sign him with your
   over-the-cap signing (one free agent a year for up to $8M). Signing him uses it for this offseason."; "N other teams
   could sign him right now" (was "have room", now counts the signing); price note says 8% a day when no team can pay.
 
@@ -84,12 +89,25 @@ rating (85+ .3, 78+ .55, 70+ .85, 66+ 1.1, else 1.3) × contract (under contract
 contract), Durant .04, Curry .11, Harden .03.
 
 **Your own retirees** (P1): news "X is retiring at 39. His $6.5M a year comes off your books." (or "His contract was
-up anyway.", with career points/MVPs when notable); `G.retMine = { s, rows: [[name, salary freed, exp]] }` (optional
+up anyway.", with career points/MVPs when notable; an extension signed this season counts as money owed, verify fix
+engine-2); `G.retMine = { s, rows: [[name, salary freed, exp]] }` (optional
 save field, no migration) drives `retMineLine()`, shown in `offSteps()` during the draft and re-sign phases:
 "X is retiring. That takes $6.5M a year off your books." (several: "Retiring: A and B. …").
 
 Test: `tests/engine-age.mjs` (retirement chances in 2026, your retiree's news and draft-screen notice; with R6: the
 90+ count, 30th best, a free agent's skill rebalanced). Screenshot looked at: the draft screen notice at 390 px.
+
+**Long leagues once the real players are gone** (verify finding engine-9). The table below averages seasons 4-25, which
+still hold real players. From about 2030 the league had settled younger than any real season (2040-2069, auto-play):
+mean age 26.2 (real 1990-2026: 26.7-28.7, 27.7 on average), 17 players 35+ (17-52, 30.8), 11 of them rated 65+
+(10-42, 22.1), top-30 age 26.4 (26.3-29.9, 28.2), and about 107 players under 23 on rosters (3-71, 36). The age curve
+was not the cause (t25 matches real): invented draft classes (`addClass`, every class after the last real one in
+data.json) were 19-20 almost to a man, about two years younger than real classes (in draft-season years: picks 1-10
+18.6 vs 20.0, 11-30 19.0 vs 20.9, 31-60 19.6 vs 22.0, undrafted 20.2 vs 23.6). Since the fix their age is
+`clamp(20 + floor(|gauss| × 1.6 + i / 22), 20, 26)` (his first-season age), within half a year of the real classes in
+each range; potential `o + rnd(4, 20) − max(0, a − 21) × 2` keeps the real level (picks 1-10 83.9 vs 83.7, 11-30 78.6
+vs 78.3), and a prospect 24 or older gets `potCap`. Steady state now (2040-2069, two runs): mean age 27.7, 35 players
+35+, 25 of them rated 65+, top-30 age 27.7, 54 under 23. Test: `tests/fix-engine-classes.mjs`.
 
 ## R5: ceiling on lopsided teams (commit 96e52af)
 
@@ -106,6 +124,14 @@ Test: `tests/engine-ceiling.mjs`: the function's values; a five-star 2024 team (
 `develop()` rank rebalance: weight toward `rankOvr(rank)` = `AGE.top` (.75) for ranks ≤ 40, easing linearly to .5 by
 rank 80, .5 below (ranks scaled by 30/teams). Unsigned free agents (not fresh) get the rating of the rank their raw
 rating would hold among rostered players; the skill-spread step (`G.dist`) places them the same way.
+
+Steady state (verify finding engine-10; season starts 2028-2049, 25-season runs from 2024; real 1990-2026: 13-16
+players 90+, 14.6 on average, 30th best 85-86, 100th 77-78): with the old invented classes 16.2 at 90+ (14-18, 17 or
+more in a third of seasons), 30th 86.8, 100th 79.8; since verify fix engine-9 (real-age classes) 15.5 (14-17, 17 in 3%
+of seasons), 30th 86.4, 100th 79.1. `AGE.top` .9 was tried (90+ 15.1, 30th 86.0, 100th 79.7) and not kept: 70-win
+teams came out at 9.0% of 400 seasons with a 77-win season (the final code's pooled rate is 8.8% of 599 seasons, so
+the 77 wins, not the rate, is the argument against it). The 100th-best excess sits at ranks 80+,
+where the pull is .5; it was on main too (80.6).
 
 ## Measurements (old = main before these changes, new = this branch)
 
@@ -199,8 +225,8 @@ new was emitted for them.
 
 ## Calibration knobs (part 1)
 
-`AGE` (curve table, `sd`, `top`), `RET_AGE`, `CEIL`, `OCX`, `DROP`/`DROPF` are plain objects/arrays, so a test or
-harness can change them from `page.evaluate` (`AGE.top = …`, `CEIL.at = …`).
+`AGE` (curve table, `sd`, `top`), `RET_AGE`, `CEIL`, `OCX`, `DROP`/`DROPF` (and, since verify fix engine-8, `RESIGN`)
+are plain objects/arrays, so a test or harness can change them from `page.evaluate` (`AGE.top = …`, `CEIL.at = …`).
 
 # Part 2: B1, R7/F9, B4, B3, P4, P5
 
@@ -219,7 +245,8 @@ Before (review, in JavaScriptCore): 30 teams, 82 games: 29 to 53 home games; 30%
 `tests/engine-schedule.mjs`: 2024 (30 teams), 1990 (27) and 1996 (29) with 82/72/66/58/50/41 games, three schedules each:
 every team within one game of even (82: 41-41; 41 games: 20-21), every pair takes turns, nobody plays twice a day; a
 played 2024 season gives 41 home games to all 30 teams; the user's longest home or road stretch was 5 games.
-Not changed: with 27 or 29 teams and 41 games one team still plays 42 (an older game-count matter; the settings hint is in
+Not changed: with 27 or 29 teams and 41 games one team still plays 42 (since verify fix engine-6 the settings hint says so in
+such leagues; an older game-count matter; the settings hint is in
 the settings screen, not engine code).
 
 ## R7, F9: unique names and real positions for invented players (commit 08984fe)
@@ -297,7 +324,9 @@ button (exactly one season), two auto-play calls (two seasons, not seven). Scree
   (an injury carries over); `G.po.pd` counts the play-in days (so builder 2's long-sim loop sees progress; the first
   round starts a new `G.po` at 0); news for the user's result ("You beat the Trail Blazers in the play-in and take the
   seventh seed." / "One more chance…" / "Season over: the Spurs beat you in the play-in." with `G.ures` set at once). After
-  day 2, `seedPlayoffs` builds the bracket exactly as before. No `dayEnd` for play-in days (as before).
+  day 2, `seedPlayoffs` builds the bracket exactly as before, with the playoff size fixed when the playoffs began
+  (`[0, 8, 4, 2][pin.r0]`, verify fix engine-1: changing "Teams per conference" during the play-in no longer leaves an
+  empty bracket; `playoffDay` starts the playoffs again if a save has none). No `dayEnd` for play-in days (as before).
 - `pinMatch()` = the user's next play-in game `[home, away]`; `coachMatch(true)` and `nextOpp` use it, so Coach and
   Watch (`startCoach(true)`, `watchNext(true)`, `endCoach` → `playPlayoffs("day")`) work unchanged. Auto-play and
   `playPlayoffs("all"/"round")` run straight through ("round" = the play-in).
@@ -341,7 +370,8 @@ button (exactly one season), two auto-play calls (two seasons, not seven). Scree
   rebounding 64 (was 38 and the class template).
 - Draft list (Moves > Scouting, top 22): scorer 17, shooter 7, passer 7, rebounder 3, shot blocker 3, defender 3 (was
   scorer on all 22).
-- `potCap(p, season)`: for a prospect 24 or older at the draft, potential ≤ overall + Σ over each age from his draft age
+- `potCap(p, season)` (since verify fix engine-9 also invented prospects in `addClass`; since verify fix engine-4 also every player in a new league, `potCap(p, season - 1)`, and once
+  for older saves, `g.pcap`): for a prospect 24 or older at the draft, potential ≤ overall + Σ over each age from his draft age
   to 27 of `AGE.c`'s top yearly gain while below potential (8 / 6 / 4). E.g. Yaxel Lendeborg (25, 69) 85 → 81, Alex
   Karaban (25, 63) 78 → 75; a 24-year-old 64 can still reach 82.
 - Player page: "Both are estimates, not real stats, and decide what he does in games." for `p.est` and invented players
@@ -477,7 +507,7 @@ a full season and offseason, by hand and on auto-play.
 - Not changed, noted: about 580 class rows in data.json have rim share 0 (prospects with a tiny first-season sample,
   e.g. Kevon Looney, Nikola Topić); their skills sit close to the stand-in (bigs' rim protection 34 against 49 for
   real bigs), but they are partly real, so they are left alone. With 27 or 29 teams and the 41-game setting one team
-  still plays 42 (settings screen).
+  still plays 42 (the settings hint says so since verify fix engine-6).
 
 ## Review measurements
 

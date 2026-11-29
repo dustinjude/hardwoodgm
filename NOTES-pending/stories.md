@@ -267,13 +267,13 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
 
 ## C9 The award race column
 
-- **Ladders** (`stLadders(n)`): an exact copy of endSeason's award picks (eligibility, scores, the same stable sort
-  over `G.players`): MVP `val × (0.6 + win%) × ovr/90` over players with 60% of their team's games; Defensive Player
+- **Ladders** (`stLadders(n)`): the top `n` of app.js's `awardLadders()`, the lists endSeason gives the awards from
+  (eligibility, scores, the same stable sort over `G.players`): MVP `val × (0.6 + win%) × ovr/90` over players with 60% of their team's games; Defensive Player
   `(stl + 1.3 blk)/gp × def/70 × (0.8 + 0.4 win%)` (60%); Rookie `val` over rookies with 40%; Sixth Man `val` over
   players with 50% who are outside their team's top five in minutes a game; Most Improved `pts/gp − last season's
   pts/gp + 0.5 × (ovr − last season's ovr)` over players 27 or younger with 30+ games in their last `p.h` row, not the
-  MVP leader. endSeason keeps its own copy (builder 1's region; not edited here): **if its award formulas change,
-  change `stLadders` with them** — `tests/stories-awards.mjs` fails if they disagree. A league's first season has no
+  MVP leader. One copy since the verify fixes (engine-11): a change to the award formulas reaches both;
+  `tests/stories-awards.mjs` still checks the leaders against the winners. A league's first season has no
   Most Improved (no `p.h` rows yet; endSeason gives none either); the race says so.
 - **Where**: League › Awards (slot `awards-bottom`, regular season only): "Sixth Man race" and "Most Improved race"
   (top five, with bench minutes / last season's line), then "The race column": before week 3 a line saying when it
@@ -600,8 +600,7 @@ saves opening every story screen with the thinner yearbook and no errors) and `s
 and C26 are now complete: the faster writer for late taps, and the coached replays). Two judge notes are met only in
 spirit because the code they name belongs to other areas: C5 asked to share the development card's place on Home
 (that card is built into `vHome`; the preview is its own one-button card for the same two weeks), and C9 asked for one
-ladder function that endSeason also uses (endSeason is builder 1's; `stLadders` copies it and `stories-awards` fails if
-they disagree).
+ladder function that endSeason also uses (done later, in the verify fixes: `awardLadders()` in app.js).
 
 **Regression after the review**: `CHROME=/opt/pw-browsers/chromium PORT=4800 JOBS=2 RETRY=1 node tests/run-all.mjs`:
 47 of 47 passed in 3.4 min, no retries (an earlier run caught `stories-coach` assuming the coach never starts on the

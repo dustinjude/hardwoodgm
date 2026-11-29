@@ -863,7 +863,7 @@ function stCareerSum(r) {
 function stCareerFacts(r, plaque) {
 	const real = stRealOf(r), S = stCareerSum(r), row = (x) => ({ s: seasonName(x[0]), t: x[1], ovr: x[2], gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) });
 	const f = { n: r.n, pos: r.pos, age: r.age, gen: !!r.gen, status: r.y != null ? `retired after the ${seasonName(r.y)} season, at ${r.age}` : r.tid >= 0 ? `still playing, age ${r.age}, for the ${stFull(r.tid)}` : `still playing, age ${r.age}, a free agent`,
-		entered: r.dy || 0, slot: r.slot || 0, mine: !!r.mine, real: real.slice(-12).map((x) => ({ s: seasonName(x[0]), t: x[1], gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) })), realN: real.length,
+		entered: r.dy || 0, slot: r.slot || 0, mine: !!r.mine, real: real.slice(-12).map((x) => ({ s: seasonName(x[0]), t: realAb(x[0], x[1]), gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) })), realN: real.length,
 		league: (r.h || []).slice(-22).map(row), playoffs: (r.hp || []).slice(-22).map((x) => ({ s: seasonName(x[0]), t: x[1], gp: x[2], line: stPg3(x[2], x[4], x[5], x[6]) })),
 		teams: S.teams.map((t) => `${t.ab} ${t.from === t.to ? seasonName(t.from) : seasonName(t.from) + " to " + seasonName(t.to)} (${t.n} season${t.n > 1 ? "s" : ""})`),
 		titles: S.titles.map((t) => `${seasonName(t.s)} with ${t.ab}`), awards: S.awards, mvp: r.aw || 0,

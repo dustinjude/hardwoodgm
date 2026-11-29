@@ -100,7 +100,7 @@ function AD_cmpP(p) {
 		style: styleOf(p).map(([l]) => l), adv: AD_adv(p),
 		dev: r ? { from: r[1], to: r[2], potFrom: r[3], potTo: r[4], why: r[8] || [], split: AD_asc(progSplit(r)) } : null,
 		range: AD_devText(p), inj: p.inj ? { g: p.inj, n: p.injN || "injury" } : null, value: AD_r1(asset(p)),
-		real: real.map((x) => ({ s: seasonName(x[0]), tm: x[1], gp: x[3], pts: x[3] ? AD_r1(x[5] / x[3]) : 0, reb: x[3] ? AD_r1(x[6] / x[3]) : 0, ast: x[3] ? AD_r1(x[7] / x[3]) : 0 })),
+		real: real.map((x) => ({ s: seasonName(x[0]), tm: realAb(x[0], x[1]), gp: x[3], pts: x[3] ? AD_r1(x[5] / x[3]) : 0, reb: x[3] ? AD_r1(x[6] / x[3]) : 0, ast: x[3] ? AD_r1(x[7] / x[3]) : 0 })),
 	};
 }
 AIF.compare = (key) => {

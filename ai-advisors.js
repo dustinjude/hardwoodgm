@@ -993,7 +993,9 @@ ACTS.adbdagain = () => { const y = AD_dbYear(); AD_DB.n[y] = (AD_DB.n[y] || 0) +
 // Once the draft is under way (a pick made since the board or plan was built, or since the draft began), a finished
 // board and summer plan shrink to one line each by default, so the draft's own buttons stay near the top of the screen
 // (verify-aiplumb); Show opens them again, and the player's own Show or Hide holds for the visit. at: the pick number
-// the draft was at when it was built in this visit (null: built in an earlier visit).
+// the draft was at when it was built in this visit (null: built in an earlier visit). Only a board or plan already
+// drawn whole once (saved: kept, or read back from an earlier visit) and one the game could use ever shrinks: one just
+// written in the middle of the draft is shown whole (and kept) until the next pick (recheck-aiplumb).
 const AD_draftMoving = (at) => G.phase === "draft" && !!G.draft && !G.draft.fantasy && G.draft.i > Math.max(0, at == null ? 0 : at);
 const AD_draftAt = () => (G.phase === "draft" && G.draft ? G.draft.i : -1);
 const AD_dbFolded = () => (AD_DB.fold != null ? AD_DB.fold : AD_draftMoving(AD_DB.at));
@@ -1001,10 +1003,10 @@ ACTS.adbdfold = () => { AD_DB.fold = !AD_dbFolded(); };
 addSlot("draft-top", (live) => {
 	if (!AD_dbOn()) return "";
 	AD_dbSeed();
-	const key = AD_dbKey(), r = AI[key], done = r && r.st === "done";
-	const fold = AD_dbFolded(), head = `<h2 class="d">Your draft board${done && !fold ? ` <button class="linkbtn" style="font-size:14px" data-a="adbdfold">Hide</button>` : ""}</h2>`;
-	if (done && fold) {
-		const pl = AD_dbPlan(key, r), first = pl && pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2), d = G.phase === "draft" ? G.draft : null, clock = !!d && !d.fantasy && d.order[d.i] === AD_me();
+	const key = AD_dbKey(), r = AI[key], done = r && r.st === "done", pl = done ? AD_dbPlan(key, r) : null, ok = !!pl && (pl.board.length > 0 || pl.picks.length > 0);
+	const fold = ok && AD_DB.saved.has(key) && AD_dbFolded(), head = `<h2 class="d">Your draft board${ok && !fold ? ` <button class="linkbtn" style="font-size:14px" data-a="adbdfold">Hide</button>` : ""}</h2>`;
+	if (fold) {
+		const first = pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2), d = G.phase === "draft" ? G.draft : null, clock = !!d && !d.fantasy && d.order[d.i] === AD_me();
 		return `<section class="adv">${head}<p class="note">${first ? `Best left on your board: <strong>${esc(first.n)}</strong>.` : "Nobody on your board is left."}</p>${clock && first ? `<div class="adbtns"><button class="btn go" data-a="draft" data-id="${first.id}">Draft ${esc(first.n)} with pick #${d.i + 1}</button></div>` : ""}<p><button class="linkbtn" data-a="adbdfold">Show the whole board</button></p></section>`;
 	}
 	return `<section class="adv">${head}${aiBox(key, { btn: "Build my draft board", about: `Your scouts rank the class and the game works out the odds that each prospect is still there at your picks. Claude sees their ratings but not their names, ranks the ones that fit your team and names a first choice and backups for each pick.${live ? "" : " A board built before the draft lottery may need building again once the order is set."}`, wait: "Your scouts are meeting…", by: "Claude ranked these from the game's ratings and your needs. The odds, ranks and picks are the game's. Kept for this draft.", show: (x) => AD_dbShow(key, x) })}</section>`;
@@ -1713,7 +1715,9 @@ addSlot("offsteps", (ph) => {
 	if (!AD_suOff() || (G.draft && G.draft.fantasy && ph === "draft")) return "";
 	AD_suSeed();
 	const key = AD_suKey(false), r = AI[key], done = r && r.st === "done";
-	if (done && AD_suHidden() && AD_suPlan(key, r)) { const pl = AD_suPlan(key, r), n = pl.items.filter((it) => AD_suRow(it).st === "done").length; return `<div class="adv adsuwrap"><p class="note"><strong>Summer plan:</strong> ${n} of ${pl.items.length} done. <button class="linkbtn" data-a="adsuhide">Show</button></p></div>`; }
+	// (shrunk by the draft moving on only once it has been drawn whole and kept: see AD_draftMoving)
+	const pl0 = done ? AD_suPlan(key, r) : null;
+	if (pl0 && (pl0.items.length || pl0.outlook.length) && AD_suHidden() && (AD_SU.hide === true || AD_SU.saved.has(key))) { const pl = pl0, n = pl.items.filter((it) => AD_suRow(it).st === "done").length; return `<div class="adv adsuwrap"><p class="note"><strong>Summer plan:</strong> ${n} of ${pl.items.length} done. <button class="linkbtn" data-a="adsuhide">Show</button></p></div>`; }
 	return `<div class="adv adsuwrap">${done ? `<p class="note"><strong>Your summer plan</strong> <button class="linkbtn" data-a="adsuhide">Hide</button></p>` : ""}${AD_suBox(false)}</div>`;
 });
 addSlot("home-top", () => {

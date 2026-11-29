@@ -22,13 +22,17 @@ oldsave() {
 	check old "game=$1" make=1 > "$TMP/make.txt"
 	grep '^SAVE ' "$TMP/make.txt" | cut -c6- > "$TMP/old.json"
 	if [ ! -s "$TMP/old.json" ]; then echo "ERRORS [\"$1 made no save\"]"; tail -3 "$TMP/make.txt" | sed 's/^ERRORS /the make step said: ERRORS /'; return 1; fi
+	# A save made with errors on the way fails too (the save is still loaded, to show what follows).
+	made=$(grep '^ERRORS ' "$TMP/make.txt")
+	if [ "$made" != "ERRORS []" ]; then echo "ERRORS [\"$1 made its save with errors\"]"; printf '%s\n' "$made" | sed 's/^ERRORS /the make step said: ERRORS /'; fi
 	check old "file=$TMP/old.json"
 }
 fails=0
-# A check passes only when it prints "ERRORS []" and no other ERRORS line.
+# A check passes only when it prints "ERRORS []" and no other ERRORS line. (printf, not echo: some sh versions' echo
+# reads backslashes in the output as escapes.)
 run() {
-	echo "== $*"; out=$("$@" 2>&1); echo "$out"
-	if ! echo "$out" | grep -q '^ERRORS \[\]$' || echo "$out" | grep '^ERRORS ' | grep -qv '^ERRORS \[\]$'; then fails=$((fails + 1)); fi
+	echo "== $*"; out=$("$@" 2>&1); printf '%s\n' "$out"
+	if ! printf '%s\n' "$out" | grep -q '^ERRORS \[\]$' || printf '%s\n' "$out" | grep '^ERRORS ' | grep -qv '^ERRORS \[\]$'; then fails=$((fails + 1)); fi
 }
 case "$1" in
 	"") run check seasons; run check quota; run check autoswitch; run oldsave old/v20; run oldsave old/v21 ;;

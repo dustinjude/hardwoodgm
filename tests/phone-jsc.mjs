@@ -37,6 +37,10 @@ for (const v of ["old/v20", "old/v21"]) {
 	const x = broken("old", `if (JSC_OPT.make && JSC_OPT.game === "${v}") JSC_done(); else REAL();`, ["old"]); // its make step prints "ERRORS []" and no save
 	expectFail(`an old save from ${v} that is never made counts as a failure`, x, new RegExp(`^ERRORS \\["${v} made no save"\\]$`, "m"));
 }
+// A save made with an error on the way (the make step ends with its own ERRORS line, not "ERRORS []"): a failure too,
+// even though the save then loads cleanly here.
+const dirty = broken("old", `if (JSC_OPT.make && JSC_OPT.game === "old/v20") JSC_fail("a stand-in error"); REAL();`, ["old"]);
+expectFail("an old save made with errors counts as a failure", dirty, /^ERRORS \["old\/v20 made its save with errors"\]$[\s\S]*^the make step said: ERRORS \["a stand-in error"\]$/m);
 // The schedule without the home and road balancing (homeAway does nothing): the seasons check fails.
 const ha = broken("seasons", "var JSC_realLoad = JSC_loadGame; JSC_loadGame = function () { JSC_realLoad(); homeAway = function () {}; }; REAL();", ["seasons", "n=1"]);
 expectFail("an uneven home and road schedule fails the seasons check", ha, /home and road games differ by more than one for \d+ teams/);

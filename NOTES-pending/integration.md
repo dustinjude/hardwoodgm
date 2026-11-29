@@ -374,17 +374,7 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   who became stars) and a tighter margin ceiling did no better within the noise; none of the integration changes touch
   ratings, development or the sim, and there is no cheap fix that would not move the rest of the calibration.
 
-#- **home-cards** (my new test) failed once, passed on retry: "Last games comes before Team leaders". After the draft
-  the roster can hold 16 and free agency cannot end over 15, so the "next season" step stayed in free agency (no
-  Team leaders). The test now lets the lowest players go first, checks the season is under way, and names the
-  sections it saw when the order check fails.
-- **advisors-gm** failed once, passed on retry: "a trade the game turns down isn't shown with its verdict". The
-  stand-in reply offered the last player on the user's roster for the Kings' best player, assuming the last is the
-  worst; but a hurt player is listed last, and in 4 of 120 leagues measured that was James Harden, whom the Kings
-  would gladly take for DeMarcus Cousins ("They would accept this"). The game is right. The test now offers the
-  lowest-rated player; a copy with Harden hurt passes with the fix and fails without it.
-
-## Final regressions (second integrator): two flakes found
+### Full regressions (second integrator): four flakes found and fixed
 
 - **plumb-files** (my new test) failed both tries once: "Season in review names the champion". The check read the
   sheet with `innerText`, which returns the champion's heading in capitals, so it passed only when the name also
@@ -394,7 +384,6 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   moved to the end of the lineup, so the game told Claude he was "at the end of the bench" (next to "Injury: out
   about 5 more games"). That was a small game bug: `AIF.voice` now gives a hurt player the role "out injured". The test
   hears from the best healthy player and checks the hurt case on its own.
-
 - **home-cards** (my new test) failed once, passed on retry: "Last games comes before Team leaders". After the draft
   the roster can hold 16 and free agency cannot end over 15, so the "next season" step stayed in free agency (no
   Team leaders). The test now lets the lowest players go first, checks the season is under way, and names the
@@ -405,7 +394,7 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   would gladly take for DeMarcus Cousins ("They would accept this"). The game is right. The test now offers the
   lowest-rated player; a copy with Harden hurt passes with the fix and fails without it.
 
-## Final regression
+## Final regression (first integrator, sections A and B)
 
 `CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs`, after the last change (c7f4ed9):
 two runs in a row, 93 of 93 passed, no retries (3.1 and 3.0 min). The two runs before the press-conference fix were
@@ -420,3 +409,22 @@ Left for others or later:
   payrolls have cents. Harmless now that computer teams decide with `aiPay`; rounding them at the source would also do.
 - `renderKeepTyping` keeps the field being typed in (focused). Words left in a field the player moved away from are
   still redrawn from the feature's own memory, as before.
+
+## Final regression (second integrator, sections C and D)
+
+`CHROME=/opt/pw-browsers/chromium PORT=3400 JOBS=4 RETRY=1 node tests/run-all.mjs` after the last code change (458a4c4):
+two runs in a row, 97 of 97 passed with no retries (3.6 min each; four new tests: plumb-replies, plumb-keep,
+plumb-files, home-cards). `ONLY=mig,t26,t27` (old saves) passed; `node tests/fn-claude.mjs` passed. No save-shape
+change in C or D (the open Home card is `UI.hc`, kept pieces live in IndexedDB), so no migration step was needed.
+
+Phone screenshots looked at (390x844, scratchpad shots/integrate): Home before and after in the regular season, the
+playoffs, after the Finals, the draft, re-signing, free agency and a new season's first week, light and dark
+(`home-before-*`, `home-after-*`); League > Teams on opening day and at day 15 (`teams-*`); and in tests/shots
+`plumb-keep-bar.png` (the "Kept pages not stored yet" line), `plumb-files-review.png`, `home-cards-*.png`.
+
+Left for others or later:
+- A team with every rating raised to 97 still lost a playoff series now and then (home-cards plays a new league until
+  it wins, at most five times); like the play-in note above, a calibration question for the engine owner.
+- 70+ win teams: 9.3% of seasons against about 5% in real life (item 18), left as built.
+- A future Home card should use `addHomeCard` (foundation.md), not `home-top`, unless it needs acting on now.
+

@@ -28,8 +28,9 @@ Finals MVP, and a note that the league plays out on its own. `HI_realHtml(S)`.
 "What really happened" (closed by default; `HI.realOn`, one switch for every player, memory only). Open: a table with,
 for each season since the league began up to 2025-26 (newest first), his line here (team, GP, points, rebounds,
 assists per game, overall) and his real line from hist.json under it; the season in progress shows "here, so far";
-the real line names the team the way it was that season (`HI_realAb(S, code)`: hist.json uses franchise codes, so the
-1997-98 Sonics are "OKC" there and show as SEA, the 2004-05 Nets BKN → NJ, the first Hornets NOL → CHH, NYC → NYK);
+the real line names the team the way it was that season (`realAb(S, code)`, shared in app.js since the verify fixes:
+hist.json uses franchise codes, so the 1997-98 Sonics are "OKC" there and show as SEA, the 2004-05 Nets BKN → NJ, the
+first Hornets NOL → CHH, NYC → NYK; the player sheet's career table uses it too);
 gaps say "Did not play in this league", "Did not play" or "Retired in real life" (after his last real season), and the
 note names his last real season. The season under way, before he has a line here (verify fix): "No games yet this
 season" while he is on a team or a free agent, or "Free agent now, after N games this season". Above it, a rating chart (`HI_realChart`): overall here (accent text colour, solid) and real
@@ -101,8 +102,8 @@ Roster tab (yours or any team's): "The real 1998–99 …" card, tap "Show the r
   in games, points, rebounds and assists among those kept, plus anyone honored: at most 20 rows, usually 5 to 8.
   Measured: 10.8 KB after 12 seasons from 2016 (save 556 KB).
 - `realGp` (index 8): his games for that franchise in real seasons before the league began, from hist.json. hist.json
-  names teams by franchise codes; six differ from data.json's (`HI_HFR`: BKN→BRK, CHA→CHO, GS→GSW, NOL→NOP, NYC→NYK,
-  SA→SAS).
+  names teams by franchise codes; six differ from data.json's (`REAL_FR` / `realFr` in app.js, was `HI_HFR`: BKN→BRK,
+  CHA→CHO, GS→GSW, NOL→NOP, NYC→NYK, SA→SAS).
 - Team page (slots `roster-mine` / `roster-team`): "Franchise legends since 1997–98", chips Games / Points / Rebounds /
   Assists (`HI.leg`, memory), top five with seasons and status (with the team now / now with SEA / free agent /
   retired), "honored" tag, a note that only seasons played in this league count (and "Players who left before X are
@@ -366,7 +367,8 @@ keeps a traded player's games with his old team and uses the scrolling table).
 - F3 (`04155ee`): the real rows on the player page showed hist.json's franchise codes ("OKC" for the 1997-98 Sonics,
   "BKN" for the Nets in New Jersey). `HI_realAb(S, code)` shows that season's abbreviation from data.json; every hist
   row 1990-2026 maps to a team that season (checked over the whole file). The existing season table in app.js
-  (`realRows`, seasons before the league) still shows the codes: not this file's code, left for the merge to decide.
+  (`realRows`, seasons before the league) still showed the codes; the verify fixes moved the helper to app.js
+  (`realAb`) and use it there too (see verify-phonehist.md, phonehist-6).
 - F7 (`9f217e1`): moving into 10th on the career list was never news (the list kept ten, so nobody was left behind to
   have been passed). It keeps eleven now. The same pass is news once a season (two players close on the list could
   trade places for days).

@@ -63,3 +63,22 @@ Findings from the independent verifiers on `claude/all-ideas-tfnb1v` @ 0f78ea1, 
   here and a real 1998-99 line reads "1998–99 here, so far No games yet this season" and no "Did not play in this
   league"; the same page drawn for him as a free agent with 12 games reads "Free agent now, after 12 games this season".
   Both fail on the old history.js.
+
+## phonehist-6 (F3, older): the career table's real seasons showed hist.json's franchise codes
+
+- Cause: the player sheet's season table (app.js) prints `realRows` rows with `x[1]` as is. hist.json names each real
+  team by its franchise's code today, so a 2005 league showed Jason Kidd's 2001-04 seasons as "BKN" and Gary Payton's
+  1990-2003 seasons as "OKC", while the new Real life table on the same sheet (history.js `HI_realAb`) said NJ / SEA.
+- Fix: the mapping moved to one shared helper in app.js, next to `realRows`: `REAL_FR`, `realFr(code)` (franchise id)
+  and `realAb(S, code)` (the abbreviation that season, from data.json's season table). Seasons before 1990 (data.json's
+  first) use the 1990 table, so a 1990 league's 1980s Sonics read SEA too (teams that moved before 1990, the Kings,
+  Clippers and Jazz, read their 1990 names, as their codes already did). The career table's real rows call `realAb`;
+  history.js's real-life table calls `realAb` and `HI_realGp` calls `realFr` (`HI_realAb` and `HI_HFR` are gone).
+  Checked over hist.json: every row 1990-2026 maps to a team that season; every pre-1990 code maps to a 1990 team.
+- Test: `tests/history-real.mjs`: Gary Payton's career table in the 1998 league (1990-91 to 1996-97 all SEA); a 2005
+  league, Jason Kidd: 2001-02 to 2003-04 NJ, 1996-97 PHO, no BKN; a 1990 league, Xavier McDaniel: 1985-86 to 1988-89
+  SEA. On the old code the same pages read BKN and OKC (probe: "2003–04 BKN | 2002–03 BKN | 2001–02 BKN", Payton
+  "2002–03 OKC … 1990–91 OKC").
+- Not changed (not this group's code): ai-stories.js's career-story facts send real rows' `x[1]` to Claude as the team
+  (C12, `t: x[1]` in the career facts), so a story could still name "OKC" for Payton's Sonics years. One call,
+  `realAb(x[0], x[1])`, would fix it.

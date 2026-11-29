@@ -86,5 +86,76 @@ The first commit carries the co-author line the task text asked for; the later o
 
 ## Honest notes
 - Screens were checked in headless Chrome at 390x844, light and dark, not on a real iPhone. Safe-area insets are 0
-  there, so the Home Screen app's notch and home bar were not seen; the CSS follows the page's own inset rules.
+  there by default; the re-check below looked at the notch and home bar with Chrome's safe-area override.
 - The four findings are one commit: they were built together and only make sense together.
+
+## Re-check (a second pass by a fresh pair of eyes)
+
+Every finding was run again against the fixed game, the diff was read, and the fix was pushed at: old saves, new
+leagues in 1990 and 2026 and an invented league with a fantasy draft, every phase, real double taps, odd searches,
+dark mode, a notch. Commits `03bd1f5`, `d8e1e62`, `28ae51b` and the one that carries these notes.
+
+### What held
+- nav-1: 84 rows. Walked with real taps from a scrolled Home in ten steps of three leagues (1990 Kings, 2026 Suns,
+  an invented league from its fantasy draft: day 0, day 30, playoffs, draft, re-signing, free agency, the next season):
+  every row that is a button landed (45 to 66 buttons a step), no greyed row's reason was untrue (its page was opened
+  by hand and the part it names was looked for), the league was byte-for-byte the same after each step and nothing
+  was saved. No row calls Claude (0 requests over three phases). Every pop-up kind, Home card and slot has a row or
+  a line in nav.md. A row that throws in `label`, `when`, `hint`, `sheet` or `go` leaves the menu standing.
+- nav-2: the old Office (the branch before the change, served on the same origin so it read the same save) against
+  the seven pages, in the regular season with commissioner mode on and in free agency: all 13 / 14 sections and every
+  control are on exactly one page; the only words gone are the heading "Your league". Old Office 5.25 to 5.33
+  screens; now 1.0 to 1.65.
+- nav-3: on every other page (Home, Roster, League x 7, Moves x 4, Trade with both tools open; five phases) no line of
+  text and no control was lost against the branch before. Trade heading 295 to 210 px, You send 548 to 409 px,
+  Standings 197 to 142 px. With trading shut in the playoffs the heading is 6 px lower than before (153 against
+  147): the phase line takes two lines next to the Menu button there, so the top bar is 82 px, not 71.
+- nav-4: tested by the group's own tests; held in the walk (bottom bar, chip, scroll after every jump).
+- Saves made by the live game (`origin/main`, served for the probe) in the regular season, the draft and re-signing
+  open with 57 / 61 / 59 rows landing and the save untouched. v20 and v21: `mig`, `t26`, `t27`, `fix-nav-pages`.
+- 320, 360, 375 and 430 px wide: no sideways scroll, Menu and Play do not touch. A desktop window and a phone held
+  sideways draw the chip row and the menu inside the page's width.
+- With a notch and a home bar (Chrome's safe-area override, 59 px and 34 px): top bar 130 px, chip row 129 to 188 px,
+  the menu starts under the notch and its search box stays put, the trade bar ends at the bottom bar.
+- Menu: drawing Home with the menu open takes 9 to 13 ms (4 to 5 ms without); working out the rows 2 to 6 ms; six
+  searches 12 to 15 ms.
+- The new tests fail on the code before the change (no menu, no pages), and no older test was weakened: the two
+  whose meaning changed (advisors-owner, office-owner) check more than before.
+
+### What was wrong, and is fixed
+- Search (nav-1). A name with an apostrophe, a hyphen or full stops could not be found as written: "d'angelo",
+  "o'neal", "gilgeous-alexander", "al-farouq aminu" and "j.r." found nobody, and an iPhone types a curly apostrophe.
+  Cause: the name was split at those marks but the typed word was not. Fix: `navKey` / `navParts` (nav.md); pages
+  too ("whos selling", "autoplay", "allstar"). A lone apostrophe listed 14 pages; now nothing. Test: 138 searches
+  over 18 names in `fix-nav-menu` (6 with each mark), one typed in the box. Probe: 0 of 40, 10 and 65 marked names
+  missed in 2016, 1996 and 2026, typed seven ways each. `03bd1f5`.
+- Search (nav-1). After scrolling the menu down, typing showed the end of what was found (the first result 283 px
+  above the box). Fix: the list starts at its top on every change and on Clear. `03bd1f5`.
+- Search (nav-1). A plain redraw while typing (the Not saved line appearing, a theme change) took the keyboard
+  away. Fix: `render()` puts the focus and caret back in `#navq`. `d8e1e62`.
+- Double taps (nav-1, nav-4). The first tap changes the screen at once; the second landed on whatever was then
+  under the finger. With real touch taps 60 ms apart, 54 of 246 rows over four phases ended somewhere else (a
+  player's page, a box score, another team's roster), and a triple tap on Play games played a game: the menu
+  changed the league. A double tap on the menu's Close opened Play behind it; on a pop-up's Menu button it tapped
+  the menu's first row. Fix: real taps are ignored for 400 ms after a tap on a Menu button, a row, Back or Close of
+  the menu (`NAVQUIET`). After: 0 of 244. `03bd1f5`, `28ae51b`.
+- Chip row (nav-3). A page with the chip row drawn and left again inside one frame (a jump, then a redraw) left
+  "scrolled to 0" remembered for its chosen chip: History sat at 500 to 573 px and About at 512 to 578 px on a
+  390 px screen, off the edge. It showed up as 11 failed landings in the walk (Scrapbook, plaques, series stories).
+  Cause: the replaced row's late scroll event reads 0. Fix: a row that is no longer on screen is ignored. `03bd1f5`.
+- A row naming a tab that does not exist drew a blank screen with no tab marked; it now goes to its own area.
+  `03bd1f5`.
+- The start screen's line about rules now says "Office › Settings, under League settings", like League › Playoffs.
+
+### Still open
+- Not seen on a real iPhone. The back swipe still does nothing (H7 left it out).
+- The phase line takes two lines in the playoffs and in free agency, which costs 11 px of every screen then.
+- Double taps are held back only around the menu. Elsewhere in the game a double tap can still land on what the
+  first tap drew (the bottom tabs, a pop-up's Close); that was so before this group and is not the menu's doing.
+- `phone-sims` failed once in the first full run ("part way through, the sheet shows the day and the record": it
+  looks 150 ms after the sim starts and needs a day to be done by then) and passed on the retry; alone it passed
+  3 of 3. It never touches the menu.
+
+### Runs
+RUNS_PLACEHOLDER
+

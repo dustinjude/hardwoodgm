@@ -113,19 +113,34 @@ addNav({ id, area, ord, label, hint, words, page, when, to, go })      // window
   no league, the fired notice is up, a game is being coached or watched (`coach`, `live`), or a modal sheet is up (the
   long sim; `act()` refuses everything then anyway). The button: `.top .menu` in the top bar, and `.shb-menu` in every
   pop-up's bar except `menu`, `coach`, `live` and modal ones.
-- Search (`#navq`, a text box so `renderKeepTyping` keeps it): an `input` listener redraws only `#navlist`, so the
-  keyboard stays. Every typed word must be found, accents and capitals ignored (`navNorm`). Order: pages whose own
-  name has a word starting with the first typed word; teams (region, name, short name; from 2 letters); players
-  (everyone in `G.players` with `tid >= -2`: rostered, free agents, prospects; a name starting with what was typed
-  first, then by overall; the best 12, with a count when there are more). A team or a player is found by the start
-  of any word of its name ("la" finds the Lakers and LaMelo Ball, not Atlanta); then pages that only mention it in their line or words.
-  A player opens his page (Back returns to the menu with the search as it was); a team opens its roster
-  (`ACTS.navteam`). Clear empties the box in place; the keyboard's Search key puts the keyboard away.
+- Search (`#navq`, a text box so `renderKeepTyping` keeps it; a plain `render()` puts the focus and caret back too):
+  an `input` listener redraws only `#navlist` (`navListDraw()`, which also starts the list at its top, since the menu
+  may have been scrolled far down), so the keyboard stays. Every typed word must be found. Capitals and accents are
+  ignored (`navNorm`), and so are apostrophes (straight or curly, as the iPhone types them) and full stops
+  (`navKey`). Order: pages whose own name has a word starting with the first typed word; teams (region, name, short
+  name; from 2 letters); players (everyone in `G.players` with `tid >= -2`: rostered, free agents, prospects; a name
+  starting with what was typed first, then by overall; the best 12, with a count when there are more); then pages
+  that only mention it in their line or words.
+  - A team or a player is found by the start of a word of its name (`navParts`): "la" finds the Lakers and LaMelo
+    Ball, not Atlanta. A name's words are split at spaces and hyphens, and also at an apostrophe or a full stop inside
+    a word, so O'Neal is found by "o'neal", "o’neal", "oneal" and "neal"; Gilgeous-Alexander by "gilgeous-alexander",
+    "gilgeous alexander", "alexander" and "gilgeousalexander"; J.R. Smith by "j.r.", "jr" and "jr smith".
+  - A page is found by any part of its name, line, words or area; a hyphen in it may be typed, left out or typed as
+    a space ("auto-play", "autoplay", "auto play"; "whos selling" finds Who's selling?).
+  - A player opens his page (Back returns to the menu with the search as it was); a team opens its roster
+    (`ACTS.navteam`). Clear empties the box in place; the keyboard's Search key puts the keyboard away.
 - A jump (`navGo`): closes the sheet, sets the tab and chip, `UI.viewTid = null`, starts the page at the top, and if
   the row names a part of the page sets `UI.navTo = { sec, until: now + 1500 ms }`. `render()` ends with `navLand()`:
   the part is scrolled to `top bar + chip row + 10 px` and gets `.nav-hit` (a 1.6 s tint, not with reduced motion).
   Pages that draw themselves again a moment later (a kept piece read from storage) land again inside those 1.5 s; any
   touch, wheel or click ends it.
+- A row whose `to.tab` is not one of the five areas goes to its own area (never a blank tab).
+- Double taps (`NAVQUIET`, `NAV_QUIET_MS = 400`): a tap in the menu changes the screen at once, so the second tap of a
+  double tap would land on whatever is then under the finger (a triple tap on Play games played a game; a double tap
+  on the menu's Close opened Play behind it; a double tap on a pop-up's Menu button tapped the menu's first row). A
+  click listener in the capture phase swallows real taps (`event.isTrusted`) for 400 ms after a tap on any Menu
+  button and on a row, Back or Close of the menu; the search box and Clear do not start the wait. Clicks made by code
+  (`el.click()`, as the tests' helpers do) are never held back.
 - Nothing is saved: `UI.more`, `UI.navQ`, `UI.navTo`, `UI.navRows` and the swipe positions (`SWX`) are screen state. No
   save shape change, so no `MIGRATIONS` step. No data leaves the page: the search is a filter over `G`.
 
@@ -282,6 +297,9 @@ Auto-play still sets `UI.tab = "more"` after each season: the screen stays on th
   trade bar 4 at the bottom, a sheet's veil 9). `topHeight()` sets `--top-h` to the top bar's height less 1 px after
   every drawing, on resize and when the fonts have loaded, so the row also sits right under the taller bar when the
   Not saved line is up.
+- A swipe row that has already been replaced by a newer drawing reports `scrollLeft` 0 in a late scroll event; the
+  listener ignores a row that is no longer on screen (`isConnected`). Without that, a page drawn and left inside one
+  frame left "x: 0" remembered for its chip, and the chosen chip (History, About) was out of view on the way back.
 - `swipeRows()` (after every drawing): for `.subnav-s`, `.sortbar` and `.chips.sw` it restores the sideways scroll
   remembered in `SWX` (the screen is redrawn whole), brings a newly chosen page chip into view with 40 px to spare,
   and sets `.more-l` / `.more-r` while chips are off that side: a 40 px fade (CSS mask) on that edge.
@@ -307,7 +325,12 @@ Auto-play still sets `UI.tab = "more"` after each season: the screen stays on th
 
 ### Tests
 
-- `tests/fix-nav-menu.mjs` (about 100 s): no menu before a league; the button on all five tabs (sizes, no overlap, no
+- Added by the re-check, in the same two files: names with an apostrophe, a hyphen or full stops however they are
+  typed (138 searches), the curly apostrophe typed in the box, pages with or without their marks, the list starting
+  at its top after scrolling and typing, the box keeping the keyboard through a redraw, double and triple taps with
+  real touch taps (Play games, four pages, the menu's Close, a pop-up's Menu button), a row naming a tab that does
+  not exist (menu); a chip row drawn and left inside one frame (pages).
+- `tests/fix-nav-menu.mjs` (about 120 s): no menu before a league; the button on all five tabs (sizes, no overlap, no
   sideways scroll); areas, row sizes, no dead taps; every tab, page chip, Stats mode and Office section has a row
   that lands on it; every row is tapped in the regular season, the playoffs, the draft, re-signing and free agency
   and must land (tab, bottom bar, chip in view, section under the bars, pop-up with Back to the menu) or, when it
@@ -333,8 +356,10 @@ Auto-play still sets `UI.tab = "more"` after each season: the screen stays on th
 ### Not done, and why
 
 - The iPhone back swipe still does nothing (H7 left it out; it needs browser history entries).
-- Safe-area insets (the Home Screen app's notch and home bar) could not be measured in headless Chrome, where they
-  are 0. The chip row uses the same `max(16px, env(safe-area-inset-*))` sides as the page, and `--top-h` is measured
-  from the real top bar, which includes the top inset.
+- Safe-area insets (the Home Screen app's notch and home bar): not seen on a real iPhone, but checked in the re-check
+  with Chrome's own override (`Emulation.setSafeAreaInsetsOverride`, 59 px on top, 34 px at the bottom): the top bar
+  is 130 px with the notch above it, `--top-h` is 129 px and the chip row sits at 129 to 188 px; the menu starts under
+  the notch (bar 64 to 121 px, search box 121 to 186 px, both staying put while the list scrolls); the trade bar ends
+  at the bottom bar (755 px). The chip row uses the same `max(16px, env(safe-area-inset-*))` sides as the page.
 - Roster (2.6 to 3.1 screens) and League › Teams (4.5) are still long pages; their sections have rows that jump to
   them. Home stays one page, as asked.

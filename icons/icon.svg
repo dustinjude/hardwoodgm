@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Hardwood GM icon, drawn for this game: a ball on a maple floor. Everything important sits inside the middle
+       80% circle, so it also works as a masked (round or squircle) icon. -->
+  <defs>
+    <clipPath id="ball"><circle cx="256" cy="236" r="146"/></clipPath>
+    <radialGradient id="shine" cx="0.36" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#f59a4e"/>
+      <stop offset="0.55" stop-color="#e2691f"/>
+      <stop offset="1" stop-color="#b94e12"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#cf9358"/>
+  <g>
+    <rect x="0" width="64" height="512" fill="#d49b62"/>
+    <rect x="64" width="64" height="512" fill="#c98b4f"/>
+    <rect x="128" width="64" height="512" fill="#d8a36b"/>
+    <rect x="192" width="64" height="512" fill="#cc9056"/>
+    <rect x="256" width="64" height="512" fill="#d59d64"/>
+    <rect x="320" width="64" height="512" fill="#c88a4e"/>
+    <rect x="384" width="64" height="512" fill="#d6a068"/>
+    <rect x="448" width="64" height="512" fill="#cb8e53"/>
+  </g>
+  <g stroke="#a46a35" stroke-width="3">
+    <path d="M64 0V512M128 0V512M192 0V512M256 0V512M320 0V512M384 0V512M448 0V512"/>
+    <path d="M0 120H64M64 300H128M128 60H192M192 410H256M256 170H320M320 470H384M384 250H448M448 90H512M0 440H64M128 350H192"/>
+  </g>
+  <circle cx="256" cy="256" r="226" fill="none" stroke="#fbf4e8" stroke-width="12" opacity="0.85"/>
+  <ellipse cx="262" cy="404" rx="118" ry="20" fill="#3b2410" opacity="0.35"/>
+  <circle cx="256" cy="236" r="146" fill="url(#shine)"/>
+  <g clip-path="url(#ball)" fill="none" stroke="#2b1608" stroke-width="9" stroke-linecap="round">
+    <path d="M256 82V390"/>
+    <path d="M102 236H410"/>
+    <path d="M150 116C214 168 214 304 150 356"/>
+    <path d="M362 116C298 168 298 304 362 356"/>
+  </g>
+  <circle cx="256" cy="236" r="146" fill="none" stroke="#2b1608" stroke-width="9"/>
+</svg>

@@ -1,10 +1,11 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const [season = "1996", nSeasons = "3", shot = ""] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|fonts/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:" + (process.env.PORT || 3400) + "/index.html", { waitUntil: "networkidle2" }); await sleep(800);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 if (shot) await page.screenshot({ path: `tests/shots/${shot}-start.png` });
 const out = await page.evaluate((season, nSeasons) => {
   const HG = window.HG, res = []; HG.UI.season = season; const snap = HG.DATA["s" + season]; HG.newGame(season, snap.teams.findIndex((t) => t[0] === "CHI"));

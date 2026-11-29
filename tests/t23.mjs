@@ -1,9 +1,10 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|fonts/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await page.evaluate(() => { localStorage.clear(); }); await page.reload({ waitUntil: "networkidle2" }); await sleep(900);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await page.evaluate(() => { localStorage.clear(); }); await page.reload({ waitUntil: "networkidle2" }); await sleep(900);
 const tap = async (sel) => { const ok = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; el.click(); return true; }, sel); await sleep(250); return ok; };
 const heads = () => page.evaluate(() => [...document.querySelectorAll("main h1, main h2")].map((h) => h.innerText.replace(/\s+/g, " ")).join(" | "));
 const state = () => page.evaluate(() => { const G = window.HG.G; return G ? `${G.teams[G.userTid].region} ${G.teams[G.userTid].name} ${G.season} day ${G.day} id ${G.id}` : "no league open"; });
@@ -13,7 +14,7 @@ await tap('[data-a="team"][data-tid="3"]'); console.log("summary:", await page.e
 await tap('[data-a="start"]'); console.log("started:", await state());
 await page.evaluate(() => window.HG.playDays(10)); await page.evaluate(() => { window.HG.UI.tab = "home"; window.HG.render(); });
 console.log("home leagues box:", await page.evaluate(() => { const s = [...document.querySelectorAll("main section")].find((x) => /^Leagues/i.test(x.querySelector("h2")?.innerText || "")); return s ? s.innerText.replace(/\s+/g, " ").slice(0, 200) : null; }));
-await page.evaluate(() => { window.HG.UI.tab = "more"; window.HG.render(); }); console.log("office first section:", await page.evaluate(() => document.querySelector("main section h2").innerText));
+await page.evaluate(() => { window.HG.UI.tab = "more"; window.HG.UI.more = "leagues"; window.HG.render(); }); console.log("office › leagues first section:", await page.evaluate(() => document.querySelector("main section h2").innerText));
 // start a new league from Office
 const first = await state(); await tap('main [data-a="newleague"]'); console.log("new league screen:", await heads()); await page.screenshot({ path: "tests/shots/t23-new.png" });
 console.log("back button:", await page.evaluate(() => [...document.querySelectorAll('main [data-a="openleague"]')].map((b) => b.innerText).join(" / ")));

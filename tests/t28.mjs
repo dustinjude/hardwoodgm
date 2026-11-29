@@ -1,10 +1,11 @@
 // Team strategy sheet, roster style line, player "How he plays", box score game plans, coached game starting plan.
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|fonts/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(800);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 await page.evaluate(() => { const HG = window.HG; HG.UI.season = 2016; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.UI.tab = "roster"; HG.render(); });
 const click = async (sel) => { await page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) throw new Error("missing " + sel); e.click(); }, sel); await sleep(250); };
 const text = (sel) => page.evaluate((sel) => (document.querySelector(sel) || { innerText: "" }).innerText, sel);

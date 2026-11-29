@@ -1,19 +1,15 @@
 // The other Claude features: the newsletter and the assistant GM on Home, a scouting report on a prospect's page, the
 // agent on a free agent's page, and the other GM on the trade screen. The function is stubbed (no API key needed): each
-// reply names its kind, so the test checks that every button sends the right kind and facts and shows what comes back.
-import puppeteer from "puppeteer";
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
-const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|fonts/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
+// reply names its kind and streams in, so the test checks that every button sends the right kind and facts and shows
+// what comes back, and that a question half typed while an answer streams in survives the render at the end.
+import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, settle } from "./lib.mjs";
+const browser = await launch();
+const page = await phonePage(browser, { dpr: 2 });
+const errors = watchErrors(page, []);
 const sent = [];
-await page.setRequestInterception(true);
-page.on("request", (rq) => {
-	if (!rq.url().endsWith("/api/claude")) return rq.continue();
-	const b = JSON.parse(rq.postData()); sent.push(b);
-	setTimeout(() => rq.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ text: `Stand-in ${b.kind} title\nShort heading\nA stand-in paragraph for ${b.kind}.` }) }), 300);
-});
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(800);
+// Every reply streams in (newline-delimited JSON), as the real function sends prose.
+await stubClaude(page, (c) => { sent.push(c.body); return { stream: `Stand-in ${c.kind} title\nShort heading\nA stand-in paragraph for ${c.kind}.`, chunk: 10, delay: c.kind === "ask" ? 120 : 30 }; }, { live: true });
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(800);
 await page.evaluate(() => { const HG = window.HG; HG.UI.season = 2016; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "HOU")); HG.playDays(10); HG.UI.tab = "home"; HG.render(); });
 const tap = async (sel) => { const ok = await page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return false; e.click(); return true; }, sel); await sleep(500); return ok; };
 const shown = (kind) => page.evaluate((kind) => [...document.querySelectorAll(".recap")].some((e) => e.innerText.includes("stand-in paragraph for " + kind)), kind);
@@ -27,8 +23,14 @@ console.log("news headings bold:", await page.evaluate(() => [...document.queryS
 await page.screenshot({ path: "tests/shots/s30-news.png" });
 
 // assistant GM
-await page.type("#askq", "Who should we target to improve our defense?");
-console.log("ask button:", await tap('[data-a="askgm"]'), "shown:", await shown("ask"), "kind:", last().kind,
+await settle(page); await page.type("#askq", "Who should we target to improve our defense?");
+const askTap = await tap('[data-a="askgm"]');
+await page.focus("#askq"); await page.type("#askq", "And who next");   // typed while the answer streams in
+await sleep(2200);
+const kept = await page.evaluate(() => [document.querySelector("#askq").value, document.activeElement && document.activeElement.id === "askq"]);
+console.log("typing kept through the final render:", kept[0], "focus kept:", kept[1]);
+if (kept[0] !== "And who next" || !kept[1]) errors.push("typing in the question box was lost");
+console.log("ask button:", askTap, "shown:", await shown("ask"), "kind:", last().kind,
 	"facts:", JSON.stringify({ q: last().facts.q, roster: last().facts.roster.length, fa: last().facts.fa.length, targets: last().facts.targets.length, pay: Math.round(last().facts.pay), rank: last().facts.rank }), "bytes:", JSON.stringify(last()).length);
 await page.evaluate(() => { const e = [...document.querySelectorAll("h2")].find((h) => /assistant/i.test(h.innerText)); if (e) e.scrollIntoView(); }); await sleep(150);
 await page.screenshot({ path: "tests/shots/s30-ask.png" }); console.log("sideways scroll on home:", await wide());

@@ -1,9 +1,10 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|fonts/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(900);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(900);
 const tap = async (sel) => { const ok = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; el.click(); return true; }, sel); await sleep(120); return ok; };
 const txt = (sel) => page.evaluate((sel) => { const el = document.querySelector(sel); return el ? el.innerText.replace(/\s+/g, " ").slice(0, 260) : null; }, sel);
 const r1 = await page.evaluate(() => { const HG = window.HG; HG.newGame(1996, HG.DATA.s1996.teams.findIndex((t) => t[0] === "ORL")); HG.playDays(20); const G = HG.G; return { dist: G.dist.map((d) => (d ? d.length : 0)).join(","), hist: !!window.HG.HIST }; });
@@ -39,7 +40,7 @@ const po2 = await page.evaluate(() => { const HG = window.HG; if (HG.G.phase ===
 console.log("playoffs end", JSON.stringify(po2).slice(0, 300), await page.evaluate(() => [...document.querySelectorAll("main section")].map((s) => s.querySelector("h2")?.innerText + ":" + s.querySelectorAll(".list > div").length).join(" | ")));
 await page.screenshot({ path: "tests/shots/t7-bracket2.png", fullPage: true });
 // commissioner: edit and switch
-await page.evaluate(() => { const HG = window.HG; HG.G.god = true; HG.UI.tab = "more"; HG.render(); });
+await page.evaluate(() => { const HG = window.HG; HG.G.god = true; HG.UI.tab = "more"; HG.UI.more = "settings"; HG.render(); });
 const setv = async (sel, v) => { await page.evaluate((sel, v) => { const el = document.querySelector(sel); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, sel, v); await sleep(120); };
 await setv("#te-region", "Winter Park"); await setv("#te-name", "Charriers"); await setv("#te-ab", "wpk"); await setv("#te-c1", "#0a7d5a"); await setv("#te-ab", "toolong1");
 console.log("edited", await page.evaluate(() => { const G = window.HG.G, t = G.teams[G.userTid]; return [t.region, t.name, t.ab, t.c1, t.custom, getComputedStyle(document.documentElement).getPropertyValue("--accent")].join(" · "); }));

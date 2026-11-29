@@ -1,0 +1,71 @@
+/* Claude advisor features (builder 6). Phone first: everything stacks at 390 px; long names wrap. */
+.adv { margin: 8px 0 12px; }
+.adv .recap p strong { font-weight: 700; }
+.adv .chips { margin: 4px 0 8px; }
+.adv h2 .linkbtn { float: right; margin-top: 6px; }
+/* Find me a trade: one card per deal, stacked. */
+.adcard { border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; margin: 0 0 12px; background: var(--card, transparent); }
+.recap .adcard p { margin: 4px 0; overflow-wrap: anywhere; }
+.recap .adcard p.adhead { font-size: 15px; }
+.adl { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.adcard .btn { margin-top: 8px; }
+/* Tonight's plan: its buttons stack, full width. */
+.adbtns .btn { display: block; width: 100%; margin: 8px 0 0; }
+.recap .adbtns p.note { margin-top: 8px; }
+/* The assistant coach: compact, the game is waiting. */
+.adv-coach .recap { margin: 6px 0 10px; }
+.adv-coach .recap p { margin: 0 0 4px; }
+/* Locker room: names first, one message open at a time. */
+.adlk { border-bottom: 1px solid var(--rule); padding: 6px 0; }
+.adlkrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; }
+.adlkrow > span { min-width: 0; overflow-wrap: anywhere; }
+.adlkrow .linkbtn { font-size: 16px; text-align: left; }
+.btn.adlkbtn { width: auto; flex: none; min-height: 44px; }
+.adlkmsg { padding: 4px 0 8px; }
+.adlkmsg > p { margin: 6px 0; line-height: 1.45; }
+/* Draft board: one row per prospect, names tappable; gone players greyed. */
+.addb { padding: 8px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.addb .linkbtn { font-size: 16px; font-weight: 600; min-height: 32px; }
+.addb.gone { opacity: .55; }
+.addb.me { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
+.addb .adwhy { display: block; font-size: 14px; margin-top: 2px; }
+.recap p s { opacity: .7; }
+/* Buy, sell or hold: the stance stands out. */
+.recap p.adstance { font-size: 18px; margin: 0 0 6px; }
+/* Shopping lists: one block per signing, the Sign button full width. */
+.adsign { border-top: 1px solid var(--rule); padding: 6px 0; }
+.adsign .btn { display: block; width: 100%; margin: 6px 0 4px; }
+.recap .adsign p { margin: 4px 0; }
+/* Their GM's counteroffer and the agent's follow-ups. */
+.adct { margin: 6px 0 10px; }
+.adct .row input, .adtk .row input { flex: 1; min-width: 0; font-size: 16px; }
+.adat { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--rule); }
+/* Contract talks: a big stepper with the yearly and total money in view. */
+.adtk { border-top: 1px solid var(--rule); margin-top: 10px; padding-top: 8px; }
+.adtkh { font-size: 17px; margin: 4px 0 6px; }
+.adtkrow { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.adtkrow .btn.adtkstep { flex: none; width: auto; min-width: 54px; min-height: 48px; padding: 0 8px; }
+.adtkamt { flex: 1; text-align: center; min-width: 0; }
+.adtkamt strong { display: block; font-size: 20px; }
+.adtkamt .sub { display: block; }
+.adtkans { font-size: 16px; }
+
+.adtkmore { padding-left: 10px; border-left: 3px solid var(--rule); }
+.adtk .linkbtn { min-height: 44px; }
+/* Summer plan: sections that fold, one row a step with a tick, a cross or a circle. */
+.adsusec { margin: 6px 0; }
+.adsuh { font-size: 16px; min-height: 44px; text-align: left; text-decoration: none; }
+.adsu { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.adsu > div { min-width: 0; flex: 1; }
+.adsumark { flex: none; width: 18px; font-weight: 700; }
+.adsu.done .adsumark { color: var(--good); }
+.adsu.bad .adsumark, .adsu.bad .sub { color: var(--bad); }
+.adsu .adwhy { display: block; font-size: 14px; margin-top: 2px; }
+.adsu .btn.adsubtn { display: block; width: 100%; margin: 6px 0 2px; }
+.adsuwrap { margin-top: 8px; }
+/* Every advisor action drawn as a link (Close, Hide, Show, Read the report, Choose players you won't trade, Open it,
+   Start a new conversation, ...) is a full-size tap target on the phone: at least 44 px tall. Player names stay inline
+   links. In a heading, the link sits at the right of a row as tall as it (verify-aiplumb). */
+.linkbtn[data-a^="ad"] { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
+.adv h2:has(> .linkbtn[data-a^="ad"]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.adv h2 > .linkbtn[data-a^="ad"] { float: none; margin: 0; min-width: 44px; justify-content: flex-end; flex: none; }

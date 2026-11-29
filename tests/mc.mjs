@@ -1,8 +1,9 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const [season = "2024", N = "600"] = process.argv.slice(2);
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); const errors = []; page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
-await page.evaluateOnNewDocument((o) => { window.MCONLY = o; }, process.env.ONLY || ""); await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await new Promise((r) => setTimeout(r, 900));
+await page.evaluateOnNewDocument((o) => { window.MCONLY = o; }, process.env.ONLY || ""); await page.goto(GAME, { waitUntil: "networkidle2" }); await new Promise((r) => setTimeout(r, 900));
 const out = await page.evaluate((season, N) => {
   const HG = window.HG; HG.newGame(season, 0); const G = HG.G, ctx = HG.dayCtx(), nT = G.teams.length;
   // strategies: a function run before every minute on the user's team record t (and the game g)

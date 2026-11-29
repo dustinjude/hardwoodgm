@@ -1,15 +1,17 @@
 import puppeteer from "puppeteer";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|fonts/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(900);
-const tap = async (sel) => { const ok = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; el.click(); return true; }, sel); await sleep(200); return ok; };
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(900);
+const tap = async (sel) => { const ok = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; el.click(); return true; }, sel); await sleep(200); await page.waitForFunction(() => !(window.HG && window.HG.UI.longSim && window.HG.UI.longSim.run), { timeout: 120000 }).catch(() => {}); return ok; }; // long sims play in steps (B7)
 const txt = (sel, n = 400) => page.evaluate((sel, n) => { const el = document.querySelector(sel); return el ? el.innerText.replace(/\s+/g, " ").slice(0, n) : null; }, sel, n);
 const st = () => page.evaluate(() => { const G = window.HG.G, mine = G.players.filter((p) => p.tid === G.userTid); return { phase: G.phase, faDay: G.faDay, roster: mine.length, pay: Math.round(mine.reduce((a, p) => a + p.sal, 0) * 10) / 10, fa: G.players.filter((p) => p.tid === -1).length }; });
 await page.evaluate(() => { const HG = window.HG; HG.newGame(2003, HG.DATA.s2003.teams.findIndex((t) => t[0] === "ORL")); HG.playDays(999); HG.playPlayoffs("all"); HG.UI.toast = ""; HG.render(); });
 console.log("draft steps:", await txt("main section", 160));
-await page.evaluate(() => { const HG = window.HG; HG.simDraft(false); HG.UI.toast = ""; HG.render(); });
+// (contract lengths are random: if nobody's contract is up, one player's is, so the re-sign step has someone)
+await page.evaluate(() => { const HG = window.HG, G = HG.G, mine = G.players.filter((p) => p.tid === G.userTid); if (!mine.some((p) => p.exp <= G.season && !(p.ext && p.ext.exp > G.season))) { const p = mine.filter((q) => !q.ext).sort((a, b) => b.ovr - a.ovr)[0]; p.exp = G.season; } HG.simDraft(false); HG.UI.toast = ""; HG.render(); });
 console.log("resign:", JSON.stringify(await st())); console.log("  screen:", await txt("main", 700)); await page.screenshot({ path: "tests/shots/t19-resign.png" });
 await tap('[data-a="moves"][data-k="fa"]'); console.log("FA during resign: tags", await page.evaluate(() => [...document.querySelectorAll(".sub.good")].filter((x) => /You can sign/.test(x.innerText)).length), "|", await txt("main section:nth-of-type(2) p.note", 140));
 // re-sign the best one, let the rest go

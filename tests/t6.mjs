@@ -1,9 +1,10 @@
 import puppeteer from "puppeteer"; import fs from "fs";
+import { GAME } from "./lib.mjs";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME || undefined, headless: "new", args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage(); await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
 const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.message.slice(0, 300))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("CONSOLE " + m.text().slice(0, 200)); });
-await page.goto("http://127.0.0.1:3400/index.html", { waitUntil: "networkidle2" }); await sleep(400);
+await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(400);
 const click = async (sel, n = 0) => { const ok = await page.evaluate((sel, n) => { const e = document.querySelectorAll(sel)[n]; if (!e) return false; e.click(); return true; }, sel, n); await sleep(40); return ok; };
 const txt = (sel, n = 300) => page.evaluate((sel, n) => (document.querySelector(sel)?.innerText || "none").replace(/\s+/g, " ").slice(0, n), sel, n);
 const st = () => page.evaluate(() => { const G = window.HG.G; return G ? `${G.teams[G.userTid].ab} ${G.season} ${G.phase} day ${G.day} roster ${G.players.filter((p) => p.tid === G.userTid).length} pool ${G.players.filter((p) => p.tid === -2).length}` : "start screen " + window.HG.leagues().length; });
@@ -14,8 +15,8 @@ console.log("season:", JSON.stringify(await page.evaluate(() => { const HG = win
 await page.evaluate(() => { window.HG.playPlayoffs("all"); window.HG.simDraft(false); }); console.log("after playoffs:", await st());
 await click('[data-a="tab"][data-k="roster"]'); await click('tr[data-a="player"]', 0); await click('.sheet [data-a="watch"]'); await click('.sheet [data-a="cmp"]'); console.log("cmp toast:", await txt(".toast", 80)); await click('tr[data-a="player"]', 1); console.log("compare:", (await txt(".sheet", 400)).slice(0, 230)); await click('[data-a="close"]', 1);
 await click('[data-a="tab"][data-k="league"]'); await click('[data-a="league"][data-k="leaders"]'); await click('[data-a="pfilter"][data-k="watch"]'); console.log("watch list rows:", await page.evaluate(() => document.querySelectorAll("main tr[data-a='player']").length), "| mine:", (await click('[data-a="pfilter"][data-k="mine"]')) && await page.evaluate(() => document.querySelectorAll("main tr[data-a='player']").length));
-await click('[data-a="tab"][data-k="more"]'); await click('[data-a="export"]'); await sleep(300); console.log("export toast:", await txt(".toast", 90));
+await click('[data-a="tab"][data-k="more"]'); await click('[data-a="more"][data-k="leagues"]'); await click('[data-a="export"]'); await sleep(300); console.log("export toast:", await txt(".toast", 90));
 fs.writeFileSync("tests/shots/league.json", await page.evaluate(() => JSON.stringify(window.HG.G))); await click('[data-a="leagues"]'); console.log(await st());
 const inp = await page.$("#imp"); await inp.uploadFile("tests/shots/league.json"); await sleep(800); console.log("after import:", await st(), "| leagues", await page.evaluate(() => window.HG.leagues().length));
-await click('[data-a="tab"][data-k="more"]'); await click('[data-a="leagues"]'); fs.writeFileSync("tests/shots/bad.json", "{\"hello\":1}"); await (await page.$("#imp")).uploadFile("tests/shots/bad.json"); await sleep(500); console.log("bad import:", await txt(".toast", 80));
+await click('[data-a="tab"][data-k="more"]'); await click('[data-a="more"][data-k="leagues"]'); await click('[data-a="leagues"]'); fs.writeFileSync("tests/shots/bad.json", "{\"hello\":1}"); await (await page.$("#imp")).uploadFile("tests/shots/bad.json"); await sleep(500); console.log("bad import:", await txt(".toast", 80));
 console.log("ERRORS", JSON.stringify(errors.slice(0, 6))); await browser.close();

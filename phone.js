@@ -7,10 +7,13 @@ const PH_time = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", min
 
 /* ---------- not saved (B2) ----------
    save() counts refused saves in SAVE (app.js). While any are outstanding a red line sits in the sticky header, with
-   the two ways out: save the league to a file now, or make room and save again. */
+   the two ways out: save the league to a file now, or make room and save again. Back up now here, on its two sheets
+   and on the kept-pages line names its place (data-at): when the league's kept pieces are still being read (the keep
+   store opened late), the box that says "Getting the file ready…" and then offers Save the file appears in that same
+   place (fileBox(at), app.js), not on another screen. */
 addSlot("top-bar", () => {
 	if (!SAVE.fail || !G) return "";
-	return `<div class="ph-bar" role="alert"><p><b>Not saved</b> since ${PH_time(SAVE.since)}. This browser is not keeping your moves${SAVE.auto ? ", so auto-play stopped" : ""}.</p><div class="row"><button class="btn" data-a="export">Back up now</button><button class="btn alt" data-a="phroom">Fix it</button></div></div>`;
+	return `<div class="ph-bar" role="alert"><p><b>Not saved</b> since ${PH_time(SAVE.since)}. This browser is not keeping your moves${SAVE.auto ? ", so auto-play stopped" : ""}.</p>${fileBox("bar")}<div class="row"><button class="btn" data-a="export" data-at="bar">Back up now</button><button class="btn alt" data-a="phroom">Fix it</button></div></div>`;
 });
 // The keep store (scrapbook, yearbooks, season reviews: KEEP in app.js) cannot reach the browser's database and something
 // kept this visit is only in memory: a quieter line says so, with the way to keep it safe. It goes once the store opens
@@ -18,7 +21,7 @@ addSlot("top-bar", () => {
 const PH_keep = { later: false };
 addSlot("top-bar", () => {
 	if (!G || SAVE.fail || PH_keep.later || !KEEP.stuck() || PH_inGame()) return "";
-	return `<div class="ph-bar info" role="status"><p><b>Kept pages not stored yet.</b> This browser isn't answering, so the scrapbook, yearbook and season pages kept this visit are only on this screen. The game keeps trying; a backup file keeps them safe now.</p><div class="row"><button class="btn" data-a="export">Back up now</button><button class="btn alt" data-a="phkeeplater">Later</button></div></div>`;
+	return `<div class="ph-bar info" role="status"><p><b>Kept pages not stored yet.</b> This browser isn't answering, so the scrapbook, yearbook and season pages kept this visit are only on this screen. The game keeps trying; a backup file keeps them safe now.</p>${fileBox("keep")}<div class="row"><button class="btn" data-a="export" data-at="keep">Back up now</button><button class="btn alt" data-a="phkeeplater">Later</button></div></div>`;
 });
 ACTS.phkeeplater = () => { PH_keep.later = true; };
 on("keepStuck", () => { if (G && !PH_inGame()) { UI.keepScroll = true; renderKeepTyping(); } });
@@ -28,14 +31,14 @@ SHEETS.room = () => {
 	return `<h2 class="d">${SAVE.fail ? "Not saved" : "Saved"}</h2>
 	${SAVE.fail ? `<p>This browser refused to save your league${when ? ` (first at ${when})` : ""}. What you did since then is only on this screen: if the game closes now, it is lost. The usual reason is that the browser's storage for the game is full.</p>
 	<ol class="ph-steps"><li><b>Back up now</b> saves this league, as it is now, to a file you keep.</li><li>Make room: delete a league you no longer play below. Back it up first if you may want it again.</li><li>Tap <b>Try saving again</b>.</li></ol>
-	<button class="btn go" data-a="export">Back up now</button>` : `<p>Your league is saved in this browser again.</p>`}
+	${fileBox("room")}<button class="btn go" data-a="export" data-at="room">Back up now</button>` : `<p>Your league is saved in this browser again.</p>`}
 	${roomLine(true)}
 	${others.length ? `<div class="list ph-list">${others.map((l) => `<div><span><b>${esc(l.name)}</b><span class="sub">${seasonName(l.season)} · ${mb(leagueBytes(l))}</span></span><button class="btn alt" style="flex:none" data-a="phdel" data-id="${esc(l.id)}">${UI.phDel === l.id ? "Tap again to delete" : "Delete"}</button></div>`).join("")}</div>` : `<p class="note">This is your only league, so there is no other league to delete. In a private Safari window nothing can be kept: back up, then open the game in a normal tab or from the Home Screen and import the file there.</p>`}
 	${SAVE.fail ? `<button class="btn" data-a="phretry">Try saving again</button>` : ""}`;
 };
 // Leaving a league that is not saved (for the leagues list, another league or a new one) asks first.
 SHEETS.leave = (s) => `<h2 class="d">This league is not saved</h2><p>If you leave it now, everything since ${SAVE.since ? PH_time(SAVE.since) : "the last save"} is lost. Back it up to a file first, or make room so it can be saved.</p>
-	<button class="btn go" data-a="export">Back up now</button><button class="btn alt" data-a="phroom">Make room</button>
+	${fileBox("leave")}<button class="btn go" data-a="export" data-at="leave">Back up now</button><button class="btn alt" data-a="phroom">Make room</button>
 	<button class="btn alt" data-a="${esc(s.a)}" ${s.id != null ? `data-id="${esc(s.id)}"` : ""} data-force="1">Leave without saving</button>`;
 ACTS.phroom = () => { UI.phDel = null; UI.sheet = { k: "room" }; };
 ACTS.phretry = () => { if (save(true)) UI.sheet = null; else toast("Still not saved. Delete another league, or back this one up."); };
@@ -54,6 +57,9 @@ on("load", () => { SAVE.fail = 0; SAVE.auto = false; });
 MIGRATIONS.push((g) => { if (!g.uid) g.uid = newUid(); });
 // Read the open league's kept pieces into memory, so Back up now can hand the file over within the tap.
 on("load", (g) => { KEEP.all(g.id); UI.imp = null; UI.file = null; });
+// A keep store that opens late writes what it held and forgets what it had read (KEEP.ready): read the open league
+// again at once, so the next Back up now still hands the file over within the tap.
+on("keepOpen", () => { if (G) KEEP.all(G.id); });
 // The season's backup reminder: from the second season on, until this season has a backup or he says not now.
 function PH_backupDue() {
 	if (!G || G.phase !== "regular" || G.season <= G.start) return null;

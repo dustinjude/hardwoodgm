@@ -1623,7 +1623,9 @@ function whatWould() {
 		const add = [...UI.tradeA.filter((id) => !a0.includes(id)).map((id) => { const p = byId(id); return p ? `${p.n} (${p.ovr})` : ""; }), ...UI.tradePA.filter((k) => !p0.includes(k)).map((k) => { const x = pkFind(k); return x ? "your " + pkLabel(x) : ""; })].filter(Boolean);
 		UI.tradeNote = { sig: tradeSig(), add }; return toast("Found an offer they would accept. Check what you are sending.");
 	}
-	UI.tradeA = a0; UI.tradePA = p0; toast(full ? `Nothing you have gets this done. They have ${full} players, so they can't take more players than they send you, and your picks are not enough.` : "Nothing you have gets this done.");
+	// (Picks it could add: yours not already in the offer. None, and the toast says so rather than "not enough".)
+	const morePicks = tradablePicks(G.userTid).some((k) => !p0.includes(pkKey(k)));
+	UI.tradeA = a0; UI.tradePA = p0; toast(full ? `Nothing you have gets this done. They have ${full} players, so they can't take more players than they send you, and ${morePicks ? "your picks are not enough" : "you have no picks to add"}.` : "Nothing you have gets this done.");
 }
 // One string for the deal on the screen, so notes and Claude replies about an older version of it are not shown.
 const tradeSig = () => [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.tradeB.slice().sort().join(","), UI.tradePA.slice().sort().join(","), UI.tradePB.slice().sort().join(",")].join("|");
@@ -2411,7 +2413,8 @@ function roomLine(all) {
 // (Save to Files, AirDrop); on a computer, or where sharing a file is not offered, a plain download (a computer's share
 // menu has no way to just keep the file). Safari opens the share sheet only straight
 // from a tap, so the file is built and handed over before anything waits. Kept pieces not read from IndexedDB yet make
-// the tap wait instead: the box says "Getting the file ready", then offers a Save the file button (UI.file).
+// the tap wait instead: the box says "Getting the file ready", then offers a Save the file button (UI.file). A Back up
+// now button with data-at (the red Not saved line and its sheets, phone.js) gets the box in that same place: fileBox(at).
 const leagueWhere = (g) => (g.phase === "regular" ? `${seasonName(g.season)}, day ${g.day + 1}` : g.phase === "playoffs" ? `${seasonName(g.season)} playoffs` : `${g.season} offseason`);
 function leagueText(id) {
 	const s = G && G.id === id ? JSON.stringify(G) : store.get(keyOf(id)); if (!s) return null;
@@ -2428,17 +2431,17 @@ function leagueFile(all) {
 }
 // Reads every league's kept pieces into memory once a visit, so a backup tap finds them ready.
 function warmKeep() { if (KEEP.warmed) return; KEEP.warmed = true; for (const l of leagues()) KEEP.all(l.id); }
-function exportLeague(all) {
+function exportLeague(all, at) {
 	if (G) save();
 	if (!all && !G) return;
 	const ids = all ? leagues().map((l) => l.id) : [G.id], wait = ids.filter((id) => !KEEP.ready.has(KEEP.lid(id)));
 	if (!ids.length) return toast("There is no league to back up yet.");
 	if (wait.length) {
-		UI.file = { st: "wait", all: !!all }; render();
-		Promise.all(wait.map((id) => KEEP.all(id))).then(() => { if (UI.file && UI.file.st === "wait") { UI.file = Object.assign(leagueFile(all), { st: "ready" }); UI.keepScroll = true; render(); } });
+		const w = UI.file = { st: "wait", all: !!all, at }; render();   // (only the latest tap's wait ends in a button: a second tap elsewhere moves the box there)
+		Promise.all(wait.map((id) => KEEP.all(id))).then(() => { if (UI.file === w) { UI.file = Object.assign(leagueFile(all), { st: "ready", at }); UI.keepScroll = true; render(); } });
 		return;
 	}
-	giveFile(leagueFile(all));
+	giveFile(Object.assign(leagueFile(all), { at }));
 }
 function giveFile(f) {
 	if (!f || !f.text) return toast("There was nothing to save.");
@@ -2532,7 +2535,7 @@ function backupWhen(b) {
 	const at = b.s == null ? "" : b.ph === "regular" ? (b.d ? `${seasonName(b.s)}, day ${b.d + 1}` : `before the ${seasonName(b.s)} season`) : b.ph === "playoffs" ? `${seasonName(b.s)} playoffs` : b.ph ? `${b.s} offseason` : seasonName(b.s);
 	return day + (at ? ", " + at : "") + (b.imp ? " (the file it was imported from)" : "");
 }
-function fileBox() { const f = UI.file; if (!f) return ""; return f.st === "wait" ? '<p class="note">Getting the file ready…</p>' : `<div class="ph-ready"><p><b>Your ${f.all ? "backup of all leagues" : "league file"} is ready.</b></p><button class="btn go" data-a="filego">Save the file</button></div>`; }
+function fileBox(at) { const f = UI.file; if (!f || (f.at || "") !== (at || "")) return ""; return f.st === "wait" ? '<p class="note">Getting the file ready…</p>' : `<div class="ph-ready"><p><b>Your ${f.all ? "backup of all leagues" : "league file"} is ready.</b></p><button class="btn go" data-a="filego">Save the file</button></div>`; }
 function backupBox() {
 	const b = backupOf(G.id), n = leagues().length; warmKeep();
 	return `<p class="note"><b>${b && b.t ? `Last backup: ${backupWhen(b)}.` : "Not backed up yet."}</b> A backup is a league file you keep, in Files, iCloud Drive or on your computer. If this browser ever loses the league, import the file under All leagues.</p>
@@ -2793,6 +2796,15 @@ function realRows(p) { if (!HIST || !PIDX || p.gen) return []; const i = PIDX[p.
 const REAL_FR = { BKN: "BRK", CHA: "CHO", GS: "GSW", NOL: "NOP", NYC: "NYK", SA: "SAS" };
 const realFr = (code) => REAL_FR[code] || code;
 function realAb(S, code) { const fr = realFr(code), T = DATA["s" + Math.max(S, 1990)], d = T && T.teams.find((t) => t[8] === fr); return d ? d[0] : code; }
+// Team tid as it was in season S of this league: { tid, ab, region, name, c1, c2 }. In a real league (through 2026) it
+// is the real team of its franchise that season, from data.json (the 2007-08 Sonics for a team that is Oklahoma City
+// now), when it wore that abbreviation then: ab, what this league recorded (a history row's champion), must match;
+// with none recorded, the league must follow real history and the team keep its real name. Otherwise the team as now.
+function teamThen(S, tid, ab) {
+	const t = team(tid); if (!t) return null;
+	const T = !G.fake && S <= 2026 && DATA["s" + S], d = T ? T.teams.find((r) => r[8] === t.fr) : null;
+	return d && (ab != null ? d[0] === ab : opt("timeline") && !t.custom) ? { tid, ab: d[0], region: d[1], name: d[2], c1: d[3], c2: d[4] } : { tid, ab: ab || t.ab, region: t.region, name: t.name, c1: t.c1, c2: t.c2 };
+}
 // A small line of overall rating by season: real seasons first, then seasons played in this league, then today.
 function ovrLine(p, real) {
 	const pts = [...real.filter((x) => x[2]).map((x) => [x[0], x[2]]), ...(p.h || []).map((x) => [x[0], x[2]]), ...(p.tid >= -1 && !(p.h || []).some((x) => x[0] === G.season) && !off() ? [[G.season, p.ovr]] : [])].sort((a, b) => a[0] - b[0]);
@@ -3016,7 +3028,7 @@ function act(a, d, el) {
 	else if (a === "switchteam") { const tid = +el.value; if (tid !== G.userTid && team(tid)) { G.godUsed = true; takeJob(tid); } }
 	else if (a === "setdiff") { G.diff = +d.k; save(); }
 	else if (a === "fantasy") UI.fantasy = !UI.fantasy;
-	else if (a === "export") return exportLeague(d.k === "all");
+	else if (a === "export") return exportLeague(d.k === "all", d.at);
 	else if (a === "filego") { if (UI.file && UI.file.st === "ready") giveFile(UI.file); return; }
 	else if (a === "import") { const fs = el.files ? [...el.files] : []; el.value = ""; if (fs.length) importFiles(fs).catch(() => toast("Those files could not be read.")); return; }
 	else if (a === "pt") { byId(+d.id).pt = +d.k; save(); }

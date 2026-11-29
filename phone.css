@@ -18,6 +18,10 @@
 .ph-bar.info { background: var(--ink); color: var(--paper); }
 .ph-bar.info .btn { background: var(--paper); color: var(--ink); }
 .ph-bar.info .btn.alt { background: none; color: var(--paper); border-color: var(--paper); }
+/* The file box inside the line (Back up now tapped there while the file was being got ready). */
+.ph-bar .note { color: inherit; font-size: 13.5px; }
+.ph-bar .ph-ready { background: none; border-color: currentColor; padding: 8px 10px; }
+.ph-bar .ph-ready .btn { min-height: 44px; }
 
 /* Numbered steps in plain sentences. */
 .ph-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; max-width: 65ch; }

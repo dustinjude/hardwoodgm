@@ -863,7 +863,7 @@ function stCareerSum(r) {
 function stCareerFacts(r, plaque) {
 	const real = stRealOf(r), S = stCareerSum(r), row = (x) => ({ s: seasonName(x[0]), t: x[1], ovr: x[2], gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) });
 	const f = { n: r.n, pos: r.pos, age: r.age, gen: !!r.gen, status: r.y != null ? `retired after the ${seasonName(r.y)} season, at ${r.age}` : r.tid >= 0 ? `still playing, age ${r.age}, for the ${stFull(r.tid)}` : `still playing, age ${r.age}, a free agent`,
-		entered: r.dy || 0, slot: r.slot || 0, mine: !!r.mine, real: real.slice(-12).map((x) => ({ s: seasonName(x[0]), t: x[1], gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) })), realN: real.length,
+		entered: r.dy || 0, slot: r.slot || 0, mine: !!r.mine, real: real.slice(-12).map((x) => ({ s: seasonName(x[0]), t: realAb(x[0], x[1]), gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) })), realN: real.length,
 		league: (r.h || []).slice(-22).map(row), playoffs: (r.hp || []).slice(-22).map((x) => ({ s: seasonName(x[0]), t: x[1], gp: x[2], line: stPg3(x[2], x[4], x[5], x[6]) })),
 		teams: S.teams.map((t) => `${t.ab} ${t.from === t.to ? seasonName(t.from) : seasonName(t.from) + " to " + seasonName(t.to)} (${t.n} season${t.n > 1 ? "s" : ""})`),
 		titles: S.titles.map((t) => `${seasonName(t.s)} with ${t.ab}`), awards: S.awards, mvp: r.aw || 0,
@@ -1000,7 +1000,7 @@ function stRealItems(S) {
 	// the season's results
 	let champ = "", lose = "", score = "";
 	if (snap && snap.finals) { const nm = (tid) => { const t = snap.teams.find((y) => y.tid === tid); return t ? t.region + " " + t.name : stFull(tid); }; champ = nm(snap.finals.w); lose = nm(snap.finals.l); score = snap.finals.wins.join("-"); }
-	else { const row = (t, c) => (t.hist || []).find((x) => x[0] === S && x[3] === c); const c = G.teams.find((t) => row(t, 5)), l = G.teams.find((t) => row(t, 4)); champ = c ? stFull(c.tid) : H.champ || ""; lose = l ? stFull(l.tid) : ""; }
+	else { const row = (t, c) => (t.hist || []).find((x) => x[0] === S && x[3] === c); const c = G.teams.find((t) => row(t, 5)), l = G.teams.find((t) => row(t, 4)), nm = (t, ab) => { const r = teamThen(S, t.tid, ab); return r.region + " " + r.name; }; champ = c ? nm(c, H.champ) : H.champ || ""; lose = l ? nm(l) : ""; }   // no snapshot (an older save): each team as it was that season
 	push({ kind: "season", n: "", why: "The season", real: `${RS.champ} beat ${RS.runnerUp} ${RS.result}. MVP ${RS.mvp}, Finals MVP ${RS.finalsMvp}.`, here: `${champ}${lose ? ` beat ${lose}${score ? " " + score : ""}` : " won the title"}.${H.mvp ? ` MVP ${H.mvp}` : ""}${H.fmvp ? `, Finals MVP ${H.fmvp}` : ""}.` }, champ, lose);
 	// league scoring
 	const lg = DATA.lg && DATA.lg[S], ts = snap ? snap.teams : null;

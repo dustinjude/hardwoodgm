@@ -22,7 +22,7 @@
      C24 talks          "Make him an offer" in the contract box: the game's rule answers, the agent explains (p.talk)
      C27 summer         "Plan my summer" in the offseason steps, a checklist the game ticks; "Cap outlook" on the cap sheet
      C28 ask            the assistant GM on Home: the game's lookups before the call, its checks of every idea after
-   NOTES-pending/advisors.md has the details: facts, checks, slots, tests. */
+   notes/stage-25-claude-advisors.md has the details: facts, checks, slots, tests. */
 
 /* ---------- shared helpers ---------- */
 const AD_me = () => G.userTid;
@@ -1884,7 +1884,7 @@ if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_ages, AD_ev
 	AD_GM, AD_gmLook, AD_gmCheck, AD_gmHistory,
 	AD_faWhyNot, AD_norm, AD_jobRule, AD_owTot, AD_ctValue, AD_dbSlots };
 
-/* ---------- menu rows (addNav in app.js; NOTES-pending/nav.md lists every row) ---------- */
+/* ---------- menu rows (addNav in app.js; notes/stage-26-navigation-and-verification.md lists every row) ---------- */
 addNav({ id: "hc-locker", area: "home", ord: 62, label: "Locker room", hint: "Players who want a word with you", words: "locker room players unhappy minutes talk message", when: () => navCard("locker") || "Nobody is asking for a word right now.", to: { hc: "locker" } });
 addNav({ id: "hc-deadline", area: "home", ord: 63, label: "Trade deadline: buy, sell or hold?", hint: "Your front office weighs in before the deadline", words: "deadline buy sell hold advice trade", when: () => navCard("deadline") || "Shows in the weeks before the trade deadline.", to: { hc: "deadline" } });
 addNav({ id: "hc-tonight", area: "home", ord: 65, label: "Your next game", hint: "A scouting report on the opponent, and a game plan", words: "tonight next game opponent scouting report plan pregame", when: () => navCard("tonight") || "Shows while you have a game coming up.", to: { hc: "tonight" } });

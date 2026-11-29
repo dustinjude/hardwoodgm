@@ -6,19 +6,21 @@ Dustin's personal basketball GM game: run a franchise from any NBA season 1990�
 
 - **All code here is original.** Never copy Basketball GM (zengm) code, text, UI wording or assets into this project, even though the player data was originally sourced from its public real-player files. Reimplementing a feature idea with our own code is fine.
 - Personal use only. Don't add analytics, accounts, or anything that sends data anywhere. The one exception, Dustin's call: the Claude features (game recaps, newsletter, scouting reports, agent, trade GM, assistant GM) send that feature's league facts to Claude through the site's own `/api/claude` function, and only when he taps for one.
-- **Old saves must keep working.** Saves live in the browser (localStorage + IndexedDB). Any change to the save shape needs a step in `migrate()` in app.js, and a test that loads a save from an older version (see Testing).
+- **Old saves must keep working.** Saves live in the browser (localStorage + IndexedDB). Any change to the save shape needs a step in `MIGRATIONS` (or `migrate()`) in app.js, and a test that loads a save from an older version (see Testing).
 - Dustin mostly plays on his phone. Keep layouts working at 390px wide, tap targets big, and UI text in plain language (say what a setting does, not jargon).
 
 ## Files
 
-- `index.html` – page shell and all CSS.
-- `app.js` – everything else (~240 KB, one file, sections marked with `/* ---------- name ---------- */`): league setup, ratings, the possession-by-possession game engine (`makeGame`), coach mode, team strategy and player styles, schedule/playoffs, draft and lottery, free agency (30 days), re-signing, trades, finances, player development, awards, history, settings, UI views (`vHome`, `vRoster`, `vLeague`, `vMoves`, `vMore`, pop-up sheets in `vSheet`), actions (`act`), the extension points (`ACTS`, `SHEETS`, `slot`, `on`/`emit`, `MIGRATIONS`), the `KEEP` store and season snapshot, `migrate()`, and `window.HG` (test hooks).
-- `phone.js`, `office.js`, `history.js`, `ai-stories.js`, `ai-advisors.js` (and matching `.css`) – feature files, loaded after `app.js`; they plug in through the extension points (NOTES-pending/foundation.md lists every slot, event and rule). `boot.js` – loaded last: the page listeners, the `data.json` fetch, the first load, migrate and render.
+- `index.html` – page shell and the base CSS.
+- `app.js` – the game (~420 KB, one file, sections marked with `/* ---------- name ---------- */`): league setup, ratings, the possession-by-possession game engine (`makeGame`), coach mode, team strategy and player styles, schedule/playoffs, draft and lottery, free agency (30 days), re-signing, trades, finances, player development, awards, history, settings, UI views (`vHome`, `vRoster`, `vLeague`, `vMoves`, `vMore` (Office, seven pages), pop-up sheets in `vSheet`), the Menu and its search (`addNav`), actions (`act`), the extension points (`ACTS`, `SHEETS`, `slot`, `on`/`emit`, `MIGRATIONS`, `addHomeCard`, `addNav`), the `KEEP` store and season snapshot, the Claude client (`AIF`, `aiFetch`, `aiBox`), `migrate()`, and `window.HG` (test hooks).
+- `phone.js`, `office.js`, `history.js`, `ai-stories.js`, `ai-advisors.js` (and matching `.css`) – feature files, loaded after `app.js`; they plug in through the extension points and never reach into each other (`notes/stage-19-groundwork.md` lists every slot, event and rule). `real-seasons.js` – real champions, Finals and MVPs 1990–2026, written for this project. `boot.js` – loaded last: the page listeners, the `data.json` fetch, the first load, migrate and render.
+- `sw.js`, `manifest.json`, `icons/`, `fonts/` – offline play and the Home Screen app. The service worker never caches a login page and never swaps versions in the middle of a visit (rules in `notes/stage-21-phone.md`); icons and fonts are original or openly licensed, no NBA or team logos.
 - `data.json` – per-season rosters and ratings for 1990–2026 plus draft classes. Rebuilt by `tools/build_data.py` (source files are not in this folder; see the top of that script). Don't hand-edit.
 - `hist.json` – real career stats for player pages.
-- `NOTES.md` – the build log, stage by stage, with the exact formulas, constants and measurements. **Read the relevant part before changing the engine, ratings, development, free agency or finances**; append a new stage entry when you finish a change.
+- `NOTES.md` – the build log: one line per stage. Stages 19 on have their own file in `notes/` with the exact formulas, constants, save-shape changes and measurements. **Read the relevant stage file before changing the engine, ratings, development, free agency, finances, a Claude feature, the menu or the save shape**; add to it (or add a stage file and a line in NOTES.md) when you finish a change.
+- `netlify/functions/claude/` – the one server function (see Claude features).
 - `old/v20`, `old/v21` – two earlier published versions, used by the save-compatibility tests.
-- `tests/` – headless-browser tests (Puppeteer). `tests/stale/` holds three tests that no longer match the game; ignore them.
+- `tests/` – headless-browser tests (Puppeteer), 120 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
 
 ## Running
 
@@ -37,34 +39,38 @@ Start the server first (`npm start` in another terminal). Tests assume port 3400
 - Season realism: `node tests/test.mjs 2016 2` (season, number of seasons). Compare league stats and leaders with real NBA numbers for that era; NOTES.md has the last measured values.
 - Coaching balance: `node tests/mc.mjs 2024 1500` (effect of each tactic, in points per game).
 - Old saves: `npm run serve:old` (serves old/v20 on 3420 and old/v21 on 3421), then `node tests/t26.mjs`, `node tests/t27.mjs` and `node tests/mig.mjs` (saves made on v20; `node tests/mig.mjs 3421` for v21).
-- Full regression: `npm run test:all` (starts its own servers; `JOBS=4` runs four at a time, `ONLY=t5,t28` just those, `PORT=4400` other ports; every test also reads `PORT`). The Claude function on its own: `node tests/fn-claude.mjs` (no browser, no key).
+- Full regression: `npm run test:all` (starts its own servers on `PORT`, `PORT+20` and `PORT+21`, and `phone-offline` uses `PORT+7`; `JOBS=4` runs four at a time, `ONLY=t5,t28` just those, `RETRY=1` runs a failure once more, `PORT=4400` other ports; every test also reads `PORT`). About 7 minutes with `JOBS=3`. A test that taps the Menu with real taps must wait 0.4 s after each (`notes/stage-26-navigation-and-verification.md`). The Claude function on its own: `node tests/fn-claude.mjs` (no browser, no key).
 - Set `CHROME=/path/to/chrome` to use an installed Chrome instead of Puppeteer's.
 
-Before calling a change done: run the tests that touch it, run a multi-season `test.mjs` if the engine, ratings or development changed, and check the screens you changed at phone size.
+Before calling a change done: run the tests that touch it, run a multi-season `test.mjs` if the engine, ratings or development changed (and `tests/office-age.mjs` if the aging table changed), and check the screens you changed at phone size. A new page, sheet or feature needs a Menu row (`addNav`); `tests/fix-nav-menu.mjs` fails without one.
 
 ## Publishing
 
 The game is hosted on Netlify at https://hardwoodgm-ug2o.netlify.app, linked to this repo: every push to `main` deploys
-it (`netlify.toml`: the folder as is, no build step). The site is private to Dustin's Netlify team, so it asks for a
-Netlify login. Saves stay in the browser per site, so leagues from the older Claude-artifact version (slug
+it (`netlify.toml`: the folder as is, no build step), and every pull request gets its own deploy preview address.
+The site is private to Dustin's Netlify team, so it asks for a Netlify login. Saves stay in the browser per site, so leagues from the older Claude-artifact version (slug
 `9e5b01fe-9189-4488-8d97-3f7ce24ec211`) move over with Export and Import a league file.
 
 ## Claude features
 
 All go through one Netlify function, `netlify/functions/claude/claude.mjs`, served at `/api/claude`. It uses the
 official SDK (`@anthropic-ai/sdk`) with `claude-opus-5-5`: adaptive thinking (never disabled, no `budget_tokens`, no
-`temperature`), an explicit `output_config.effort` per kind, a generous `max_tokens` (length is set in the prompt),
+`temperature`; the one exception is `radiofast`, the late radio call, on the smaller model with thinking off), an
+explicit `output_config.effort` per kind, a generous `max_tokens` (length is set in the prompt),
 server-side fallbacks (`fallbacks: "default"`), and `stop_reason` checked before the text is trusted. The key is
 `ANTHROPIC_API_KEY` in Netlify's environment, never in the repo. Calls need a signed-in Netlify user (`context.user`,
 else 401) and the site's origin; `CLAUDE_DAILY_USD` (default 5) caps the day's spending, kept in Netlify Blobs (store
 `claude-spend`, memory if Blobs is down), and refuses with 429 once reached. Environment changes need a redeploy.
+The daily cap is the game's own guard; a monthly spend limit set in the Anthropic Console is the backstop.
 
 Each kind has its own file in `netlify/functions/claude/kinds/` (prompt, facts formatter, settings) and one line in
 `kinds/index.mjs`; shared cleaning, prompt rules, defaults and prices are in `claude/lib.mjs`. Prose kinds stream
 newline-delimited JSON (`{"t":"text","x":…}`, then `{"t":"done","stop":…}` or `{"t":"error",…}`); a kind with a JSON
-schema answers once with `{stop, data}`, which the game checks. Kinds: `recap` (box score sheet), `news` (Around the
-League on Home), `scout` (prospect pages), `agent` (contract box on free agents and re-signings), `trade` (trade screen,
-only when their side judged the value), `ask` (assistant GM on Home; the only free text, 300 characters).
+schema answers once with `{stop, data}`, which the game checks. There are 38 kinds: `kinds/index.mjs` is the list,
+and `notes/stage-19-groundwork.md` has each one's settings. The originals are `recap`, `news`, `scout`, `agent`, `trade`
+and `ask`; the story features (`notes/stage-24-claude-stories.md`) and the advisors
+(`notes/stage-25-claude-advisors.md`) added the rest. Free text from the player goes to only three kinds, each cut to a
+fixed length on the server: `ask` (300 characters), `counter` (200) and `offerwords` (200).
 
 In app.js: `AIF[kind](key)` builds the facts, `aiFetch(key)` calls and streams the reply into its own box without a
 full render, and `aiBox(key, …)` draws the button, waiting, writing, the reply (with `slot("ai-actions", key, r)` under
@@ -72,8 +78,18 @@ it) or a plain line for cut short, declined, budget used up, signed out (Reload)
 (`AI`), never in the save. The prompts tell Claude the game decides prices and trade verdicts and that names shared
 with real players get no real-life facts: keep that if you change them. Tests: `node tests/fn-claude.mjs` (the
 function in Node against a local stand-in for the API), `node tests/t29.mjs` (recaps and every reply state) and
-`node tests/t30.mjs` (the rest), all with no key. How to add a kind: NOTES (Claude plumbing).
+`node tests/t30.mjs` (the first six kinds) and the `stories-*` and `advisors-*` tests, all with no key. How to add a
+kind: `notes/stage-19-groundwork.md`.
+
+Rules every Claude feature keeps: it runs only on a tap; it sends only that feature's league facts; the game decides
+every price, verdict and result, and checks any suggestion with its own rules before showing it; no real-life facts
+unless the game supplies them.
 
 ## Where things stand
 
-Recent work (newest first): Claude features and Netlify hosting (Stages 17–18), team strategy and player tendencies (Stage 16), development moved to after the offseason with bigger swings (15), sortable lists and a clearer draft (14), development report, contract details, free agency over 30 days, coach mode, box scores and game logs, league settings. Not built yet: a team stats page (pace, efficiency, how often each team uses each game plan).
+Recent work (newest first): the "all ideas" build, Stages 19–26: 84 reviewed items (engine realism, phone and saving,
+front office, history, Claude stories and advisors) plus a Menu with search and Office as pages; Claude features and
+Netlify hosting (17–18); team strategy and player tendencies (16); development moved to after the offseason (15).
+Known and left as is (details at the end of `notes/stage-26-navigation-and-verification.md`): a 70-win team in about 9%
+of seasons against about 5% in real life; the top 100 players about a point strong; the phone's back swipe does
+nothing; real seasons before 1990 are named by the team's 1990 name.

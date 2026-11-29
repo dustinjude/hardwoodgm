@@ -11,7 +11,7 @@
        head-to-head sheet, Rival tags in Coming up and the schedule, and news for rematches and revenge.
    F12 Team stats: every team's totals and game plans counted game by game (G.tstat); pace, efficiency, per-game,
        opponent and game-plan views in League > Teams, a full line per team (SHEETS.hits), a card on team pages.
-   Private names start with HI_. NOTES-pending/history.md has the details. */
+   Private names start with HI_. notes/stage-23-history.md has the details. */
 
 const HI = {
 	realOn: false, rosterOn: false, gone: null,                 // F3: player-page toggle, team-page toggle, retirements read from KEEP
@@ -708,7 +708,7 @@ addSlot("coach-side", (C) => {
 	return `<p class="note hi-tsco"><b>The ${esc(team(o).name)} this season</b>, among ${L.n} teams: ${esc(L.ranks)}.${L.w.top.length ? ` Strengths: ${esc(L.w.top.join(", "))}.` : ""}${L.w.low.length ? ` Weak spots: ${esc(L.w.low.join(", "))}.` : ""}</p>`;
 });
 
-/* ---------- menu rows (addNav in app.js; NOTES-pending/nav.md lists every row) ---------- */
+/* ---------- menu rows (addNav in app.js; notes/stage-26-navigation-and-verification.md lists every row) ---------- */
 addNav({ id: "teamstats", area: "roster", ord: 50, label: "Team stats", hint: "Your team's numbers, and where each ranks in the league", words: "pace efficiency offense defense four factors shooting rebounding rank", when: () => !!HI_tsCard(G.userTid) || "Shows once this season's games have been played.", to: { sheet: () => ({ k: "hits", tid: G.userTid, id: "hits" + G.userTid }) } });
 addNav({ id: "realteam", area: "roster", ord: 55, label: "The real team that season", hint: "Where your team's real players are in your league", words: "real life actual roster history what happened", when: () => !!HI_realRoster(G.userTid) || "Only for seasons with a real roster to compare.", to: { sec: ".hi-rr" } });
 addNav({ id: "legends", area: "roster", ord: 60, label: "Franchise legends", hint: "Your team's all-time leaders, and retired numbers", words: "legends all time leaders retired numbers honor milestones", when: () => !!HI_legendsHtml(G.userTid) || "Shows once your players have played for you.", to: { sec: ".hi-leg" } });

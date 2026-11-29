@@ -35,7 +35,7 @@ const news = (t) => { G.news.unshift({ s: G.season, t }); G.news.length = Math.m
 /* ---------- extension points ---------- */
 // Feature files (phone.js, office.js, history.js, ai-stories.js, ai-advisors.js) plug in here instead of editing the
 // screens and the sim. Every call into a feature is guarded: one that throws is logged with console.error and skipped,
-// so a broken feature never breaks a screen, a sim or a save. NOTES-pending/foundation.md lists every slot and event.
+// so a broken feature never breaks a screen, a sim or a save. notes/stage-19-groundwork.md lists every slot and event.
 //   ACTS[a] = (d, el) => …     a tap or change on [data-a="a"]; d is the element's dataset. Return false to skip the render.
 //   SHEETS[k] = (s) => html    the pop-up for UI.sheet = { k, … }; give the function .full = true for a full-height sheet.
 //   addSlot(name, (…args) => html)   adds HTML where the screen calls slot(name, …args).
@@ -2312,7 +2312,7 @@ function keepRedraw() { const s = UI.sheet; if (!G || (s && (s.k === "live" || (
 /* ---------- season snapshot ---------- */
 // When a season ends, its facts go into KEEP (kind "season", key = the season, e.g. 2016 for 2015-16) so Season in review,
 // the yearbook, the preseason preview and the history pages can read them later. The exact shape is in
-// NOTES-pending/foundation.md; seasonSnap() is the only writer. The draft fills in snap.draft once it is known.
+// notes/stage-19-groundwork.md; seasonSnap() is the only writer. The draft fills in snap.draft once it is known.
 const SNAP_V = 1, SNAP_NEWS = 400, snapNews = (t) => !/will miss about/.test(t); // injury lines are too many to keep
 // G.news keeps only 150 lines, so this season's notable lines are collected as they happen and kept in KEEP ("news").
 let SNEWS = { id: null, s: null, a: [], dirty: false, ready: true }, LASTSNAP = null;
@@ -2993,7 +2993,7 @@ function sheetNav(ost) {
    One menu on every screen (the Menu button in the top bar and in each pop-up's bar) lists every page and feature of the
    game under the five areas of the bottom bar, with a search box that also finds players and teams. Rows come from one
    registry, NAV, so each feature file adds its own. The menu only navigates: it sets screen state (UI), opens a pop-up
-   or scrolls; it never changes the league and never saves. NOTES-pending/nav.md lists every row and what it reaches.
+   or scrolls; it never changes the league and never saves. notes/stage-26-navigation-and-verification.md lists every row and what it reaches.
      addNav({ id, area, ord, label, hint, words, page, when, to, go })
        id     unique; a second row with the same id replaces the first
        area   "home" | "roster" | "league" | "moves" | "more": the bottom-bar area it is listed under

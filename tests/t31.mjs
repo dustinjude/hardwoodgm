@@ -1,5 +1,5 @@
 // Groundwork: the extension points (ACTS, SHEETS, SLOTS, HOOKS, MIGRATIONS), failure isolation, the KEEP store and the
-// season snapshot. Every slot named in NOTES-pending/foundation.md is checked on its real screen; hooks are counted over
+// season snapshot. Every slot named in notes/stage-19-groundwork.md is checked on its real screen; hooks are counted over
 // a short sim and a full season; a throwing slot, hook, action or sheet must not break the screen; KEEP is checked with
 // IndexedDB, after a reload, without IndexedDB (memory fallback) and when a league is deleted.
 import { GAME, launch, phonePage, watchErrors, sleep } from "./lib.mjs";

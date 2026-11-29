@@ -221,7 +221,7 @@ addSlot("owner-top", () => {
 	return `<section class="of-chal"><h2 class="d">Challenge <small>${esc(d.n)}</small></h2><p><b>${esc(OF_goalTxt(c.k))}</b> Started ${seasonName(c.s0)}.</p>${st}<ul class="of-rules">${OF_CHTXT[c.k].map((t) => `<li>${esc(t)}</li>`).join("")}</ul></section>`;
 });
 
-/* ---------- menu rows (addNav in app.js; NOTES-pending/nav.md lists every row) ---------- */
+/* ---------- menu rows (addNav in app.js; notes/stage-26-navigation-and-verification.md lists every row) ---------- */
 addNav({ id: "sellers", area: "moves", ord: 22, label: "Who's selling?", hint: "Veterans on teams that are building for later", words: "sellers available veterans targets rebuilding block ask", when: () => !tradeShut() || "Trading reopens after the playoffs.", to: { moves: "trade", sec: ".of-sell" }, go: () => { UI.ofSell = true; } });
 addNav({ id: "trade-pick", area: "moves", ord: 34, label: "Trade a pick during the draft", hint: "Move up, or deal one of your picks before it is made", words: "draft day trade up down pick swap", when: () => draftOn() || "Only while the draft is on.", to: { moves: "draft", sec: ".of-dd" }, go: () => { UI.ofDD = true; } });
 addNav({ id: "chal", area: "more", ord: 4, label: "Challenge", hint: () => (G.chal && CHAL[G.chal.k] ? CHAL[G.chal.k].n + ": its goal, deadline and rules" : ""), words: "challenge scenario rebuild win now draft and develop shoestring deadline", when: () => !!(G.chal && CHAL[G.chal.k]) || "Picked when you start a league. This league has none.", to: { more: "owner", sec: ".of-chal" } });

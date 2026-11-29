@@ -147,6 +147,27 @@ for (const r of rs) {
 	check(r.v && r.v.includes(`Roster after: ${r.keep} of 15, not counting ${r.up} whose contracts are up.`), `${r.y}: the summary says who is not counted`, (r.v || "").replace(/\n+/g, " | "));
 }
 
+// ---------- a trade in the middle of a fantasy draft ----------
+// Rosters fill one pick at a time and the draft fills them up at the end. A trade after three rounds used to fill every
+// computer roster to 13 with made-up players on the spot (fillRosters after the trade). Now nothing but the trade moves,
+// and the draft ends with every roster at 13 to 15.
+const fan = await ev(() => {
+	const H = window.HG; H.newGame(2016, 0, { fantasy: true }); const G = H.G, d = G.draft, size = (t) => G.players.filter((p) => p.tid === t).length;
+	let g = 0; while (d.i < 3 * G.teams.length && g++ < 300) { if (d.order[d.i] === G.userTid) H.act("autopick", {}); else H.act("draftnext", {}); }
+	const o = G.teams.find((t) => t.tid !== G.userTid), n0 = G.players.length, before = G.teams.map((t) => size(t.tid));
+	// Your best player for their least valued one: a deal they take.
+	const mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => asset(b) - asset(a))[0], theirs = G.players.filter((p) => p.tid === o.tid).sort((a, b) => asset(a) - asset(b))[0];
+	H.UI.tab = "moves"; H.UI.moves = "trade"; H.UI.tradeTid = o.tid; H.UI.tradeA = [mine.id]; H.UI.tradeB = [theirs.id]; H.UI.tradePA = []; H.UI.tradePB = []; H.render();
+	const ok = tradeCheck().ok; H.act("trade", {});
+	const after = G.teams.map((t) => size(t.tid)), moved = mine.tid === o.tid && theirs.tid === G.userTid, added = G.players.length - n0;
+	g = 0; while (G.phase === "draft" && g++ < 600) { if (d.order[d.i] === G.userTid) H.act("autopick", {}); else H.act("draftnext", {}); }
+	H.UI.sheet = null;
+	return { ok, moved, added, before: before.join(","), after: after.join(","), phase: G.phase, end: G.teams.map((t) => size(t.tid)).join(",") };
+});
+console.log("fantasy draft:", JSON.stringify(fan));
+check(fan.ok && fan.moved && fan.added === 0 && fan.after === fan.before, "a trade during a fantasy draft moves only the two players: no team is filled with made-up players", JSON.stringify(fan));
+check(fan.phase === "regular" && fan.end.split(",").every((n) => +n >= 13 && +n <= 15), "the fantasy draft still ends with every roster at 13 to 15", fan.end);
+
 console.log(fails.length ? `${fails.length} failed: ${fails.join("; ")}` : "all checks passed");
 if (fails.length) errors.push(...fails.map((f) => "CHECK " + f));
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));

@@ -1592,8 +1592,9 @@ function doTrade(force) {
 	G.order = G.order.filter((id) => !UI.tradeA.includes(id));
 	news(`Trade: you send ${la.join(", ")} to the ${t.name} for ${lb.join(", ")}.`); emit("trade", { user: true, a: G.userTid, b: t.tid, toA: B.map((p) => p.id), toB: A.map((p) => p.id), picksToA: PB, picksToB: PA }); UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = [];
 	// In the season every computer roster stays at 13 to 15. In the offseason they are filled and cut when the season
-	// starts, so a trade on draft day or in the summer does not make every team over 15 release its newest players.
-	if (!off()) fillRosters(false); save(); toast("Trade completed.");
+	// starts, so a trade on draft day or in the summer does not make every team over 15 release its newest players. A
+	// fantasy draft fills the rosters itself: a trade halfway through it must not add filler players to every team.
+	if (G.phase === "regular" || G.phase === "playoffs") fillRosters(false); save(); toast("Trade completed.");
 }
 function whatWould() {
 	if (!(UI.tradeB.length + UI.tradePB.length)) return toast("First pick what you want from them.");

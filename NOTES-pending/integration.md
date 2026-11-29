@@ -374,7 +374,17 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   who became stars) and a tighter margin ceiling did no better within the noise; none of the integration changes touch
   ratings, development or the sim, and there is no cheap fix that would not move the rest of the calibration.
 
-### Final regressions (second integrator): two flakes found
+#- **home-cards** (my new test) failed once, passed on retry: "Last games comes before Team leaders". After the draft
+  the roster can hold 16 and free agency cannot end over 15, so the "next season" step stayed in free agency (no
+  Team leaders). The test now lets the lowest players go first, checks the season is under way, and names the
+  sections it saw when the order check fails.
+- **advisors-gm** failed once, passed on retry: "a trade the game turns down isn't shown with its verdict". The
+  stand-in reply offered the last player on the user's roster for the Kings' best player, assuming the last is the
+  worst; but a hurt player is listed last, and in 4 of 120 leagues measured that was James Harden, whom the Kings
+  would gladly take for DeMarcus Cousins ("They would accept this"). The game is right. The test now offers the
+  lowest-rated player; a copy with Harden hurt passes with the fix and fails without it.
+
+## Final regressions (second integrator): two flakes found
 
 - **plumb-files** (my new test) failed both tries once: "Season in review names the champion". The check read the
   sheet with `innerText`, which returns the champion's heading in capitals, so it passed only when the name also
@@ -384,6 +394,16 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
   moved to the end of the lineup, so the game told Claude he was "at the end of the bench" (next to "Injury: out
   about 5 more games"). That was a small game bug: `AIF.voice` now gives a hurt player the role "out injured". The test
   hears from the best healthy player and checks the hurt case on its own.
+
+- **home-cards** (my new test) failed once, passed on retry: "Last games comes before Team leaders". After the draft
+  the roster can hold 16 and free agency cannot end over 15, so the "next season" step stayed in free agency (no
+  Team leaders). The test now lets the lowest players go first, checks the season is under way, and names the
+  sections it saw when the order check fails.
+- **advisors-gm** failed once, passed on retry: "a trade the game turns down isn't shown with its verdict". The
+  stand-in reply offered the last player on the user's roster for the Kings' best player, assuming the last is the
+  worst; but a hurt player is listed last, and in 4 of 120 leagues measured that was James Harden, whom the Kings
+  would gladly take for DeMarcus Cousins ("They would accept this"). The game is right. The test now offers the
+  lowest-rated player; a copy with Harden hurt passes with the fix and fails without it.
 
 ## Final regression
 

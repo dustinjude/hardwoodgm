@@ -77,12 +77,15 @@ check(thrown.length >= 1, "the failing card is logged");
 for (const e of thrown) errors.splice(errors.indexOf(e), 1);
 
 // ---------- the next season: Last games near the top, ahead of Team leaders ----------
-await ev(() => { const H = window.HG; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine && H.fillMine(); H.faAdvance(30); H.playDays(3); });
+// (after the draft the roster can hold 16, and free agency cannot end over 15: the lowest are let go first)
+await ev(() => { const H = window.HG; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine && H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); H.playDays(3); });
+check(await ev(() => window.HG.G.phase === "regular" && window.HG.G.day > 0), "the next season is under way", await ev(() => window.HG.G.phase));
 await home();
 L = await look();
 const order = await ev(() => [...document.querySelectorAll("main h2")].map((h) => h.innerText.split("\n")[0].trim()));
 console.log("next season, sections:", order.join(" | "), "| Last games at", L.last);
-check(order.indexOf("LAST GAMES") >= 0 ? order.indexOf("LAST GAMES") < order.indexOf("TEAM LEADERS") : order.findIndex((x) => /last games/i.test(x)) < order.findIndex((x) => /team leaders/i.test(x)), "Last games comes before Team leaders");
+const iLast = order.findIndex((x) => /^last games/i.test(x)), iLead = order.findIndex((x) => /^team leaders/i.test(x));
+check(iLast >= 0 && iLead >= 0 && iLast < iLead, "Last games comes before Team leaders", order.join(" | "));
 check(L.last != null && L.last < 1200, "Last games is within about a screen and a half", L.last);
 await page.screenshot({ path: "tests/shots/home-cards-season.png" });
 

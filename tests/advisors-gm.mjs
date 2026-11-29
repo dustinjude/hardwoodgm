@@ -29,7 +29,8 @@ answer = (f) => {
 	const me = f.roster.map((p) => p.id), price = (f.look.prices || []).find((x) => !x.none), best = (f.look.teams || [])[0].roster.slice().sort((a, b) => b.ovr - a.ovr)[0];
 	return { answer: "Here is what I'd do.", ideas: [
 		price ? { kind: "trade", send: price.send.map((p) => p.id), get: [price.get.id], send_picks: price.sendPicks.map((k) => k.k), get_picks: [], id: null, years: null } : { kind: "player", send: [], get: [], send_picks: [], get_picks: [], id: me[0], years: null },
-		{ kind: "trade", send: [me[me.length - 1]], get: [best.id], send_picks: [], get_picks: [], id: null, years: null },
+		// (the lowest-rated player, not the last on the roster: a hurt star is listed last, and the Kings would take him)
+		{ kind: "trade", send: [f.roster.slice().sort((a, b) => a.ovr - b.ovr)[0].id], get: [best.id], send_picks: [], get_picks: [], id: null, years: null },
 		{ kind: "trade", send: [999999], get: [], send_picks: [], get_picks: [], id: null, years: null },
 		{ kind: "player", send: [], get: [], send_picks: [], get_picks: [], id: me[1], years: null }] };
 };

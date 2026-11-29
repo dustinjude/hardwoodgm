@@ -36,7 +36,12 @@ function HI_realHtml(S) {
 	const r = HI_realRow(S); if (!r) return "";
 	return `<section class="hi-real"><h2 class="d hi-h3">In real life</h2><p>The real ${seasonName(S)} Finals: the <b>${esc(r.champ)}</b> beat the ${esc(r.runnerUp)} ${esc(HI_dash(r.result))}.</p><div class="list"><div><span class="mute">MVP</span><b class="hi-r">${esc(r.mvp)}</b></div><div><span class="mute">Finals MVP</span><b class="hi-r">${esc(r.finalsMvp)}</b></div></div><p class="note">What happened in the real league that season. Your league plays out on its own.</p></section>`;
 }
-addSlot("history-season", (s) => HI_realHtml(s));
+// On the season sheet, C13's "What really happened" (ai-stories.js) opens with the same real Finals, MVP and Finals MVP,
+// next to this league's, as its first line ("The season"). While its lines are on the sheet this block steps aside, so
+// the real result shows once; it shows while those lines are still loading or when they cannot be drawn. The season
+// review (P2) has no such lines and always shows it.
+function HI_c13Lines(S) { try { const st = window.STORIES; return !!(HIST && st && typeof st.stRealItems === "function" && st.stRealItems(S)); } catch (e) { return false; } }
+addSlot("history-season", (s) => (HI_c13Lines(s) ? "" : HI_realHtml(s)));
 
 /* ---------- F3: the player page (What really happened) ---------- */
 function HI_realPlayer(p) {

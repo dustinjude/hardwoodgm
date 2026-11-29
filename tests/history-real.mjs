@@ -31,8 +31,14 @@ check(!names.length, "award winners are spelled as in data.json", names.join(", 
 await ev(() => { localStorage.clear(); const H = window.HG; H.UI.season = 1998; H.newGame(1998, H.DATA.s1998.teams.findIndex((t) => t[0] === "CHI")); H.UI.tab = "home"; H.render(); });
 await ev(() => { const H = window.HG; H.playDays(999); H.playPlayoffs("all"); H.UI.sheet = null; H.render(); });
 await ev(() => { const H = window.HG; H.UI.sheet = { k: "season", s: 1998 }; H.render(); });
-const ss = await text(".sheet");
-check(/IN REAL LIFE/i.test(ss) && ss.includes("the Chicago Bulls beat the Utah Jazz 4–2") && /MVP\s+Michael Jordan/.test(ss), "season sheet: the real 1997-98 Finals and MVP");
+// C13's "What really happened" lines open with the same real Finals ("The season"): once they are on the sheet, this
+// block steps aside so the real result shows once (verify fix). Without those lines the block shows.
+for (let i = 0; i < 40 && !(await ev(() => !!document.querySelector(".sheet .st-cmp"))); i++) await sleep(100);
+const once = await text(".sheet"), finals = (once.match(/Chicago Bulls beat (the )?Utah Jazz/g) || []).length;
+check(finals === 1 && !/IN REAL LIFE/i.test(once) && /WHAT REALLY HAPPENED/i.test(once) && /Real: Chicago Bulls beat Utah Jazz 4.2\. MVP Michael Jordan, Finals MVP Michael Jordan\./.test(once), "season sheet: the real 1997-98 Finals shown once, in What really happened", `${finals} times`);
+// While the real stats are still loading (HIST not there yet), What really happened has no lines: this block shows.
+const ss = await ev(() => { const H = window.HG, h = HIST; HIST = null; H.render(); const t = document.querySelector(".sheet").innerText; HIST = h; H.render(); return t; });
+check(/IN REAL LIFE/i.test(ss) && ss.includes("the Chicago Bulls beat the Utah Jazz 4–2") && /MVP\s+Michael Jordan/.test(ss) && (ss.match(/Chicago Bulls beat (the )?Utah Jazz/g) || []).length === 1, "season sheet before those lines: the real 1997-98 Finals and MVP", (ss.match(/Chicago Bulls beat (the )?Utah Jazz/g) || []).length + " times");
 
 // ---------- the player page: what really happened ----------
 // Play into 1998-99 so a player has a finished league season and one in progress.

@@ -22,7 +22,10 @@ seen as search results. Nothing came from a zengm file.
 
 **Season sheet** (League > History > a season, slot `history-season`): "In real life" for real-player leagues
 (`!G.fake`) and seasons in the table: "The real 1997–98 Finals: the Chicago Bulls beat the Utah Jazz 4–2", MVP and
-Finals MVP, and a note that the league plays out on its own. `HI_realHtml(S)`.
+Finals MVP, and a note that the league plays out on its own. `HI_realHtml(S)`. Since the verify fixes it steps aside on
+the season sheet while C13's "What really happened" lines are there (`HI_c13Lines`: their first line, "The season",
+carries the same real Finals and awards next to this league's), so the real result shows once; it shows while those
+lines load. The season review (P2) always shows it.
 
 **Player page** (slot `player-bottom`, after the playoff table): section "Real life, next to this league" with a chip
 "What really happened" (closed by default; `HI.realOn`, one switch for every player, memory only). Open: a table with,

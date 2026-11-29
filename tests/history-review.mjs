@@ -78,9 +78,9 @@ const rn = await ev(() => {
 check(rn && rn.none && rn.none.rows === 0 && rn.none.note === `${rn.n} players retired.` && rn.one.rows === 1 && rn.one.note === `And ${rn.n - 1} other players retired.`, "the retirements note says 'other' only when someone is listed above it", JSON.stringify(rn));
 // ---------- the season sheet: real life and a way back to the review ----------
 await ev(() => { const H = window.HG; H.UI.sheet = { k: "season", s: H.G.season }; H.render(); });
-await sleep(100);
+for (let i = 0; i < 40 && !(await ev(() => !!document.querySelector(".sheet .st-cmp"))); i++) await sleep(100);
 const t4 = await sheetText();
-check(/IN REAL LIFE/i.test(t4) && /Season in review/i.test(t4), "the season sheet shows real life and the review button");
+check(/WHAT REALLY HAPPENED/i.test(t4) && (t4.match(/Cleveland Cavaliers beat (the )?Golden State Warriors/g) || []).length === 1 && /Season in review/i.test(t4), "the season sheet shows the real season once and the review button");
 await ev(() => { const s = document.querySelector(".sheet"); s.scrollTop = s.scrollHeight; }); await shot("season-sheet");
 await ev(() => { document.querySelector('.sheet [data-a="hirev"]').click(); }); await sleep(100);
 check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "review", "the season sheet opens the review");

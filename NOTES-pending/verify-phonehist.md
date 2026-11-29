@@ -106,3 +106,24 @@ Findings from the independent verifiers on `claude/all-ideas-tfnb1v` @ 0f78ea1, 
   auto-plays 2007-08 (Seattle champion, then OKC for 2008-09); the save loads here and the 2007-08 review (no
   snapshot) reads "Champions Seattle SuperSonics" with an SEA badge. The old code: "Champions SEA", no badge.
 - No save-shape change.
+
+## phonehist-9 (F3 with C13): the season sheet showed the real Finals twice
+
+- Cause: two features draw the same real result on League > History > a season: F3's "In real life" block (history.js
+  `HI_realHtml`: "the Miami Heat beat the San Antonio Spurs 4–3", MVP, Finals MVP) and, a few sections down, C13's
+  "What really happened" (ai-stories.js), whose first line "The season" is "Real: Miami Heat beat San Antonio Spurs
+  4-3. MVP LeBron James, Finals MVP LeBron James." next to "Here: …" for this league.
+- Fix (history.js only): on the season sheet, F3's block steps aside while C13's lines are on the sheet
+  (`HI_c13Lines(S)`: hist.json loaded and `STORIES.stRealItems(S)` gives lines; their first line is always "The season").
+  While those lines are still loading, or if they cannot be drawn, F3's block shows. The season review (P2) keeps F3's
+  block (it has no C13 lines). So the real result shows once, and with it one dash style.
+- Why not in `stRealItems` (where the merge plan pointed): the season line is C13's comparison (real next to this
+  league's), its card always prints "Real:", the same items go to Claude as facts and into kept scrapbook pieces, and
+  tests/stories-real.mjs checks its exact text. Trimming its real side would still repeat the champion, and dropping
+  the line would take this league's result out of Claude's facts. ai-stories.js is unchanged.
+- Not changed: C13's lines write series scores with a hyphen ("4-3", both sides; the stories' facts use hyphens
+  throughout), and the player page's F3 chip keeps the label "What really happened" (a different screen).
+- Test: `tests/history-real.mjs`: the 1998 Bulls league's 1997-98 season sheet, once C13's lines are on it, names
+  "Chicago Bulls beat Utah Jazz" once, in What really happened, with no "In real life"; with hist.json not loaded yet
+  (HIST set aside for a moment) the In real life block shows, once. The old code: twice. `tests/history-review.mjs`:
+  the 2015-16 season sheet shows the real season once and the review button. stories-real still passes.

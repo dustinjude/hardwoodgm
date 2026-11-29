@@ -6,7 +6,8 @@ general knowledge (one menu on every screen, each thing its own page, find by ty
 copied, and every label is our own. The full write-up, with every row, is `NOTES-pending/nav.md`. Branch `fix/nav`.
 
 Commits: `619c73a` built the four together (the menu's rows point at the Office pages and the chip row, so they could
-not be tested apart); `e688262` added the follow-ups listed under each finding and the notes.
+not be tested apart); `e688262` added the follow-ups listed under each finding and the notes; `c093b8b` is the search follow-up.
+The first commit carries the co-author line the task text asked for; the later ones carry the session's own.
 
 ## nav-1 [must] One menu of every page, with search
 - Cause: five tabs, chip rows inside them, and features deep in long pages or behind buttons; no list of what exists
@@ -23,6 +24,8 @@ not be tested apart); `e688262` added the follow-ups listed under each finding a
 - Follow-ups in `e688262`: search puts pages named for the typed word first, then teams, players, and pages that only
   mention it; the keyboard's Search key puts the keyboard away; rows "The list of free agents" (past the offseason
   steps) and "Make room so the game can save" (only while saving fails).
+- Follow-up in `c093b8b`: a team or a player is found by the start of a word of its name ("la" listed Atlanta,
+  Cleveland and Portland before; now the Lakers, the Clippers and LaMelo Ball). Pages are still found by any part.
 - Test: `tests/fix-nav-menu.mjs`. Measured: 84 rows; in a 2016 league after 20 days 56 are buttons (7 pop-ups, 29
   sections), in the playoffs 55, the draft 65, re-signing 63, free agency 63; every one tapped lands. The walk of all
   five phases leaves the league identical and fires `save` 0 times.
@@ -65,7 +68,7 @@ not be tested apart); `e688262` added the follow-ups listed under each finding a
 
 ## Runs
 - Full regression, `CHROME=/opt/pw-browsers/chromium PORT=4100 JOBS=2 RETRY=1 node tests/run-all.mjs`: 111 of 111 passed
-  in 8.7 min. office-teams ("offers come from teams that value the player highly") and fix-office-roster ("your roster
+  in 8.7 min on `e688262`'s tree, and again on the final tree (`c093b8b`): 111 of 111 in 8.5 min, no retries. In the first of the two runs office-teams ("offers come from teams that value the player highly") and fix-office-roster ("your roster
   is over 15 after your first pick") each failed once under the parallel load and passed on the retry; run alone three
   times afterwards, both passed every time. Both are the occasional failures already written down in verify-office.md
   and verify-integ.md; neither goes near the navigation.
@@ -76,6 +79,10 @@ not be tested apart); `e688262` added the follow-ups listed under each finding a
 - Old saves: `ONLY=mig,t26,t27` pass, `node tests/mig.mjs 4121` (a v21 save in the regular season, the draft and
   re-signing: the menu draws 58, 63 and 61 rows) passes, plus the v20 / v21 part of `fix-nav-pages`. `phone-jsc` (the
   game headless, with page stubs) passes.
+- The live game's version: `origin/main` unpacked into the scratch folder and served on 4120 for one probe (not a test in
+  the repo: `old/` has no copy of main). Saves made there in the regular season, the draft and re-signing open here
+  with the Menu button, Office on Owner with all seven pages drawn, 57 / 64 / 61 menu rows, every row that applies
+  landing (56 / 63 / 61), the save untouched and no page errors.
 
 ## Honest notes
 - Screens were checked in headless Chrome at 390x844, light and dark, not on a real iPhone. Safe-area insets are 0

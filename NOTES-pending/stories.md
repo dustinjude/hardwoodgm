@@ -66,13 +66,19 @@ tap and gets only that feature's facts. Prompts keep `NO_REAL` and `PLAIN` and s
   The title is the headline for headline kinds, else a label per kind (`ST_INFO`: "Scouting report: <name>", "His
   agent on <name>", "Their GM: <team>", "You asked: <question>"). `about`: a recap keeps its final score line
   ("HOU 100, ORL 101 · away · Day 12"), because box scores are pruned when the next season starts. A reply drawn from
-  data (a structured kind) keeps `data` and the text of its box (`stDomText`). Kinds can draw a kept piece their own
-  way through `ST_SHOW[kind](piece)`; otherwise `aiText`.
+  data (a structured kind) keeps `data` and the text of its box (`stDomText`: paragraphs, list items, headings, bold
+  lines and spans, not button labels). Kinds can draw a kept piece their own way through `ST_SHOW[kind](piece)`;
+  otherwise `aiText`. Film room, mailbag and radio call (verify-aiplumb) keep the game's checked reply as `data`
+  (`{ C }` the breakdown with its plan; `{ L }` the letters with subject and fan; `{ rows }` each line with its play and
+  clock) and redraw it, since the box score and the plays they came from do not last; a mailbag's `about` says when it
+  came in words ("Week 3", "Conference finals", "Free agency, days 11 to 20", "Re-signing").
 - **Where**: League › History, after the built-in sections (slot `league-bottom` with tab `history`): "Scrapbook N
   pieces", grouped by season (newest open, older folded), each row opens a sheet (`SHEETS.stscrap`) with the piece,
   its score line, "Kept on <date>, on this phone only." and **Remove from scrapbook** (asks for a second tap).
 - Kinds can opt out of Keep and show their own line instead via `ST_AUTO[kind]` (the yearbook does: it is kept on its
-  own).
+  own; the assistant coach's in-game advice, `timeout`, shows nothing). A reply the game could not use (its `show`
+  sets `r.unusable`, as advisors' `AD_unusable` and an empty film room, mailbag or radio call do) gets no Keep button:
+  the plumbing draws nothing under it.
 - Deleting a league drops its pieces (KEEP.dropLeague, already called by `delleague`).
 - **Export**: the pieces are in KEEP, which builder 2's export/backup work is to include; until then the screen says
   "on this phone".
@@ -321,7 +327,8 @@ on the smaller, faster model, for late taps). All effort `low`; every other kind
 - **Facts** (`stCareerFacts`): status, entered / real pick / drafted by you, the last 12 real seasons (marked real, with
   the count), up to 22 league seasons and playoff seasons, teams by run of seasons, titles (a season whose
   `G.history` champion is his row's team), awards grouped by label, best league season, career totals (said to include
-  his real seasons), Hall of Fame. Measured: 1.4 KB.
+  his real seasons), Hall of Fame; for a player still playing, mid-season, this season so far (`now`: games and per
+  game, and this season's playoffs; the totals then say "through last season"; verify-aiplumb). Measured: 1.4 KB.
 - **Kinds**: `career` (streamed, 250 to 350 words, third person, "Never write in his voice, never quote him"; real
   seasons are numbers only, "no real awards, titles, honours, nicknames, colleges, families, contracts or famous
   moments"); `plaque` (60 to 80 words, `maxChars` 1200; from his Hall of Fame line only for players who retired before
@@ -500,7 +507,8 @@ on the smaller, faster model, for late taps). All effort `low`; every other kind
   when fan interest `hype()` is under .45, else worried; otherwise joking); the ticket price over 115% of
   `fairPrice()` (angry) or under 90% (pleased); your moves, injuries and big games in this season's news since the last
   mailbag (`ST.mail`, this visit only; mood from fan interest); else the team. Fans' first names and descriptions are
-  the game's, from its own short lists, picked by the key.
+  the game's, from its own short lists, shuffled by the bag's key (`stShuffle`): each letter in a bag has a different
+  fan (verify-aiplumb; the old hash gave one bag in three the same name twice).
 - **Kind** `mailbag` (one JSON reply `{ letters: [{ item, text }] }`), unsigned letters in the game's mood; may tease,
   never insult a player by name. **Checked** (`stMailCheck`): subjects it sent, one letter each, 450 characters, no
   unknown full names. New letters each week of the season (`mailbag:<season>:w<week>`), each playoff round, the draft,

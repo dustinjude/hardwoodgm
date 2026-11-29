@@ -13,12 +13,14 @@ export function careerFacts(b) {
   if (list(b.real, 12).length) out.push(`Real seasons before this league (real stats only, ${num(b.realN, 0, 40)} in all, the last ${list(b.real, 12).length} shown):`, ...list(b.real, 12).map(row));
   if (list(b.league, 22).length) out.push('Seasons in this league (team, overall rating, games, per game):', ...list(b.league, 22).map(row));
   if (list(b.playoffs, 22).length) out.push('Playoffs in this league:', ...list(b.playoffs, 22).map(row));
+  const now = b.now && typeof b.now === 'object' ? b.now : null;
+  if (now) out.push(`This season so far (${txt(now.s, 10)}, ${txt(now.t, 5)}, still being played, so not in the rows or the totals): ${num(now.gp, 0, 100)} games, ${txt(now.line, 60)}${now.po && typeof now.po === 'object' ? `; in this season's playoffs so far ${num(now.po.gp, 0, 30)} games, ${txt(now.po.line, 60)}` : ''}.`);
   if (list(b.teams, 12).length) out.push(`Teams in this league: ${list(b.teams, 12).map((t) => txt(t, 60)).join('; ')}`);
   if (b.best) out.push(`Best season in this league: ${txt(b.best, 120)}`);
   out.push(list(b.awards, 20).length ? `Awards in this league: ${list(b.awards, 20).map((a) => txt(a, 160)).join('; ')}` : 'No awards in this league.');
   out.push(list(b.titles, 20).length ? `Titles in this league: ${list(b.titles, 20).map((t) => txt(t, 30)).join(', ')}` : 'No titles in this league.');
   const c = b.career || {};
-  out.push(`Career totals${c.withReal ? ' (his real seasons before this league included)' : ''}: ${num(c.gp, 0, 3000)} games, ${num(c.pts, 0, 60000)} points, ${num(c.reb, 0, 40000)} rebounds, ${num(c.ast, 0, 30000)} assists.`);
+  out.push(`Career totals${c.withReal ? ' (his real seasons before this league included)' : ''}${now ? ' through last season' : ''}: ${num(c.gp, 0, 3000)} games, ${num(c.pts, 0, 60000)} points, ${num(c.reb, 0, 40000)} rebounds, ${num(c.ast, 0, 30000)} assists.`);
   if (b.hof) out.push('He is in the Hall of Fame of this league.');
   return out.join('\n');
 }

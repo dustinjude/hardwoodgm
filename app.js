@@ -2077,7 +2077,8 @@ function aiText(text, head, partial) {
 function aiInner(key, o) {
 	const r = AI[key], again = (label) => `<button class="btn alt" data-a="ai" data-k="${esc(key)}">${esc(label || "Try again")}</button>`, note = (t) => `<p class="note">${t}</p>`;
 	const st = r ? r.st : "";
-	if (st === "done") { let body = ""; try { body = o.show ? o.show(r) : aiText(r.text, o.head); } catch (e) { featureFailed("reply " + key, e); body = ""; } return `<div class="recap">${body}${note(esc(o.by || "Written by Claude."))}</div>${slot("ai-actions", key, r)}`; }
+	// (show may mark a reply the game could not use, r.unusable: nothing goes under it, so it cannot be kept)
+	if (st === "done") { let body = ""; r.unusable = false; try { body = o.show ? o.show(r) : aiText(r.text, o.head); } catch (e) { featureFailed("reply " + key, e); body = ""; } return `<div class="recap">${body}${note(esc(o.by || "Written by Claude."))}</div>${r.unusable ? "" : slot("ai-actions", key, r)}`; }
 	if (st === "writing") return `<div class="recap" aria-busy="true">${aiText(r.text, o.head, true)}${note("Still writing…")}</div>`;
 	if (st === "wait") return note(esc(o.wait || "Writing…"));
 	if (st === "cut") return `<div class="recap">${aiText(r.text, o.head)}${note("This was cut short before the end.")}</div>${again("Try again")}`;

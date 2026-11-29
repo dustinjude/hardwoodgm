@@ -35,8 +35,10 @@ const AD_r1 = (x) => Math.round(x * 10) / 10;
 const AD_cut = (s, n) => { const t = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : t; };
 const AD_strs = (a, n, len) => (Array.isArray(a) ? a.filter((x) => typeof x === "string" && x.trim()).slice(0, n).map((x) => AD_cut(x, len)) : []);
 const AD_note = (t) => `<p class="note">${t}</p>`;
-// A finished structured reply the game could not use: say so and offer a fresh try (a new call).
-const AD_unusable = (key, what) => `${AD_note(esc(what || "That answer didn't fit the question, so the game left it out."))}<button class="btn alt" data-a="adretry" data-k="${esc(key)}">Ask again</button>`;
+// A finished structured reply the game could not use: say so and offer a fresh try (a new call). It is marked unusable,
+// so nothing is drawn under it (no Keep button: there is nothing to keep).
+const AD_unusable = (key, what) => { if (AI[key]) AI[key].unusable = true; return AD_unusableHtml(key, what); };
+const AD_unusableHtml = (key, what) => `${AD_note(esc(what || "That answer didn't fit the question, so the game left it out."))}<button class="btn alt" data-a="adretry" data-k="${esc(key)}">Ask again</button>`;
 ACTS.adretry = (d) => { delete AI[d.k]; aiFetch(d.k); };
 // Where a player is, in words.
 function AD_where(p) {

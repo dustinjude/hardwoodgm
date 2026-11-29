@@ -92,7 +92,8 @@ The cap is checked before a call, so the last call of a day can go a few cents o
   JSON reply (`{stop,text}`, `{stop,data}`, or the old `{text}`) works too.
 - `aiBox(key, o)` – `o: { btn, about, wait, by, head, show }`. `show(r)` draws a finished reply from `r.data` / `r.text`
   (for structured kinds; failure-isolated). Remembers `o` in `AIO[key]` for repaints. Under a `done` reply:
-  `slot("ai-actions", key, r)`.
+  `slot("ai-actions", key, r)`, unless `show` set `r.unusable = true` (a reply the game checked and could not use: it
+  says so itself, and nothing goes under it, so it cannot be kept; reset before every draw; verify-aiplumb).
 - Lines shown: cut short "This was cut short before the end." + Try again; declined "Claude chose not to write this
   one. Nothing in your league changed."; budget "Today's Claude budget is used up. It comes back tomorrow."; signed out
   "Your sign-in to the site has run out. Reload the page to sign in again; your league is saved." + Reload (`aireload`:

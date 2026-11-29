@@ -63,3 +63,9 @@
 .adsu .adwhy { display: block; font-size: 14px; margin-top: 2px; }
 .adsu .btn.adsubtn { display: block; width: 100%; margin: 6px 0 2px; }
 .adsuwrap { margin-top: 8px; }
+/* Every advisor action drawn as a link (Close, Hide, Show, Read the report, Choose players you won't trade, Open it,
+   Start a new conversation, ...) is a full-size tap target on the phone: at least 44 px tall. Player names stay inline
+   links. In a heading, the link sits at the right of a row as tall as it (verify-aiplumb). */
+.linkbtn[data-a^="ad"] { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
+.adv h2:has(> .linkbtn[data-a^="ad"]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.adv h2 > .linkbtn[data-a^="ad"] { float: none; margin: 0; min-width: 44px; justify-content: flex-end; flex: none; }

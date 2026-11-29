@@ -873,8 +873,8 @@ addSlot("ai-actions", (key) => {
    reload mid-draft keeps it without a new call. A board made before the lottery says so and offers a rebuild.
    Key: draftboard:<league id>:<draft year>:<build number>. */
 const AD_DB_RUNS = 300;
-const AD_DB = { n: {}, maps: {}, odds: { key: "", v: null }, asked: new Set(), saved: new Set(), fold: false };
-on("load", () => { AD_DB.n = {}; AD_DB.maps = {}; AD_DB.odds = { key: "", v: null }; AD_DB.asked.clear(); AD_DB.saved.clear(); AD_DB.fold = false; });
+const AD_DB = { n: {}, maps: {}, odds: { key: "", v: null }, asked: new Set(), saved: new Set(), fold: null, at: null };
+on("load", () => { AD_DB.n = {}; AD_DB.maps = {}; AD_DB.odds = { key: "", v: null }; AD_DB.asked.clear(); AD_DB.saved.clear(); AD_DB.fold = null; AD_DB.at = null; });
 // The draft the board is for: this season's during the season and the draft, next season's after it.
 const AD_dbYear = () => (G.phase === "draft" ? G.season : G.season + (off() ? 1 : 0));
 // The order as it stands: the real one during the draft; before it, the game's projection (worst record first, as
@@ -989,14 +989,24 @@ function AD_dbSeed() {
 		renderKeepTyping();
 	}).catch((e) => featureFailed("advisors draft board keep", e));
 }
-ACTS.adbdagain = () => { const y = AD_dbYear(); AD_DB.n[y] = (AD_DB.n[y] || 0) + 1; AD_DB.fold = false; aiFetch(AD_dbKey()); };
-ACTS.adbdfold = () => { AD_DB.fold = !AD_DB.fold; };
+ACTS.adbdagain = () => { const y = AD_dbYear(); AD_DB.n[y] = (AD_DB.n[y] || 0) + 1; AD_DB.fold = null; aiFetch(AD_dbKey()); };
+// Once the draft is under way (a pick made since the board or plan was built, or since the draft began), a finished
+// board and summer plan shrink to one line each by default, so the draft's own buttons stay near the top of the screen
+// (verify-aiplumb); Show opens them again, and the player's own Show or Hide holds for the visit. at: the pick number
+// the draft was at when it was built in this visit (null: built in an earlier visit).
+const AD_draftMoving = (at) => G.phase === "draft" && !!G.draft && !G.draft.fantasy && G.draft.i > Math.max(0, at == null ? 0 : at);
+const AD_draftAt = () => (G.phase === "draft" && G.draft ? G.draft.i : -1);
+const AD_dbFolded = () => (AD_DB.fold != null ? AD_DB.fold : AD_draftMoving(AD_DB.at));
+ACTS.adbdfold = () => { AD_DB.fold = !AD_dbFolded(); };
 addSlot("draft-top", (live) => {
 	if (!AD_dbOn()) return "";
 	AD_dbSeed();
 	const key = AD_dbKey(), r = AI[key], done = r && r.st === "done";
-	const head = `<h2 class="d">Your draft board${done ? ` <button class="linkbtn" style="font-size:14px" data-a="adbdfold">${AD_DB.fold ? "Show" : "Hide"}</button>` : ""}</h2>`;
-	if (done && AD_DB.fold) { const pl = AD_dbPlan(key, r), first = pl && pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2); return `<section class="adv">${head}<p class="note">${first ? `Best left on your board: <strong>${esc(first.n)}</strong>.` : "Nobody on your board is left."}</p></section>`; }
+	const fold = AD_dbFolded(), head = `<h2 class="d">Your draft board${done && !fold ? ` <button class="linkbtn" style="font-size:14px" data-a="adbdfold">Hide</button>` : ""}</h2>`;
+	if (done && fold) {
+		const pl = AD_dbPlan(key, r), first = pl && pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2), d = G.phase === "draft" ? G.draft : null, clock = !!d && !d.fantasy && d.order[d.i] === AD_me();
+		return `<section class="adv">${head}<p class="note">${first ? `Best left on your board: <strong>${esc(first.n)}</strong>.` : "Nobody on your board is left."}</p>${clock && first ? `<div class="adbtns"><button class="btn go" data-a="draft" data-id="${first.id}">Draft ${esc(first.n)} with pick #${d.i + 1}</button></div>` : ""}<p><button class="linkbtn" data-a="adbdfold">Show the whole board</button></p></section>`;
+	}
 	return `<section class="adv">${head}${aiBox(key, { btn: "Build my draft board", about: `Your scouts rank the class and the game works out the odds that each prospect is still there at your picks. Claude sees their ratings but not their names, ranks the ones that fit your team and names a first choice and backups for each pick.${live ? "" : " A board built before the draft lottery may need building again once the order is set."}`, wait: "Your scouts are meeting…", by: "Claude ranked these from the game's ratings and your needs. The odds, ranks and picks are the game's. Kept for this draft.", show: (x) => AD_dbShow(key, x) })}</section>`;
 });
 // The board's word on a prospect's page.
@@ -1010,7 +1020,7 @@ addSlot("player-top", (p) => {
 });
 addSlot("ai-actions", (key, r) => {
 	if (!/^draftboard:/.test(key) || !r || !r.data || AD_DB.saved.has(key) || !AD_DB.maps[key]) return "";
-	AD_DB.saved.add(key);
+	AD_DB.saved.add(key); AD_DB.at = AD_draftAt();   // built in this visit: whole until the next pick
 	Promise.resolve(KEEP.put("adv-board", key.split(":")[2], { key, m: AD_DB.maps[key], data: r.data, made: Date.now() })).catch((e) => featureFailed("advisors draft board keep", e));
 	return "";
 });
@@ -1544,8 +1554,8 @@ addSlot("deal-box", (p, re) => {
    plan, commitments by season) and ticks rows off or marks them red as the league moves ("signed with DAL"). Kept in
    KEEP (kind adv-summer, key = season) so the checklist lasts through the draft, re-signing and 30 days of free agency.
    One plan per summer unless "Plan again". Keys: summer:<league>:<season>:<n> and summer:<league>:<season>:out:<n>. */
-const AD_SU = { n: {}, asked: new Set(), saved: new Set(), plans: {}, signed: [], fold: {}, hide: false };
-on("load", () => { AD_SU.n = {}; AD_SU.asked.clear(); AD_SU.saved.clear(); AD_SU.plans = {}; AD_SU.signed = []; AD_SU.fold = {}; AD_SU.hide = false; });
+const AD_SU = { n: {}, asked: new Set(), saved: new Set(), plans: {}, signed: [], fold: {}, hide: null, at: null };
+on("load", () => { AD_SU.n = {}; AD_SU.asked.clear(); AD_SU.saved.clear(); AD_SU.plans = {}; AD_SU.signed = []; AD_SU.fold = {}; AD_SU.hide = null; AD_SU.at = null; });
 const AD_suOff = () => !!G && off();
 const AD_suKey = (out) => { const k = `${G.season}${out ? ":out" : ""}`; return `summer:${G.id}:${G.season}:${out ? "out:" : ""}${AD_SU.n[k] || 0}`; };
 // Contracts that are up this summer: before re-signing, everyone whose deal ends with this season (but a player the
@@ -1688,11 +1698,12 @@ on("sign", (p, tid, sal, years, prev) => {
 on("seasonStart", () => { AD_SU.signed = []; });
 ACTS.adsuagain = (d) => { const k = `${G.season}${d.k === "out" ? ":out" : ""}`; AD_SU.n[k] = (AD_SU.n[k] || 0) + 1; aiFetch(AD_suKey(d.k === "out")); };
 ACTS.adsufold = (d) => { AD_SU.fold[d.k] = !AD_SU.fold[d.k]; };
-ACTS.adsuhide = () => { AD_SU.hide = !AD_SU.hide; };
-ACTS.adsugo = (d) => { UI.sheet = null; UI.tab = "moves"; UI.moves = d.k === "draft" ? "draft" : d.k === "fa" ? "fa" : "resign"; window.scrollTo(0, 0); };
+const AD_suHidden = () => (AD_SU.hide != null ? AD_SU.hide : AD_draftMoving(AD_SU.at));
+ACTS.adsuhide = () => { AD_SU.hide = !AD_suHidden(); };
+ACTS.adsugo = (d) => { AD_SU.hide = false; UI.sheet = null; UI.tab = "moves"; UI.moves = d.k === "draft" ? "draft" : d.k === "fa" ? "fa" : "resign"; window.scrollTo(0, 0); };
 addSlot("ai-actions", (key, r) => {
 	if (!/^summer:[^:]+:\d+:\d+$/.test(key) || !r || !r.data || AD_SU.saved.has(key) || !AD_SU.plans[key]) return "";
-	AD_SU.saved.add(key); AD_suPut(key, r.data); return "";
+	AD_SU.saved.add(key); AD_SU.at = AD_draftAt(); AD_suPut(key, r.data); return "";
 });
 const AD_suBox = (out) => {
 	const key = AD_suKey(out);
@@ -1702,7 +1713,7 @@ addSlot("offsteps", (ph) => {
 	if (!AD_suOff() || (G.draft && G.draft.fantasy && ph === "draft")) return "";
 	AD_suSeed();
 	const key = AD_suKey(false), r = AI[key], done = r && r.st === "done";
-	if (done && AD_SU.hide && AD_suPlan(key, r)) { const pl = AD_suPlan(key, r), n = pl.items.filter((it) => AD_suRow(it).st === "done").length; return `<div class="adv adsuwrap"><p class="note"><strong>Summer plan:</strong> ${n} of ${pl.items.length} done. <button class="linkbtn" data-a="adsuhide">Show</button></p></div>`; }
+	if (done && AD_suHidden() && AD_suPlan(key, r)) { const pl = AD_suPlan(key, r), n = pl.items.filter((it) => AD_suRow(it).st === "done").length; return `<div class="adv adsuwrap"><p class="note"><strong>Summer plan:</strong> ${n} of ${pl.items.length} done. <button class="linkbtn" data-a="adsuhide">Show</button></p></div>`; }
 	return `<div class="adv adsuwrap">${done ? `<p class="note"><strong>Your summer plan</strong> <button class="linkbtn" data-a="adsuhide">Hide</button></p>` : ""}${AD_suBox(false)}</div>`;
 });
 addSlot("home-top", () => {

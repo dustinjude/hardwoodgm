@@ -4,6 +4,9 @@
 // - aiplumb-9: the job rule and the deadline card's owner line say when the owner can fire you the way ownerReview
 //   decides it (the review that counts your Nth season can fire you, with N = ownerGrace());
 // - aiplumb-11: the assistant GM's lookups match whole words ("postseason" is not "post", "budget" not "get");
+// - aiplumb-12: advisor actions drawn as links are 44 px tall; once the draft is under way, a finished board and summer
+//   plan shrink to one line each (the board keeps its pick button on the clock), so the draft's own buttons are near
+//   the top;
 // - aiplumb-13: contract talks that are off reopen the next playoff day; in the draft they last until it is over.
 // (The Claude function is stubbed: no key needed.)
 import { GAME, launch, phonePage, watchErrors, sleep, stubClaude, settle, cardText } from "./lib.mjs";
@@ -17,6 +20,9 @@ const safe = async (f, ...a) => { try { return await ev(f, ...a); } catch (e) { 
 const stub = await stubClaude(page, (c) => {
 	if (c.kind === "deadline") return { stop: "end_turn", data: { stance: "hold", headline: "Hold.", why: "Why.", moves: [] } };
 	if (c.kind === "compare") return { stop: "end_turn", data: { pick: "first", headline: "h", reasons: ["a"], fit: "f" } };
+	if (c.kind === "pregame") return { stop: "end_turn", data: { headline: "h", report: "a\n\nb", keys: ["x", "y", "z"], plan: { pace: 0, off: "bal", star: null, def: "norm", rot: "norm" }, why: "w" } };
+	if (c.kind === "draftboard") { const ps = c.facts.prospects || []; return { stop: "end_turn", data: { board: ps.slice(-8).map((p) => ({ label: p.label, why: "A long, athletic forward who can guard three positions and run the floor." })), picks: (c.facts.picks || []).map((k) => ({ pick: k.pick, take: ps[ps.length - 1].label, then: [ps[ps.length - 2].label] })), note: "A deep class." } }; }
+	if (c.kind === "summer") return { stop: "end_turn", data: { summary: "Keep the core together and add shooting.", items: [{ step: "draft", id: null, max_salary: null, years: null, position: "F", budget: null, why: "A wing who can shoot." }, { step: "sign", id: null, max_salary: null, years: null, position: "G", budget: 10, why: "A guard." }], outlook: ["Room next summer.", "Deals end.", "Young core."] } };
 	return null;
 });
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(600);
@@ -115,6 +121,18 @@ if (!look.err) check(!fcs(look.prime) && !fcs(look.ideal) && !look.ideal.prices,
 if (!look.err) check(fcs(look.center) && look.guard.look.some((l) => /\(guards\)/.test(l)) && look.wing.look.some((l) => /\(forwards\)/.test(l)) && !look.points.look.some((l) => /\(guards\)/.test(l)), "whole words still find the position asked about (center, point guard, wings; 'points' is no position)", JSON.stringify([look.center.look, look.guard.look, look.wing.look, look.points.look]));
 if (!look.err) check(look.trade.prices && fcs(look.trade) && look.get.prices, "trade words and plurals still start trade lookups ('trade', 'rebounder', 'get')", JSON.stringify([look.trade.look, look.get.look]));
 
+// ---------- aiplumb-12: advisor links are full-size taps ----------
+const size = (sel) => ev((sel) => [...document.querySelectorAll(sel)].map((b) => { const q = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 32), w: Math.round(q.width), h: Math.round(q.height) }; }), sel);
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "moves"; H.UI.moves = "trade"; H.AD.AD_TF.open = true; H.render(); }); await settle(page);
+const tf = await size('[data-a="adtfopen"], [data-a="adtfkeepopen"]');
+check(tf.length === 2 && tf.every((b) => b.h >= 44 && b.w >= 44), "Find me a trade: Close and 'Choose players you won't trade' are 44 px taps", JSON.stringify(tf));
+await ev(() => { const H = window.HG; H.AD.AD_TF.open = false; H.UI.tab = "home"; H.UI.sheet = { k: "play" }; H.render(); }); await settle(page);
+await ev(() => { const b = document.querySelector('[data-a="adpg"]'); if (b) b.click(); });
+for (let i = 0; i < 60 && !(await ev(() => !!document.querySelector('[data-a="adpgfold"]'))); i++) await sleep(100);
+const pg = await size('[data-a="adpgfold"]');
+check(pg.length === 1 && pg[0].h >= 44, "pregame: 'Read the report' is a 44 px tap", JSON.stringify(pg));
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.render(); });
+
 // ---------- aiplumb-13: contract talks in the playoffs and the draft ----------
 const talk = await safe(() => {
 	const H = window.HG, G = H.G, AD = H.AD; H.UI.sheet = null; H.playDays(999);
@@ -129,6 +147,25 @@ const talk = await safe(() => {
 check(!talk.none && talk.off && talk.phase === "playoffs" && talk.day !== talk.day2 && talk.reopened, "talks that are off in the playoffs reopen the next playoff day", JSON.stringify(talk));
 const draft = await safe(() => { const H = window.HG, G = H.G, AD = H.AD; H.playPlayoffs("all"); return { phase: G.phase, until: AD.AD_tkUntil(), span: AD.AD_tkSpan(), day: AD.AD_tkDay() }; });
 check(draft.phase === "draft" && draft.until === "the draft is over" && draft.span === "during the draft", "in the draft, talks last until the draft is over, and say so", JSON.stringify(draft));
+
+// ---------- aiplumb-12: the draft's own buttons within reach once the board and plan are built ----------
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "moves"; H.UI.moves = "draft"; H.render(); }); await settle(page);
+for (const k of ["summer:", "draftboard:"]) { await ev((k) => { const b = document.querySelector(`[data-a="ai"][data-k^="${k}"]`); if (b) b.click(); }, k); for (let i = 0; i < 60 && !(await ev((k) => !!document.querySelector(`[data-aikey^="${k}"] .recap`), k)); i++) await sleep(100); await settle(page); }
+const at = () => ev(() => { const y = (el) => (el ? Math.round(el.getBoundingClientRect().top + scrollY) : null); return { i: window.HG.G.draft.i, clock: y(document.querySelector("section.clock")), board: !!document.querySelector('[data-aikey^="draftboard:"] .addb'), plan: !!document.querySelector('[data-aikey^="summer:"] .recap'), btn: (document.querySelector('.adv [data-a="draft"]') || {}).textContent || "" }; });
+const d0 = await at();
+const hides = await size('[data-a="adbdfold"], [data-a="adsuhide"]');
+check(d0.i === 0 && d0.board && d0.plan, "before the first pick, the board and the plan just built are shown whole", JSON.stringify(d0));
+check(hides.length === 2 && hides.every((b) => b.h >= 44 && b.w >= 44), "the board's and the plan's Hide are 44 px taps", JSON.stringify(hides));
+await ev(() => { window.HG.act("draftnext", {}); window.scrollTo(0, 0); }); await settle(page);
+const d1 = await at();
+check(d1.i === 1 && !d1.board && !d1.plan && d1.clock != null && d1.clock < 900, "after a pick, both shrink to one line and the draft's own buttons are on the first screens", JSON.stringify({ before: d0.clock, after: d1.clock }));
+await ev(() => { const H = window.HG, G = H.G; if (G.draft.order[G.draft.i] !== G.userTid) H.simDraft(true); H.render(); }); await settle(page);
+const d2 = await at(), first = await ev(() => { const AD = window.HG.AD, key = AD.AD_dbKey(), pl = AD.AD_dbPlan(key, window.HG.AI[key]), p = pl && pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2); return p ? p.n : ""; });
+check(!first || /^Draft .+ with pick #\d+$/.test(d2.btn) && d2.btn.includes(first), "on the clock, the folded board still offers its pick in one tap", JSON.stringify({ first, btn: d2.btn }));
+await ev(() => document.querySelector('[data-a="adbdfold"]').click()); await settle(page);
+const shows = await size('[data-a="adsuhide"]');
+check((await at()).board && shows.every((b) => b.h >= 44), "Show the whole board opens it; the plan's Show is a 44 px tap", JSON.stringify(shows));
+await page.screenshot({ path: (process.env.SHOTS || "tests/shots") + "/fix-aiplumb-draft.png" });
 
 await browser.close();
 console.log("ERRORS", JSON.stringify(errors));

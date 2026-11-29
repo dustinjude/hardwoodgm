@@ -358,7 +358,13 @@ made independent of the random parts of a new league (which goal has offers, the
   names struck through. On the clock, the first name left is highlighted with "Draft A with pick #n", which is the
   draft's own `draft` action. "Made before the lottery: your picks may have moved" (or "Your picks have changed since
   this board was made", after a trade) + Build it again (`adbdagain`: a new key, a new call). Hide / Show folds it to
-  one line ("Best left on your board: A"). A prospect's page says "On your draft board: number 2, Claude's first
+  one line ("Best left on your board: A", with the "Draft A with pick #n" button when you are on the clock, and "Show
+  the whole board"). Once a pick has been made since the board was built (or since the draft began, for a kept board)
+  it is folded by default, and so is the summer plan, so the draft's own buttons stay near the top (verify-aiplumb:
+  with both built they had sat about 3,000 px down; now about 700 px); the player's own Show or Hide holds for the
+  visit (`AD_DB.fold` / `AD_SU.hide`: null = this default; `AD_DB.at` / `AD_SU.at`: the pick it was built at).
+  Every advisor action drawn as a link (`.linkbtn[data-a^="ad"]`: Close, Hide, Show, Read the report, Choose players
+  you won't trade, Open it, Start a new conversation) is at least 44 by 44 px (ai-advisors.css). A prospect's page says "On your draft board: number 2, Claude's first
   choice at #14" (slot `player-top`).
 - Kept: when a board finishes (`ai-actions`), KEEP kind `adv-board`, key = draft year, `{ key, m: { map, slots, lot,
   real, made }, data, made }`. Opening the screen again (also after a reload) reads it back (`AD_dbSeed`) with no new

@@ -36,7 +36,20 @@ check(/IN REAL LIFE/i.test(ss) && ss.includes("the Chicago Bulls beat the Utah J
 
 // ---------- the player page: what really happened ----------
 // Play into 1998-99 so a player has a finished league season and one in progress.
-await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); H.playDays(20); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); });
+// Opening day of 1998-99 (verify fix): the season under way says "No games yet this season" for every player on a team,
+// not "Did not play in this league" (kept for past seasons). A free agent who played earlier this season says so.
+const day0 = await ev(() => {
+	const H = window.HG, G = H.G, was = HI.realOn; HI.realOn = true;
+	const p = G.players.filter((x) => x.tid >= 0 && !x.gen && (x.h || []).some((h) => h[0] === 1998) && H.HIST[PIDX[x.n + "|" + x.born]] && H.HIST[PIDX[x.n + "|" + x.born]].some((r) => r[0] === 1999)).sort((a, b) => b.ovr - a.ovr)[0];
+	H.UI.sheet = { k: "player", id: p.id }; H.render(); const t = document.querySelector(".sheet .hi-rt").innerText.replace(/\s+/g, " ");
+	const fa = HI_realPlayer({ ...p, tid: -1, s: p.s.map((v, k) => (k === 0 ? 12 : v)) }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+	HI.realOn = was; H.UI.sheet = null; H.render();
+	return { n: p.n, day: G.day, ph: G.phase, t, fa };
+});
+check(day0.day === 0 && day0.ph === "regular" && /1998–99 here, so far No games yet this season/.test(day0.t) && !/Did not play in this league/.test(day0.t), "opening day: the season under way says no games yet", `${day0.n}: ${day0.t.slice(0, 120)}`);
+check(/1998–99 here, so far Free agent now, after 12 games this season/.test(day0.fa), "a free agent who played earlier this season", day0.fa.slice(0, 160));
+await ev(() => { window.HG.playDays(20); });
 const pip = await ev(() => { const H = window.HG, G = H.G; let p = G.players.find((x) => x.n === "Scottie Pippen"); if (!p || p.tid < 0) p = G.players.filter((x) => x.tid >= 0 && !x.gen && (x.h || []).some((h) => h[0] === 1998) && x.s[0] > 5).sort((a, b) => b.ovr - a.ovr)[0]; const i = H.DATA.players.findIndex((b) => b[0] === p.n && b[1] === p.born); return { id: p.id, n: p.n, i, h: (p.h || []).find((h) => h[0] === 1998), real: (H.HIST[i] || []).filter((x) => x[0] >= 1998 && x[0] <= 1999) }; });
 await ev((id) => { const H = window.HG; H.UI.sheet = { k: "player", id }; H.render(); }, pip.id);
 const p0 = await text(".sheet");

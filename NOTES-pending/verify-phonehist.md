@@ -48,3 +48,18 @@ Findings from the independent verifiers on `claude/all-ideas-tfnb1v` @ 0f78ea1, 
   never blocks a tap on what is under it (it has nothing to tap).
 - Test: `tests/phone-sims.mjs`: the 22-word summary is on screen at 3.6 s and 7 s and gone at 8.6 s; "Saved." is gone
   at 3.5 s; the message's pointer-events is none. On the old code the 7 s check fails (gone at 3.2 s).
+
+## phonehist-5 (F3): the season under way read "Did not play in this league"
+
+- Cause: `HI_realPlayer` (history.js) drew the season in progress as "here, so far" only once he had played
+  (`p.s[0] > 0`, on a team). Before that, the season under way had no line here and fell to the past-season gap text,
+  so on opening day every player read "Did not play in this league", and so did a healthy bench player with no games
+  yet, even on your own roster. Reproduced: 2016 GSW league after one auto-played season, 2016-17 day 0, Stephen Curry:
+  "2016–17 here | Did not play in this league" above his real 2016-17 line.
+- Fix: while the season is under way (regular season or playoffs, up to 2026) and he has no line for it yet, a player
+  on a team or a free agent gets "here, so far" with "No games yet this season", or "Free agent now, after N games this
+  season" when he was let go after playing. Past seasons keep "Did not play in this league".
+- Test: `tests/history-real.mjs`, opening day of 1998-99 in the 1998 Bulls league: the best player with a 1997-98 line
+  here and a real 1998-99 line reads "1998–99 here, so far No games yet this season" and no "Did not play in this
+  league"; the same page drawn for him as a free agent with 12 games reads "Free agent now, after 12 games this season".
+  Both fail on the old history.js.

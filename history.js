@@ -44,7 +44,10 @@ function HI_realPlayer(p) {
 	const i = PIDX[p.n + "|" + p.born]; if (i == null) return "";
 	const all = HIST[i] || [], end = Math.min(G.season, 2026), real = new Map(all.filter((x) => x[0] >= G.start && x[0] <= end).map((x) => [x[0], x]));
 	const here = new Map((p.h || []).filter((x) => x[0] >= G.start && x[0] <= end).map((x) => [x[0], x]));
-	const live = (G.phase === "regular" || G.phase === "playoffs") && p.s[0] > 0 && G.season <= 2026 && p.tid >= 0 && !here.has(G.season);
+	// The season under way (no row yet): his line so far once he has played; until then, while he is on a team or a free
+	// agent in this league, it says so instead of "Did not play in this league" (kept for past seasons).
+	const under = (G.phase === "regular" || G.phase === "playoffs") && G.season <= 2026 && !here.has(G.season) && p.tid >= -1;
+	const live = under && p.s[0] > 0 && p.tid >= 0, yet = under && !live ? (p.s[0] > 0 ? `Free agent now, after ${p.s[0]} game${p.s[0] === 1 ? "" : "s"} this season` : "No games yet this season") : "";
 	if (!here.size && !live) return "";
 	const lastReal = all.reduce((m, x) => Math.max(m, x[0]), 0), seasons = [...new Set([...here.keys(), ...real.keys(), ...(live ? [G.season] : [])])].filter((s) => s <= end).sort((a, b) => b - a);
 	const head = `<h2 class="d">Real life <small>next to this league</small></h2><div class="chips"><button class="chip" aria-pressed="${HI.realOn}" data-a="hireal">What really happened</button></div>`;
@@ -53,8 +56,8 @@ function HI_realPlayer(p) {
 	const tr = (lab, cells, cls) => `<tr class="${cls || ""}"><td>${lab}</td>${cells.map((c, k) => `<td>${k === 2 ? `<b>${esc(c)}</b>` : esc(c)}</td>`).join("")}</tr>`;
 	const gap = (lab, why, cls) => `<tr class="${cls || ""}"><td>${lab}</td><td colspan="6" class="hi-gap"><span class="mute">${why}</span></td></tr>`;
 	const body = seasons.map((s) => {
-		const h = here.get(s), r = real.get(s), now = live && s === G.season, lab = `${seasonName(s)}<span class="sub">${now ? "here, so far" : "here"}</span>`;
-		const hRow = now ? tr(lab, [team(p.tid).ab, p.s[0], pg(p.s[2], p.s[0]), pg(p.s[3], p.s[0]), pg(p.s[4], p.s[0]), p.ovr]) : h ? tr(lab, line(h)) : gap(lab, "Did not play in this league");
+		const h = here.get(s), r = real.get(s), now = (live || yet) && s === G.season, lab = `${seasonName(s)}<span class="sub">${now ? "here, so far" : "here"}</span>`;
+		const hRow = now && live ? tr(lab, [team(p.tid).ab, p.s[0], pg(p.s[2], p.s[0]), pg(p.s[3], p.s[0]), pg(p.s[4], p.s[0]), p.ovr]) : now ? gap(lab, yet) : h ? tr(lab, line(h)) : gap(lab, "Did not play in this league");
 		return hRow + (r ? tr('<span class="sub">Real</span>', line(r, true), "hi-rl") : gap('<span class="sub">Real</span>', s > lastReal ? "Retired in real life" : "Did not play", "hi-rl"));
 	}).join("");
 	return `${head}${HI_realChart(p, here, real, live)}<div class="scroll"><table class="hi-rt"><tr><th>Season</th><th>Tm</th><th>GP</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Ovr</th></tr>${body}</table></div><p class="note">"Here" is this league and "Real" is what he really did that season, per game.${lastReal && lastReal < end ? ` His last real season was ${seasonName(lastReal)}.` : ""} Real seasons go up to ${seasonName(2026)}.</p>`;

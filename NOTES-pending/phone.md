@@ -55,7 +55,7 @@ the act() lines for export / import / leagues.
   in this browser). `save()` adds one; MIGRATIONS (phone.js) adds one to older saves on load. In the index entry too.
 
 ### Saving the file (app.js)
-- `exportLeague(all)` → `save()`, then `giveFile(leagueFile(all))` inside the tap. Order of ways out in `giveFile`:
+- `exportLeague(all, at)` → `save()`, then `giveFile(leagueFile(all))` inside the tap (`at`: see the wait below). Order of ways out in `giveFile`:
   Claude app (`window.claude.use("downloads")`, as before) → on a phone or tablet only (`touchFirst()`: iPhone, iPad,
   Android, or a coarse main pointer), `navigator.share({ files: [File] })` when `navigator.canShare({ files })` says yes
   (iPhone share sheet: Save to Files, AirDrop) → `<a download>` with a blob URL (every computer: a Mac's or Windows'
@@ -65,9 +65,12 @@ the act() lines for export / import / leagues.
   more tap; anything else → download. Download → "Backup file downloaded. It is in the Files app, under Downloads"
   (the last part on iPhone/iPad only).
 - KEEP is read from IndexedDB asynchronously, but the share sheet must open within the tap. So `KEEP.all(id)` reads a
-  whole league into memory (`KEEP.ready` holds the ids read): on every `load`, and for every league once a visit
-  (`warmKeep()`, from the Office box and All leagues). If a league is not read yet, the tap shows "Getting the file
-  ready…" and then the Save the file button.
+  whole league into memory (`KEEP.ready` holds the ids read): on every `load`, on `keepOpen` (a keep store that opened
+  late clears `KEEP.ready`; verify-integ integ-4), and for every league once a visit (`warmKeep()`, from the Office box
+  and All leagues). If a league is not read yet, the tap shows "Getting the file ready…" and then the Save the file
+  button, in the place that was tapped: a Back up now button with `data-at` (the red Not saved line "bar", its Fix it
+  sheet "room", the leave sheet "leave", the kept-pages line "keep") carries `at` into `UI.file`, and only
+  `fileBox(at)` with the same place draws it; Office, the leagues list and Home's card draw `fileBox()` (no place).
 - KEEP additions: `KEEP.range(pre)` (keys and values in one transaction; `list` uses it now, so keys and values can no
   longer come from two different moments), `KEEP.all(id)`, `KEEP.now(id)` (sync, `[kind|key, value]` pairs),
   `KEEP.restore(id, pairs)`, `KEEP.gone` (keys deleted in this visit are not read back from an older transaction).

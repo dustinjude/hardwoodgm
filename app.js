@@ -2411,7 +2411,8 @@ function roomLine(all) {
 // (Save to Files, AirDrop); on a computer, or where sharing a file is not offered, a plain download (a computer's share
 // menu has no way to just keep the file). Safari opens the share sheet only straight
 // from a tap, so the file is built and handed over before anything waits. Kept pieces not read from IndexedDB yet make
-// the tap wait instead: the box says "Getting the file ready", then offers a Save the file button (UI.file).
+// the tap wait instead: the box says "Getting the file ready", then offers a Save the file button (UI.file). A Back up
+// now button with data-at (the red Not saved line and its sheets, phone.js) gets the box in that same place: fileBox(at).
 const leagueWhere = (g) => (g.phase === "regular" ? `${seasonName(g.season)}, day ${g.day + 1}` : g.phase === "playoffs" ? `${seasonName(g.season)} playoffs` : `${g.season} offseason`);
 function leagueText(id) {
 	const s = G && G.id === id ? JSON.stringify(G) : store.get(keyOf(id)); if (!s) return null;
@@ -2428,17 +2429,17 @@ function leagueFile(all) {
 }
 // Reads every league's kept pieces into memory once a visit, so a backup tap finds them ready.
 function warmKeep() { if (KEEP.warmed) return; KEEP.warmed = true; for (const l of leagues()) KEEP.all(l.id); }
-function exportLeague(all) {
+function exportLeague(all, at) {
 	if (G) save();
 	if (!all && !G) return;
 	const ids = all ? leagues().map((l) => l.id) : [G.id], wait = ids.filter((id) => !KEEP.ready.has(KEEP.lid(id)));
 	if (!ids.length) return toast("There is no league to back up yet.");
 	if (wait.length) {
-		UI.file = { st: "wait", all: !!all }; render();
-		Promise.all(wait.map((id) => KEEP.all(id))).then(() => { if (UI.file && UI.file.st === "wait") { UI.file = Object.assign(leagueFile(all), { st: "ready" }); UI.keepScroll = true; render(); } });
+		UI.file = { st: "wait", all: !!all, at }; render();
+		Promise.all(wait.map((id) => KEEP.all(id))).then(() => { if (UI.file && UI.file.st === "wait") { UI.file = Object.assign(leagueFile(all), { st: "ready", at }); UI.keepScroll = true; render(); } });
 		return;
 	}
-	giveFile(leagueFile(all));
+	giveFile(Object.assign(leagueFile(all), { at }));
 }
 function giveFile(f) {
 	if (!f || !f.text) return toast("There was nothing to save.");
@@ -2532,7 +2533,7 @@ function backupWhen(b) {
 	const at = b.s == null ? "" : b.ph === "regular" ? (b.d ? `${seasonName(b.s)}, day ${b.d + 1}` : `before the ${seasonName(b.s)} season`) : b.ph === "playoffs" ? `${seasonName(b.s)} playoffs` : b.ph ? `${b.s} offseason` : seasonName(b.s);
 	return day + (at ? ", " + at : "") + (b.imp ? " (the file it was imported from)" : "");
 }
-function fileBox() { const f = UI.file; if (!f) return ""; return f.st === "wait" ? '<p class="note">Getting the file ready…</p>' : `<div class="ph-ready"><p><b>Your ${f.all ? "backup of all leagues" : "league file"} is ready.</b></p><button class="btn go" data-a="filego">Save the file</button></div>`; }
+function fileBox(at) { const f = UI.file; if (!f || (f.at || "") !== (at || "")) return ""; return f.st === "wait" ? '<p class="note">Getting the file ready…</p>' : `<div class="ph-ready"><p><b>Your ${f.all ? "backup of all leagues" : "league file"} is ready.</b></p><button class="btn go" data-a="filego">Save the file</button></div>`; }
 function backupBox() {
 	const b = backupOf(G.id), n = leagues().length; warmKeep();
 	return `<p class="note"><b>${b && b.t ? `Last backup: ${backupWhen(b)}.` : "Not backed up yet."}</b> A backup is a league file you keep, in Files, iCloud Drive or on your computer. If this browser ever loses the league, import the file under All leagues.</p>
@@ -3025,7 +3026,7 @@ function act(a, d, el) {
 	else if (a === "switchteam") { const tid = +el.value; if (tid !== G.userTid && team(tid)) { G.godUsed = true; takeJob(tid); } }
 	else if (a === "setdiff") { G.diff = +d.k; save(); }
 	else if (a === "fantasy") UI.fantasy = !UI.fantasy;
-	else if (a === "export") return exportLeague(d.k === "all");
+	else if (a === "export") return exportLeague(d.k === "all", d.at);
 	else if (a === "filego") { if (UI.file && UI.file.st === "ready") giveFile(UI.file); return; }
 	else if (a === "import") { const fs = el.files ? [...el.files] : []; el.value = ""; if (fs.length) importFiles(fs).catch(() => toast("Those files could not be read.")); return; }
 	else if (a === "pt") { byId(+d.id).pt = +d.k; save(); }

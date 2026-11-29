@@ -2546,7 +2546,10 @@ function connectCloud() {
 // Days, playoff games and free-agency days played from the Play sheet. phone.js plays long stretches a few days at a
 // time with a progress sheet and stops for big news (B7, P10), and writes the summary (P3); without it, in one go.
 function simGo(k, v) { if (typeof PH_simStart === "function") return PH_simStart(k, v); return k === "days" ? playDays(+v) : k === "po" ? playPlayoffs(v) : faAdvance(+v); }
-function toast(t) { UI.toast = t; clearTimeout(toastT); toastT = setTimeout(() => { UI.toast = ""; const e = $(".toast"); if (e) e.remove(); }, 3200); render(); }
+// How long a message stays: 3.2 s for a short one, longer for a long one (about 200 words a minute after a moment to
+// notice it), at most 10 s.
+const toastMs = (t) => Math.min(10000, Math.max(3200, 1200 + 300 * String(t || "").split(/\s+/).filter(Boolean).length));
+function toast(t) { UI.toast = t; clearTimeout(toastT); toastT = setTimeout(() => { UI.toast = ""; const e = $(".toast"); if (e) e.remove(); }, toastMs(t)); render(); }
 const tname = (t, s) => `<span class="team">${badge(t, s || 22)}<span>${esc(t.ab)}</span></span>`;
 const pc = (m, a) => (a ? (100 * m / a).toFixed(1) + "%" : "–");
 const pg = (p, k) => { const s = off() && p.ls ? p.ls : p.s; return s[0] ? f1(s[k] / s[0]) : "–"; };

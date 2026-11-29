@@ -37,3 +37,14 @@ Findings from the independent verifiers on `claude/all-ideas-tfnb1v` @ 0f78ea1, 
 - Test: `tests/phone-jsc.mjs` runs `run.sh seasons n=1` with `homeAway` turned off (the schedule before B1): it must
   fail with "home and road games differ by more than one for N teams". Measured: 29 to 53 home games, 28 teams off,
   "1 failed", exit 1; the old seasons.js passed it. With B1: 41 to 41 (2016 and 1990 starts).
+
+## phonehist-4 (P3): a long sim message went after 3.2 s
+
+- Cause: `toast()` (app.js) cleared every message after 3,200 ms, whatever its length: the 22-word end-of-season
+  summary with an injury got about 430 words a minute.
+- Fix: `toastMs(t)` (app.js, next to `toast()`, the only change there): 1.2 s plus 0.3 s a word, at least 3.2 s, at
+  most 10 s (about 200 words a minute after a moment to notice it). A 7-word message stays 3.3 s, the 22-word summary
+  7.8 s, anything over 29 words 10 s. phone.css: `.toast { pointer-events: none }`, so a message that stays longer
+  never blocks a tap on what is under it (it has nothing to tap).
+- Test: `tests/phone-sims.mjs`: the 22-word summary is on screen at 3.6 s and 7 s and gone at 8.6 s; "Saved." is gone
+  at 3.5 s; the message's pointer-events is none. On the old code the 7 s check fails (gone at 3.2 s).

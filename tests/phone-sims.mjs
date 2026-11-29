@@ -155,6 +155,17 @@ await click('.sheet [data-a="phsimend"]:not([data-k])'); await sleep(60);
 check(!(await ev(() => !!window.HG.UI.sheet)) && /over the last \d+ games/.test(await txt(".toast")), "Done for now closes it with the summary", await txt(".toast"));
 await go("days:1"); await sleep(60);
 check((await ev(() => window.HG.G.day)) === dl.dl && !(await ev(() => !!window.HG.UI.sheet)), "one more day passes the deadline without a stop");
+// P3 (verify fix): a long message stays long enough to read on a phone. It used to go after 3.2 s whatever its length.
+// 22 words: 1.2 s + 0.3 s a word = 7.8 s. A short one still goes after 3.2 s. Taps go through the message.
+const LONG = "Regular season over. You finished 39–43. Next: the play-in, at Phoenix (44–38). LeBron James has a sprained ankle: out about 14 games.";
+await ev((m) => { window.HG.UI.sheet = null; toast(m); }, LONG); const t0 = Date.now();
+const through = await ev(() => getComputedStyle(document.querySelector(".toast")).pointerEvents);
+const toastAt = async (ms) => { await sleep(Math.max(0, ms - (Date.now() - t0))); return txt(".toast"); };
+const long = [await toastAt(3600), await toastAt(7000), await toastAt(8600)];
+check(long[0] === LONG && long[1] === LONG && !long[2], "a 22-word message stays about 7.8 s (there at 3.6 s and 7 s, gone at 8.6 s)", JSON.stringify(long.map((x) => x.length)));
+check(through === "none", "taps go through the message to the screen under it", through);
+await ev(() => toast("Saved.")); await sleep(3500);
+check(!(await txt(".toast")), "a short message still goes after 3.2 s");
 
 // ---------- P3: Home's team card ----------
 await ev(() => { const H = window.HG; localStorage.clear(); H.newGame(2024, H.DATA.s2024.teams.findIndex((t) => t[0] === "LAL")); H.playDays(25); const G = H.G; for (const p of G.players) if (p.tid === G.userTid) p.inj = 0; const best = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr)[0]; best.inj = 36; best.injN = "broken foot"; H.UI.sheet = null; H.UI.toast = ""; H.UI.tab = "home"; H.render(); });

@@ -2768,7 +2768,7 @@ function ovrLine(p, real) {
 const BESTOF = [[7, "Best of 7"], [5, "Best of 5"], [3, "Best of 3"], [1, "One game"]];
 const SOPT = [
 	["Season", [
-		["games", "Games per team", [[82, "82"], [72, "72"], [66, "66"], [58, "58"], [50, "50"], [41, "41"]], "Used the next time a schedule is made. Before the first game of a season, that is right away."],
+		["games", "Games per team", [[82, "82"], [72, "72"], [66, "66"], [58, "58"], [50, "50"], [41, "41"]], () => "Used the next time a schedule is made. Before the first game of a season, that is right away." + (G && G.teams.length % 2 ? ` This league has ${G.teams.length} teams, an odd number, so with 41 games one team plays 42.` : "")],
 		["inj", "Injuries", [[0, "Off"], [.5, "Fewer"], [1, "Normal"], [2, "More"]], "Switching injuries off stops achievements in this league."],
 		["hca", "Home-court edge", [[0, "None"], [3, "Normal"], [5, "Strong"]]],
 		["deadline", "Trade deadline", [[1, "On"], [0, "Off"]], "When on, trading closes about 70% of the way through the season."],
@@ -2869,7 +2869,7 @@ function vSheet() {
 	} else if (s.k === "strat") {
 		h = stratHtml();
 	} else if (s.k === "settings") {
-		h = `<h2 class="d">League settings</h2><p class="note">These rules apply to every team in this league. Changes are saved as you tap.</p>${SOPT.map(([g, rows]) => `<h2 class="d" style="font-size:22px">${g}</h2>${rows.map(([k, l, os, hint]) => `<p class="note" style="margin-bottom:4px"><b>${l}</b></p><div class="chips">${os.map(([v, t]) => `<button class="chip" aria-pressed="${opt(k) === v}" data-a="setopt" data-k="${k}" data-v="${v}">${t}</button>`).join("")}</div>${hint ? `<p class="note">${hint}</p>` : ""}`).join("")}`).join("")}<button class="btn alt" data-a="setreset">Back to the standard rules</button>`;
+		h = `<h2 class="d">League settings</h2><p class="note">These rules apply to every team in this league. Changes are saved as you tap.</p>${SOPT.map(([g, rows]) => `<h2 class="d" style="font-size:22px">${g}</h2>${rows.map(([k, l, os, hint]) => `<p class="note" style="margin-bottom:4px"><b>${l}</b></p><div class="chips">${os.map(([v, t]) => `<button class="chip" aria-pressed="${opt(k) === v}" data-a="setopt" data-k="${k}" data-v="${v}">${t}</button>`).join("")}</div>${(hint = typeof hint === "function" ? hint() : hint) ? `<p class="note">${hint}</p>` : ""}`).join("")}`).join("")}<button class="btn alt" data-a="setreset">Back to the standard rules</button>`;
 	} else if (s.k === "sched") {
 		const t = team(G.userTid), fut = []; for (let d = G.day; G.phase === "regular" && d < G.sched.length; d++) { const g = G.sched[d].find((x) => x.includes(t.tid)); if (g) fut.push(g); }
 		h = `<h2 class="d">${seasonName(G.season)} schedule</h2><div class="list">${G.log.map((g, i) => `<div ${g.b ? `data-a="box" data-i="${i}" style="cursor:pointer"` : g.d != null ? `data-a="gbox" data-d="${g.d}" data-i="${g.gi}" style="cursor:pointer"` : ""}><span>${i + 1}. <b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}${g.d === 999 ? " · play-in" : g.po ? " · playoffs" : ""}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}${fut.map((g, i) => { const o = team(g[0] === t.tid ? g[1] : g[0]); return `<div><span class="mute">${G.log.length + i + 1}. ${g[0] === t.tid ? "vs" : "at"} ${tname(o)}${slot("opp-tag", t.tid, o.tid)}</span><span class="mute">${o.w}–${o.l}</span></div>`; }).join("")}</div>`;

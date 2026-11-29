@@ -80,7 +80,9 @@ check(rn && rn.none && rn.none.rows === 0 && rn.none.note === `${rn.n} players r
 await ev(() => { const H = window.HG; H.UI.sheet = { k: "season", s: H.G.season }; H.render(); });
 for (let i = 0; i < 40 && !(await ev(() => !!document.querySelector(".sheet .st-cmp"))); i++) await sleep(100);
 const t4 = await sheetText();
-check(/WHAT REALLY HAPPENED/i.test(t4) && (t4.match(/Cleveland Cavaliers beat (the )?Golden State Warriors/g) || []).length === 1 && /Season in review/i.test(t4), "the season sheet shows the real season once and the review button");
+// The real Finals counted without the "Here:" lines (this league's own results, which can repeat the real matchup).
+const realFinals = (t4.replace(/Here: [^\n]*/g, "").match(/Cleveland Cavaliers beat (the )?Golden State Warriors/g) || []).length;
+check(/WHAT REALLY HAPPENED/i.test(t4) && realFinals === 1 && /Season in review/i.test(t4), "the season sheet shows the real season once and the review button", `${realFinals} times`);
 await ev(() => { const s = document.querySelector(".sheet"); s.scrollTop = s.scrollHeight; }); await shot("season-sheet");
 await ev(() => { document.querySelector('.sheet [data-a="hirev"]').click(); }); await sleep(100);
 check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "review", "the season sheet opens the review");

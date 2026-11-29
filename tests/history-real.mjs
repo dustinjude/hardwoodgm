@@ -34,7 +34,9 @@ await ev(() => { const H = window.HG; H.UI.sheet = { k: "season", s: 1998 }; H.r
 // C13's "What really happened" lines open with the same real Finals ("The season"): once they are on the sheet, this
 // block steps aside so the real result shows once (verify fix). Without those lines the block shows.
 for (let i = 0; i < 40 && !(await ev(() => !!document.querySelector(".sheet .st-cmp"))); i++) await sleep(100);
-const once = await text(".sheet"), finals = (once.match(/Chicago Bulls beat (the )?Utah Jazz/g) || []).length;
+// Counted without the "Here:" lines (this league's own results): a league whose Finals repeat the real ones (the Bulls
+// over the Jazz, about one league in ten) names that matchup there too.
+const once = await text(".sheet"), finals = (once.replace(/Here: [^\n]*/g, "").match(/Chicago Bulls beat (the )?Utah Jazz/g) || []).length;
 check(finals === 1 && !/IN REAL LIFE/i.test(once) && /WHAT REALLY HAPPENED/i.test(once) && /Real: Chicago Bulls beat Utah Jazz 4.2\. MVP Michael Jordan, Finals MVP Michael Jordan\./.test(once), "season sheet: the real 1997-98 Finals shown once, in What really happened", `${finals} times`);
 // While the real stats are still loading (HIST not there yet), What really happened has no lines: this block shows.
 const ss = await ev(() => { const H = window.HG, h = HIST; HIST = null; H.render(); const t = document.querySelector(".sheet").innerText; HIST = h; H.render(); return t; });

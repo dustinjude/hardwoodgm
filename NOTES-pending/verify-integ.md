@@ -71,6 +71,13 @@ and every new check fails on the code before the fix.
 - Shared lines in app.js (saving section and `act`): `exportLeague(all, at)` (three lines), `fileBox(at)`, the comment
   above `leagueWhere`, and act's `export` branch (`d.at`). Commit `42735fc`.
 
+- Re-check: two taps while the pieces were read (Back up now on the red line, then Fix it and Back up now on its sheet)
+  put Save the file on the red line behind the sheet: each wait's promise wrote the place it closed over, and the first
+  tap's read answered first, so the sheet's "Getting the file ready…" went and no button came up on it. Now
+  `exportLeague` keeps the wait object (`const w = UI.file = {...}`) and only that same wait turns into the button
+  (`UI.file === w`), so the box follows the last tap. fix-integ-backup has three new "two taps" checks; the last fails
+  on the code before (`{"go":["bar"]}`). Shared line: the two `exportLeague` wait lines in app.js. Commit `41e6715`.
+
 ## integ-5: What would it take? said "your picks are not enough" with no picks to add (F2)
 
 - Cause: when their roster is full (no player can go to them) and nothing works, the toast always ended "and your
@@ -97,3 +104,19 @@ and every new check fails on the code before the fix.
 - Screens looked at, 390x844: the red line waiting and with Save the file, the Fix it sheet and the leave sheet with
   Save the file, the 2007-08 season sheet of the old v20 save (What really happened: Seattle SuperSonics), the trade
   screen's toast with no picks to add.
+
+## Re-check (a second pair of eyes)
+
+- Every finding re-run against the fixed game. integ-1/2: in new 1990 and 2026 leagues every real row the career facts
+  and the compare facts send (2,675 and 4,472 rows) names a team that data.json has that season (0 bad). Rows from
+  before 1990 still get the 1990 team (data.json starts there): the Kansas City Kings' years read SAC, as before.
+  integ-3: saves made on old/v21 and on main (114f30a) with a 2007-08 Seattle title, loaded here with no snapshot:
+  "Here: Seattle SuperSonics beat …", and the review card reads SEA / Seattle SuperSonics. integ-5: the search only
+  tries picks worth more than .5, so "your picks are not enough" also covers low picks it skipped (still true).
+- New tests checked against the code before the fixes (base branch copied out, served on PORT): realab 3 fail,
+  oldchamp 6, backup 30, whatwould 2. No existing check was changed.
+- Found and fixed: two taps while the file was got ready (see integ-4, commit `41e6715`).
+- Light and dark at 390x844: the red line with Save the file (44 px button, no sideways scroll) and the Fix it sheet's
+  box look right in both.
+- Full regression (PORT=3900, JOBS=2, RETRY=1): 109 of 109 passed in 7.5 min. advisors-locker failed once ("no
+  contract-year player": the random league had none) and passed on the retry and twice more alone. mig, t26, t27 pass.

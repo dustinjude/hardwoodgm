@@ -81,7 +81,7 @@ addSlot("draft-top", (live) => {
 		const mine = k.t === G.userTid; if (!mine && (others >= 6 || i >= d.n)) continue; if (!mine) others++;
 		rows.push(`<div class="${mine ? "of-mine" : ""}"><span><b>No. ${i + 1}</b> ${mine ? "Your pick" : esc(team(k.t).region + " " + team(k.t).name)}${k.o !== k.t ? ` <span class="sub" style="display:inline">via ${esc(team(k.o).ab)}</span>` : ""}<span class="sub">${i === d.i ? "on the clock" : `${i - d.i} pick${i - d.i === 1 ? "" : "s"} away`}${i < d.n ? "" : " · round 2"}</span></span><button class="btn ${mine ? "go" : "alt"}" data-a="of_trpick" data-k="${pkKey(k)}">${mine ? "Trade this pick" : "Ask about it"}</button></div>`);
 	}
-	return `<section class="of-dd"><p class="note"><b>Picks can be traded until they are made.</b> A pick's price goes by its exact slot: No. 3 is worth far more than No. 14. <button class="linkbtn" data-a="of_dd">${UI.ofDD ? "Hide picks" : "Trade a pick"}</button></p>${UI.ofDD ? `<div class="list">${rows.join("") || '<div class="mute">No picks left to trade.</div>'}</div>` : ""}</section>`;
+	return `<section class="of-dd"><p class="note"><b>Picks can be traded until they are made.</b> A pick's price goes by its exact slot: No. 3 is worth far more than No. 14.</p><button class="btn alt of-dd-btn" data-a="of_dd" aria-expanded="${!!UI.ofDD}">${UI.ofDD ? "Hide the picks" : "Trade a pick"}</button>${UI.ofDD ? `<div class="list">${rows.join("") || '<div class="mute">No picks left to trade.</div>'}</div>` : ""}</section>`;
 });
 
 /* ---------- where each computer team is headed (F4) ----------

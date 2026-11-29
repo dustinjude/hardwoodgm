@@ -3105,14 +3105,16 @@ document.addEventListener("input", (e) => {
 // The keyboard's Search key puts the keyboard away so the whole list shows.
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.id === "navq") e.target.blur(); });
 // A double tap in the menu: the first tap has already changed the screen, so the second would land on whatever is now
-// under the finger (a button of the pop-up or page the row opened, or Play under the menu's Close). Taps are ignored
-// for a moment after a tap on a row, Back or Close of the menu. Only real taps: a click made by code is not held back.
+// under the finger (a button of the pop-up or page the row opened, Play under the menu's Close, or a row of the menu
+// under a pop-up's Menu button). Taps are ignored for a moment after a tap on a Menu button, and on a row, Back or
+// Close of the menu. Only real taps: a click made by code is not held back.
 let NAVQUIET = 0; const NAV_QUIET_MS = 400;
 document.addEventListener("click", (e) => {
 	if (!e.isTrusted) return;
 	if (Date.now() < NAVQUIET) { e.stopPropagation(); e.preventDefault(); return; }
 	const t = e.target;
-	if (G && UI.sheet && UI.sheet.k === "menu" && t && t.closest && t.closest(".sheet [data-a]") && !t.closest(".nav-top")) NAVQUIET = Date.now() + NAV_QUIET_MS;
+	if (!G || !t || !t.closest) return;
+	if (t.closest('[data-a="menu"]') || (UI.sheet && UI.sheet.k === "menu" && t.closest(".sheet [data-a]") && !t.closest(".nav-top"))) NAVQUIET = Date.now() + NAV_QUIET_MS;
 }, true);
 // A jump stops landing again as soon as the player touches the screen.
 for (const ev of ["touchstart", "pointerdown", "wheel", "click"]) document.addEventListener(ev, () => { UI.navTo = null; }, { capture: true, passive: true });

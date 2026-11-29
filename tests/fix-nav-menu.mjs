@@ -287,6 +287,11 @@ await tapAt('.shbar [data-a="close"]', 2);
 check((await ev(() => window.HG.UI.sheet)) === null, "a double tap on the menu's Close closes it and does not open Play behind it", JSON.stringify(await ev(() => window.HG.UI.sheet)));
 await sleep(450); await tapAt(".top .play", 1);
 check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "play", "a moment later taps work as always (Play opens)");
+// The Play pop-up is not full height, so its Menu button sits lower than the menu's own bar: where the menu has its search box or a row.
+const pm = await ev(() => { const b = document.querySelector('.shbar [data-a="menu"]').getBoundingClientRect(); return Math.round(b.top); });
+await sleep(450); await tapAt('.shbar [data-a="menu"]', 2);
+const viaPlay = await ev(() => ({ k: window.HG.UI.sheet && window.HG.UI.sheet.k, tab: window.HG.UI.tab }));
+check(pm > 70 && viaPlay.k === "menu" && viaPlay.tab === "home", "a double tap on a pop-up's Menu button opens the menu and does not tap the row that appears under the finger", JSON.stringify({ buttonAt: pm, ...viaPlay }));
 await ev(() => { const H = window.HG; H.UI.sheet = null; H.render(); }); await sleep(450);
 // From a pop-up: the Menu button in its bar replaces it; Back returns to it at the same place.
 await click('[data-a="tab"][data-k="roster"]'); await click('main tr[data-a="player"]'); await ev(() => { document.querySelector(".sheet").scrollTop = 350; });

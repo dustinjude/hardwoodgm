@@ -805,7 +805,15 @@ const AD_owKey = () => { const ev = AD_owEvent(); return ev ? `owner:${G.season}
 const AD_owLabel = (tot) => (tot < -2.5 ? "Furious" : tot < -1.5 ? "Losing patience" : tot < 0 ? "Wants to see more" : tot < 1.5 ? "Satisfied" : "Thrilled");
 const AD_RES = ["missed the playoffs", "lost in the first round", "lost in the conference semifinals", "lost in the conference finals", "lost in the Finals", "won the title"];
 // The job rule in words, as the season review applies it (with the front office's challenges when this build has them).
-const AD_jobRule = () => (G.god ? "Commissioner mode is on, so the general manager can't be fired." : `${AD_winNow() ? "This is a Win now job: if the team misses the playoffs, the general manager is fired at the season review. " : ""}The general manager cannot be fired in his first ${["no", "one", "two", "three", "four", "five", "six"][AD_grace()] || AD_grace()} seasons (${G.owner.yrs} done so far). After that he is fired at a season review if the owner's total falls below -2.5; below -1.5 the owner's patience is running out. The owner scores winning, playoff results and money${G.owner.goals && Array.isArray(G.owner.goals.list) ? ", and whether the season's goals were met" : ""}.`);
+// When the owner's mood can cost the GM his job, by ownerReview's own rule (app.js): each review first counts the season
+// (o.yrs + 1), then fires below -2.5 once that count reaches ownerGrace(). So with a grace of 3 the reviews after the
+// first two seasons are safe and the one at the end of the third season can fire him. AD_safeReviews: safe reviews to come.
+const AD_safeReviews = () => Math.max(0, AD_grace() - 1 - ((G.owner && G.owner.yrs) || 0));
+const AD_jobWhen = () => {
+	const g = AD_grace(), n = (G.owner && G.owner.yrs) || 0, nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"][g - 1] || ORD(g);
+	return g <= 1 ? `Any season review can fire the general manager (${n} review${n === 1 ? "" : "s"} done so far).` : `The owner's mood can cost the general manager his job from the season review at the end of his ${nth} season on (${n} review${n === 1 ? "" : "s"} done so far, so the next review ${AD_safeReviews() ? "cannot" : "can"} fire him).`;
+};
+const AD_jobRule = () => (G.god ? "Commissioner mode is on, so the general manager can't be fired." : `${AD_winNow() ? "This is a Win now job: if the team misses the playoffs, the general manager is fired at the season review. " : ""}${AD_jobWhen()} At such a review he is fired if the owner's total falls below -2.5; below -1.5 the owner's patience is running out. The owner scores winning, playoff results and money${G.owner.goals && Array.isArray(G.owner.goals.list) ? ", and whether the season's goals were met" : ""}.`);
 // The front office's goal labels (F5) when this build has them; otherwise the same goals in plain words.
 const AD_GOALL = { conf: "Reach the conference finals", finals: "Reach the Finals", po: "Make the playoffs", wins: "Win at least N games", young: "Give players 23 and under at least N% of the minutes", profit: "Turn a profit", tax: "Stay under the luxury tax line" };
 const AD_goalText = (g) => { try { if (typeof goalLabel === "function") { const t = goalLabel(g); if (t) return t; } } catch (e) { /* plain words below */ } return g && AD_GOALL[g.k] ? AD_GOALL[g.k].replace("N", g.n != null ? g.n : "the set number of") : ""; };
@@ -1099,7 +1107,7 @@ function AD_dlShow(key, r) {
 		${deal && j && j.ok ? `<p><span class="adl">The game's price</span>${AD_side(deal.A, deal.PA)}</p><p class="good"><strong>The game says: ${esc(j.msg)}</strong></p><button class="btn go" data-a="addlload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>` : `${AD_note("Nothing you have gets this done right now, by the game's numbers.")}<button class="btn alt" data-a="addltick" data-id="${m.p.id}">Open the trade screen with him picked</button>`}</div>`;
 	}).join("");
 	return `<p class="adstance"><strong>${st[0]}: ${esc(st[1])}</strong></p>${d.headline ? `<p><strong>${esc(AD_cut(d.headline, 160))}</strong></p>` : ""}${d.why ? `<p>${esc(AD_cut(d.why, 900))}</p>` : ""}
-	<p class="note">${esc(facts)}. Owner: ${esc(AD_owLabel(tot))} (${AD_sgn(AD_r1(tot))}${G.god ? ", commissioner mode" : `${AD_winNow() ? ", fires you if you miss the playoffs (Win now)" : ""}${o.yrs < AD_grace() ? `, can't fire you over his mood for ${AD_grace() - o.yrs} more season${AD_grace() - o.yrs === 1 ? "" : "s"}` : ", fires at a review below -2.5"}`}).</p>
+	<p class="note">${esc(facts)}. Owner: ${esc(AD_owLabel(tot))} (${AD_sgn(AD_r1(tot))}${G.god ? ", commissioner mode" : `${AD_winNow() ? ", fires you if you miss the playoffs (Win now)" : ""}${AD_safeReviews() ? `, can't fire you over his mood at this season's review${AD_safeReviews() > 1 ? ` or the next ${AD_safeReviews() === 2 ? "one" : AD_safeReviews() - 1}` : ""}` : ", can fire you at this season's review if he stays below -2.5"}`}).</p>
 	${moves}${bad ? AD_note(`${bad} of Claude's moves named players or moves the game couldn't use and ${bad === 1 ? "was" : "were"} left out.`) : ""}`;
 }
 ACTS.addlshop = (d) => { const p = byId(+d.id); if (!p || p.tid !== AD_me() || tradeShut() || !AD_live(p)) return; UI.tradeA = [p.id]; UI.tradePA = []; UI.tradeB = []; UI.tradePB = []; UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null; act("shop", {}, null); window.scrollTo(0, 0); return false; };
@@ -1846,7 +1854,7 @@ addSlot("ask-box", () => {
 });
 
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_ages, AD_evWords, AD_events, AD_EV, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_ages, AD_evWords, AD_events, AD_EV, AD_jobWhen, AD_safeReviews, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
 	AD_DB, AD_dbOn, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
 	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds,
 	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan,

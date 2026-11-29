@@ -235,9 +235,12 @@ they are copied in `AD_EV`, and tests/fix-aiplumb-advisors checks them against `
   check-in during the season (one a month: key by `day / 30`). Keys `owner:<season>:evt-<star<id>|debt|tax>`,
   `owner:<season>:review`, `owner:<season>:<phase>:<month>`.
 - Facts (`AIF.owner`, under 1 KB): the meeting and its reason, team, season, record, result, his Winning / Playoffs /
-  Money scores and total with the Office label (Furious … Thrilled), seasons together, the job rule in words (no firing
-  in the first three seasons; then fired at a review under −2.5; patience runs out under −1.5; commissioner mode: can't
-  be fired), the last three seasons (`t.hist`), the last three books (`G.fin.hist`), cash and debt, payroll, cap, tax
+  Money scores and total with the Office label (Furious … Thrilled), seasons together, the job rule in words
+  (`AD_jobWhen`, verify-aiplumb: ownerReview counts the season first, so the review at the end of the third season is
+  the first that can fire him: "from the season review at the end of his third season on (2 reviews done so far, so the
+  next review can fire him)"; there, fired under −2.5; patience runs out under −1.5; commissioner mode: can't be
+  fired; the deadline card's owner line says the same: "can't fire you over his mood at this season's review or the
+  next one" / "can fire you at this season's review if he stays below -2.5"), the last three seasons (`t.hist`), the last three books (`G.fin.hist`), cash and debt, payroll, cap, tax
   line, ticket price against `fairPrice()`, the average crowd this season, the three budget levels, market size, and
   the goals (`AD_ownerGoals`): during the season, this season's from the front office's `G.owner.goals = { s, tid,
   list: [{ k, n }] }` (labels from its `goalLabel` when the build has it), sent with `goalsFor: "this"`; in the

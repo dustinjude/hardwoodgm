@@ -67,5 +67,36 @@ if (cmp) {
 	await ev(() => { window.HG.UI.cmp = null; window.HG.UI.sheet = null; window.HG.render(); });
 }
 
+// ---------- aiplumb-9: when the owner can fire you, as ownerReview decides it ----------
+const job = await safe(() => {
+	const H = window.HG, G = H.G, AD = H.AD, out = [];
+	for (const yrs of [0, 1, 2, 3]) {
+		const keep = JSON.stringify({ owner: G.owner, hist: G.fin.hist || [], news: G.news.length, fired: !!G.fired, hrow: G.history[0] ? JSON.stringify(G.history[0]) : null });
+		G.owner = { w: -3, p: -3, m: -3, yrs }; G.fin.hist = G.fin.hist || []; if (!G.fin.hist[0]) G.fin.hist.unshift({ s: G.season, rev: 100, exp: 160, tax: 0, cash: G.fin.cash });
+		const rule = AD.AD_jobWhen(), safe = AD.AD_safeReviews();
+		H.ownerReview(); const fired = !!G.fired;
+		const k = JSON.parse(keep); G.owner = k.owner; G.fin.hist = k.hist; G.news.splice(0, G.news.length - k.news); G.fired = k.fired; if (!k.fired) delete G.fired;
+		out.push({ yrs, rule, safe, fired });
+	}
+	return { out, grace: ownerGrace() };
+});
+if (job.err) check(false, "job rule matches ownerReview", job.err);
+for (const r of job.out || []) check((r.safe === 0) === r.fired && (r.fired ? /so the next review can fire him/ : /so the next review cannot fire him/).test(r.rule) && /from the season review at the end of his third season on/.test(r.rule), `job rule after ${r.yrs} review(s): matches ownerReview (fired: ${r.fired})`, JSON.stringify(r));
+// The deadline card's owner line in his third season (two reviews done).
+await ev(() => { const H = window.HG, G = H.G, d = Math.floor(G.sched.length * .7); H.playDays(Math.max(0, d - 9 - G.day)); Object.assign(G.owner, { yrs: 2, w: -1.2, p: -1, m: -1 }); H.UI.tab = "home"; H.UI.sheet = null; H.render(); });
+await settle(page);
+await cardText(page, "deadline");
+await ev(() => { const b = document.querySelector('[data-a="addlopen"]'); if (b) b.click(); }); await sleep(300);
+await ev(() => { const b = document.querySelector('[data-a="ai"][data-k^="deadline:"]'); if (b) b.click(); }); await sleep(600);
+const dl = (await cardText(page, "deadline")) || "";
+const line = (dl.split("\n").find((l) => /Owner:/.test(l)) || "");
+check(/can fire you at this season's review if he stays below -2\.5/.test(line) && !/can't fire you/.test(line), "deadline card, third season: he can fire you at this season's review", line.slice(-160));
+const rule2 = ((stub.calls.filter((c) => c.kind === "deadline").pop() || {}).facts || {}).rule || "";
+check(/2 reviews done so far, so the next review can fire him/.test(rule2) && /whether the season's goals were met|playoff results and money/.test(rule2), "deadline facts: the job rule says this season's review can fire him", rule2);
+await ev(() => { const H = window.HG; H.G.owner.yrs = 0; H.render(); });
+const dl0 = (await cardText(page, "deadline")) || "";
+check(/can't fire you over his mood at this season's review or the next one/.test(dl0), "deadline card, first season: two safe reviews (this one and the next)", (dl0.split("\n").find((l) => /Owner:/.test(l)) || "").slice(-160));
+await ev(() => { window.HG.G.owner.yrs = 0; });
+
 await browser.close();
 console.log("ERRORS", JSON.stringify(errors));

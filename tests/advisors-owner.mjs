@@ -22,7 +22,7 @@ if (!(await tap('[data-a="ai"][data-k^="owner:"]'))) fail("no meet button");
 const f = ctl.last().facts;
 console.log("facts:", JSON.stringify({ meeting: f.meeting, owner: f.owner, rule: f.rule, goals: f.goals, books: f.books.length, budgets: f.budgets, market: f.market, price: f.price, fair: f.fair, crowd: f.crowd, seasons: f.seasons }));
 console.log("bytes sent:", JSON.stringify(ctl.last().body).length);
-if (!/check-in/.test(f.meeting) || !/first three seasons/.test(f.rule) || !f.goals.length || f.budgets.length !== 3 || !f.owner.label) fail("check-in facts missing");
+if (!/check-in/.test(f.meeting) || !/his job from the season review at the end of his third season on/.test(f.rule) || !f.goals.length || f.budgets.length !== 3 || !f.owner.label) fail("check-in facts missing");
 let t = await sect(); console.log("shown:", t.replace(/\n+/g, " | ").slice(0, 500));
 if (!(await page.evaluate(() => [...document.querySelectorAll('[data-aikey^="owner:"] strong')].some((s) => /^What I expect next season/.test(s.innerText))))) fail("closing line not set apart");
 if (!/We're building for later/.test(t)) fail("no answer buttons");

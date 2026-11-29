@@ -20,9 +20,12 @@ changes).
 - `tradePay(tid)`: the payroll the trade rules use: `committed(capYear(), tid)` in re-signing and free agency (contracts
   that just ended drop off, as in the header's cap room), otherwise `payroll(tid)`. Before, the rules always used
   `payroll`, which in the re-sign phase still counted your expiring contracts.
-- `tradeSides(S)` → per side `{ tid, me, out, in, pay, after, n, lim }`; `lim` = the most salary that side may take
-  back: `max(hard cap ? out + .05 : out × 1.25 + .1, cap − pay + out)`, `Infinity` with no cap. The cap check itself is
-  unchanged (`pay − out + in > cap && in > 125% rule`).
+- `tradeSides(S)` → per side `{ tid, me, out, in, pay, after, now, up, n, lim }`; `lim` = the most salary that side may take
+  back: `max(hard cap ? out + .05 : out × 1.25 + .1, cap − pay + out)`, `Infinity` with no cap (shown rounded down to
+  $0.1M, `OF_limMoney`). The cap check itself is unchanged (`pay − out + in > cap && in > 125% rule`). `now` / `n` =
+  players before / after as the roster rule counts them (`tradeCount`: your still-asking expiring players are left out
+  in the re-sign phase, as `tradePay` leaves out their salaries; `up` = how many). The roster rule is `rosterOver(now,
+  n)` = `n > 15 && n > now` (verify-office: office-1, office-3).
 - **`tradeCheck(deal?)`** → `{ ok, msg, get, give, need, ratio, why, rule, sides }`. `msg` wording is unchanged (the
   Claude trade GM and `tradeTalkHtml` match on it). `get` = packaged value of your side as they see it, `give` = their
   side, `need = give × [.98, 1.08, 1.22][difficulty] + .5`, `ratio = get / need`. `why`: `deadline`, `empty`, `roster`,
@@ -60,7 +63,7 @@ toast moves up to 150 px while the bar is on screen (`#app:has(.of-bar) .toast`)
 team today", "likely late: a strong team today" or "too early to tell" for later ones. Computer teams price picks the
 same way, so a bad team's future first costs real value and a contender's is cheap, and a pick no longer jumps in price
 the day the season starts. During the draft, picks not yet made can be traded: the Draft screen says "Picks can be
-traded until they are made" with Trade a pick, which lists the picks coming up (yours with Trade this pick, the next six
+traded until they are made" with a full-width Trade a pick button, which lists the picks coming up (yours with Trade this pick, the next six
 of other teams' first-rounders with Ask about it); each opens the trade screen with that pick ticked. This draft's
 picks are labelled "2025 1st-round pick (No. 3, from DEN)" and "3 picks away"; the draft order follows the trade and the
 board shows "via".
@@ -69,7 +72,7 @@ board shows "via".
 - `SLOTV(s) = 3 + 55·e^(−(s−1)/5.5)` for first-round slot s (No. 1 58, No. 3 41, No. 6 25, No. 11 12, No. 15 7.3, No. 30
   3.3). Group averages are close to the old step table (top 3: 49 vs 45, 4–8: 26 vs 24, 9–14: 11.5 vs 12, 15–22: 5.5 vs
   7, 23–30: 3.6 vs 4; mean over 30 slots 14.0 vs 13.8). `SLOTAVG(n)` = the mean over n teams.
-- `pickOrders()` (cached per season, day, phase, FA day and team count in `PV`): `now` = teams worst first by
+- `pickOrders()` (cached per league, season, day, phase, FA day and team count in `PV`; dropped on "load"): `now` = teams worst first by
   `w·(win% + point diff/1e6) + (1−w)·rating/100` with `w = day / (half the schedule)` capped at 1 in the regular
   season, 1 in the playoffs, 0 in the offseason; `later` = by rating only. `allRatings()` once per cache key.
 - `pickInfo(k)`: during the draft `{ exact, slot, no, used }`; otherwise `t` = seasons until its draft (in season
@@ -112,8 +115,8 @@ and F are listening to offers for their veterans.") and a few extra deals betwee
 **Code (app.js, trades).**
 - `assetParts(p)` = `[play value, contract cost beyond fair]`; `asset(p)` = their difference, unchanged and still used
   for expansion keepers, sorting, What would it take?'s order, and the user's own view.
-- `teamDirs()` → `{ tid: { d: "win" | "build" | "mid", rank, age } }`, cached in `TDIR` per season, phase, week (day in
-  the offseason), FA day and team count. Teams ranked by `w·win% + (1−w)·rating/100` (w as for the pick order); rank in
+- `teamDirs()` → `{ tid: { d: "win" | "build" | "mid", rank, age } }`, cached in `TDIR` per league (`lgKey()`: uid and
+  id), season, phase, week (day in the offseason), FA day and team count, and dropped on "load". Teams ranked by `w·win% + (1−w)·rating/100` (w as for the pick order); rank in
   the top 30% → win, bottom 30% → build, bottom half with the eight best players averaging 25 or younger → build, else
   mid. 30 teams: 9 win, 9+ build. `teamDir(tid)` ("mid" for your team), `DIRTXT[d]` = [heading, text].
 - `dirMul(p, d)` (age a, +1 in the offseason): build ≤22 1.18, ≤25 1.1, ≤27 1, ≤30 .9, older .82; win: 26+ and rated
@@ -127,7 +130,8 @@ and F are listening to offers for their veterans.") and a few extra deals betwee
   .95)`, at least 75% of worth).
 - `aiTradeOnce()`: buyer = a random "win" team, seller = a random "build" team; target = one of the seller's two best
   veterans (27+, 74+); the seller must get at least 85% of its own value of him (stops adding young players at 90%), the
-  buyer pays at most 1.6× its value; salary matching unchanged. `syncDraft()` after (no AI trades run during the draft
+  buyer pays at most 1.6× its value; salary matching unchanged; the roster rule (`rosterOver`) for both teams, so the
+  buyer is never left over 15 with more players than before. `syncDraft()` after (no AI trades run during the draft
   today, but the order stays right if one does).
 
 **Code (office.js).** `OF_dirLine(tid)`; slots `trade-team` and `roster-team`; `OF_sellers(pos)`; slot `trade-top`
@@ -158,7 +162,7 @@ old salary with a contract "through" a season already over.
 `tradeCheck` returns `why: "contract"`, msg "<name>'s contract is up. Re-sign him first or let him go." when your side
 holds one (for deals checked off screen, e.g. Claude's); `tradeView` drops them from `UI.tradeA` and draws their rows
 disabled (`.of-off`); `whatWould` skips them. `tradePay` (F2) counts next season's payroll in the re-sign phase, so their
-salaries no longer count against the trade rules either. `takeJob(tid)` frees the old team's still-asking players from
+salaries no longer count against the trade rules either, and `tradeCount` leaves them out of the roster count. `takeJob(tid)` frees the old team's still-asking players from
 `G.resign` (`tid = -1`, `prevTid` = the old team) before switching (reached from Office > switch team and the job offers
 after being fired).
 
@@ -400,7 +404,7 @@ season's row gets your team, goals from the next season.
 
 **For the merge.** The season snapshot (`seasonSnap`, groundwork) stores `owner.total = w + p + m`; with goals the
 owner's real total is `ownerTot(G.owner)` (adds `g`), and the snapshot's `user` could carry `G.history` row's `goals`.
-Builder 4: the League > History "You" column could show `x.uab` (rows now remember your team). Builder 6 (C23 Meet the
+League > History's "You" column shows `x.uab` (verify-office: office-6). Builder 6 (C23 Meet the
 owner): `G.owner.goals`, `goalLabel(g)`, `OF_goalProg(g)`, `ownerTot()`.
 
 **Phone check.** Home during the season: the owner's goals card. Office: The owner (four bars, mood number, goals), Your

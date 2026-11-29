@@ -22,10 +22,15 @@ function OF_rosterWords(x) {
 	const cut = x.n > RMAX && !stop ? (x.me ? `. You will need to get down to ${RMAX} before the season starts` : `. They will cut down to ${RMAX} before the season starts`) : "";
 	return `Roster after: <b class="${stop ? "bad" : ""}">${x.n} of ${RMAX}</b>${up}${cut}.`;
 }
+// "You send $18M and get $24.5M." A side with no salary going one way says so in words ("no salary", not "$0M").
 function OF_sideLine(x) {
-	const nm = x.me ? "You" : `The ${esc(team(x.tid).name)}`;
-	return `${nm} send ${money(x.out)} and get ${money(x.in)}. ${x.me ? "Your" : "Their"} payroll after: <b>${money(x.after)}</b> (${OF_capWords(x.after)}). ${OF_rosterWords(x)}`;
+	const nm = x.me ? "You" : `The ${esc(team(x.tid).name)}`, o = x.out > 1e-9, i = x.in > 1e-9;
+	const flow = o && i ? `send ${money(x.out)} and get ${money(x.in)}` : o ? `send ${money(x.out)} and get no salary back` : i ? `send no salary and get ${money(x.in)}` : "send no salary and get none";
+	return `${nm} ${flow}. ${x.me ? "Your" : "Their"} payroll after: <b>${money(x.after)}</b> (${OF_capWords(x.after)}). ${OF_rosterWords(x)}`;
 }
+// The most salary a side may take back, as an amount that really fits: rounded down to $0.1M (money() rounds to the
+// nearest, so a hard cap's $1.05M showed as $1.1M, which the rule refuses).
+const OF_limMoney = (lim) => money(Math.floor(lim * 10 + 1e-6) / 10);
 function OF_meter(c, small) {
 	const t = OF_tone(c); if (!t) return "";
 	return `<div class="of-meter ${t}${small ? " sm" : ""}" role="img" aria-label="${OF_pct(c)}% of what they need"><i style="width:${Math.min(100, OF_pct(c))}%"></i></div>`;
@@ -35,7 +40,7 @@ addSlot("trade-verdict", (tid, c) => {
 	let h = "";
 	if (c.ratio != null) h += `${OF_meter(c)}<p class="note">They value what you're offering at ${OF_pct(c) > 200 ? `<b class="of-tone-${OF_tone(c)}">more than twice</b>` : `<b class="of-tone-${OF_tone(c)}">${OF_pct(c)}%</b> of`} what they need.</p>`;
 	if (OF_any()) h += c.sides.map((x) => `<p class="note">${OF_sideLine(x)}</p>`).join("");
-	if (c.why === "cap" && c.rule) { const x = c.rule; h += `<p class="note bad">Over the cap, ${x.me ? "you" : "they"} can take back up to <b>${money(x.lim)}</b> in salary for the ${money(x.out)} ${x.me ? "you send" : "they send"}.</p>`; }
+	if (c.why === "cap" && c.rule) { const x = c.rule; h += `<p class="note bad">Over the cap, ${x.me ? "you" : "they"} can take back up to <b>${OF_limMoney(x.lim)}</b> in salary for the ${money(x.out)} ${x.me ? "you send" : "they send"}.</p>`; }
 	const n = UI.tradeNote; if (n && n.sig === tradeSig() && n.add && n.add.length) h += `<p class="note">"What would it take?" added <b>${esc(n.add.join(", "))}</b>. It tries the pieces you would miss least first and stops as soon as they would say yes.</p>`;
 	return h ? `<div class="of-verdict">${h}</div>` : "";
 });

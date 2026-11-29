@@ -23,7 +23,7 @@ const cap = await ev(() => {
 	UI.tradeA = [mine[0].id]; UI.tradeB = [theirs[1].id]; UI.tradePA = []; UI.tradePB = []; H.render();
 	const c = tradeCheck(), pay = G.players.filter((p) => p.tid === G.userTid).reduce((s, p) => s + p.sal, 0), out = mine[0].sal, inn = theirs[1].sal, capv = H.opt("cap");
 	const lim = Math.max(out * 1.25 + .1, capv - pay + out);
-	return { why: c.why, me: c.rule && c.rule.me, lim: c.rule && c.rule.lim, want: lim, text: document.querySelector(".of-verdict") ? document.querySelector(".of-verdict").innerText : "", money: money(lim), after: c.sides[0].after, wantAfter: pay - out + inn };
+	return { why: c.why, me: c.rule && c.rule.me, lim: c.rule && c.rule.lim, want: lim, text: document.querySelector(".of-verdict") ? document.querySelector(".of-verdict").innerText : "", money: money(Math.floor(lim * 10 + 1e-6) / 10), after: c.sides[0].after, wantAfter: pay - out + inn };
 });
 check(cap.why === "cap" && cap.me, "a deal over the cap is stopped by the cap rule", JSON.stringify(cap).slice(0, 200));
 check(Math.abs(cap.lim - cap.want) < 1e-6 && cap.text.includes(`you can take back up to ${cap.money}`), "the screen says the most salary you may take back", cap.text.slice(0, 400));

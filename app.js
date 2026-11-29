@@ -1055,6 +1055,12 @@ function draftPick(p) {
 }
 function aiPick() { const ps = prospects(); let best = ps[0], bs = -1; for (const p of ps) { const v = .45 * p.ovr + .55 * p.pot + gauss() * 1.5; if (v > bs) { bs = v; best = p; } } draftPick(best); }
 function simDraft(toUser) { let n = 0; while (G.phase === "draft" && n++ < 2000) { if (toUser && G.draft.order[G.draft.i] === G.userTid) break; aiPick(); } save(); render(); }
+/* Computer teams' re-sign rule (endDraft): a player they want (70+, or 25 or younger with 74+ potential, under 37) stays
+   with chance `keep`, and always when he is rated `star` or better: almost no team has cap room, so a star who walked
+   could only sign elsewhere for the over-the-cap price ($8M), and those cheap stars built the 70-win teams. The payroll
+   limit is AIMAX(), plus `bird` for players rated `birdAt` or better (his own team can go further to keep him). Knobs,
+   so a harness can change them. */
+const RESIGN = { keep: .85, star: 85, bird: 15, birdAt: 85 };
 function endDraft() {
 	if (G.draft) emit("draftEnd", G.draft);
 	if (G.draft && G.draft.fantasy) return endFantasy();
@@ -1071,7 +1077,7 @@ function endDraft() {
 	// coming off his first contract is kept before lesser players fill the payroll.
 	for (const p of up.sort((a, b) => b.ovr - a.ovr || b.pot - a.pot)) {
 		const a = age(p) + 1;
-		if ((p.ovr >= 70 || (a <= 25 && p.pot >= 74)) && a < 37 && Math.random() < .85 && committed(G.season + 1, p.tid) + p.ask <= (hardCap() ? opt("cap") : AIMAX() + (p.ovr >= 88 ? 15 : 0))) sign(p, p.tid, p.ask, p.askY);
+		if ((p.ovr >= 70 || (a <= 25 && p.pot >= 74)) && a < 37 && (p.ovr >= RESIGN.star || Math.random() < RESIGN.keep) && committed(G.season + 1, p.tid) + p.ask <= (hardCap() ? opt("cap") : AIMAX() + (p.ovr >= RESIGN.birdAt ? RESIGN.bird : 0))) sign(p, p.tid, p.ask, p.askY);
 		else p.tid = -1;
 	}
 	G.phase = G.resign.length ? "resign" : "fa"; G.faDay = 0; UI.tab = "moves"; UI.moves = G.phase === "resign" ? "resign" : "fa";

@@ -94,3 +94,40 @@ with the fix stashed) and passes after. New tests are appended to LIST in `tests
   with `awardLadders` wrapped to swap each ladder's first two, every award (and All-League/Defensive/Rookie) follows
   the wrapper, and so does the column. `stories-awards` still passes (2016, 2004, 2005 leaders = winners).
 - Commit: `a20915d`.
+
+## engine-8 (R3) and engine-7 (R5): stars signing for $8M, and 70-win teams
+
+- Measured first (harness: the measuring verifier's `long.mjs`, plus clearing the owner's firing before each season so
+  no auto run stops early, plus a record of how every player joined his team; 25 seasons from 2024 as Chicago, 4 runs
+  on auto-play and 4 by hand per setting; scratchpad `fix/engine/cal/long2.mjs`, `dist.mjs`, `comp.mjs`, `cheap.mjs`).
+  Before: 70+ win teams in 23 of 200 seasons (11.5%; auto 9, by hand 14 of 100), best record 75. Computer teams signed
+  230 free agents rated 90+, 122 of them for $8M or less, and 401 rated 85-89 (142 for $8M or less). Of the five best
+  players on the 46 teams that won 68+, 46 had come through an over-the-cap signing of $8M or less and 40 were stars
+  (88+) on such a deal (e.g. a 97 signed for $7.4M, a 96 for $7.6M two years before the 75-win season).
+- Cause: the end-of-draft re-sign rule let 15% of the stars a computer team wanted walk at random (most of the 85+
+  walks traced; the payroll limit was the cause of only a few), and the +15 star allowance began at 88. With almost
+  no team under the cap, a star who walked could only sign for the over-the-cap price ($8M), often for 3-4 years, and
+  `aiPickTeam` sends good free agents to winning teams, so the cheap stars piled up on teams that were already good.
+- Fix: `RESIGN = { keep: .85, star: 85, bird: 15, birdAt: 85 }` in `endDraft`: a player rated 85+ the team wants
+  (under 37) is always kept when he fits under `AIMAX()` + 15; the 85% chance stays for players rated 70-84 and young
+  prospects. Tried and dropped: one-year deals for stars signing below half their value (70+ 8.5%, no better);
+  `AGE.top` .9 on top (70+ 10.0%, a 77-win season; see engine-10).
+- After (24 runs, 600 seasons, same harness): 70+ win teams in 41 (6.8%; by hand 15 of 300 = 5.0%, auto 26 of 300 =
+  8.7%; real 2 of 37), best record 75 once (the user's own auto-played team), best point differential 14.8. Best record
+  per season: average 63.8 and spread 3.8 (real 1990-2025: 63.8 and 3.5), 67+ in 24% (real 25%). Free agents rated
+  90+ signed by computer teams: 75 (15 for $8M or less), 85-89: 225 (36), so per 200 seasons 25 (5) and 75 (12); the
+  ones left are mostly 32 and older or players a team could not fit. Of the five best players on the 27 auto-played
+  70-win teams, 3 of 135 came through an over-the-cap signing; the rest are the team's own picks and re-signings.
+  Seasons 4+: payroll $87.6M (was $86.0M), 21.7 teams over the cap (20.1), 16.2 players 90+, 30th / 100th best 86.8 /
+  79.8, 16.0 players 35+ rated 65+, no free agent 85+ unsigned at any season start, rosters 13-15, no computer team
+  signing an 80+ for the minimum, no page errors. `test.mjs 2016 2`: 2016 ppg 102.6, FG% 45.0, 3P% 34.2, FT% 76.0, win
+  SD 11.9, 90+ 15; 2017 ppg 105.7, 90+ 15 (NOTES values). `t25 2005 6`: +2.5, +0.8, −0.8, −1.4, −2.4, −2.5.
+- engine-7 status: the by-hand rate the finding singled out (13%) is now 5%, and the overall 6.8% is close to real
+  life; auto-play stays a little high (8.7%). What is left is homegrown: draft picks who became stars on rookie
+  deals, kept by their teams, as with the real 2016 Warriors or 2025 Thunder. No further change.
+- Test: `tests/fix-engine-resign.mjs`: with the walk-away roll forced to be lost, a 90 and an 85 who fit are kept, a 78
+  walks and a 92 turning 37 walks; with it won, an 86 owed $91M + $17M (over `AIMAX`, inside the allowance) is kept and
+  a 90 over the allowance and an 80 over `AIMAX` walk; then two offseasons by hand (2024) and two auto seasons (2016):
+  every computer-team star who fit was kept (45-49 of them). On the old rule: three of the cases and the offseason
+  check fail (five 2017 stars let go, e.g. Damian Lillard 92 owed $55M).
+- Not changed: Moves' advisor note (ai-advisors.js, "about 85% of those rated 70+…") is still true on the whole.

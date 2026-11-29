@@ -24,6 +24,9 @@ Called before the 30 days and again after them, then `startSeason()`.
 - Re-signing (`endDraft`): computer teams' expiring players are decided best first (`ovr`, then `pot`) against
   `committed(G.season + 1, tid)` (salary already owed next season, so undecided expiring players no longer count). Same
   rules otherwise (70+ or young with 74+ potential, under 37, 85% chance, limit `AIMAX()` (+15 for 88+), hard cap).
+  Since verify fix engine-8 the rule's numbers are the knob object `RESIGN` = `{ keep: .85, star: 85, bird: 15,
+  birdAt: 85 }`: a player rated 85+ the team wants is always kept when he fits (no 15% walk-away), and the +15 starts
+  at 85 (was 88).
 - Over-the-cap signing: once each offseason a team over the cap (user included) may sign one free agent for up to
   `OCX()` = 10% of the cap ($8M at $80M). Not in hard-cap leagues, not for the user under "no cap". Helpers in the
   free agency section: `ocLeft(tid)`, `ocFits(tid, ask)`, `ocUses(tid, sal)`. `canSign` and `canSignAt` gained
@@ -202,8 +205,8 @@ new was emitted for them.
 
 ## Calibration knobs (part 1)
 
-`AGE` (curve table, `sd`, `top`), `RET_AGE`, `CEIL`, `OCX`, `DROP`/`DROPF` are plain objects/arrays, so a test or
-harness can change them from `page.evaluate` (`AGE.top = …`, `CEIL.at = …`).
+`AGE` (curve table, `sd`, `top`), `RET_AGE`, `CEIL`, `OCX`, `DROP`/`DROPF` (and, since verify fix engine-8, `RESIGN`)
+are plain objects/arrays, so a test or harness can change them from `page.evaluate` (`AGE.top = …`, `CEIL.at = …`).
 
 # Part 2: B1, R7/F9, B4, B3, P4, P5
 

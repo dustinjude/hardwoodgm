@@ -44,7 +44,12 @@ button { cursor: pointer; }
 .top { position: sticky; top: 0; z-index: 5; background: var(--paper); border-bottom: 3px solid var(--rule-strong); display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
 .top .who { flex: 1; min-width: 0; }
 .top .rec { font-size: 30px; }
-.top .ph { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top .ph { font-size: 12px; line-height: 1.25; color: var(--mute); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.top .ph span { white-space: nowrap; } /* next to the Menu button a long line wraps, between its parts only */
+/* The Menu button, on every screen: every page of the game, and search. */
+.menu { flex: none; width: 50px; min-height: 48px; padding: 0; background: none; border: 1.5px solid var(--ink); border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink); font-family: var(--f-display); font-weight: 800; font-size: 12.5px; letter-spacing: .07em; text-transform: uppercase; line-height: 1; }
+.menu-i { display: block; width: 20px; height: 2.5px; margin: 7px 0 8px; border-radius: 1px; background: currentColor; box-shadow: 0 -6px 0 currentColor, 0 6px 0 currentColor; }
+.menu:active { transform: translateY(1px); }
 .play { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 4px; padding: 0 18px; min-height: 48px; font-family: var(--f-display); font-weight: 900; font-size: 24px; text-transform: uppercase; letter-spacing: .03em; }
 .play:active { transform: translateY(1px); }
 main { flex: 1; padding: 14px 16px 96px; display: flex; flex-direction: column; gap: 18px; }
@@ -58,6 +63,28 @@ p { margin: 0; max-width: 65ch; }
 .tabs div { display: flex; width: 100%; max-width: 720px; }
 .tabs button { flex: 1; background: none; border: 0; border-top: 4px solid transparent; min-height: 54px; font-family: var(--f-display); font-weight: 800; font-size: 17px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
 .tabs button[aria-current="true"] { color: var(--ink); border-top-color: var(--accent); }
+/* The chips that choose a page (League, Moves, Office): one row that swipes sideways and stays under the top bar
+   (--top-h is measured after each drawing). A row that has more chips off one side fades at that edge. */
+.subnav { position: sticky; top: var(--top-h, 70px); z-index: 4; background: var(--paper); border-bottom: 1px solid var(--rule); margin: -14px calc(-1 * max(16px, env(safe-area-inset-right))) -6px calc(-1 * max(16px, env(safe-area-inset-left))); }
+.subnav-s { position: relative; display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 7px max(16px, env(safe-area-inset-right)) 7px max(16px, env(safe-area-inset-left)); }
+.subnav-s::-webkit-scrollbar, .chips.sw::-webkit-scrollbar { display: none; }
+.subnav-s .chip, .chips.sw .chip { flex: none; white-space: nowrap; }
+.chips.sw { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.more-r { -webkit-mask-image: linear-gradient(to left, transparent 0, #000 40px); mask-image: linear-gradient(to left, transparent 0, #000 40px); }
+.more-l { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 40px); mask-image: linear-gradient(to right, transparent 0, #000 40px); }
+.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%); }
+/* Where a menu row lands: the part of the page it named lights up for a moment. */
+@media (prefers-reduced-motion: no-preference) { .nav-hit { animation: navhit 1.6s ease-out; } @keyframes navhit { 0%, 35% { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 16%, transparent); } 100% { background: transparent; box-shadow: 0 0 0 8px transparent; } } }
+/* Tool buttons above a screen's main content (trade): while closed they share one line; an opened tool takes the width. */
+.tools { display: flex; flex-wrap: wrap; gap: 14px 8px; }
+.tools > * { flex: 1 1 100%; min-width: 0; }
+.tools > section { margin: 0; }
+.tools > section:has(> .btn:only-child) { flex: 1 1 0; }
+.tools > section > .btn:only-child { flex: 1; padding: 6px 10px; line-height: 1.2; }
+/* The trade's own buttons in one compact row. */
+main section > .row:has(> [data-a="trade"]) { flex-wrap: nowrap; align-items: stretch; gap: 6px; }
+main section > .row:has(> [data-a="trade"]) > .btn { flex: 1 1 auto; padding: 5px 10px; font-size: 14px; line-height: 1.15; }
+main section > .row:has(> [data-a="forcetrade"]) { flex-wrap: wrap; }
 /* chips */
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { background: none; border: 1.5px solid var(--rule); border-radius: 999px; padding: 0 14px; min-height: 38px; font-weight: 600; font-size: 13px; }
@@ -142,6 +169,32 @@ select { background: var(--card); border: 1.5px solid var(--rule); border-radius
 .hc-item.open .hc-chev { transform: rotate(90deg); }
 .hc-item.open .hc-row .sub { display: none; } /* the open card says it in full below */
 .hc-body { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0 0 14px; }
+/* The menu: a search box that stays in reach, then every page under its area. */
+.nav-top { position: sticky; top: 41px; z-index: 2; display: flex; gap: 4px; align-items: center; margin: 0 -16px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.nav-top input { min-height: 48px; }
+#navq:placeholder-shown + .shb { display: none; }
+.nav-list { display: flex; flex-direction: column; }
+.nav-h { font-size: 22px; margin-top: 16px; }
+.nav-list > .nav-h:first-child { margin-top: 2px; }
+.nav-h small { margin-left: auto; text-align: right; }
+.nav-g { display: flex; flex-direction: column; }
+.nav-r { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 6px 2px 6px 16px; background: none; border: 0; border-bottom: 1px solid var(--rule); text-align: left; color: var(--ink); font: inherit; }
+.nav-r:active { background: var(--rule); }
+.nav-r.pg { min-height: 54px; padding-left: 0; }
+.nav-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.nav-r b { font-weight: 500; overflow-wrap: anywhere; }
+.nav-r.pg b { font-weight: 700; font-size: 16px; }
+.nav-r .sub { font-size: 12.5px; }
+.nav-go { flex: none; color: var(--mute); font-size: 22px; line-height: 1; }
+.nav-r[aria-current="page"] { box-shadow: inset 4px 0 0 var(--accent); padding-left: 12px; }
+.nav-here { margin-left: 6px; font: 700 11px var(--f-body); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); white-space: nowrap; }
+.nav-r.off b { color: var(--mute); }
+.nav-r.off .sub { font-style: italic; }
+.nav-r .ovr { flex: none; }
+.nav-none { padding: 18px 0; }
+/* A pop-up's bar: Back on the left; Menu and Close together on the right. */
+.shbar .shb-menu { margin-left: auto; }
+.shbar .shb-menu + .shb[data-a="close"] { margin-left: 0; }
 /* start screen */
 .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 .pick button { background: var(--card); border: 1.5px solid var(--rule); border-radius: 4px; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; padding: 6px 2px; }

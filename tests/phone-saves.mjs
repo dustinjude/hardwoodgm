@@ -32,7 +32,7 @@ check(idx0.length === 2 && idx0.every((l) => l.size > 100000 && l.uid), "the lea
 check(!(await ev(() => !!document.querySelector(".ph-bar"))), "no Not saved line while saves work");
 
 // ---------- B6: sizes ----------
-await click('[data-a="tab"][data-k="more"]');
+await click('[data-a="tab"][data-k="more"]'); await click('[data-a="more"][data-k="leagues"]');
 const box = await txt("main section");
 check(/Chicago Bulls|Cleveland|Phoenix|Boston|Dallas|Denver|\w+ \w+/.test(box) && /\d\.\d MB/.test(box), "Office's leagues box shows the other league's size", box.slice(0, 200));
 await click('[data-a="leagues"]'); await sleep(100);
@@ -72,7 +72,7 @@ const stored = await ev(() => JSON.parse(localStorage.getItem("hardwoodgm1:" + w
 check(stored === before.day, "the stored league is the last one that saved", `stored day ${stored}, on screen day ${s1.day}`);
 
 // leaving asks first, and keeps the league on screen
-await click('[data-a="tab"][data-k="more"]'); await click('[data-a="leagues"]'); await sleep(100);
+await click('[data-a="tab"][data-k="more"]'); await click('[data-a="more"][data-k="leagues"]'); await click('[data-a="leagues"]'); await sleep(100);
 const leave = await ev(() => ({ sheet: document.querySelector(".sheet h2")?.innerText || "", g: !!window.HG.G, force: !!document.querySelector('.sheet [data-a="leagues"][data-force="1"]') }));
 check(leave.g && /not saved/i.test(leave.sheet) && leave.force, "leaving an unsaved league asks first", JSON.stringify(leave));
 await shot("leave-sheet");
@@ -98,7 +98,7 @@ check(!s4.auto && s4.season <= s0 + 1 && s4.fail > 0 && /auto-play stopped/.test
 await ev(() => { window.__cap = Infinity; }); await click('.top .ph-bar [data-a="phroom"]'); await click('.sheet [data-a="phretry"]'); await sleep(150);
 check(await ev(() => window.HG.SAVE.fail === 0 && !window.HG.UI.sheet), "Try saving again works once there is room");
 // leaving without saving still works when chosen
-await ev(() => { window.__cap = 10; }); await click('[data-a="tab"][data-k="more"]'); await click('[data-a="leagues"]'); await click('.sheet [data-a="leagues"][data-force="1"]'); await sleep(100);
+await ev(() => { window.__cap = 10; }); await click('[data-a="tab"][data-k="more"]'); await click('[data-a="more"][data-k="leagues"]'); await click('[data-a="leagues"]'); await click('.sheet [data-a="leagues"][data-force="1"]'); await sleep(100);
 check(await ev(() => !window.HG.G && window.HG.SAVE.fail === 0), "Leave without saving goes to the leagues list");
 await ev(() => { window.__cap = Infinity; });
 // reload: the league is the last stored state

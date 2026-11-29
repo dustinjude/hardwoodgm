@@ -379,12 +379,12 @@ buttons. During the season, an extension box has it too.
   label, met]]`, `gd` (the change), `mood` (the total the owner judged, money twice under Shoestring), `fired` (1: the
   mood; "now": a Win now job that missed the playoffs), `foy` (award); review news; `foyAward()`: score = (win% − last season's) ×
   82 + [0, 3, 6, 10, 14, 20][round code], no jump for a team without last season.
-- `ownerHtml()`: the owner section (moved out of `vMore`, which now calls it), slots `owner-top` / `owner-bottom` and
+- `ownerHtml()`: the owner section (moved out of `vMore`, which now calls it), slots `owner-top` / `owner-bottom` (nothing registers on `owner-bottom` since the menu work: the career is on Office › Career) and
   `goal-progress` (g) inside it. `ownerGrace()` = seasons before a firing is allowed (3; F11 changes it).
 - `takeJob` resets `G.owner` with `g: 0`. Slot `fired` added to the fired sheet in `vSheet` (one line).
 
 **Code (office.js).** `OF_goalProg(g)` → [words, "ok" | "no" | ""], slot `goal-progress`, slot `home-top` (the Home
-card), `OF_rec`, slot `owner-bottom` (Your career), act `of_career` (UI.ofCareer), slot `fired`. CSS `.of-goals`,
+card), `OF_rec`, slot `office-career` (Your career, on Office › Career; it was `owner-bottom` before the menu work), act `of_career` (UI.ofCareer), slot `fired`. CSS `.of-goals`,
 `.of-career`.
 
 **Save.** `G.owner.goals`, `G.owner.g`, and history-row fields `ut uab un goals gd mood fired foy`; all optional. Older saves:
@@ -407,7 +407,7 @@ owner's real total is `ownerTot(G.owner)` (adds `g`), and the snapshot's `user` 
 League > History's "You" column shows `x.uab` (verify-office: office-6). Builder 6 (C23 Meet the
 owner): `G.owner.goals`, `goalLabel(g)`, `OF_goalProg(g)`, `ownerTot()`.
 
-**Phone check.** Home during the season: the owner's goals card. Office: The owner (four bars, mood number, goals), Your
+**Phone check.** Home during the season: the owner's goals card. Office › Owner: The owner (four bars, mood number, goals); Office › Career: Your
 career below it. Finish a season to see the review in News and Office.
 
 ## F11 Challenge modes when starting a league
@@ -480,7 +480,7 @@ section above The owner.
 - New event: `extend` (p, sal, years) when you extend a player (his `p.sal` is still the current deal).
 - Hooks registered in app.js (contracts / owner), in this order: `draftEnd` (applyExt), `seasonStart` (extensions left
   over, dead money pruned), `draftStart` and `seasonStart` (chalInit), `seasonStart` (setGoals).
-- office.js registers: settings row (`SOPT` Money) and `SDEF.dead`; slots `goal-progress`, `home-top`, `owner-bottom`,
+- office.js registers: settings row (`SOPT` Money) and `SDEF.dead`; slots `goal-progress`, `home-top`, `office-career`,
   `fired`, `start-setup`, `owner-top`; acts `of_career`, `of_chal`; two `MIGRATIONS` steps from part 1 and part 2 (B9,
   F10). UI state (memory only): `UI.relId`, `UI.relT`, `UI.ofCareer`, `UI.ofChal`.
 - `ACH` gains four entries (`chal_rebuild`, `chal_now`, `chal_draft`, `chal_thrift`), pushed after `CHAL`.

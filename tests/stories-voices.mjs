@@ -24,7 +24,7 @@ const stub = await stubClaude(page, (c) => {
 });
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(600);
 await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); H.playDays(12); H.G.fin.price = Math.round(H.hype() * 40 + 45) * 2; news(`You sign Testy McTestface for $1.0M a year.`); });
-const office = () => ev(() => { const H = window.HG; H.UI.tab = "more"; H.UI.sheet = null; H.render(); });
+const office = () => ev(() => { const H = window.HG; H.UI.tab = "more"; H.UI.more = "money"; H.UI.sheet = null; H.render(); }); // the mailbag is on Office › Money, under Finances
 
 // ---------- the mailbag ----------
 await office();

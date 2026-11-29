@@ -173,10 +173,10 @@ addSlot("home-top", () => {
 	if (!gl || (G.phase !== "regular" && G.phase !== "playoffs")) return "";
 	return `<section class="of-goals"><h2 class="d">The owner's goals <small>${seasonName(G.season)}</small></h2><div class="list">${gl.map((g) => { const [w, st] = OF_goalProg(g); return `<div><span><b>${esc(goalLabel(g))}</b>${w ? `<span class="sub">${esc(w)}</span>` : ""}</span>${st ? `<b class="of-tone-${st} of-st">${OF_stateWord(st)}</b>` : ""}</div>`; }).join("")}</div><p class="note">Meeting them keeps the owner happy; missing them counts against you. Details in Office.</p></section>`;
 });
-// Office: every season you have run a team, newest first.
+// Office › Career: every season you have run a team, newest first.
 const OF_rec = (r) => { const m = /^(\d+)\D+(\d+)$/.exec(String(r || "")); return m ? [+m[1], +m[2]] : [0, 0]; };
 ACTS.of_career = () => { UI.ofCareer = !UI.ofCareer; };
-addSlot("owner-bottom", () => {
+addSlot("office-career", () => {
 	const rows = G.history || []; if (!rows.length) return `<section><h2 class="d">Your career</h2><p class="note">Each season you finish shows up here: the team you ran, the record, the playoffs and the owner's goals.</p></section>`;
 	let w = 0, l = 0, titles = 0, trips = 0, gm = 0, gn = 0, foy = 0, fired = 0; const teams = new Set();
 	for (const x of rows) { const [a, b] = OF_rec(x.rec); w += a; l += b; if (x.res === "Champions") titles++; if (x.res && x.res !== "Missed the playoffs") trips++; if (x.goals) { gn += x.goals.length; gm += x.goals.filter((g) => g[2]).length; } if (x.foy && x.ut != null && x.foy.tid === x.ut) foy++; if (x.fired) fired++; if (x.uab) teams.add(x.uab); }
@@ -220,3 +220,8 @@ addSlot("owner-top", () => {
 	else { const pay = payroll(G.userTid), tl = TAXL(); st = `<p class="note"><b>${left > 0 ? `${left} season${left === 1 ? "" : "s"} left` : "Last chance"}</b>, ${seasonName(last)} the last.${c.k === "thrift" && tl < 1e8 ? ` Payroll ${money(pay)}: ${pay <= tl ? `${money(tl - pay)} under` : `<b class="bad">${money(pay - tl)} over</b>`} the tax line${pay > tl ? "; get under it before the season ends" : ""}.` : ""}</p>`; }
 	return `<section class="of-chal"><h2 class="d">Challenge <small>${esc(d.n)}</small></h2><p><b>${esc(OF_goalTxt(c.k))}</b> Started ${seasonName(c.s0)}.</p>${st}<ul class="of-rules">${OF_CHTXT[c.k].map((t) => `<li>${esc(t)}</li>`).join("")}</ul></section>`;
 });
+
+/* ---------- menu rows (addNav in app.js; NOTES-pending/nav.md lists every row) ---------- */
+addNav({ id: "sellers", area: "moves", ord: 22, label: "Who's selling?", hint: "Veterans on teams that are building for later", words: "sellers available veterans targets rebuilding block ask", when: () => !tradeShut() || "Trading reopens after the playoffs.", to: { moves: "trade", sec: ".of-sell" }, go: () => { UI.ofSell = true; } });
+addNav({ id: "trade-pick", area: "moves", ord: 34, label: "Trade a pick during the draft", hint: "Move up, or deal one of your picks before it is made", words: "draft day trade up down pick swap", when: () => draftOn() || "Only while the draft is on.", to: { moves: "draft", sec: ".of-dd" }, go: () => { UI.ofDD = true; } });
+addNav({ id: "chal", area: "more", ord: 4, label: "Challenge", hint: () => (G.chal && CHAL[G.chal.k] ? CHAL[G.chal.k].n + ": its goal, deadline and rules" : ""), words: "challenge scenario rebuild win now draft and develop shoestring deadline", when: () => !!(G.chal && CHAL[G.chal.k]) || "Picked when you start a league. This league has none.", to: { more: "owner", sec: ".of-chal" } });

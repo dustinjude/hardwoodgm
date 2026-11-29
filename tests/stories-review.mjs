@@ -112,7 +112,7 @@ for (const [url, tag] of [[OLD20, "v20"], [OLD21, "v21"]]) {
 	const r = await ev(async () => {
 		const H = window.HG, G = H.G, wait = () => new Promise((ok) => setTimeout(ok, 120)), out = { phase: G.phase, season: G.season, wide: [] };
 		const look = async (what) => { H.render(); await wait(); H.render(); if (document.documentElement.scrollWidth > innerWidth + 1) out.wide.push(what); };
-		for (const [tab, sub] of [["home"], ["roster"], ["league", "history"], ["league", "playoffs"], ["league", "awards"], ["moves", "draft"], ["more"]]) { H.UI.sheet = null; H.UI.tab = tab; if (tab === "league") H.UI.league = sub; if (tab === "moves") H.UI.moves = sub; await look(tab + "/" + (sub || "")); }
+		for (const [tab, sub] of [["home"], ["roster"], ["league", "history"], ["league", "playoffs"], ["league", "awards"], ["moves", "draft"], ...H.MORE.map((m) => ["more", m[0]])]) { H.UI.sheet = null; H.UI.tab = tab; if (tab === "league") H.UI.league = sub; if (tab === "moves") H.UI.moves = sub; if (tab === "more") H.UI.more = sub; await look(tab + "/" + (sub || "")); }
 		H.UI.sheet = { k: "season", s: G.history[0].s }; await look("season");
 		out.thinNote = /played before the game kept full season records/.test(document.querySelector(".sheet").innerText);
 		const pl = G.players.filter((p) => p.tid >= 0).sort((a, b) => b.ovr - a.ovr)[0]; H.UI.sheet = { k: "player", id: pl.id }; await look("player");

@@ -25,8 +25,9 @@ const fake = await page.evaluate(() => { const H = window.HG; H.act("mode", { k:
 check(fake === "4", "with invented players it is step 4 (no season step)", fake);
 const st = await page.evaluate(() => {
 	const H = window.HG; H.UI.season = 2016; H.UI.team = H.DATA.s2016.teams.findIndex((t) => t[0] === "GSW"); H.act("start", {}, null); const G = H.G;
-	H.UI.tab = "more"; H.render(); const sec = document.querySelector(".of-chal");
-	return { chal: G.chal, ui: H.UI.ofChal, news: G.news.map((n) => n.t).find((t) => /^Challenge:/.test(t)) || "", sec: sec ? sec.textContent : "", ach: [...document.querySelectorAll("main section")].map((x) => x.textContent).find((t) => /Achievements/.test(t)) || "" };
+	H.UI.tab = "more"; H.UI.more = "owner"; H.render(); const sec = document.querySelector(".of-chal"), secText = sec ? sec.textContent : "";
+	H.UI.more = "career"; H.render(); // the achievements are on Office › Career
+	return { chal: G.chal, ui: H.UI.ofChal, news: G.news.map((n) => n.t).find((t) => /^Challenge:/.test(t)) || "", sec: secText, ach: [...document.querySelectorAll("main section")].map((x) => x.textContent).find((t) => /Achievements/.test(t)) || "" };
 });
 check(st.chal && st.chal.k === "now" && st.chal.s0 === 2016 && !st.chal.end && st.ui == null, "Start fixes the challenge in the league", JSON.stringify(st.chal));
 check(st.news === "Challenge: Win now. Win a title by 2017–18.", "with a news line", st.news);
@@ -109,7 +110,7 @@ const sh = await p5.evaluate(() => {
 	while (mine.length > 12) mine.pop().tid = -1; const minFa = G.players.filter((p) => p.tid === -1 && p.id !== fa.id).sort((a, b) => a.ovr - b.ovr)[0]; minFa.ask = 1; r.min = H.canSignAt(minFa, minFa.askY);
 	G.set = keepCap;
 	// the owner counts money twice
-	G.owner.m = -1; G.owner.w = 0; G.owner.p = 0; G.owner.g = 0; H.UI.tab = "more"; H.render(); r.mood = ([...document.querySelectorAll("main section")].map((x) => x.textContent).find((t) => /The owner/.test(t)) || "").match(/Mood now: ([^;]+);/)[1];
+	G.owner.m = -1; G.owner.w = 0; G.owner.p = 0; G.owner.g = 0; H.UI.tab = "more"; H.UI.more = "owner"; H.render(); r.mood = ([...document.querySelectorAll("main section")].map((x) => x.textContent).find((t) => /The owner/.test(t)) || "").match(/Mood now: ([^;]+);/)[1];
 	// paying tax ends it
 	G.owner.m = 0; mine[0].sal += 10; H.playDays(999); H.playPlayoffs("all"); r.tax = G.fin.hist[0].tax; r.end = G.chal.end; r.news = G.news.map((n) => n.t).find((t) => /^Challenge over: Shoestring/.test(t)) || "";
 	return r;
@@ -131,7 +132,7 @@ for (const [url, label] of [[OLD21, "v21"], [OLD20, "v20"]]) {
 	const pg = await open(GAME);
 	await pg.evaluate((sv) => { localStorage.clear(); localStorage.setItem("hardwoodgm1", sv); }, sv); await pg.reload({ waitUntil: "networkidle2" }); await sleep(400);
 	const x = await pg.evaluate(() => {
-		const H = window.HG, G = H.G; H.UI.ofChal = "now"; H.UI.tab = "more"; H.render(); const r = { user: G.userTid, chal: G.chal, sec: !!document.querySelector(".of-chal"), grace: ownerGrace(), sign: chalStop("sign", 20, 0, 13) };
+		const H = window.HG, G = H.G; H.UI.ofChal = "now"; H.UI.tab = "more"; H.UI.more = "owner"; H.render(); const r = { user: G.userTid, chal: G.chal, sec: !!document.querySelector(".of-chal"), grace: ownerGrace(), sign: chalStop("sign", 20, 0, 13) };
 		H.playDays(999); H.playPlayoffs("all"); if (G.phase === "draft") H.simDraft(false); if (G.phase === "resign") H.finishResign(); let mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (mine.length > 15) mine.shift().tid = -1; H.fillMine(); H.faAdvance(30);
 		r.after = G.chal; r.season = G.season; return r;
 	});

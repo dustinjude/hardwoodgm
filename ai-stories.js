@@ -1584,7 +1584,7 @@ function stCoachBox(i) {
 }
 
 /* ---------- fan mailbag (C29) ----------
-   Office (under Finances, where the ticket price is set): a few letters from fans, new each week of the season, after
+   Office › Money (slot office-money, under Finances, where the ticket price is set): a few letters from fans, new each week of the season, after
    the draft and in free agency. The game picks every letter's subject and its tone by its own fan numbers: the last six
    results (pleased, worried or angry by wins and fan interest, hype()), the ticket price against the fair price, your
    moves, injuries and big games in the news since the last mailbag. Fans get made-up first names the game picks.
@@ -1637,7 +1637,7 @@ function stMailHtml(r, key) {
 	const L = stMailCheck(r.data, key); if (!L.length) { r.unusable = true; return '<p class="note">No letters this time.</p>'; }
 	return stMailView(L, true);
 }
-addSlot("office-bottom", () => {
+addSlot("office-money", () => {
 	if (!G) return "";
 	const key = stMailKey();
 	return `<section><h2 class="d">Fan mailbag</h2>${aiBox(key, { btn: "Read this week's letters", about: "Fans write in about your results, your moves and your ticket prices. The game picks what each letter is about and how the fan feels, from its own fan numbers; Claude writes the letters. Fans' names are made up.", wait: "Opening the mail…", by: "Letters written by Claude. The subjects and the fans' moods are the game's.", show: (r) => stMailHtml(r, key) })}</section>`;
@@ -1683,3 +1683,19 @@ ST_PLAYER.push((p) => {
 ST_INFO.voice = (key) => { const p = byId(+key.split(":")[2]); return p ? { title: "In his words: " + p.n } : {}; };
 
 window.STORIES = { ST, stMailPlan, stMailCheck, stMailKey, stVoiceKey, stFilmFacts, stFilmCheck, stTeamAvg, stPressMoment, stPressSubjects, stPressCheck, stRadioStretch, stCoachGame, stCoachWords, stCoachRes, get STCO() { return STCO; }, stRadioKey, stRadioPick, stNk, stLookFacts, stSeasonLine, stRadioFacts, stRadioCheck, stClock, ST_FR, stFrBusy, stEras, stFrPlan, stFrFacts, stFrHead, stRealItems, stRealCheck, stRealSide, stScan, stChecker, stCareerRec, stCareerFacts, stNotable, stSlug, stKept, stList, stScraps, stParse, stLinker, stPiece, stFolded, stYearFacts, stProjection, stPvNotes, get STSUM() { return STSUM; }, stOdds, stSeriesOdds, stMine, stGames, stStoryFacts, stDesk, stDeskCheck, stLookFacts, ST_LOOKBACK, get STDR() { return STDR; }, stLadders };
+
+/* ---------- menu rows (addNav in app.js; NOTES-pending/nav.md lists every row) ---------- */
+addNav({ id: "hc-press", area: "home", ord: 61, label: "Face the press", hint: "Three questions from reporters after a big moment", words: "press conference reporters questions media story", when: () => navCard("press") || "Reporters only come after a big moment.", to: { hc: "press" } });
+addNav({ id: "hc-series", area: "home", ord: 64, label: "Your playoff series", hint: "The preview with the game's odds, and the story once it ends", words: "series playoffs preview odds story", when: () => navCard("series") || "Shows while you are in the playoffs.", to: { hc: "series" } });
+addNav({ id: "hc-preview", area: "home", ord: 66, label: "Season preview", hint: "Claude previews every team before the season", words: "preseason preview outlook predictions", when: () => navCard("preview") || "Shows in the first two weeks of a season.", to: { hc: "preview" } });
+addNav({ id: "hc-yearbook", area: "home", ord: 67, label: "This season's yearbook", hint: "The champions, the awards, the draft and your season, written up", words: "yearbook annual season story", when: () => navCard("yearbook") || "Offered when a season has ended.", to: { hc: "yearbook" } });
+addNav({ id: "hc-retiring", area: "home", ord: 68, label: "Retiring this year", hint: "The notable players leaving the game, with their career stories", words: "retire retirement career story farewell", when: () => navCard("retiring") || "Shows after a season, when a notable player retires.", to: { hc: "retiring" } });
+addNav({ id: "frstory", area: "roster", ord: 70, label: "Franchise story", hint: "Your team's history, era by era, written by Claude", words: "franchise story history eras chapters", when: () => !!stFrSection(G.userTid) || "Offered once your team has three seasons behind it.", to: { sec: ".st-fr" } });
+addNav({ id: "racecol", area: "league", ord: 44, label: "The race column", hint: "A column on the award races, every two weeks", words: "award race column mvp ladder sixth man most improved", when: () => (!off() && G.phase === "regular") || "Written during the regular season.", to: { league: "awards", sec: "h:The race column" } });
+addNav({ id: "serprev", area: "league", ord: 52, label: "Series previews", hint: "The game's odds for each playoff series, and a preview", words: "series preview odds playoffs", when: () => (G.phase === "playoffs" && !!G.po && G.po.series.some((x) => x.wa < (x.n || 4) && x.wb < (x.n || 4))) || "Shows while a playoff series is being played.", to: { league: "playoffs", sec: "h:Series previews" } });
+addNav({ id: "serstory", area: "league", ord: 54, label: "Your series stories", hint: "The story of each playoff series you have finished", words: "series story playoffs recap", when: () => (!!G.po && stMine().length > 0) || "Shows after you finish a playoff series.", to: { league: "playoffs", sec: "h:Your series stories" } });
+addNav({ id: "yearbooks", area: "league", ord: 66, label: "Yearbooks", hint: "Every season that has a yearbook", words: "yearbook annual past seasons", when: () => !!stYearList() || "None yet. One can be written when a season ends.", to: { league: "history", sec: "h:Yearbooks" } });
+addNav({ id: "plaques", area: "league", ord: 67, label: "Hall of Fame plaques", hint: "A plaque for each Hall of Famer", words: "hall fame plaque legends retired", when: () => !!stHofSection() || "Nobody has been voted in yet.", to: { league: "history", sec: "h:Hall of Fame plaques" } });
+addNav({ id: "scrapbook", area: "league", ord: 68, label: "Scrapbook", hint: "The stories you chose to keep", words: "scrapbook kept saved stories recaps clippings", to: { league: "history", sec: "h:Scrapbook" } });
+addNav({ id: "draftcol", area: "moves", ord: 38, label: "Draft-night column", hint: "Grades for the first round, and a note on every pick", words: "draft grades column steal reach winners", when: () => !!stDeskSection() || "Written once the first round of a draft is done.", to: { moves: "draft", sec: "h:Draft-night column" } });
+addNav({ id: "mailbag", area: "more", ord: 16, label: "Fan mailbag", hint: "Letters from fans about your results, moves and ticket prices", words: "fans letters mail mood", to: { more: "money", sec: "h:Fan mailbag" } });

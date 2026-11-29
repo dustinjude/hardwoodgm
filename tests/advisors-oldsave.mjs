@@ -22,7 +22,7 @@ for (const [name, url, make] of [["v20 free agency", OLD20, inFA], ["v21 mid-sea
 		const HG = window.HG, G = HG.G, UI = HG.UI, AD = HG.AD, AIF = HG.AIF, r = { phase: G.phase }, size = {};
 		const draw = (f) => { f(); HG.render(); return document.querySelector("main").innerText.length; };
 		r.home = draw(() => { UI.sheet = null; UI.tab = "home"; });
-		r.office = draw(() => { UI.tab = "more"; });
+		r.office = Math.min(...HG.MORE.map(([k]) => draw(() => { UI.tab = "more"; UI.more = k; }))); // every Office page; the shortest one counts
 		r.trade = draw(() => { UI.tab = "moves"; UI.moves = "trade"; AD.AD_TF.open = true; });
 		if (G.prog) r.prog = draw(() => { UI.sheet = { k: "prog" }; });
 		const mine = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr), other = G.players.find((p) => p.tid >= 0 && p.tid !== G.userTid);

@@ -18,7 +18,7 @@ const reg = await ev(() => { const H = window.HG; return { acts: typeof H.ACTS, 
 check(reg.acts === "object" && reg.sheets === "object" && reg.slots === "object" && reg.hooks === "object" && reg.mig && reg.fns && reg.keep, "registries on window.HG", JSON.stringify(reg));
 
 // ---------- a league, every slot marked, hooks counted ----------
-const SLOTNAMES = ["home-top", "home-bottom", "roster-mine", "roster-team", "player-top", "player-stats", "player-bottom", "trade-top", "trade-bottom", "draft-top", "draft-bottom", "resign-top", "fa-top", "box-bottom", "coach-side", "standings-bottom", "history-season", "league-bottom", "office-top", "office-bottom", "leagues-box", "prog-bottom", "compare-bottom", "cap-bottom", "offsteps", "awards-bottom", "play-sheet"];
+const SLOTNAMES = ["home-top", "home-bottom", "roster-mine", "roster-team", "player-top", "player-stats", "player-bottom", "trade-top", "trade-bottom", "draft-top", "draft-bottom", "resign-top", "fa-top", "box-bottom", "coach-side", "standings-bottom", "history-season", "league-bottom", "office-top", "office-bottom", "office-owner", "office-money", "office-leagues", "office-settings", "office-auto", "office-career", "office-about", "leagues-box", "prog-bottom", "compare-bottom", "cap-bottom", "offsteps", "awards-bottom", "play-sheet"];
 const EVENTS = ["seasonEnd", "seasonStart", "dayEnd", "gameEnd", "seriesEnd", "playoffsEnd", "draftStart", "draftPick", "draftEnd", "faDay", "trade", "sign", "release", "save", "load", "leagueDelete", "news"];
 await ev((names, events) => {
 	const H = window.HG; window.__n = {}; window.__args = {};
@@ -39,7 +39,14 @@ await ev(() => { window.HG.UI.viewTid = null; });
 await ev(() => { const H = window.HG; H.UI.tab = "league"; H.UI.league = "standings"; H.render(); }); await look("standings", marks);
 await ev(() => { const H = window.HG; H.UI.league = "awards"; H.render(); }); await look("awards", marks);
 for (const k of ["fa", "trade", "draft"]) { await ev((k) => { const H = window.HG; H.UI.tab = "moves"; H.UI.moves = k; H.render(); }, k); await look("moves " + k, marks); }
-await show("office", () => { const H = window.HG; H.UI.tab = "more"; H.render(); });
+// Office is seven pages, each with its own slot; "office-top" and "office-bottom" are the top and end of the Owner page.
+const OFFICE = { owner: ["office-top", "office-owner", "office-bottom"], money: ["office-money"], leagues: ["leagues-box", "office-leagues"], settings: ["office-settings"], auto: ["office-auto"], career: ["office-career"], about: ["office-about"] };
+for (const [k, want] of Object.entries(OFFICE)) {
+	await ev((k) => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "more"; H.UI.more = k; H.render(); }, k); await sleep(60);
+	const got = (await look("office " + k, marks)).filter((n) => /^office-|^leagues-box$/.test(n));
+	check(JSON.stringify(got.slice().sort()) === JSON.stringify(want.slice().sort()), `Office › ${k} draws its own slots and no other page's`, got.join(", "));
+}
+check(JSON.stringify(await ev(() => window.HG.MORE.map((m) => m[0]))) === JSON.stringify(Object.keys(OFFICE)), "those are all of Office's pages");
 await show("play sheet", () => { const H = window.HG; H.UI.tab = "home"; H.UI.sheet = { k: "play" }; H.render(); });
 await show("cap sheet", () => { const H = window.HG; H.UI.sheet = { k: "cap" }; H.render(); });
 await show("player + compare", () => { const H = window.HG, ps = H.G.players.filter((p) => p.tid === H.G.userTid); H.UI.cmp = ps[1].id; H.UI.sheet = { k: "player", id: ps[0].id }; H.render(); });

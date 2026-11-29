@@ -76,7 +76,7 @@ await ev(() => { const K = window.HG.KEEP; window.__all = K.all; K.all = functio
 const places = [
 	["bar", null, `${BAR} [data-a="export"]`],
 	["room", () => ev(() => document.querySelector(`.top .ph-bar [data-a="phroom"]`).click()), '.sheet [data-a="export"]'],
-	["leave", () => ev(() => { window.HG.UI.sheet = null; window.HG.UI.tab = "more"; window.HG.render(); document.querySelector('[data-a="leagues"]').click(); }), '.sheet [data-a="export"]'],
+	["leave", () => ev(() => { window.HG.UI.sheet = null; window.HG.UI.tab = "more"; window.HG.UI.more = "leagues"; window.HG.render(); document.querySelector('[data-a="leagues"]').click(); }), '.sheet [data-a="export"]'],
 ];
 let saved = 1;
 for (const [k, open, sel] of places) {
@@ -103,7 +103,7 @@ for (const [k, open, sel] of places) {
 	check(f.uid && f.hgKeep && f.hgKeep.recs.some(([x]) => x === "scrap|001"), `${k}: the file is the league with its kept pieces`);
 }
 // A backup started elsewhere keeps its box there: Office's Back up now, with the red line still up.
-await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "more"; H.render(); H.KEEP.ready.clear(); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "more"; H.UI.more = "leagues"; H.render(); H.KEEP.ready.clear(); });
 await ev(() => { const b = [...document.querySelectorAll('main [data-a="export"]')].find((x) => !x.dataset.k && !x.dataset.at); b.click(); });
 const wo = await where();
 check(wo.wait.length === 1 && wo.wait[0] === "page", "Office's Back up now: the box is on Office, not on the red line", JSON.stringify(wo));

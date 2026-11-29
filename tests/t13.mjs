@@ -7,7 +7,7 @@ const errors = []; page.on("pageerror", (e) => errors.push("PAGEERROR " + e.mess
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(900);
 const tap = async (sel) => { const ok = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return false; el.click(); return true; }, sel); await sleep(150); return ok; };
 const fix = `(() => { const HG = window.HG, g = HG.G; let mine = g.players.filter((p) => p.tid === g.userTid).sort((a, b) => a.ovr - b.ovr); while (mine.length > 15) mine.shift().tid = -1; const fas = g.players.filter((p) => p.tid === -1).sort((a, b) => a.ovr - b.ovr); while (mine.length < 13) { const p = fas.shift(); p.tid = g.userTid; p.sal = 1; p.exp = g.season + 1; delete p.ask; mine.push(p); } })()`;
-await page.evaluate(() => { const HG = window.HG; HG.newGame(1996, HG.DATA.s1996.teams.findIndex((t) => t[0] === "ORL")); HG.UI.tab = "more"; HG.render(); });
+await page.evaluate(() => { const HG = window.HG; HG.newGame(1996, HG.DATA.s1996.teams.findIndex((t) => t[0] === "ORL")); HG.UI.tab = "more"; HG.UI.more = "settings"; HG.render(); });
 console.log("open:", await tap('[data-a="settings"]'), await page.evaluate(() => document.querySelectorAll('.sheet [data-a="setopt"]').length + " options; pressed: " + [...document.querySelectorAll('.sheet [aria-pressed="true"]')].map((b) => b.innerText).join(",")));
 await page.screenshot({ path: "tests/shots/t13-settings.png" });
 const set = async (k, v) => { const ok = await tap(`.sheet [data-a="setopt"][data-k="${k}"][data-v="${v}"]`); if (!ok) console.log("MISSING", k, v); };

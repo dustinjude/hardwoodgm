@@ -228,7 +228,7 @@ they are copied in `AD_EV`, and tests/fix-aiplumb-advisors checks them against `
 
 ## C23 Meet the owner (kind `owner`)
 
-- Where: Office, right above the owner's section (slot `office-top`), a "Meet the owner" box.
+- Where: Office › Owner, right under the owner's section (slot `office-owner`; it was `office-top`, above it, before the menu work), a "Meet the owner" box.
 - Meetings (`AD_owKey`): an event first, if any (the owner asks: a red line "The owner wants to talk about …"):
   you traded away an 85+ player (the `trade` hook, memory only, for 14 days), the team is in debt (`broke()`), payroll
   over the luxury tax line; otherwise the season review in the offseason after his first review (`owner.yrs > 0`), or a
@@ -318,7 +318,7 @@ made independent of the random parts of a new league (which goal has offers, the
 - Time for cooldowns or "recently": `AD_lkT()` (a day count that runs through the whole year) and `AD_lkWeek()`.
 - KEEP kinds used here: `adv-prog`, `adv-locker` (use `adv-<name>` for new ones).
 - Slots used by part 1: compare-bottom, prog-top (new), player-top, trade-top, home-top (Tonight, Locker room),
-  play-sheet, coach-pause (new), office-top, ai-actions. ACTS used: adretry, adtfopen, adtfgoal, adtfpos, adtfkeepopen,
+  play-sheet, coach-pause (new), office-owner, ai-actions. ACTS used: adretry, adtfopen, adtfgoal, adtfpos, adtfkeepopen,
   adtfkeep, adtfgo, adtfmore, adtfnot, adtfload, adpg, adpgfold, adpgplay, adpgcoach, adpgkeep, adto, adlkopen, adlk,
   adow.
 - C28 (assistant GM that looks things up): if it uses tool use, the function only supports one call today

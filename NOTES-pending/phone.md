@@ -79,7 +79,7 @@ the act() lines for export / import / leagues.
   `setBackup`; not in the index, which save() rewrites). An imported league gets one (`imp: 1`): the file is a backup.
 
 ### On screen
-- Office › Your league: "Last backup: Oct 29, before the 2004–05 season." / "…, 2015–16, day 13." / "…, 2004
+- Office › Leagues, under Back up this league (it was Office › Your league before the menu work, nav.md): "Last backup: Oct 29, before the 2004–05 season." / "…, 2015–16, day 13." / "…, 2004
   offseason" / "Not backed up yet.", a line on what a backup is, **Back up now**, and **Back up all N leagues in one
   file** with two or more leagues (`backupBox()`; replaces "Export this league to a file").
 - Home (slot `home-top`): "New season: save a backup of this league" from the second season on, in the regular season,
@@ -108,7 +108,7 @@ the act() lines for export / import / leagues.
   gets a uid that survives a save.
 
 ### How Dustin checks it on his phone
-Office › Your league › Back up now: the share sheet opens; Save to Files. Then All leagues › Import a league file, pick
+Office › Leagues › Back up now: the share sheet opens; Save to Files. Then All leagues › Import a league file, pick
 it: the game asks because the league is already here. Skip.
 
 ## H3: moving day from the Claude version (commit e2c3604)
@@ -151,7 +151,7 @@ it: the game asks because the league is already here. Skip.
 - **Not verified here:** how it looks on a real iPhone (Puppeteer cannot show the home bar, notch or Home Screen mode).
 
 ### How Dustin checks H2 and H3 on his phone
-Open the site in Safari: the tip on Home shows the steps. Back up (Office › Your league), Share › Add to Home Screen,
+Open the site in Safari: the tip on Home shows the steps. Back up (Office › Leagues), Share › Add to Home Screen,
 open the new icon (full screen, the ball icon), import the file on the first screen. The bottom tabs sit just above
 the home bar.
 
@@ -243,7 +243,7 @@ game again later).
 ## Extension points and shared files changed (for the merge)
 
 - app.js, outside the saving section: `render()` header gets `${slot("top-bar")}` (new slot, no arguments: a full-width
-  line inside the sticky header; `.top` wraps in phone.css). `vMore` "Your league": the Export button is replaced by
+  line inside the sticky header; `.top` wraps in phone.css). `vMore` "Your league" (now the Back up this league section on Office › Leagues): the Export button is replaced by
   `${backupBox()}`. `vStart`: `${slot("start-top")}` after the first section (new slot, no arguments), `multiple` on
   `#imp`, sizes and `roomLine()`, a Back up button and `fileBox()`. `leaguesBox`: sizes and `roomLine(false)`. act():
   the leave guard for `leagues` / `openleague` / `newleague`, `SAVE.fail = 0` and `UI.imp/UI.file = null` on leaving,
@@ -524,7 +524,7 @@ long-sim progress and news sheets, coach box and tactics, and the part 1 screens
 
 ## For the merge (review additions)
 - No new slot or emit calls in the review. app.js lines changed in the review, all in this area's code: `giveFile`
-  and the new `touchFirst` (saving), vMore's "Your league" line (saving), the free-agent `playerRows` call (`fit:
+  and the new `touchFirst` (saving), vMore's "Your league" line (saving; now on Office › Leagues), the free-agent `playerRows` call (`fit:
   true`, H6), liveTables' note (P7).
 - **Builder 1, P4:** the long-sim summary now takes playDays' own last-day message, so "Next: the play-in, …" shows
   after Play to the end of the regular season. P4's Home buttons (`go` `po:day`) go through simGo and play at once.

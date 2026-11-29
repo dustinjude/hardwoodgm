@@ -784,7 +784,7 @@ addSlot("ai-actions", (key, r) => {
 });
 
 /* ---------- C23 owner: meet the owner ----------
-   Office, right above the owner's section (slot office-top). A season review in the offseason (after ownerReview), a
+   Office › Owner, under the owner's section (slot office-owner). A season review in the offseason (after ownerReview), a
    check-in during the season, and a meeting the owner asks for when the game sees an event: you traded away an 85+
    player (the trade hook; memory only, for two weeks), the team is in debt (broke()), or payroll is over the luxury tax
    line. Prose, streamed. Facts are the owner's Winning, Playoffs and Money scores, his mood label, the job rule, recent
@@ -849,7 +849,7 @@ const AD_OWA = [["later", "We're building for later"], ["now", "We're going for 
 ACTS.adow = (d) => { const a = AD_OWA.find((x) => x[0] === d.v); if (a) AD_OW.ans[d.k] = a[1]; };
 // The owner's words; the closing line with his goals stands out.
 const AD_owShow = (r) => String(r.text || "").split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => (/^what i expect/i.test(x) ? `<p><strong>${esc(x)}</strong></p>` : `<p>${esc(x)}</p>`)).join("");
-addSlot("office-top", () => {
+addSlot("office-owner", () => {
 	if (!G || !G.owner) return "";
 	const ev = AD_owEvent(), key = AD_owKey(), review = /:review$/.test(key);
 	return `<section class="adv"><h2 class="d">Meet the owner</h2>${ev ? `<p class="bad"><b>${esc(ev.line)}</b></p>` : ""}${aiBox(key, { btn: ev ? "Meet with the owner" : review ? "Hear his season review" : "Meet with the owner", about: "Sends his Winning, Playoffs and Money scores, your results and the books to Claude, which speaks as the owner. His scores and your job are decided by the game.", wait: "The owner is on his way…", by: "Claude speaking as the owner. His scores are the game's; his words don't change them.", show: AD_owShow })}</section>`;
@@ -1883,3 +1883,13 @@ if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_ages, AD_ev
 	AD_SU, AD_suKey, AD_suPlan, AD_suRow, AD_suRoom, AD_suPrice, AD_suUp,
 	AD_GM, AD_gmLook, AD_gmCheck, AD_gmHistory,
 	AD_faWhyNot, AD_norm, AD_jobRule, AD_owTot, AD_ctValue, AD_dbSlots };
+
+/* ---------- menu rows (addNav in app.js; NOTES-pending/nav.md lists every row) ---------- */
+addNav({ id: "hc-locker", area: "home", ord: 62, label: "Locker room", hint: "Players who want a word with you", words: "locker room players unhappy minutes talk message", when: () => navCard("locker") || "Nobody is asking for a word right now.", to: { hc: "locker" } });
+addNav({ id: "hc-deadline", area: "home", ord: 63, label: "Trade deadline: buy, sell or hold?", hint: "Your front office weighs in before the deadline", words: "deadline buy sell hold advice trade", when: () => navCard("deadline") || "Shows in the weeks before the trade deadline.", to: { hc: "deadline" } });
+addNav({ id: "hc-tonight", area: "home", ord: 65, label: "Your next game", hint: "A scouting report on the opponent, and a game plan", words: "tonight next game opponent scouting report plan pregame", when: () => navCard("tonight") || "Shows while you have a game coming up.", to: { hc: "tonight" } });
+addNav({ id: "fashop", area: "moves", ord: 12, label: "Spend my cap room", hint: "A shopping list of free agents that fits your cap", words: "shopping list free agents cap room who to sign advice", when: () => AD_faOn() || "Offered in free agency and during the season, while free agents are asking a price.", to: { moves: "fa", sec: "h:Spend my cap room" } });
+addNav({ id: "findtrade", area: "moves", ord: 24, label: "Find me a trade", hint: "Say what you are after; see offers other teams would accept", words: "find trade ideas suggestions targets advice", when: () => !tradeShut() || "Trading reopens after the playoffs.", to: { moves: "trade", sec: "h:Find me a trade" }, go: () => { AD_TF.open = true; } });
+addNav({ id: "draftboard", area: "moves", ord: 32, label: "Your draft board", hint: "Who to take with each of your picks", words: "draft board big board who to pick advice prospects", when: () => AD_dbOn() || "Offered when there is a draft class and you hold a pick.", to: { moves: "draft", sec: "h:Your draft board" } });
+addNav({ id: "summer", area: "moves", ord: 45, label: "Summer plan", hint: "A to-do list for the draft, re-signing and free agency", words: "summer plan offseason to do checklist advice", when: () => (AD_suOff() && !(G.draft && G.draft.fantasy && G.phase === "draft")) || "Offered in the offseason.", to: { tab: "moves", sec: ".adsuwrap" }, go: () => { UI.moves = G.phase === "draft" ? "draft" : G.phase === "resign" ? "resign" : "fa"; } });
+addNav({ id: "meetowner", area: "more", ord: 6, label: "Meet the owner", hint: "Hear what the owner thinks, in his own words", words: "owner meeting talk review expectations", when: () => !!G.owner || false, to: { more: "owner", sec: "h:Meet the owner" } });

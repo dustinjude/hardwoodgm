@@ -1623,7 +1623,9 @@ function whatWould() {
 		const add = [...UI.tradeA.filter((id) => !a0.includes(id)).map((id) => { const p = byId(id); return p ? `${p.n} (${p.ovr})` : ""; }), ...UI.tradePA.filter((k) => !p0.includes(k)).map((k) => { const x = pkFind(k); return x ? "your " + pkLabel(x) : ""; })].filter(Boolean);
 		UI.tradeNote = { sig: tradeSig(), add }; return toast("Found an offer they would accept. Check what you are sending.");
 	}
-	UI.tradeA = a0; UI.tradePA = p0; toast(full ? `Nothing you have gets this done. They have ${full} players, so they can't take more players than they send you, and your picks are not enough.` : "Nothing you have gets this done.");
+	// (Picks it could add: yours not already in the offer. None, and the toast says so rather than "not enough".)
+	const morePicks = tradablePicks(G.userTid).some((k) => !p0.includes(pkKey(k)));
+	UI.tradeA = a0; UI.tradePA = p0; toast(full ? `Nothing you have gets this done. They have ${full} players, so they can't take more players than they send you, and ${morePicks ? "your picks are not enough" : "you have no picks to add"}.` : "Nothing you have gets this done.");
 }
 // One string for the deal on the screen, so notes and Claude replies about an older version of it are not shown.
 const tradeSig = () => [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.tradeB.slice().sort().join(","), UI.tradePA.slice().sort().join(","), UI.tradePB.slice().sort().join(",")].join("|");

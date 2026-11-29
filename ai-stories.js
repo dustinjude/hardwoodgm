@@ -194,7 +194,8 @@ const stScraps = () => stList("scrap");
 function stDomText(key) {
 	const el = aiBoxes(key)[0], rc = el && el.querySelector(".recap"); if (!rc) return "";
 	const c = rc.cloneNode(true), last = c.lastElementChild; if (last && last.matches("p.note")) last.remove();
-	const ls = [...c.querySelectorAll("b,p,li,h3,summary,td")].filter((n) => !n.parentElement.closest("b,p,li,h3,summary,td")).map((n) => n.textContent.replace(/\s+/g, " ").trim()).filter(Boolean);
+	for (const n of c.querySelectorAll("button,[aria-hidden=true]")) n.remove();
+	const sel = "b,p,li,h3,summary,td,span", ls = [...c.querySelectorAll(sel)].filter((n) => !n.parentElement.closest(sel)).map((n) => n.textContent.replace(/\s+/g, " ").trim()).filter((t) => /[A-Za-z0-9]/.test(t));
 	return ls.length ? ls.join("\n") : c.textContent.replace(/\s+/g, " ").trim();
 }
 ST_INFO.recap = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { about: `${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them} · ${g.home ? "home" : "away"}${g.d != null ? " · " + dayName(g.d) : ""}` } : {}; };
@@ -630,8 +631,11 @@ addHomeCard("series", 35, () => {
 	const x = G.phase === "playoffs" ? G.po.series.find((y) => (y.a === G.userTid || y.b === G.userTid) && y.wa < (y.n || 4) && y.wb < (y.n || 4)) : null;
 	if (x) {
 		const o = ST.odds[stOddsKey(x)], score = `${esc(team(x.a).region)} ${x.wa}, ${esc(team(x.b).region)} ${x.wb}`;
+		// Until the new series' first game, the one you just won keeps its story here too: when yours was the last series
+		// of its round to end, the next round starts that same day and this card would otherwise skip straight past it.
+		const d = x.wa + x.wb === 0 ? stMine().slice(-1)[0] : null, just = d && d.r === G.po.round - 1 ? d : null;
 		return { title: "Your series", small: esc(ROUND[G.po.round]), line: score,
-			body: `<p class="note">${score}.${o && o.st === "done" ? " The game's odds: " + esc(stOddsWords(x, o).odds) + "." : ""}</p><button class="btn alt" data-a="stser" data-ta="${x.a}" data-tb="${x.b}">Series preview with the game's odds</button>` };
+			body: `<p class="note">${score}.${o && o.st === "done" ? " The game's odds: " + esc(stOddsWords(x, o).odds) + "." : ""}</p><button class="btn alt" data-a="stser" data-ta="${x.a}" data-tb="${x.b}">Series preview with the game's odds</button>${just ? `<button class="btn alt" data-a="ststory" data-r="${just.r}" data-ta="${just.a}" data-tb="${just.b}">Read the story of the series you just won</button>` : ""}` };
 	}
 	const d = stMine().slice(-1)[0]; if (!d) return null;
 	const W = d.wa > d.wb ? d.a : d.b, L = W === d.a ? d.b : d.a, said = `The ${esc(team(W).name)} beat the ${esc(team(L).name)} ${Math.max(d.wa, d.wb)}–${Math.min(d.wa, d.wb)} in the ${esc((ROUND[d.r] || "playoffs").toLowerCase())}`;
@@ -829,7 +833,13 @@ const stSlug = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").
 // A career as the game knows it: from a player still in the league, or kept when he retired (y = that season).
 function stCareerRec(p, y) {
 	let real = []; try { real = realRows(p).map((x) => x.slice(0, 8)); } catch (e) { real = []; }
-	return { v: 1, id: p.id, n: p.n, pos: p.pos, born: p.born, gen: !!p.gen, age: age(p) + (y == null && off() ? 1 : 0), y: y == null ? null : y, dy: p.dy || 0, slot: p.slot && p.slot < 61 && !p.gen ? p.slot : 0, mine: !!p.mine, aw: p.aw || 0, aws: (p.aws || []).map((x) => [x[0], x[1]]), c: (p.c || [0, 0, 0, 0]).slice(0, 4), h: (p.h || []).map((x) => x.slice(0, 14)), hp: (p.hp || []).map((x) => x.slice(0, 13)), tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "", hof: false, real };
+	return { v: 1, id: p.id, n: p.n, pos: p.pos, born: p.born, gen: !!p.gen, age: age(p) + (y == null && off() ? 1 : 0), y: y == null ? null : y, dy: p.dy || 0, slot: p.slot && p.slot < 61 && !p.gen ? p.slot : 0, mine: !!p.mine, aw: p.aw || 0, aws: (p.aws || []).map((x) => [x[0], x[1]]), c: (p.c || [0, 0, 0, 0]).slice(0, 4), h: (p.h || []).map((x) => x.slice(0, 14)), hp: (p.hp || []).map((x) => x.slice(0, 13)), tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "", hof: false, real, now: y == null ? stCareerNow(p) : null };
+}
+// The season being played, for a player still in the league: it is in neither his league rows (p.h) nor his career
+// totals (p.c) until the season ends. Null in the offseason, or before his first game.
+function stCareerNow(p) {
+	if (off() || !p.s || !(p.s[0] > 0)) return null;
+	return { s: G.season, ab: p.tid >= 0 ? team(p.tid).ab : "", gp: p.s[0], pts: p.s[2], reb: p.s[3], ast: p.s[4], po: G.phase === "playoffs" && p.ps && p.ps[0] > 0 ? [p.ps[0], p.ps[2], p.ps[3], p.ps[4]] : null };
 }
 // Real seasons for a kept record whose real rows could not be read when he retired (hist.json was still loading).
 const stRealOf = (r) => { if (r.real && r.real.length) return r.real; try { return realRows({ n: r.n, born: r.born, gen: r.gen, h: r.h }).map((x) => x.slice(0, 8)); } catch (e) { return []; } };
@@ -858,7 +868,8 @@ function stCareerFacts(r, plaque) {
 		teams: S.teams.map((t) => `${t.ab} ${t.from === t.to ? seasonName(t.from) : seasonName(t.from) + " to " + seasonName(t.to)} (${t.n} season${t.n > 1 ? "s" : ""})`),
 		titles: S.titles.map((t) => `${seasonName(t.s)} with ${t.ab}`), awards: S.awards, mvp: r.aw || 0,
 		best: S.best ? `${seasonName(S.best[0])} with ${S.best[1]}: ${stPg3(S.best[3], S.best[5], S.best[6], S.best[7])}, overall ${S.best[2]}` : "",
-		career: { gp: r.c[0], pts: r.c[1], reb: r.c[2], ast: r.c[3], withReal: real.length > 0 }, hof: !!r.hof, plaque: !!plaque };
+		career: { gp: r.c[0], pts: r.c[1], reb: r.c[2], ast: r.c[3], withReal: real.length > 0 }, hof: !!r.hof, plaque: !!plaque,
+		now: r.now ? { s: seasonName(r.now.s), t: r.now.ab, gp: r.now.gp, line: stPg3(r.now.gp, r.now.pts, r.now.reb, r.now.ast), po: r.now.po ? { gp: r.now.po[0], line: stPg3(...r.now.po) } : null } : null };
 	return stFit(plaque ? "plaque" : "career", f, [(x) => { x.playoffs = x.playoffs.slice(-8); }, (x) => { x.league = x.league.slice(-12); }, (x) => { x.real = x.real.slice(-5); }]);
 }
 const stCareerKept = (y, id) => stKept("career", y + ":" + id);
@@ -1286,18 +1297,29 @@ ACTS.stradio = (d) => {
 };
 ACTS.stradiocall = (d) => { UI.sheet = { k: "box", i: +d.i }; UI.keepScroll = false; setTimeout(() => { const el = $(".st-radiocall"); if (el) el.scrollIntoView(); }, 50); };
 // The whole call, once the game is over: on its box score.
+// The call's lines with their plays, as kept: { c: the clock and score, txt: the play, say: the announcer's line }.
+function stRadioRows(r, i) {
+	const C = stRadioCheck(r.data, i), R = stRadioEv(i); if (!C || !R) return null;
+	return C.lines.map((l) => { const e = R.ev[l.at]; return { c: `${stClock(e.t)} · ${e.ab || ""} ${e.s[0]}–${e.s[1]}`, txt: String(e.txt || ""), say: l.say }; });
+}
+const stRadioView = (rows) => `<div class="st-radiocall">${rows.map((x) => `<div class="st-cmp"><span class="sub">${esc(x.c)}</span><span>${esc(x.txt)}</span><p>${esc(x.say)}</p></div>`).join("")}</div>`;
 function stRadioWhole(r, i) {
-	const C = stRadioCheck(r.data, i), R = stRadioEv(i); if (!C || !R) return '<p class="note">The radio call is not on this device any more.</p>';
-	if (!C.lines.length) return '<p class="note">The announcer had nothing to add to this one.</p>';
-	return `<div class="st-radiocall">${C.lines.map((l) => { const e = R.ev[l.at]; return `<div class="st-cmp"><span class="sub">${esc(stClock(e.t))} · ${esc(e.ab || "")} ${e.s[0]}–${e.s[1]}</span><span>${esc(e.txt)}</span><p>${esc(l.say)}</p></div>`; }).join("")}</div>`;
+	const rows = stRadioRows(r, i); if (!rows) { r.unusable = true; return '<p class="note">The radio call is not on this device any more.</p>'; }
+	if (!rows.length) { r.unusable = true; return '<p class="note">The announcer had nothing to add to this one.</p>'; }
+	return stRadioView(rows);
 }
 addSlot("box-bottom", (i, g) => {
 	if (!stRadioEv(i) || !g) return "";
 	const key = stRadioKey(i), st = stRadioStretch(UI.lastEv.ev, g);
 	return `<section><h2 class="d" style="font-size:22px">Radio call</h2>${aiBox(key, { btn: "Hear the call of the finish", about: `Sends the plays of ${st && st.kind === "run" ? "the biggest run of the game" : "the last five minutes"} to Claude, which calls them like a radio announcer.`, wait: "The announcer is getting ready…", by: "Claude as the radio announcer, calling the game's own plays.", show: (r) => stRadioWhole(r, i) })}</section>`;
 });
-ST_INFO.radiofast = (key) => ST_INFO.radio(key);
-ST_INFO.radio = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { title: `Radio call: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}`, about: `${g.home ? "home" : "away"}${g.d != null ? " · " + dayName(g.d) : ""}` } : {}; };
+ST_INFO.radiofast = (key, r) => ST_INFO.radio(key, r);
+ST_INFO.radio = (key, r) => {
+	const i = +key.split(":")[2], g = G.log[i]; if (!g) return {};
+	let rows = null; try { rows = r && r.data ? stRadioRows(r, i) : null; } catch (e) { rows = null; }
+	return { title: `Radio call: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}`, about: `${g.home ? "home" : "away"}${g.d != null ? " · " + dayName(g.d) : ""}`, data: rows && rows.length ? { rows } : undefined };
+};
+ST_SHOW.radio = ST_SHOW.radiofast = (piece) => (piece.data && Array.isArray(piece.data.rows) && piece.data.rows.length ? stRadioView(piece.data.rows) : "");
 
 /* ---------- press conference at big moments (C25) ----------
    Only after a real trigger, never after every game: one of your playoff series ends (or your season ends without
@@ -1369,6 +1391,8 @@ function stPressCheck(data, m) {
 ST.press = Object.create(null);   // moment key -> { picks: [answer index per question] }
 on("load", () => { ST.press = Object.create(null); });
 ST_AUTO.pressq = () => "";
+// The assistant coach's word in a paused coached game is advice for that moment, not a piece to keep.
+ST_AUTO.timeout = () => "";
 const stPressStoryKey = (m, picks) => `press:${G.season}:${m.id}:${picks.join("")}`;
 AIF.press = (key) => {
 	const [, s, id, pk] = key.split(":"), m = stPressMoment(); if (!m || m.id !== id || +s !== G.season) return null;
@@ -1473,9 +1497,14 @@ function stFilmCheck(data, i) {
 	return { verdict: odd(verdict).length ? "" : verdict, reasons, note: odd(note).length ? "" : note, plan: Object.keys(plan).length ? plan : null, stood: F.stood };
 }
 const stPlanWords = (pl) => { const bits = []; if (pl.pace != null) bits.push(PACEL[pl.pace] + " pace"); if (pl.off) bits.push(OFFL[pl.off]); if (pl.def) bits.push(pl.def === "norm" ? "normal defense" : DEFL[pl.def]); return bits.join(", "); };
+// The checked breakdown drawn: on the box score (i: the game, with the button to use the plan) and in the scrapbook
+// (i null: the kept piece, drawn from the checked reply it keeps, since the box score is pruned later).
+function stFilmView(C, i) {
+	return `${C.verdict ? `<b>${esc(C.verdict)}</b>` : ""}${(C.reasons || []).map((x, k) => `<p><b class="st-n">${k + 1}</b> ${esc(x)}</p>`).join("")}${C.note ? `<p>${esc(C.note)}</p>` : ""}${C.plan ? `<div class="st-facts"><span><b>Next time:</b> ${esc(stPlanWords(C.plan))}.</span><span class="note">Claude's idea, in the game's strategy terms. It has not been tested in practice games.</span>${i != null ? `<button class="btn alt" data-a="stfilmuse" data-i="${i}">Make it your team strategy</button>` : ""}</div>` : ""}`;
+}
 function stFilmHtml(r, i) {
-	const C = stFilmCheck(r.data, i); if (!C) return '<p class="note">This game\'s box score is no longer kept.</p>';
-	return `${C.verdict ? `<b>${esc(C.verdict)}</b>` : ""}${C.reasons.map((x, k) => `<p><b class="st-n">${k + 1}</b> ${esc(x)}</p>`).join("")}${C.note ? `<p>${esc(C.note)}</p>` : ""}${C.plan ? `<div class="st-facts"><span><b>Next time:</b> ${esc(stPlanWords(C.plan))}.</span><span class="note">Claude's idea, in the game's strategy terms. It has not been tested in practice games.</span><button class="btn alt" data-a="stfilmuse" data-i="${i}">Make it your team strategy</button></div>` : ""}`;
+	const C = stFilmCheck(r.data, i); if (!C) { r.unusable = true; return '<p class="note">This game\'s box score is no longer kept.</p>'; }
+	return stFilmView(C, i);
 }
 ACTS.stfilmuse = (d) => {
 	const r = AI[stFilmKey(+d.i)], C = r && r.st === "done" ? stFilmCheck(r.data, +d.i) : null; if (!C || !C.plan) return;
@@ -1489,7 +1518,12 @@ addSlot("box-bottom", (i, g) => {
 	return `<section><h2 class="d" style="font-size:22px">Film room</h2>${F.stood.length ? `<div class="st-facts"><span><b>What stood out</b> (the game's numbers against season averages):</span>${F.stood.map((x) => `<span>· ${esc(x)}</span>`).join("")}</div>` : ""}
 	${stCoachBox(i)}${aiBox(key, { btn: "Why we won or lost", about: "Sends this box score, both teams' season averages and the game plans to Claude, which explains the result and suggests one thing to try next time.", wait: "Watching the tape…", by: "Written by Claude from this box score. One game is mostly luck: the same two teams can swing 10 or more points from one night to the next.", show: (r) => stFilmHtml(r, i) })}</section>`;
 });
-ST_INFO.film = (key) => { const g = G.log[+key.split(":")[2]]; return g ? { title: `Film room: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}` } : {}; };
+ST_INFO.film = (key, r) => {
+	const i = +key.split(":")[2], g = G.log[i]; if (!g) return {};
+	const C = r && r.data ? stFilmCheck(r.data, i) : null;
+	return { title: `Film room: ${team(G.userTid).ab} ${g.us}, ${team(g.o).ab} ${g.them}`, about: `${g.home ? "home" : "away"}${g.d != null ? " · " + dayName(g.d) : ""}`, data: C ? { C } : undefined };
+};
+ST_SHOW.film = (piece) => (piece.data && piece.data.C ? stFilmView(piece.data.C, null) : "");
 
 // The coached game of this visit: its tip-off rotations and every call, so it can be replayed both ways.
 const ST_CO_N = 200, ST_CO_CHUNK = 10;   // practice games each way; games a chunk
@@ -1569,11 +1603,20 @@ const ST_MOVE_RX = /^Trade: you send|^You sign|^You re-sign|^You draft|^Your for
 ST.mail = { id: "", seen: new Set() };
 on("load", () => { ST.mail = { id: "", seen: new Set() }; });
 const stMailKey = () => `mailbag:${G.season}:${G.phase === "regular" ? "w" + Math.floor(G.day / 7) : G.phase === "playoffs" ? "p" + (G.po ? G.po.round : 0) : G.phase === "fa" ? "f" + Math.floor((G.faDay || 0) / 10) : G.phase}`;
+// A copy of list in an order fixed by seed (FNV-1a of the seed, then a small mixing generator).
+function stShuffle(list, seed) {
+	let h = 2166136261; for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+	const rnd = () => { h = (h + 0x6D2B79F5) >>> 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+	const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+	return a;
+}
 // The game's plan for this mailbag: up to four subjects, each with its tone and a fan.
 function stMailPlan(key) {
 	const t = team(G.userTid), hy = hype(), out = [], seen = ST.mail.id === G.id ? ST.mail.seen : new Set();
-	const fan = (k) => { let h = 0; for (const c of key + k) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `${ST_FANS[h % ST_FANS.length]}, ${ST_FAN_WHO[(h >>> 5) % ST_FAN_WHO.length]}`; };
-	const add = (label, about, tone, names) => { if (out.length < 4) out.push({ id: out.length + 1, label, about, tone, from: fan(label), names: names || [] }); };
+	// Each letter in a bag from a different made-up fan: the names and descriptions are shuffled by the bag's key
+	// (the same bag always gets the same fans) and letter n takes the nth of each.
+	const fans = stShuffle(ST_FANS, key), whos = stShuffle(ST_FAN_WHO, key + "|who"), fan = (n) => `${fans[n % fans.length]}, ${whos[n % whos.length]}`;
+	const add = (label, about, tone, names) => { if (out.length < 4) out.push({ id: out.length + 1, label, about, tone, from: fan(out.length), names: names || [] }); };
 	const log = G.log.filter((g) => !g.po || G.phase === "playoffs").slice(-6);
 	if (log.length >= 3) { const w = log.filter((g) => g.us > g.them).length; add(`The last ${log.length} games`, `${w} wins and ${log.length - w} losses: ${log.map((g) => `${g.us > g.them ? "W" : "L"} ${g.us}-${g.them} ${g.home ? "vs" : "at"} ${team(g.o).ab}`).join(", ")}. Record ${t.w}-${t.l}, ${confRank(t)}.`, w >= 4 ? "pleased" : w <= 2 ? (hy < .45 ? "angry" : "worried") : "joking"); }
 	const f = G.fin, fair = fairPrice(), crowdNow = crowd(false, false);
@@ -1595,9 +1638,11 @@ function stMailCheck(data, key) {
 	}
 	return out;
 }
+// The letters drawn: in the Office (live: with the pointer to the ticket price) and in the scrapbook (the kept letters).
+const stMailView = (L, live) => L.map((l) => `<div class="st-letter"><span class="sub">${esc(l.label)}</span><p>${esc(l.text)}</p><p class="st-from">${esc(l.from)}</p>${live && l.label === "Ticket prices" ? '<p class="note">Ticket prices are set above, under Finances.</p>' : ""}</div>`).join("");
 function stMailHtml(r, key) {
-	const L = stMailCheck(r.data, key); if (!L.length) return '<p class="note">No letters this time.</p>';
-	return L.map((l) => `<div class="st-letter"><span class="sub">${esc(l.label)}</span><p>${esc(l.text)}</p><p class="st-from">${esc(l.from)}</p>${l.label === "Ticket prices" ? '<p class="note">Ticket prices are set above, under Finances.</p>' : ""}</div>`).join("");
+	const L = stMailCheck(r.data, key); if (!L.length) { r.unusable = true; return '<p class="note">No letters this time.</p>'; }
+	return stMailView(L, true);
 }
 addSlot("office-bottom", () => {
 	if (!G) return "";
@@ -1606,7 +1651,16 @@ addSlot("office-bottom", () => {
 });
 // Once a mailbag is written, its news lines are "read" for the next one (this visit).
 ST_DONE.mailbag = (key) => { const P = ST.mailPlan && ST.mailPlan.key === key ? ST.mailPlan.P : null; if (!P) return; if (ST.mail.id !== G.id) ST.mail = { id: G.id, seen: new Set() }; for (const t of P.fresh) ST.mail.seen.add(t); };
-ST_INFO.mailbag = (key) => ({ title: "Fan mailbag", about: key.split(":")[2] || "" });
+// When a mailbag came, in words: "Week 3", "Conference finals", "Free agency, days 11 to 20", "Re-signing".
+function stMailWhen(part) {
+	const m = /^([wpf])(\d+)$/.exec(String(part || "")), n = m ? +m[2] : 0;
+	if (m && m[1] === "w") return `Week ${n + 1}`;
+	if (m && m[1] === "p") return ROUND[n] || "Playoffs";
+	if (m && m[1] === "f") return `Free agency, days ${n * 10 + 1} to ${n * 10 + 10}`;
+	return { draft: "Draft", resign: "Re-signing", fa: "Free agency", playoffs: "Playoffs", regular: "Regular season" }[part] || "";
+}
+ST_INFO.mailbag = (key, r) => { const L = r && r.data ? stMailCheck(r.data, key) : []; return { title: "Fan mailbag", about: stMailWhen(key.split(":")[2]), data: L.length ? { L } : undefined }; };
+ST_SHOW.mailbag = (piece) => (piece.data && Array.isArray(piece.data.L) && piece.data.L.length ? stMailView(piece.data.L, false) : "");
 
 /* ---------- in his words (C30) ----------
    A player's page: "Hear from him", two short paragraphs in his voice about his season, his role and his contract in

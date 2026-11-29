@@ -32,7 +32,7 @@ await tap('[data-a="ai"][data-k^="deadline:"]');
 const f = ctl.last().facts;
 console.log("facts:", JSON.stringify({ raceText: f.raceText, race: f.race, days: f.days, rest: f.rest, owner: f.owner, rule: f.rule.slice(0, 60), roster: f.roster.length, r0: f.roster[0], targets: f.targets.length, t0: f.targets[0], picks: f.picks.length, bytes: JSON.stringify(ctl.last().body).length }));
 const race = await page.evaluate(() => { const HG = window.HG, G = HG.G, t = G.teams[G.userTid], st = HG.standings(t.cid); return { seed: st.indexOf(t) + 1 }; });
-if (f.race.seed !== race.seed || !/in the (East|West)/.test(f.raceText) || f.days !== 9 || !f.rest.games || !/first three seasons/.test(f.rule) || !f.roster.every((p) => Number.isInteger(p.id))) fail("facts missing the game's numbers");
+if (f.race.seed !== race.seed || !/in the (East|West)/.test(f.raceText) || f.days !== 9 || !f.rest.games || !/his job from the season review at the end of his third season on/.test(f.rule) || !f.roster.every((p) => Number.isInteger(p.id))) fail("facts missing the game's numbers");
 if (!f.targets.length) fail("no targets sent");
 t = await card(); console.log("shown:", t.replace(/\n+/g, " | ").slice(0, 900));
 if (!/Buy: add help/.test(t) || !/Go get a big/.test(t) || !/days to the deadline/.test(t) || !/Owner: /.test(t)) fail("stance, headline or the game's line missing");

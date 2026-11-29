@@ -39,6 +39,16 @@ schema. `params`:
 No `temperature`, `top_p` or `top_k` (400 on Opus 5.5). `opts = { signal, maxRetries: 2 }`; the signal aborts the
 whole call (retries included) after the kind's `timeoutMs` (default 50 s, inside Netlify's 60 s).
 
+The one exception (verify-aiplumb, C16's must_fix "Haiku with thinking off when the tap comes late"): a kind may set
+`thinking` and `fallbacks` in its file (defaults in `DEFAULTS`: `{ type: 'adaptive' }` and `true`), and only a kind on
+another model may change them. `radiofast` (the late-tap radio call) runs on `claude-haiku-5-5` with
+`thinking: { type: 'disabled' }` at effort `low`, and without `fallbacks` or the fallback beta. Checked against the Claude
+API reference (claude-api skill, Migrating to Claude Haiku 5.5): Haiku 5.5 accepts disabled thinking at effort `low`,
+`medium` or `high` (400 at `xhigh` / `max`), and it has no server-side fallback (`fallbacks: "default"` does nothing
+there, a list of fallback models is a 400), so none is sent; a declined call stays declined and the game says so.
+Opus 5.5 refuses disabled thinking at every effort, so every kind on the default model keeps adaptive thinking and the
+fallbacks: fn-claude checks that for every kind (CLAUDE.md's "never disabled" rule is about the default model).
+
 Effort per kind: `low` for recap, news, scout, agent (writing); `medium` for trade and ask (weighing a deal, answering
 a question). Opus 5.5's own default is medium, so it is always sent. `max_tokens` 16000 for all: it counts thinking and
 text, and the old Haiku setting (300 to 700) is why replies came back cut off or empty. Length is set in each prompt.
@@ -92,7 +102,8 @@ The cap is checked before a call, so the last call of a day can go a few cents o
   JSON reply (`{stop,text}`, `{stop,data}`, or the old `{text}`) works too.
 - `aiBox(key, o)` – `o: { btn, about, wait, by, head, show }`. `show(r)` draws a finished reply from `r.data` / `r.text`
   (for structured kinds; failure-isolated). Remembers `o` in `AIO[key]` for repaints. Under a `done` reply:
-  `slot("ai-actions", key, r)`.
+  `slot("ai-actions", key, r)`, unless `show` set `r.unusable = true` (a reply the game checked and could not use: it
+  says so itself, and nothing goes under it, so it cannot be kept; reset before every draw; verify-aiplumb).
 - Lines shown: cut short "This was cut short before the end." + Try again; declined "Claude chose not to write this
   one. Nothing in your league changed."; budget "Today's Claude budget is used up. It comes back tomorrow."; signed out
   "Your sign-in to the site has run out. Reload the page to sign in again; your league is saved." + Reload (`aireload`:
@@ -144,6 +155,8 @@ The cap is checked before a call, so the last call of a day can go a few cents o
 
 - `ANTHROPIC_API_KEY` must be set in Netlify (Functions scope) and the site redeployed; until then every button says
   Claude isn't set up. Optional: `CLAUDE_DAILY_USD`.
+- Set a monthly spend limit on that API key in the Anthropic Console (both judges' must_fix for C0; no code needed). It
+  is the backstop for the daily cap, which each function instance only softens when Netlify Blobs is down.
 - `context.user` is only passed on deploys made after 2026-10-05 behind the team login; the first deploy of this branch
   qualifies. `netlify dev` has no user, so locally every call is 401 (the browser tests stub the function instead).
 - `netlify.toml` sets `PUPPETEER_SKIP_DOWNLOAD=true` for builds, now that `package.json` has dependencies.

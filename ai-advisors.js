@@ -35,8 +35,10 @@ const AD_r1 = (x) => Math.round(x * 10) / 10;
 const AD_cut = (s, n) => { const t = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : t; };
 const AD_strs = (a, n, len) => (Array.isArray(a) ? a.filter((x) => typeof x === "string" && x.trim()).slice(0, n).map((x) => AD_cut(x, len)) : []);
 const AD_note = (t) => `<p class="note">${t}</p>`;
-// A finished structured reply the game could not use: say so and offer a fresh try (a new call).
-const AD_unusable = (key, what) => `${AD_note(esc(what || "That answer didn't fit the question, so the game left it out."))}<button class="btn alt" data-a="adretry" data-k="${esc(key)}">Ask again</button>`;
+// A finished structured reply the game could not use: say so and offer a fresh try (a new call). It is marked unusable,
+// so nothing is drawn under it (no Keep button: there is nothing to keep).
+const AD_unusable = (key, what) => { if (AI[key]) AI[key].unusable = true; return AD_unusableHtml(key, what); };
+const AD_unusableHtml = (key, what) => `${AD_note(esc(what || "That answer didn't fit the question, so the game left it out."))}<button class="btn alt" data-a="adretry" data-k="${esc(key)}">Ask again</button>`;
 ACTS.adretry = (d) => { delete AI[d.k]; aiFetch(d.k); };
 // Where a player is, in words.
 function AD_where(p) {
@@ -45,12 +47,22 @@ function AD_where(p) {
 	if (p.tid === -2) return "a draft prospect";
 	return p.tid >= 0 ? `on the ${tFull(team(p.tid))}` : "out of the league";
 }
-// The usual size of next year's change for a player, from the age table in develop() (keep the two in step).
-// a is his age in the season being played (develop() uses that age); below: still under his potential.
-function AD_range(a, below) {
-	return a <= 21 ? (below ? [2, 9] : [0, 4]) : a <= 24 ? (below ? [0, 7] : [-2, 3]) : a <= 27 ? (below ? [-2, 5] : [-3, 2]) : a <= 30 ? [-4, 2] : a <= 33 ? [-6, 1] : a <= 36 ? [-8, -1] : [-10, -3];
+// The usual size of next year's change for a player: the engine's own age table (AGE.c in app.js, the one develop()
+// uses), read at every call so a tuned table is what Claude is told. a is his age in the season being played (develop()
+// uses that age); below: still under his potential.
+const AD_band = (a) => AGE.c.find((x) => a <= x[0]) || AGE.c[AGE.c.length - 1];
+function AD_range(a, below) { const c = AD_band(a); return below ? [c[1], c[2]] : [c[3], c[4]]; }
+// develop()'s unusual years. The breakout, setback, late-bloom and rough-year odds and sizes are written inside develop()
+// itself, so they are copied here (tests/fix-aiplumb-advisors.mjs reads develop() and fails when the two differ); the
+// sudden decline from 31 is AGE.sd, read at every call.
+const AD_EV = { young: { to: 25, up: [.09, 4, 10], down: [.06, 3, 7] }, mid: { to: 30, up: [.05, 3, 6], down: [.05, 3, 7] }, old: [4, 8] };
+const AD_pc = (x) => `${Math.round(x * 1000) / 10}%`;
+function AD_events(a) {
+	const Y = AD_EV.young, M = AD_EV.mid;
+	return a <= Y.to ? `${AD_pc(Y.up[0])} chance of a breakout year (${Y.up[1]} to ${Y.up[2]} more), ${AD_pc(Y.down[0])} of a setback year (${Y.down[1]} to ${Y.down[2]} less)`
+		: a <= M.to ? `${AD_pc(M.up[0])} chance of a late bloom (${M.up[1]} to ${M.up[2]} more), ${AD_pc(M.down[0])} of a rough year (${M.down[1]} to ${M.down[2]} less)`
+		: `${AD_pc(AGE.sd)} chance of a sudden decline (${AD_EV.old[0]} to ${AD_EV.old[1]} less)`;
 }
-const AD_events = (a) => (a <= 25 ? "9% chance of a breakout year (4 to 10 more), 6% of a setback year (3 to 7 less)" : a <= 30 ? "5% chance of a late bloom (3 to 6 more), 5% of a rough year (3 to 7 less)" : "9% chance of a sudden decline (4 to 8 less)");
 function AD_devText(p) {
 	if (p.tid === -2 || p.fresh === G.season) return "he starts developing a year after he enters the league";
 	const a = age(p), [lo, hi] = AD_range(a, p.ovr < p.pot);
@@ -130,12 +142,20 @@ function AD_progRow(r, p) {
 	return { n: p.n, pos: p.pos, age: r[6], slot: at || null, ...(p.tid >= 0 ? { sal: p.sal, exp: p.exp } : {}), from: r[1], to: r[2], potFrom: r[3], potTo: r[4], bits: AD_asc(progBits(r)), split: AD_asc(progSplit(r)), why: r[8] || [], usual: `${AD_sgn(lo)} to ${AD_sgn(hi)}` };
 }
 const AD_coachRule = (lv) => (lv === 3 ? "an average staff: no nudge either way" : lv > 3 ? `each of your players has a ${(lv - 3) * 15}% chance of one extra point a year` : `each of your players has a ${(3 - lv) * 15}% chance of losing one extra point a year`);
-const AD_AGES = "by age in the season just played, if still below potential (at it in brackets): 21 and under +2 to +9 (0 to +4); 22 to 24 0 to +7 (-2 to +3); 25 to 27 -2 to +5 (-3 to +2); 28 to 30 -4 to +2; 31 to 33 -6 to +1; 34 to 36 -8 to -1; older -10 to -3";
-const AD_EVENTS = "25 and under: 9% breakout year (+4 to +10), 6% setback year (-3 to -7); 26 to 30: 5% late bloomer (+3 to +6), 5% rough year (-3 to -7); over 30: 9% sudden decline (-4 to -8). Players who just entered the league start a year later";
+// The age table and the unusual years in words, from the engine's table at the time of the call (see AD_range).
+function AD_ages() {
+	const out = []; let from = 0;
+	for (const [to, lo, hi, lo2, hi2] of AGE.c) {
+		const ages = from === 0 ? `${to} and under` : to >= 99 ? "older" : `${from} to ${to}`, r = (a, b) => `${AD_sgn(a)} to ${AD_sgn(b)}`;
+		out.push(`${ages} ${r(lo, hi)}${lo !== lo2 || hi !== hi2 ? ` (${r(lo2, hi2)})` : ""}`); from = to + 1;
+	}
+	return "by age in the season just played, if still below potential (at it in brackets): " + out.join("; ");
+}
+const AD_evWords = () => { const Y = AD_EV.young, M = AD_EV.mid; return `${Y.to} and under: ${AD_pc(Y.up[0])} breakout year (+${Y.up[1]} to +${Y.up[2]}), ${AD_pc(Y.down[0])} setback year (-${Y.down[1]} to -${Y.down[2]}); ${Y.to + 1} to ${M.to}: ${AD_pc(M.up[0])} late bloomer (+${M.up[1]} to +${M.up[2]}), ${AD_pc(M.down[0])} rough year (-${M.down[1]} to -${M.down[2]}); over ${M.to}: ${AD_pc(AGE.sd)} sudden decline (-${AD_EV.old[0]} to -${AD_EV.old[1]}). Players who just entered the league start a year later`; };
 AIF.progress = (key) => {
 	const [, id, s, pid] = key.split(":"); if (!G.prog || String(G.prog.s) !== s || String(G.id) !== id) return null;
 	const lv = (G.fin && G.fin.lv && G.fin.lv[0]) || 3;
-	const base = { season: seasonName(G.prog.s), team: tFull(team(AD_me())), coach: lv, coachRule: AD_coachRule(lv), ages: AD_AGES, events: AD_EVENTS };
+	const base = { season: seasonName(G.prog.s), team: tFull(team(AD_me())), coach: lv, coachRule: AD_coachRule(lv), ages: AD_ages(), events: AD_evWords() };
 	if (pid) { const p = byId(+pid), r = p && progRow(p); return r ? { ...base, one: AD_progRow(r, p) } : null; }
 	const sm = progSummary(); if (!sm) return null;
 	const lineup = sortRoster(AD_me()), rows = sm.rs.slice().sort((x, y) => lineup.indexOf(x[1]) - lineup.indexOf(y[1])).map(([r, p]) => AD_progRow(r, p));
@@ -785,7 +805,15 @@ const AD_owKey = () => { const ev = AD_owEvent(); return ev ? `owner:${G.season}
 const AD_owLabel = (tot) => (tot < -2.5 ? "Furious" : tot < -1.5 ? "Losing patience" : tot < 0 ? "Wants to see more" : tot < 1.5 ? "Satisfied" : "Thrilled");
 const AD_RES = ["missed the playoffs", "lost in the first round", "lost in the conference semifinals", "lost in the conference finals", "lost in the Finals", "won the title"];
 // The job rule in words, as the season review applies it (with the front office's challenges when this build has them).
-const AD_jobRule = () => (G.god ? "Commissioner mode is on, so the general manager can't be fired." : `${AD_winNow() ? "This is a Win now job: if the team misses the playoffs, the general manager is fired at the season review. " : ""}The general manager cannot be fired in his first ${["no", "one", "two", "three", "four", "five", "six"][AD_grace()] || AD_grace()} seasons (${G.owner.yrs} done so far). After that he is fired at a season review if the owner's total falls below -2.5; below -1.5 the owner's patience is running out. The owner scores winning, playoff results and money${G.owner.goals && Array.isArray(G.owner.goals.list) ? ", and whether the season's goals were met" : ""}.`);
+// When the owner's mood can cost the GM his job, by ownerReview's own rule (app.js): each review first counts the season
+// (o.yrs + 1), then fires below -2.5 once that count reaches ownerGrace(). So with a grace of 3 the reviews after the
+// first two seasons are safe and the one at the end of the third season can fire him. AD_safeReviews: safe reviews to come.
+const AD_safeReviews = () => Math.max(0, AD_grace() - 1 - ((G.owner && G.owner.yrs) || 0));
+const AD_jobWhen = () => {
+	const g = AD_grace(), n = (G.owner && G.owner.yrs) || 0, nth = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"][g - 1] || ORD(g);
+	return g <= 1 ? `Any season review can fire the general manager (${n} review${n === 1 ? "" : "s"} done so far).` : `The owner's mood can cost the general manager his job from the season review at the end of his ${nth} season on (${n} review${n === 1 ? "" : "s"} done so far, so the next review ${AD_safeReviews() ? "cannot" : "can"} fire him).`;
+};
+const AD_jobRule = () => (G.god ? "Commissioner mode is on, so the general manager can't be fired." : `${AD_winNow() ? "This is a Win now job: if the team misses the playoffs, the general manager is fired at the season review. " : ""}${AD_jobWhen()} At such a review he is fired if the owner's total falls below -2.5; below -1.5 the owner's patience is running out. The owner scores winning, playoff results and money${G.owner.goals && Array.isArray(G.owner.goals.list) ? ", and whether the season's goals were met" : ""}.`);
 // The front office's goal labels (F5) when this build has them; otherwise the same goals in plain words.
 const AD_GOALL = { conf: "Reach the conference finals", finals: "Reach the Finals", po: "Make the playoffs", wins: "Win at least N games", young: "Give players 23 and under at least N% of the minutes", profit: "Turn a profit", tax: "Stay under the luxury tax line" };
 const AD_goalText = (g) => { try { if (typeof goalLabel === "function") { const t = goalLabel(g); if (t) return t; } } catch (e) { /* plain words below */ } return g && AD_GOALL[g.k] ? AD_GOALL[g.k].replace("N", g.n != null ? g.n : "the set number of") : ""; };
@@ -845,8 +873,8 @@ addSlot("ai-actions", (key) => {
    reload mid-draft keeps it without a new call. A board made before the lottery says so and offers a rebuild.
    Key: draftboard:<league id>:<draft year>:<build number>. */
 const AD_DB_RUNS = 300;
-const AD_DB = { n: {}, maps: {}, odds: { key: "", v: null }, asked: new Set(), saved: new Set(), fold: false };
-on("load", () => { AD_DB.n = {}; AD_DB.maps = {}; AD_DB.odds = { key: "", v: null }; AD_DB.asked.clear(); AD_DB.saved.clear(); AD_DB.fold = false; });
+const AD_DB = { n: {}, maps: {}, odds: { key: "", v: null }, asked: new Set(), saved: new Set(), fold: null, at: null };
+on("load", () => { AD_DB.n = {}; AD_DB.maps = {}; AD_DB.odds = { key: "", v: null }; AD_DB.asked.clear(); AD_DB.saved.clear(); AD_DB.fold = null; AD_DB.at = null; });
 // The draft the board is for: this season's during the season and the draft, next season's after it.
 const AD_dbYear = () => (G.phase === "draft" ? G.season : G.season + (off() ? 1 : 0));
 // The order as it stands: the real one during the draft; before it, the game's projection (worst record first, as
@@ -961,14 +989,26 @@ function AD_dbSeed() {
 		renderKeepTyping();
 	}).catch((e) => featureFailed("advisors draft board keep", e));
 }
-ACTS.adbdagain = () => { const y = AD_dbYear(); AD_DB.n[y] = (AD_DB.n[y] || 0) + 1; AD_DB.fold = false; aiFetch(AD_dbKey()); };
-ACTS.adbdfold = () => { AD_DB.fold = !AD_DB.fold; };
+ACTS.adbdagain = () => { const y = AD_dbYear(); AD_DB.n[y] = (AD_DB.n[y] || 0) + 1; AD_DB.fold = null; aiFetch(AD_dbKey()); };
+// Once the draft is under way (a pick made since the board or plan was built, or since the draft began), a finished
+// board and summer plan shrink to one line each by default, so the draft's own buttons stay near the top of the screen
+// (verify-aiplumb); Show opens them again, and the player's own Show or Hide holds for the visit. at: the pick number
+// the draft was at when it was built in this visit (null: built in an earlier visit). Only a board or plan already
+// drawn whole once (saved: kept, or read back from an earlier visit) and one the game could use ever shrinks: one just
+// written in the middle of the draft is shown whole (and kept) until the next pick (recheck-aiplumb).
+const AD_draftMoving = (at) => G.phase === "draft" && !!G.draft && !G.draft.fantasy && G.draft.i > Math.max(0, at == null ? 0 : at);
+const AD_draftAt = () => (G.phase === "draft" && G.draft ? G.draft.i : -1);
+const AD_dbFolded = () => (AD_DB.fold != null ? AD_DB.fold : AD_draftMoving(AD_DB.at));
+ACTS.adbdfold = () => { AD_DB.fold = !AD_dbFolded(); };
 addSlot("draft-top", (live) => {
 	if (!AD_dbOn()) return "";
 	AD_dbSeed();
-	const key = AD_dbKey(), r = AI[key], done = r && r.st === "done";
-	const head = `<h2 class="d">Your draft board${done ? ` <button class="linkbtn" style="font-size:14px" data-a="adbdfold">${AD_DB.fold ? "Show" : "Hide"}</button>` : ""}</h2>`;
-	if (done && AD_DB.fold) { const pl = AD_dbPlan(key, r), first = pl && pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2); return `<section class="adv">${head}<p class="note">${first ? `Best left on your board: <strong>${esc(first.n)}</strong>.` : "Nobody on your board is left."}</p></section>`; }
+	const key = AD_dbKey(), r = AI[key], done = r && r.st === "done", pl = done ? AD_dbPlan(key, r) : null, ok = !!pl && (pl.board.length > 0 || pl.picks.length > 0);
+	const fold = ok && AD_DB.saved.has(key) && AD_dbFolded(), head = `<h2 class="d">Your draft board${ok && !fold ? ` <button class="linkbtn" style="font-size:14px" data-a="adbdfold">Hide</button>` : ""}</h2>`;
+	if (fold) {
+		const first = pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2), d = G.phase === "draft" ? G.draft : null, clock = !!d && !d.fantasy && d.order[d.i] === AD_me();
+		return `<section class="adv">${head}<p class="note">${first ? `Best left on your board: <strong>${esc(first.n)}</strong>.` : "Nobody on your board is left."}</p>${clock && first ? `<div class="adbtns"><button class="btn go" data-a="draft" data-id="${first.id}">Draft ${esc(first.n)} with pick #${d.i + 1}</button></div>` : ""}<p><button class="linkbtn" data-a="adbdfold">Show the whole board</button></p></section>`;
+	}
 	return `<section class="adv">${head}${aiBox(key, { btn: "Build my draft board", about: `Your scouts rank the class and the game works out the odds that each prospect is still there at your picks. Claude sees their ratings but not their names, ranks the ones that fit your team and names a first choice and backups for each pick.${live ? "" : " A board built before the draft lottery may need building again once the order is set."}`, wait: "Your scouts are meeting…", by: "Claude ranked these from the game's ratings and your needs. The odds, ranks and picks are the game's. Kept for this draft.", show: (x) => AD_dbShow(key, x) })}</section>`;
 });
 // The board's word on a prospect's page.
@@ -982,7 +1022,7 @@ addSlot("player-top", (p) => {
 });
 addSlot("ai-actions", (key, r) => {
 	if (!/^draftboard:/.test(key) || !r || !r.data || AD_DB.saved.has(key) || !AD_DB.maps[key]) return "";
-	AD_DB.saved.add(key);
+	AD_DB.saved.add(key); AD_DB.at = AD_draftAt();   // built in this visit: whole until the next pick
 	Promise.resolve(KEEP.put("adv-board", key.split(":")[2], { key, m: AD_DB.maps[key], data: r.data, made: Date.now() })).catch((e) => featureFailed("advisors draft board keep", e));
 	return "";
 });
@@ -1079,7 +1119,7 @@ function AD_dlShow(key, r) {
 		${deal && j && j.ok ? `<p><span class="adl">The game's price</span>${AD_side(deal.A, deal.PA)}</p><p class="good"><strong>The game says: ${esc(j.msg)}</strong></p><button class="btn go" data-a="addlload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>` : `${AD_note("Nothing you have gets this done right now, by the game's numbers.")}<button class="btn alt" data-a="addltick" data-id="${m.p.id}">Open the trade screen with him picked</button>`}</div>`;
 	}).join("");
 	return `<p class="adstance"><strong>${st[0]}: ${esc(st[1])}</strong></p>${d.headline ? `<p><strong>${esc(AD_cut(d.headline, 160))}</strong></p>` : ""}${d.why ? `<p>${esc(AD_cut(d.why, 900))}</p>` : ""}
-	<p class="note">${esc(facts)}. Owner: ${esc(AD_owLabel(tot))} (${AD_sgn(AD_r1(tot))}${G.god ? ", commissioner mode" : `${AD_winNow() ? ", fires you if you miss the playoffs (Win now)" : ""}${o.yrs < AD_grace() ? `, can't fire you over his mood for ${AD_grace() - o.yrs} more season${AD_grace() - o.yrs === 1 ? "" : "s"}` : ", fires at a review below -2.5"}`}).</p>
+	<p class="note">${esc(facts)}. Owner: ${esc(AD_owLabel(tot))} (${AD_sgn(AD_r1(tot))}${G.god ? ", commissioner mode" : `${AD_winNow() ? ", fires you if you miss the playoffs (Win now)" : ""}${AD_safeReviews() ? `, can't fire you over his mood at this season's review${AD_safeReviews() > 1 ? ` or the next ${AD_safeReviews() === 2 ? "one" : `${["", "", "", "two", "three", "four", "five", "six"][AD_safeReviews()] || AD_safeReviews() - 1} reviews`}` : ""}` : ", can fire you at this season's review if he stays below -2.5"}`}).</p>
 	${moves}${bad ? AD_note(`${bad} of Claude's moves named players or moves the game couldn't use and ${bad === 1 ? "was" : "were"} left out.`) : ""}`;
 }
 ACTS.addlshop = (d) => { const p = byId(+d.id); if (!p || p.tid !== AD_me() || tradeShut() || !AD_live(p)) return; UI.tradeA = [p.id]; UI.tradePA = []; UI.tradeB = []; UI.tradePB = []; UI.tab = "moves"; UI.moves = "trade"; UI.sheet = null; act("shop", {}, null); window.scrollTo(0, 0); return false; };
@@ -1370,7 +1410,11 @@ function AD_tkMigrate(g) {
 	}
 }
 MIGRATIONS.push(AD_tkMigrate);
-const AD_tkDay = () => `${G.season}:${G.phase}:${G.phase === "fa" ? G.faDay || 0 : G.phase === "regular" ? G.day : 0}`;
+// Talks last a day: a day of the season, of the playoffs (G.po.pd) or of free agency. The draft and re-signing have no
+// days, so there they last until that step is over (AD_tkSpan / AD_tkUntil say so).
+const AD_tkDay = () => `${G.season}:${G.phase}:${G.phase === "fa" ? G.faDay || 0 : G.phase === "regular" ? G.day : G.phase === "playoffs" ? (G.po && G.po.pd) || 0 : 0}`;
+const AD_tkSpan = () => (G.phase === "resign" ? "while you re-sign" : G.phase === "draft" ? "during the draft" : "today");
+const AD_tkUntil = () => (G.phase === "resign" ? "you finish re-signing" : G.phase === "draft" ? "the draft is over" : "tomorrow");
 const AD_tkTalk = (p) => (p.talk && p.talk.k === AD_tkDay() ? p.talk : null);
 // A number from 0 to 1 fixed by the league, the player and the season: where his lowest price sits in the range.
 function AD_tkFrac(p) { let h = 2166136261; for (const ch of `${G.id}|${p.id}|${G.season}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return (h % 1000) / 999; }
@@ -1420,7 +1464,7 @@ function AD_tkLine(p, t) {
 	const l = t && t.log.length ? t.log[t.log.length - 1] : null; if (!l) return "";
 	const yrs = (y) => `${y} year${y > 1 ? "s" : ""}`;
 	if (l[2] === "yes") return `He'll take ${money(l[0])} a year for ${yrs(l[1])}.`;
-	if (l[2] === "off") return `No. Talks are off until ${G.phase === "resign" ? "you finish re-signing" : "tomorrow"}. You can still sign him at his price.`;
+	if (l[2] === "off") return `No. Talks are off until ${AD_tkUntil()}. You can still sign him at his price.`;
 	return `His agent counters at ${money(l[3])} a year for ${yrs(l[1])}.`;
 }
 function AD_tkFacts(key, base, p) {
@@ -1487,10 +1531,10 @@ addSlot("deal-box", (p, re) => {
 	return `<div class="adv adtk"><h3 class="adtkh">Make an offer</h3>
 	${t && t.ok ? "" : `<div class="chips">${lines.join("")}</div>
 	<div class="adtkrow">${step(-.5, "−0.5")}${step(-.1, "−0.1")}<span class="adtkamt"><strong>${money(x.s)}</strong><span class="sub">a year · ${money(x.s * x.y)} in all</span></span>${step(.1, "+0.1")}${step(.5, "+0.5")}</div>
-	<p class="note">His price for ${x.y} year${x.y > 1 ? "s" : ""}: ${money(a)}. ${done ? "" : `${left} offer${left === 1 ? "" : "s"} left today.`}</p>
+	<p class="note">His price for ${x.y} year${x.y > 1 ? "s" : ""}: ${money(a)}. ${done ? "" : `${left} offer${left === 1 ? "" : "s"} left ${AD_tkSpan()}.`}</p>
 	${done ? "" : `<button class="btn go" data-a="adtksend" data-id="${p.id}" data-re="${r1}">Send offer: ${money(x.s)} for ${x.y} yr${x.y > 1 ? "s" : ""}</button>`}`}
 	${line ? `<p class="${t.ok ? "good" : t.x ? "bad" : ""} adtkans"><strong>${esc(line)}</strong></p>` : ""}
-	${t && t.ok ? (AD_tkCan(p, t.ok.s, t.ok.y, !!re) ? `<button class="btn go" data-a="adtksign" data-id="${p.id}" data-re="${r1}">${re ? "Re-sign" : "Sign"} him: ${money(t.ok.s)} a year through ${seasonName(capYear() + t.ok.y - 1)}</button>${re ? "" : AD_note("The deal holds until the end of today. Tomorrow the talks start over at his price then.")}` : AD_note(esc(AD_tkStop(p, t.ok.s, !!re)) || (re ? "The hard cap leaves no room for this deal." : "You can't fit him at that salary today: clear room or a roster spot first."))) : ""}
+	${t && t.ok ? (AD_tkCan(p, t.ok.s, t.ok.y, !!re) ? `<button class="btn go" data-a="adtksign" data-id="${p.id}" data-re="${r1}">${re ? "Re-sign" : "Sign"} him: ${money(t.ok.s)} a year through ${seasonName(capYear() + t.ok.y - 1)}</button>${re ? "" : AD_note(G.phase === "draft" ? "The deal holds until the draft is over. After the draft the talks start over at his price then." : "The deal holds until the end of today. Tomorrow the talks start over at his price then.")}` : AD_note(esc(AD_tkStop(p, t.ok.s, !!re)) || (re ? "The hard cap leaves no room for this deal." : "You can't fit him at that salary today: clear room or a roster spot first."))) : ""}
 	${roundKey ? aiBox(roundKey, { btn: "Hear his agent on your offer", about: "", wait: "Calling his agent…", by: "Claude speaking as his agent. The answer in bold is the game's.", show: AD_tkShowAgent(roundKey, p, !!re) }) : ""}
 	${done ? "" : `<p class="note"><button class="linkbtn" data-a="adtkmore" data-id="${p.id}">${AD_TK.more === p.id ? "Hide the other ways" : "More ways to make an offer"}</button></p>${AD_TK.more !== p.id ? "" : `<div class="adtkmore">
 	${aiBox(adviceKey, { btn: "What should I offer?", about: "His agent suggests a next offer. The game decides the answer.", wait: "Calling his agent…", by: "Claude speaking as his agent; the game checks any number before it goes in your offer.", show: AD_tkShowAgent(adviceKey, p, !!re) })}
@@ -1512,8 +1556,8 @@ addSlot("deal-box", (p, re) => {
    plan, commitments by season) and ticks rows off or marks them red as the league moves ("signed with DAL"). Kept in
    KEEP (kind adv-summer, key = season) so the checklist lasts through the draft, re-signing and 30 days of free agency.
    One plan per summer unless "Plan again". Keys: summer:<league>:<season>:<n> and summer:<league>:<season>:out:<n>. */
-const AD_SU = { n: {}, asked: new Set(), saved: new Set(), plans: {}, signed: [], fold: {}, hide: false };
-on("load", () => { AD_SU.n = {}; AD_SU.asked.clear(); AD_SU.saved.clear(); AD_SU.plans = {}; AD_SU.signed = []; AD_SU.fold = {}; AD_SU.hide = false; });
+const AD_SU = { n: {}, asked: new Set(), saved: new Set(), plans: {}, signed: [], fold: {}, hide: null, at: null };
+on("load", () => { AD_SU.n = {}; AD_SU.asked.clear(); AD_SU.saved.clear(); AD_SU.plans = {}; AD_SU.signed = []; AD_SU.fold = {}; AD_SU.hide = null; AD_SU.at = null; });
 const AD_suOff = () => !!G && off();
 const AD_suKey = (out) => { const k = `${G.season}${out ? ":out" : ""}`; return `summer:${G.id}:${G.season}:${out ? "out:" : ""}${AD_SU.n[k] || 0}`; };
 // Contracts that are up this summer: before re-signing, everyone whose deal ends with this season (but a player the
@@ -1656,11 +1700,12 @@ on("sign", (p, tid, sal, years, prev) => {
 on("seasonStart", () => { AD_SU.signed = []; });
 ACTS.adsuagain = (d) => { const k = `${G.season}${d.k === "out" ? ":out" : ""}`; AD_SU.n[k] = (AD_SU.n[k] || 0) + 1; aiFetch(AD_suKey(d.k === "out")); };
 ACTS.adsufold = (d) => { AD_SU.fold[d.k] = !AD_SU.fold[d.k]; };
-ACTS.adsuhide = () => { AD_SU.hide = !AD_SU.hide; };
-ACTS.adsugo = (d) => { UI.sheet = null; UI.tab = "moves"; UI.moves = d.k === "draft" ? "draft" : d.k === "fa" ? "fa" : "resign"; window.scrollTo(0, 0); };
+const AD_suHidden = () => (AD_SU.hide != null ? AD_SU.hide : AD_draftMoving(AD_SU.at));
+ACTS.adsuhide = () => { AD_SU.hide = !AD_suHidden(); };
+ACTS.adsugo = (d) => { AD_SU.hide = false; UI.sheet = null; UI.tab = "moves"; UI.moves = d.k === "draft" ? "draft" : d.k === "fa" ? "fa" : "resign"; window.scrollTo(0, 0); };
 addSlot("ai-actions", (key, r) => {
 	if (!/^summer:[^:]+:\d+:\d+$/.test(key) || !r || !r.data || AD_SU.saved.has(key) || !AD_SU.plans[key]) return "";
-	AD_SU.saved.add(key); AD_suPut(key, r.data); return "";
+	AD_SU.saved.add(key); AD_SU.at = AD_draftAt(); AD_suPut(key, r.data); return "";
 });
 const AD_suBox = (out) => {
 	const key = AD_suKey(out);
@@ -1670,7 +1715,9 @@ addSlot("offsteps", (ph) => {
 	if (!AD_suOff() || (G.draft && G.draft.fantasy && ph === "draft")) return "";
 	AD_suSeed();
 	const key = AD_suKey(false), r = AI[key], done = r && r.st === "done";
-	if (done && AD_SU.hide && AD_suPlan(key, r)) { const pl = AD_suPlan(key, r), n = pl.items.filter((it) => AD_suRow(it).st === "done").length; return `<div class="adv adsuwrap"><p class="note"><strong>Summer plan:</strong> ${n} of ${pl.items.length} done. <button class="linkbtn" data-a="adsuhide">Show</button></p></div>`; }
+	// (shrunk by the draft moving on only once it has been drawn whole and kept: see AD_draftMoving)
+	const pl0 = done ? AD_suPlan(key, r) : null;
+	if (pl0 && (pl0.items.length || pl0.outlook.length) && AD_suHidden() && (AD_SU.hide === true || AD_SU.saved.has(key))) { const pl = pl0, n = pl.items.filter((it) => AD_suRow(it).st === "done").length; return `<div class="adv adsuwrap"><p class="note"><strong>Summer plan:</strong> ${n} of ${pl.items.length} done. <button class="linkbtn" data-a="adsuhide">Show</button></p></div>`; }
 	return `<div class="adv adsuwrap">${done ? `<p class="note"><strong>Your summer plan</strong> <button class="linkbtn" data-a="adsuhide">Hide</button></p>` : ""}${AD_suBox(false)}</div>`;
 });
 addSlot("home-top", () => {
@@ -1708,13 +1755,16 @@ const AD_gmPk = (k) => ({ k: pkKey(k), l: pkLabel(k) });
 // ("the Kings' roster", "Harden's contract") and punctuation all match.
 const AD_norm = (x) => ` ${String(x || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’`]s\b/g, "").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim()} `;
 function AD_gmLook(q) {
-	const me = AD_me(), words = AD_norm(q), has = (w) => new RegExp(`\\b${w}`, "i").test(words);
+	// Whole words only, for every alternative (and the plurals and endings listed): "postseason" is not "post", "budget"
+	// not "get", "prime" not "rim", "ideal" not "deal", "escape" not "cap", "drawing" not "wing", "points" not "point".
+	// "A big" alone is a center ("sign a big", "a big who can rebound"), but not "a big trade" or "a big contract".
+	const me = AD_me(), words = AD_norm(q), has = (w) => new RegExp(`\\b(?:${w})\\b`, "i").test(words);
 	const teams = G.teams.filter((t) => t.tid !== me && (words.includes(AD_norm(t.name)) || words.includes(AD_norm(t.name + "s")) || words.includes(AD_norm(t.region)) || new RegExp(`\\b${t.ab}\\b`).test(q))).slice(0, 2);
 	const last = (p) => AD_norm(p.n).trim().split(" ").slice(-1)[0], pool = G.players.filter((p) => p.tid >= -1);
 	const byLast = new Map(); for (const p of pool) { const l = last(p); byLast.set(l, byLast.has(l) ? null : p); }
 	const players = pool.filter((p) => words.includes(AD_norm(p.n)) || (last(p).length >= 4 && byLast.get(last(p)) === p && words.includes(` ${last(p)} `))).slice(0, 4);
-	const pos = has("guard|point|ball.?handler|shooter") ? "G" : has("center|big|rim|post|rebound") ? "C" : has("forward|wing") ? "F" : "";
-	const tradeQ = has("trade|deal|acquire|target|get |swap|upgrade") || players.some((p) => p.tid >= 0 && p.tid !== me) || teams.length > 0, signQ = has("sign|free.?agent|cap|room|afford|money|budget|contract");
+	const pos = has("guards?|point|ball.?handl(?:er|ers|ing)|shooters?") ? "G" : has("centers?|bigs|big (?:man|men)|(?:a|another) big(?= $| (?:who|that|to|and|or|for|with|in)\\b)|rims?|post|post players?|rebound(?:s|ing|er|ers)?") ? "C" : has("forwards?|wings?") ? "F" : "";
+	const tradeQ = has("trad(?:e|es|ed|er|ers|ing)|deal(?:s|t|ing)?|acquir(?:e|es|ed|ing)|targets?|targeted|targeting|get|getting|swap(?:s|ped|ping)?|upgrad(?:e|es|ed|ing)") || players.some((p) => p.tid >= 0 && p.tid !== me) || teams.length > 0, signQ = has("sign|signs|signing|signed|free.?agents?|free.?agency|cap|room|afford(?:s|ed|able)?|money|budgets?|contracts?");
 	const look = [], out = {};
 	if (teams.length) { out.teams = teams.map((t) => ({ name: tFull(t), w: t.w, l: t.l, rank: confRank(t), pay: AD_r1(payroll(t.tid)), roster: sortRoster(t.tid).map((p) => ({ ...AD_gmP(p), value: AD_r1(asset(p)) })), picks: tradablePicks(t.tid).map(AD_gmPk) })); look.push(...teams.map((t) => `the ${t.name}${/s$/i.test(t.name) ? "'" : "'s"} roster`)); }
 	if (players.length) { out.players = players.map((p) => ({ ...AD_gmP(p), where: AD_where(p), value: p.tid >= 0 ? AD_r1(asset(p)) : null, r: RLAB.filter(([, k]) => p.r[k] != null).map(([l, k]) => [l, p.r[k]]), style: styleOf(p).map(([l]) => l), inj: p.inj ? `${p.inj} games (${p.injN || "injury"})` : "" })); look.push(...players.map((p) => p.n)); }
@@ -1826,7 +1876,7 @@ addSlot("ask-box", () => {
 });
 
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_ages, AD_evWords, AD_events, AD_EV, AD_jobWhen, AD_safeReviews, AD_tkUntil, AD_tkSpan, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
 	AD_DB, AD_dbOn, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
 	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds,
 	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan,

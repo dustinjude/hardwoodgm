@@ -114,7 +114,7 @@ const ow = await page.evaluate(() => {
 console.log("owner facts with the front office's goals:", JSON.stringify(ow));
 if (ow.goals.join("|") !== "Make the playoffs|Win at least 45 games" || ow.goalsFor !== "this") fail("the front office's goals object wasn't used for this season");
 if (Math.abs(ow.total - (ow.plain - 0.8)) > .11 || ow.g !== -0.8) fail("the owner's total left out the goals part");
-if (!/first three seasons/.test(ow.rule)) fail("the job rule");
+if (!/his job from the season review at the end of his third season on/.test(ow.rule)) fail("the job rule");
 
 /* ---------- C15: a pick with no record stays with its team ---------- */
 const db = await page.evaluate(() => {

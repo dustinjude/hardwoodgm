@@ -94,7 +94,7 @@ listeners still run and the sim carries on, a migration is skipped, an action st
 | `compare-bottom` | Side by side block on a player sheet | `o` (the player compared with), `p` |
 | `cap-bottom` | Cap and contracts sheet, end | – |
 | `play-sheet` | Play / Next sheet, under the options | `G.phase` |
-| `ai-actions` | Under every finished Claude reply (state `done` only), inside its `[data-aikey]` box | `key`, `r` (`AI[key]`: `{ st, text, data }`) |
+| `ai-actions` | Under every finished Claude reply (state `done` only, and not under one its `show` marked `r.unusable`: a reply the game could not use), inside its `[data-aikey]` box | `key`, `r` (`AI[key]`: `{ st, text, data }`) |
 
 `ai-actions` was added with the Claude function (see `claude-plumbing.md`).
 
@@ -116,7 +116,7 @@ listeners still run and the sim carries on, a migration is skipped, an action st
 | `sign` | every `sign()`: free agents, re-signings, draft picks, roster fills | `p, tid, sal, years, prev` (`prev` -1 free agent, -2 prospect, same tid = re-sign) |
 | `release` | you release a player | `p, tid` (his team before) |
 | `save` | every `save()`, after localStorage and the index are written | `G` |
-| `load` | a league was loaded and migrated into `G`: startup, opening a league, import, cloud restore (not `HG.load()` alone) | `G` |
+| `load` | a league was loaded and migrated into `G`: startup, opening a league, import, cloud restore (not `HG.load()` alone); and a new league was started (`newGame`, fantasy included: once the league is built, before its first news line, the fantasy draft's `draftStart` and its first `seasonStart`; only the starting roster fill's `sign` / `release` events come before it). Listeners start their per-league memory over; they must not assume the league has played a game or kept anything (verify-aiplumb, aiplumb-1/2/10) | `G` |
 | `leagueDelete` | a league is deleted from the leagues list (after its save, box scores and KEEP entries are dropped) | `id` |
 | `news` | every `news()` line | `text` |
 | `keepOpen` | the keep store's database opened late and what was kept meanwhile is written (integration item 11) | – |

@@ -13,8 +13,12 @@ one of the game's own buttons. All kinds use the function's defaults (its defaul
 
 Shared helpers (top of `ai-advisors.js`): `AD_sgn` (signed numbers with a plain hyphen: the function's `txt()` cleaner
 drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts those), `AD_cut`, `AD_strs`,
-`AD_unusable(key, what)` + action `adretry` (forget the reply and ask again), `AD_where(p)`, `AD_range(age, below)` and
-`AD_devText(p)` (the age table of `develop()`: **keep in step with develop()**; builder 1's R4 may change it),
+`AD_unusable(key, what)` (also marks the reply `unusable`, so no Keep button is drawn under it; verify-aiplumb) +
+action `adretry` (forget the reply and ask again), `AD_where(p)`, `AD_range(age, below)` and
+`AD_devText(p)` (the engine's own age table `AGE.c` and `AGE.sd`, read at every call since verify-aiplumb, so a tuned
+table is what Claude is told; the breakout / setback / late-bloom / rough-year odds are written inside `develop()`, so
+they are copied in `AD_EV`, and tests/fix-aiplumb-advisors checks them against `develop()`'s source; `AD_ages()` and
+`AD_evWords()` give the same in words for the development report),
 `AD_adv(p)` (the player page's advanced line), `AD_lineup(n)`, `AD_teamFacts()`. Test hooks: `window.HG.AD`.
 
 ## C10 Who helps us more? (kind `compare`)
@@ -231,9 +235,12 @@ drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts 
   check-in during the season (one a month: key by `day / 30`). Keys `owner:<season>:evt-<star<id>|debt|tax>`,
   `owner:<season>:review`, `owner:<season>:<phase>:<month>`.
 - Facts (`AIF.owner`, under 1 KB): the meeting and its reason, team, season, record, result, his Winning / Playoffs /
-  Money scores and total with the Office label (Furious … Thrilled), seasons together, the job rule in words (no firing
-  in the first three seasons; then fired at a review under −2.5; patience runs out under −1.5; commissioner mode: can't
-  be fired), the last three seasons (`t.hist`), the last three books (`G.fin.hist`), cash and debt, payroll, cap, tax
+  Money scores and total with the Office label (Furious … Thrilled), seasons together, the job rule in words
+  (`AD_jobWhen`, verify-aiplumb: ownerReview counts the season first, so the review at the end of the third season is
+  the first that can fire him: "from the season review at the end of his third season on (2 reviews done so far, so the
+  next review can fire him)"; there, fired under −2.5; patience runs out under −1.5; commissioner mode: can't be
+  fired; the deadline card's owner line says the same: "can't fire you over his mood at this season's review or the
+  next one" / "can fire you at this season's review if he stays below -2.5"), the last three seasons (`t.hist`), the last three books (`G.fin.hist`), cash and debt, payroll, cap, tax
   line, ticket price against `fairPrice()`, the average crowd this season, the three budget levels, market size, and
   the goals (`AD_ownerGoals`): during the season, this season's from the front office's `G.owner.goals = { s, tid,
   list: [{ k, n }] }` (labels from its `goalLabel` when the build has it), sent with `goalsFor: "this"`; in the
@@ -351,7 +358,16 @@ made independent of the random parts of a new league (which goal has offers, the
   names struck through. On the clock, the first name left is highlighted with "Draft A with pick #n", which is the
   draft's own `draft` action. "Made before the lottery: your picks may have moved" (or "Your picks have changed since
   this board was made", after a trade) + Build it again (`adbdagain`: a new key, a new call). Hide / Show folds it to
-  one line ("Best left on your board: A"). A prospect's page says "On your draft board: number 2, Claude's first
+  one line ("Best left on your board: A", with the "Draft A with pick #n" button when you are on the clock, and "Show
+  the whole board"). Once a pick has been made since the board was built (or since the draft began, for a kept board)
+  it is folded by default, and so is the summer plan, so the draft's own buttons stay near the top (verify-aiplumb:
+  with both built they had sat about 3,000 px down; now about 700 px); the player's own Show or Hide holds for the
+  visit (`AD_DB.fold` / `AD_SU.hide`: null = this default; `AD_DB.at` / `AD_SU.at`: the pick it was built at). Only a
+  board or plan already drawn whole once (kept: `AD_DB.saved` / `AD_SU.saved`, set by its keep step or when read back
+  from an earlier visit) folds by default, so one built in the middle of the draft shows whole and is kept until the
+  next pick; a board the game could not use never folds (recheck-aiplumb).
+  Every advisor action drawn as a link (`.linkbtn[data-a^="ad"]`: Close, Hide, Show, Read the report, Choose players
+  you won't trade, Open it, Start a new conversation) is at least 44 by 44 px (ai-advisors.css). A prospect's page says "On your draft board: number 2, Claude's first
   choice at #14" (slot `player-top`).
 - Kept: when a board finishes (`ai-actions`), KEEP kind `adv-board`, key = draft year, `{ key, m: { map, slots, lot,
   real, made }, data, made }`. Opening the screen again (also after a reload) reads it back (`AD_dbSeed`) with no new
@@ -501,8 +517,9 @@ made independent of the random parts of a new league (which goal has offers, the
   lower than his price less the rule's whole share, so one low offer never lands the counter on the floor), rounded
   up, never under the floor
   ("His agent counters at $X a year for N years", the stepper fills with it); the third offer below the floor: "No.
-  Talks are off until tomorrow. You can still sign him at his price" (until you finish re-signing, while re-signing).
-  Three offers a day (free-agency day, season day, or the whole re-signing phase).
+  Talks are off until tomorrow. You can still sign him at his price" (until you finish re-signing, while re-signing;
+  until the draft is over, in the draft). Three offers a day (free-agency day, season day, playoff day, or the whole
+  re-signing phase or draft; verify-aiplumb: the playoffs used to count as one long day).
 - Accepted: "Sign him: $X a year through 2017–18" (`adtksign`): checks again that he is still available and that you
   can pay that salary today (`AD_tkCan`: yes whenever `canSignAt` / `canResignAt` say yes at his full price for that
   length, since every rule only gets easier as the salary drops; otherwise the same rules at the agreed salary, with
@@ -525,7 +542,18 @@ made independent of the random parts of a new league (which goal has offers, the
   minimum): the floor is on average 0.3-0.4% under his price (median 0, most at the 2% band, many rounding to no
   discount), at most 1.7-2.1%; the three best free agents together cost $0.4-1.0M a year less at their floors (on
   $40-68M). Late in free agency, when few teams have room, the 5% and 8% bands apply. Small enough not to tilt the
-  league; not yet measured over several played seasons with talks used every time.
+  league.
+- Measured over played seasons (verify-aiplumb, the judges' must_fix "compare payrolls over several seasons, as t20
+  did"; scratchpad `payroll.mjs`): the same league played twice with the same random numbers and the same signing rule
+  (re-sign every expiring player rated 55+ the game lets you keep; on the first day of free agency sign the best free
+  agents who are 2+ better than your 10th man, up to 14 players; trim to 15 as t20 does), once at every player's price
+  and once at the talks' floor on every one of those signings. Your payroll after free agency, talks against price:
+  2016 HOU 5 seasons 0 to -0.6% (-$0.0 to -0.4M); 2024 BOS 5 seasons -0.1 to -0.8% (-$0.1 to -0.6M); 2008 MEM 5
+  seasons -0.1 to -0.6% (-$0.1 to -0.7M); 2003 ORL 8 seasons 0 to -1.5% (-$0.0 to -1.1M). Signings: 25, 22, 22 and 43,
+  of which 4, 5, 7 and 9 came in under the price (the rest had no talks: minimum deals, a player who won't re-sign, or
+  a floor that rounds to his price), $0.7M, $0.9M, $0.8M and $2.2M a year saved in all. Same players signed, same
+  wins, cap room at most $1.1M better. That is the most talks can save on first-day deals; later in free agency the
+  bands are wider (above). No change made.
 - Test: `tests/advisors-talks.mjs` (second part: the rule's bands, 85+ half, none at the minimum; the floor within 8%
   of the price; a low offer countered between the floor and the price; the round facts carry the game's answer and no
   floor; kept in the save across a reload with the floor unchanged; three low offers end talks; an offer at the floor is
@@ -599,7 +627,10 @@ made independent of the random parts of a new league (which goal has offers, the
   field `#askq`, the Ask button (the built-in `askgm` action, `UI.asks`, keys `ask:<time>`) are unchanged, so typing
   while an answer arrives still survives (`aiEnd`), and t30 passes unchanged.
 - Lookups (`AD_gmLook(question)`), all the game's; names match as typed on a phone (`AD_norm`: any case, accents
-  left off, curly or straight apostrophes, possessives): teams named (name, city or abbreviation; two at most): record, rank,
+  left off, curly or straight apostrophes, possessives); the words that pick a position, a trade or a money question
+  match whole words only, with the plurals and endings listed (verify-aiplumb: "postseason" had meant centers,
+  "budget" a trade question, also "prime", "ideal", "escape", "drawing", "points"; recheck-aiplumb: "traded",
+  "dealt", "affordable" and the like count again, and "a big" alone is a center but "a big trade" is not): teams named (name, city or abbreviation; two at most): record, rank,
   payroll, roster with ids and trade values, tradable picks with keys; players named (full name, or a last name of 4+
   letters that only one player has; four at most): contract, where he is, trade value, every rating, style, injury;
   when the question is about signing, the cap, money, a position, or isn't about trades: the best 10 free agents (at
@@ -697,8 +728,9 @@ and the assistant GM.
   browser test stubs the function. The summer plan at low effort and the medium-effort kinds (draftboard, deadline,
   fashop, ask) are expected, not measured, to fit the 50 s limit.
 - The phone layouts on an actual iPhone; headless Chrome at 390 px only (dark mode was looked at in the review).
-- Contract talks' balance: measured in the review as the discount available over four played seasons (see Review);
-  not measured as payrolls of leagues where talks were actually used on every signing.
+- Contract talks' balance: measured in the review as the discount available over four played seasons (see Review),
+  and in verify-aiplumb as payrolls of leagues with talks used on every signing on the first day of free agency (0 to
+  1.5% lower, C24 "Measured over played seasons"); not measured for signings made late in free agency.
 - How these features behave once the engine, phone and stories branches are merged (the front office and history
   were tried in the review's trial merge).
 

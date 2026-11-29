@@ -31,7 +31,7 @@ headline: one short line. why: one paragraph, about 90 words. moves: kind "shop"
       `The race, worked out by the game: ${txt(b.raceText, 240)}. ${num(b.race && b.race.left, 0, 82)} games left.`,
       rest.avg != null ? `Schedule left: ${num(rest.games, 0, 82)} games against teams rated ${num(rest.avg, 0, 100)} on average (league average 50).` : null,
       `Draft: ${txt(b.lottery, 120)}.`,
-      `Owner: winning ${num(o.w, -9, 9, 1)}, playoffs ${num(o.p, -9, 9, 1)}, money ${num(o.m, -9, 9, 1)}, total ${num(o.total, -30, 30, 1)} (${txt(o.label, 30)}), ${num(o.yrs, 0, 60)} seasons together. ${txt(b.rule, 360)}`,
+      `Owner: winning ${num(o.w, -9, 9, 1)}, playoffs ${num(o.p, -9, 9, 1)}, money ${num(o.m, -9, 9, 1)}, total ${num(o.total, -30, 30, 1)} (${txt(o.label, 30)}), ${num(o.yrs, 0, 60)} seasons together. ${txt(b.rule, 520)}`,
       `Money: cash ${money(b.cash)}${b.broke ? ' (in debt: only minimum contracts allowed)' : ''}, payroll ${money(b.pay)}, salary cap ${money(b.cap)}${b.tax ? `, luxury tax line ${money(b.tax)}` : ''}. ${txt(b.rules, 240)}`,
       '', 'Your roster, lineup order:', ...list(b.roster, 17).map((p) => '  ' + pl(p)),
       '', `Your tradable picks: ${list(b.picks, 10).map((k) => `${txt(k.l, 50)} (value ${num(k.v, 0, 100)})`).join(', ') || 'none'}.`,

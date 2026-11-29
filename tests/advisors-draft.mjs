@@ -76,7 +76,15 @@ if (ph !== "draft") fail("not in the draft");
 t = await box(); console.log("in the draft:", t && t.replace(/\n+/g, " | ").slice(0, 400));
 if (!/Made before the lottery/.test(t || "") && !/picks have changed/.test(t || "")) fail("pre-lottery board not marked");
 // someone on the board is taken: greyed with where he went
-const taken = await page.evaluate(() => { const H = window.HG, G = H.G; if (G.draft.order[G.draft.i] !== G.userTid) H.simDraft(true); H.render(); const s = [...document.querySelectorAll("section.adv")].find((x) => /your draft board/i.test(x.innerText)); return { gone: s.querySelectorAll(".addb.gone").length, text: [...s.querySelectorAll(".addb.gone")].map((e) => e.innerText.replace(/\n/g, " ")).slice(0, 2), clock: G.draft.order[G.draft.i] === G.userTid, me: !!s.querySelector(".addb.me"), btn: (s.querySelector('[data-a="draft"]') || {}).innerText || "" }; });
+// (once picks have been made, the finished board shrinks to one line with the board's pick when you are on the clock,
+// so the draft's own buttons stay near the top: verify-aiplumb; "Show the whole board" opens it)
+const small = await page.evaluate(() => { const H = window.HG, G = H.G; if (G.draft.order[G.draft.i] !== G.userTid) H.simDraft(true); H.render(); const s = [...document.querySelectorAll("section.adv")].find((x) => /your draft board/i.test(x.innerText)); return { i: G.draft.i, clock: G.draft.order[G.draft.i] === G.userTid, rows: s.querySelectorAll(".addb").length, line: (s.innerText.match(/Best left on your board: [^\n]*|Nobody on your board is left\./) || [""])[0], btn: (s.querySelector('[data-a="draft"]') || {}).innerText || "", show: !!s.querySelector('[data-a="adbdfold"]'), clockY: Math.round(document.querySelector("section.clock").getBoundingClientRect().top + scrollY) }; });
+console.log("on the clock, the board folded:", JSON.stringify(small));
+if (small.i > 0 && (small.rows || !small.line || !small.show)) fail("once picks are made, the board should shrink to its one line with Show");
+if (small.i > 0 && small.clock && /Best left/.test(small.line) && !/^Draft .+ with pick #\d+$/.test(small.btn)) fail("folded board on the clock: no draft button for the best name left");
+if (small.i > 0 && small.clockY > 1300) fail("the draft's own buttons are still far down the screen: " + small.clockY);
+await tap('[data-a="adbdfold"]');
+const taken = await page.evaluate(() => { const H = window.HG, G = H.G; H.render(); const s = [...document.querySelectorAll("section.adv")].find((x) => /your draft board/i.test(x.innerText)); return { gone: s.querySelectorAll(".addb.gone").length, text: [...s.querySelectorAll(".addb.gone")].map((e) => e.innerText.replace(/\n/g, " ")).slice(0, 2), clock: G.draft.order[G.draft.i] === G.userTid, me: !!s.querySelector(".addb.me"), btn: (s.querySelector('[data-a="draft"]') || {}).innerText || "" }; });
 console.log("after picks up to yours:", JSON.stringify(taken));
 if (taken.gone && !/went #\d+ to|went undrafted/.test(taken.text.join(" "))) fail("taken players don't say where they went");
 if (taken.clock && (!taken.me || !/^Draft .+ with pick #\d+$/.test(taken.btn))) fail("on the clock: first name left not highlighted with a draft button");

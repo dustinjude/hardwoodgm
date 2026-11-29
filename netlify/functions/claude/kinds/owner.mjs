@@ -14,7 +14,7 @@ export default {
       `Meeting: ${txt(b.meeting, 60)}.${b.topic ? ` Reason: ${txt(b.topic, 160)}.` : ''}`,
       `Team: ${txt(b.team)}, ${txt(b.season, 10)}, ${txt(b.when, 40)}, record ${num(b.w, 0, 82)}-${num(b.l, 0, 82)}${b.res ? `, ${txt(b.res, 60)}` : ''}.`,
       `Your scores for the general manager (about -3 to +3, recent seasons count most): Winning ${num(o.w, -9, 9, 1)}, Playoffs ${num(o.p, -9, 9, 1)}, Money ${num(o.m, -9, 9, 1)}${o.g != null ? `, Goals met ${num(o.g, -9, 9, 1)}` : ''}, total ${num(o.total, -27, 27, 1)}. Your mood in the game: ${txt(o.label, 40)}. Seasons together: ${num(o.yrs, 0, 99)}.`,
-      `Job rule: ${txt(b.rule, 360)}`,
+      `Job rule: ${txt(b.rule, 520)}`,
       ...(hist.length ? [`Recent seasons: ${hist.join('; ')}.`] : []),
       ...(fin.length ? [`The books: ${fin.join('; ')}.`] : []),
       `Cash now ${money(b.cash)}${b.broke ? ', which is deep enough in debt that only minimum contracts are allowed' : ''}. Payroll ${money(b.pay)}, salary cap ${money(b.cap)}${b.tax ? `, luxury tax line ${money(b.tax)}` : ''}.`,

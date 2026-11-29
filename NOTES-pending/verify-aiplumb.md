@@ -176,7 +176,7 @@ To be folded into NOTES.md with the other stage entries. One entry per finding o
 
 - Full: `CHROME=/opt/pw-browsers/chromium PORT=4000 JOBS=2 RETRY=1 node tests/run-all.mjs`. First run (before the
   stories-series fix): 100 of 100, two passed on retry (stories-series, above; office-age once, at line 77, which picks
-  an expiring player of the 1996-97 Raptors who would re-sign and found none; random contracts, office's test, passed
+  an expiring player of the 2015-16 Kings (team 3) who would re-sign and found none; random contracts, office's test, passed
   5 runs alone and under load since). Second run, after the last change: 100 of 100, no retries, 6.7 min.
 - Old saves: `ONLY=mig,t26,t27` pass; `node tests/mig.mjs 4021` (v21 saves) passes; advisors-oldsave passes in the
   full run. No save shape changed: `p.talk.k` keeps its form (a playoff talk is now keyed by the playoff day; an older

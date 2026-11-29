@@ -134,7 +134,7 @@ dark mode, a notch. Commits `03bd1f5`, `d8e1e62`, `28ae51b` and the one that car
 - Search (nav-1). A plain redraw while typing (the Not saved line appearing, a theme change) took the keyboard
   away. Fix: `render()` puts the focus and caret back in `#navq`. `d8e1e62`.
 - Double taps (nav-1, nav-4). The first tap changes the screen at once; the second landed on whatever was then
-  under the finger. With real touch taps 60 ms apart, 54 of 246 rows over four phases ended somewhere else (a
+  under the finger. With real touch taps 60 ms apart, 54 of 252 rows over four phases ended somewhere else (a
   player's page, a box score, another team's roster), and a triple tap on Play games played a game: the menu
   changed the league. A double tap on the menu's Close opened Play behind it; on a pop-up's Menu button it tapped
   the menu's first row. Fix: real taps are ignored for 400 ms after a tap on a Menu button, a row, Back or Close of
@@ -152,10 +152,23 @@ dark mode, a notch. Commits `03bd1f5`, `d8e1e62`, `28ae51b` and the one that car
 - The phase line takes two lines in the playoffs and in free agency, which costs 11 px of every screen then.
 - Double taps are held back only around the menu. Elsewhere in the game a double tap can still land on what the
   first tap drew (the bottom tabs, a pop-up's Close); that was so before this group and is not the menu's doing.
-- `phone-sims` failed once in the first full run ("part way through, the sheet shows the day and the record": it
-  looks 150 ms after the sim starts and needs a day to be done by then) and passed on the retry; alone it passed
-  3 of 3. It never touches the menu.
+- Two older tests failed once each under the parallel load and passed on the retry; neither goes near the menu.
+  `phone-sims` ("part way through, the sheet shows the day and the record": it looks 150 ms after the sim starts and
+  needs a day to be done by then), alone 3 of 3. `advisors-draft` ("on the clock: first name left not highlighted
+  with a draft button"), alone 7 of 7.
 
 ### Runs
-RUNS_PLACEHOLDER
+- Full regression, `CHROME=/opt/pw-browsers/chromium PORT=4100 JOBS=2 RETRY=1 node tests/run-all.mjs`, twice: on
+  `28ae51b`'s tree 111 of 111 in 9.2 min (phone-sims on its second try); on the final game code (`65d25a0`) 111 of
+  111 in 9.2 min (advisors-draft and fix-nav-pages on their second try).
+- fix-nav-pages failed there on its own first check ("a league in its second season, with a challenge"): its league
+  set-up left a 16-man roster after the draft about one run in seven (2 of 14), so the season did not start. The
+  set-up now lets the lowest-rated go first, as `tests/home-cards.mjs` does: 24 of 24 set-ups reach the second
+  season, and the test passed 3 of 3 alone afterwards. No check was changed.
+- Old saves on the final tree: `ONLY=mig,t26,t27` pass, `node tests/mig.mjs 4121` passes (63 and 61 menu rows in the
+  draft and re-signing), `phone-jsc` passes.
+- New checks against the code before each fix: the 2 chip checks in fix-nav-pages and 15 checks in fix-nav-menu
+  failed on `3870286`'s app.js; the Menu-button double tap failed on `d8e1e62`'s.
+- Screenshots (390x844): `scratchpad/shots/fix/nav/re/` (light `NN-*.png`, dark `d-*.png`, states `s-*.png`, with a
+  notch `z-*.png`, after the fixes `final-*.png`).
 

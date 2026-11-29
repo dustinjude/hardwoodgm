@@ -19,7 +19,11 @@ await stubClaude(page, () => ({ status: 503, body: { error: "Not set up", code: 
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(600);
 // A league with a challenge (its section shows on Office) and one finished season (career, past seasons, achievements).
 await ev(() => { const H = window.HG; H.UI.season = 2016; H.UI.team = H.DATA.s2016.teams.findIndex((t) => t[0] === "GSW"); H.UI.ofChal = "now"; H.act("start", {}, null);
-	H.playDays(999); H.playPlayoffs("all"); H.simDraft(false); H.finishResign(); H.fillMine(); H.faAdvance(30); if (H.G.phase !== "regular") H.startSeason(); H.playDays(24); H.UI.sheet = null; H.UI.tab = "home"; H.render(); });
+	// After the draft a roster can hold 16 and free agency cannot end over 15 (the season would not start, about one
+	// run in seven): the lowest-rated are let go first, as tests/home-cards.mjs does.
+	H.playDays(999); H.playPlayoffs("all"); H.simDraft(false); H.finishResign(); H.fillMine();
+	{ const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } }
+	H.faAdvance(30); if (H.G.phase !== "regular") H.startSeason(); H.playDays(24); H.UI.sheet = null; H.UI.tab = "home"; H.render(); });
 await settle(page);
 check((await ev(() => window.HG.G.phase + " " + window.HG.G.season + " " + window.HG.G.history.length)) === "regular 2017 1", "a league in its second season, with a challenge");
 

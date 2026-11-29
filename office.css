@@ -23,6 +23,7 @@
 
 /* draft-day trades */
 .of-dd .list .btn { flex: none; min-width: 132px; }
+.of-dd .of-dd-btn { width: 100%; margin-top: 4px; }
 .of-mine { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
 /* team direction, who's selling */

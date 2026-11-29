@@ -86,6 +86,9 @@ check(!used.open && !used.list && used.proj === "already made", "picks already m
 // (a sheet shown once, such as Season in review, can open on a render with no sheet: close it, as the player would)
 await ev(() => { const H = window.HG; H.UI.tab = "moves"; H.UI.moves = "draft"; H.UI.sheet = null; H.UI.ofDD = false; H.render(); if (H.UI.sheet) { H.UI.sheet = null; H.render(); } window.scrollTo(0, 0); });
 check(await ev(() => !!document.querySelector(".of-dd [data-a='of_dd']")), "the Draft screen offers draft-day trades");
+// Its only way in is a big button, not a text link (verifier finding office-7: it was 74 x 18).
+const ddBtn = await ev(() => { const b = document.querySelector(".of-dd [data-a='of_dd']"), r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), t: b.innerText.trim() }; });
+check(ddBtn.h >= 44 && ddBtn.w >= 300 && ddBtn.t === "Trade a pick", "Trade a pick is a full-width button at least 44 px tall", JSON.stringify(ddBtn));
 // (the story and advisor boxes on this screen read what they kept and draw it again a moment later: tap after that)
 await settle(page); await page.tap(".of-dd [data-a='of_dd']"); await sleep(120); await settle(page);
 const box = await ev(() => [...document.querySelectorAll(".of-dd .list > div")].map((r) => r.innerText.replace(/\s+/g, " ")));

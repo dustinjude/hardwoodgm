@@ -288,10 +288,14 @@ function syncDraft() { if (!draftOn()) return; const d = G.draft; for (let i = d
 const SLOTV = (s) => 3 + 55 * Math.exp(-(s - 1) / 5.5);
 const SLOTAVG = (n) => { let t = 0; for (let s = 1; s <= n; s++) t += SLOTV(s); return t / n; };
 let PV = { key: "" };
+// Which league the cached pick orders and team directions (TDIR) belong to: two leagues can stand on the same day.
+// Both caches are also dropped whenever a league is loaded (switching, import, restore).
+const lgKey = () => (G.uid || "") + ":" + (G.id || "");
+on("load", () => { PV = { key: "" }; TDIR = { key: "", m: null }; });
 // Teams from worst to best: "now" for the next draft (rating, then record as the season goes on), "later" for drafts
 // after that (rating only). Worked out once a day.
 function pickOrders() {
-	const key = G.season + "|" + G.day + "|" + G.phase + "|" + (G.faDay || 0) + "|" + G.teams.length; if (PV.key === key) return PV;
+	const key = lgKey() + "|" + G.season + "|" + G.day + "|" + G.phase + "|" + (G.faDay || 0) + "|" + G.teams.length; if (PV.key === key) return PV;
 	const R = allRatings(), w = G.phase === "regular" ? clamp(G.day / Math.max(1, (G.sched || []).length / 2), 0, 1) : G.phase === "playoffs" ? 1 : 0;
 	const order = (f) => G.teams.map((t) => [t.tid, f(t)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
 	PV = { key, now: order((t) => w * (pct(t) + (t.pf - t.pa) / 1e6) + (1 - w) * R[t.tid] / 100), later: order((t) => R[t.tid] / 100), avg: SLOTAVG(G.teams.length) };
@@ -1518,7 +1522,7 @@ function asset(p) { const [v, c] = assetParts(p); return v - c; }
    players average 25 or younger. Worked out once a week in the season and once a day in the offseason. */
 let TDIR = { key: "", m: null };
 function teamDirs() {
-	const key = G.season + "|" + G.phase + "|" + (G.phase === "regular" ? Math.floor(G.day / 7) : G.day) + "|" + (G.faDay || 0) + "|" + G.teams.length; if (TDIR.key === key && TDIR.m) return TDIR.m;
+	const key = lgKey() + "|" + G.season + "|" + G.phase + "|" + (G.phase === "regular" ? Math.floor(G.day / 7) : G.day) + "|" + (G.faDay || 0) + "|" + G.teams.length; if (TDIR.key === key && TDIR.m) return TDIR.m;
 	const R = allRatings(), w = G.phase === "regular" ? clamp(G.day / Math.max(1, (G.sched || []).length / 2), 0, 1) : G.phase === "playoffs" ? 1 : 0, N = G.teams.length, sc = (t) => w * pct(t) + (1 - w) * R[t.tid] / 100, m = {};
 	G.teams.slice().sort((a, b) => sc(b) - sc(a)).forEach((t, i) => {
 		const top = roster(t.tid).sort((a, b) => b.ovr - a.ovr).slice(0, 8), ag = top.reduce((s, p) => s + age(p) + (off() ? 1 : 0), 0) / (top.length || 1), q = N > 1 ? i / (N - 1) : .5;
@@ -1550,10 +1554,18 @@ function tradeSel(o) {
 const expiring = (p) => !!p && G.phase === "resign" && p.tid === G.userTid && p.ask != null && (G.resign || []).includes(p.id);
 // The payroll the trade rules count: in re-signing and free agency, next season's (contracts that just ended drop off).
 const tradePay = (tid) => (G.phase === "resign" || G.phase === "fa" ? committed(capYear(), tid) : payroll(tid));
-// Salary each way, payroll and roster after, and the most salary a side may take back (lim; Infinity with no cap).
+// The players a side counts toward the roster limit in a trade: like the payroll above, your players whose contracts
+// just ended (still asking, in the re-sign phase) are left out, since they leave unless you re-sign them.
+const tradeCount = (tid) => roster(tid).filter((p) => !expiring(p)).length;
+// The 15-player limit stops a deal only when it would leave a side over the limit with more players than it has now. A
+// swap of picks or a one-for-one never breaks it, even for a team over 15 after the draft: every roster is cut to 15
+// before the season starts (rosterProblem for yours, fillRosters for the computer's). AI-to-AI deals use it too.
+const rosterOver = (now, n) => n > RMAX && n > now;
+// Salary each way, payroll and roster after (n; now = before, up = your players left out because their contracts are
+// up), and the most salary a side may take back (lim; Infinity with no cap).
 const tradeSides = (S) => [[G.userTid, S.A, S.B], [S.tid, S.B, S.A]].map(([tid, out, inn]) => {
-	const o = out.reduce((s, p) => s + p.sal, 0), i = inn.reduce((s, p) => s + p.sal, 0), pay = tradePay(tid);
-	return { tid, me: tid === G.userTid, out: o, in: i, pay, after: pay - o + i, n: roster(tid).length - out.length + inn.length, lim: capFree() ? Infinity : Math.max(hardCap() ? o + .05 : o * 1.25 + .1, opt("cap") - pay + o) };
+	const o = out.reduce((s, p) => s + p.sal, 0), i = inn.reduce((s, p) => s + p.sal, 0), pay = tradePay(tid), now = tradeCount(tid);
+	return { tid, me: tid === G.userTid, out: o, in: i, pay, after: pay - o + i, now, up: roster(tid).length - now, n: now - out.filter((p) => !expiring(p)).length + inn.length, lim: capFree() ? Infinity : Math.max(hardCap() ? o + .05 : o * 1.25 + .1, opt("cap") - pay + o) };
 });
 // Judges a deal from the other team's side. Returns { ok, msg } plus the numbers behind it: get (what they value your
 // side at), give (what they value their side at), need (what it takes), ratio (get / need), why ("deadline" | "empty" | "contract" | "roster" | "cap" | "value"),
@@ -1567,7 +1579,7 @@ function tradeCheck(deal) {
 	Object.assign(r, { get, give, need, ratio: need > .05 ? get / need : get >= need ? 1 : 0 });
 	for (const x of sides) {
 		const who = x.me ? "You" : "They";
-		if (x.n > RMAX) return { ...r, why: "roster", rule: x, msg: `${who} would have ${x.n} players. The limit is ${RMAX}.` };
+		if (rosterOver(x.now, x.n)) return { ...r, why: "roster", rule: x, msg: `${who} would have ${x.n} players. The limit is ${RMAX}.` };
 		if (!capFree() && x.pay - x.out + x.in > opt("cap") && x.in > (hardCap() ? x.out + .05 : x.out * 1.25 + .1)) return { ...r, why: "cap", rule: x, msg: `${who} would be over the cap and taking back too much salary (${money(x.in)} for ${money(x.out)}).` };
 		const cs = x.me ? chalStop("trade", x.in - x.out, x.after) : ""; if (cs) return { ...r, why: "challenge", rule: x, msg: cs };
 	}
@@ -1578,22 +1590,35 @@ function doTrade(force) {
 	const S = tradeSel(), { A, B, PA, PB } = S, t = team(S.tid), la = [...A.map((p) => p.n), ...PA.map(pkLabel)], lb = [...B.map((p) => p.n), ...PB.map(pkLabel)];
 	A.forEach((p) => { p.tid = t.tid; }); B.forEach((p) => { p.tid = G.userTid; if (!G.auto) G.order.push(p.id); }); PA.forEach((k) => { k.t = t.tid; }); PB.forEach((k) => { k.t = G.userTid; }); syncDraft();
 	G.order = G.order.filter((id) => !UI.tradeA.includes(id));
-	news(`Trade: you send ${la.join(", ")} to the ${t.name} for ${lb.join(", ")}.`); emit("trade", { user: true, a: G.userTid, b: t.tid, toA: B.map((p) => p.id), toB: A.map((p) => p.id), picksToA: PB, picksToB: PA }); UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = []; fillRosters(false); save(); toast("Trade completed.");
+	news(`Trade: you send ${la.join(", ")} to the ${t.name} for ${lb.join(", ")}.`); emit("trade", { user: true, a: G.userTid, b: t.tid, toA: B.map((p) => p.id), toB: A.map((p) => p.id), picksToA: PB, picksToB: PA }); UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = [];
+	// In the season every computer roster stays at 13 to 15. In the offseason they are filled and cut when the season
+	// starts, so a trade on draft day or in the summer does not make every team over 15 release its newest players. A
+	// fantasy draft fills the rosters itself: a trade halfway through it must not add filler players to every team.
+	if (G.phase === "regular" || G.phase === "playoffs") fillRosters(false); save(); toast("Trade completed.");
 }
 function whatWould() {
 	if (!(UI.tradeB.length + UI.tradePB.length)) return toast("First pick what you want from them.");
 	const a0 = UI.tradeA.slice(), p0 = UI.tradePA.slice();
-	for (let n = 0; n < 4 && !tradeCheck().ok; n++) {
+	// Each round tries every piece alone, least missed first. When none does it, one piece is added and the search goes
+	// on: the most valuable that keeps the deal within the rules (short only on value), or else the one that comes
+	// closest on a rule only more from you can fix (your salary or roster still to match). Never one that breaks a rule
+	// on their side, such as a player sent to a team already at 15 for a pick: more from you never mends that.
+	// How far your side is from the rules: [rules still broken, salary over the limit, players over the limit].
+	let full = 0; const side = (r) => (r.rule ? r.rule.me : null), gap = (r) => { const x = r.sides[0], cap = Math.max(0, x.in - x.lim), ros = rosterOver(x.now, x.n) ? x.n - Math.max(RMAX, x.now) : 0; return [(cap > 1e-9) + (ros > 0) + (r.why === "challenge"), cap, ros]; };
+	for (let n = 0; n < 4; n++) {
+		if (tradeCheck().ok) break;
 		const c = [...roster(G.userTid).filter((p) => !UI.tradeA.includes(p.id) && !expiring(p)).map((p) => ({ v: asset(p), l: UI.tradeA, x: p.id })), ...tradablePicks(G.userTid).filter((k) => !UI.tradePA.includes(pkKey(k))).map((k) => ({ v: pickVal(k), l: UI.tradePA, x: pkKey(k) }))].filter((x) => x.v > .5).sort((a, b) => a.v - b.v);
 		if (!c.length) break; let done = false;
-		for (const x of c) { x.l.push(x.x); if (tradeCheck().ok) { done = true; break; } x.l.pop(); }
-		if (!done) { const x = c[c.length - 1]; x.l.push(x.x); }
+		for (const x of c) { x.l.push(x.x); const r = tradeCheck(); if (r.ok) { done = true; break; } x.l.pop(); x.rank = r.why === "value" ? 2 : side(r) === true && /^(cap|roster|challenge)$/.test(r.why) ? 1 : 0; x.gap = gap(r); if (!x.rank && r.why === "roster" && side(r) === false) full = r.rule.now; }
+		if (done) break;
+		const ok = c.filter((x) => x.rank === 2), near = c.filter((x) => x.rank === 1).sort((a, b) => b.gap[0] - a.gap[0] || b.gap[1] - a.gap[1] || b.gap[2] - a.gap[2] || a.v - b.v);
+		const x = ok.length ? ok[ok.length - 1] : near[near.length - 1]; if (!x) break; x.l.push(x.x);
 	}
 	if (tradeCheck().ok) {
 		const add = [...UI.tradeA.filter((id) => !a0.includes(id)).map((id) => { const p = byId(id); return p ? `${p.n} (${p.ovr})` : ""; }), ...UI.tradePA.filter((k) => !p0.includes(k)).map((k) => { const x = pkFind(k); return x ? "your " + pkLabel(x) : ""; })].filter(Boolean);
 		UI.tradeNote = { sig: tradeSig(), add }; return toast("Found an offer they would accept. Check what you are sending.");
 	}
-	UI.tradeA = a0; UI.tradePA = p0; toast("Nothing you have gets this done.");
+	UI.tradeA = a0; UI.tradePA = p0; toast(full ? `Nothing you have gets this done. They have ${full} players, so they can't take more players than they send you, and your picks are not enough.` : "Nothing you have gets this done.");
 }
 // One string for the deal on the screen, so notes and Claude replies about an older version of it are not shown.
 const tradeSig = () => [UI.tradeTid, UI.tradeA.slice().sort().join(","), UI.tradeB.slice().sort().join(","), UI.tradePA.slice().sort().join(","), UI.tradePB.slice().sort().join(",")].join("|");
@@ -1627,7 +1652,8 @@ function aiTradeOnce() {
 	let out = give.reduce((s, p) => s + p.sal, 0); const fill = pool.filter((p) => !give.includes(p)).sort((a, b) => asset(a) - asset(b));
 	const over = () => payroll(A.tid) - out + target.sal > opt("cap") && target.sal > out * 1.25 + .1;
 	while (over() && fill.length) { const f = fill.shift(); give.push(f); out += f.sal; }
-	if (over() || (payroll(B.tid) - target.sal + out > opt("cap") && out > target.sal * 1.25 + .1) || roster(B.tid).length - 1 + give.length > RMAX) return;
+	const nA = roster(A.tid).length, nB = roster(B.tid).length;
+	if (over() || (payroll(B.tid) - target.sal + out > opt("cap") && out > target.sal * 1.25 + .1) || rosterOver(nA, nA + 1 - give.length) || rosterOver(nB, nB - 1 + give.length)) return;
 	const label = [...give.map((p) => p.n), pick ? pkLabel(pick) : ""].filter(Boolean).join(", ");
 	target.tid = A.tid; give.forEach((p) => { p.tid = B.tid; }); if (pick) pick.t = B.tid; syncDraft();
 	news(`Trade: the ${A.name} get ${target.n} from the ${B.name} for ${label}.`); emit("trade", { user: false, a: A.tid, b: B.tid, toA: [target.id], toB: give.map((p) => p.id), picksToA: [], picksToB: pick ? [pick] : [] }); fillRosters(false); return true;
@@ -1751,7 +1777,7 @@ function ownerReview() {
 	const gl = o.goals && o.goals.s === G.season && o.goals.tid === G.userTid && Array.isArray(o.goals.list) ? o.goals.list : null, x = { t, f, code: h && h[0] === G.season ? h[3] || 0 : 0 }, res = gl ? ofSafe("owner goals", () => gl.map((g) => [g.k, goalLabel(g), !!(GOALS[g.k] && GOALS[g.k].met(x, g))]), null) : null;
 	const gd = res ? res.reduce((s, g) => s + (g[2] ? GOALW : -GOALW), 0) : 0; o.g = .6 * (o.g || 0) + gd;
 	if (row) { row.ut = t.tid; row.uab = t.ab; row.un = `${t.region} ${t.name}`; if (res) { row.goals = res; row.gd = Math.round(gd * 10) / 10; } }
-	if (res) { const ok = res.filter((g) => g[2]), no = res.filter((g) => !g[2]); news(`The owner's review of ${seasonName(G.season)}: ${ok.length} of ${res.length} goal${res.length === 1 ? "" : "s"} met${ok.length ? ` (${ok.map((g) => g[1].toLowerCase()).join("; ")})` : ""}${no.length ? `${ok.length ? ";" : ""} missed: ${no.map((g) => g[1].toLowerCase()).join("; ")}` : ""}. That moves the owner's mood ${gd > 0 ? "up" : gd < 0 ? "down" : "neither way"}${gd ? " " + Math.abs(Math.round(gd * 10) / 10) : ""}.`); }
+	if (res) { const ok = res.filter((g) => g[2]), no = res.filter((g) => !g[2]); news(`The owner's review of ${seasonName(G.season)}: ${ok.length} of ${res.length} goal${res.length === 1 ? "" : "s"} met${ok.length ? ` (${ok.map((g) => g[1].toLowerCase()).join("; ")})` : ""}${no.length ? `; missed: ${no.map((g) => g[1].toLowerCase()).join("; ")}` : ""}. That moves the owner's mood ${gd > 0 ? "up" : gd < 0 ? "down" : "neither way"}${gd ? " " + Math.abs(Math.round(gd * 10) / 10) : ""}.`); }
 	const tot = ownerTot(o) + (chalOn("thrift") ? o.m : 0), missNow = chalOn("now") && !x.code;
 	// The row keeps the mood the owner judged (money counted twice under Shoestring) and, when you are fired, why
 	// ("now": Win now and the team missed the playoffs; 1: the mood), for the fired sheet and your career.
@@ -1773,7 +1799,7 @@ function ofOwnerBody() {
 	const live = G.phase === "regular" || G.phase === "playoffs", gl = live && o.goals && o.goals.s === G.season && o.goals.tid === G.userTid ? o.goals.list : null, last = G.history.find((x) => x.goals && x.ut === G.userTid && x.s === (live ? G.season - 1 : G.season));
 	return `${slot("owner-top")}<section><h2 class="d">The owner <small>${o.yrs} season${o.yrs === 1 ? "" : "s"} together</small></h2><p><b class="${tot < -1.5 ? "bad" : tot > 1 ? "good" : ""}">${tot < -2.5 ? "Furious." : tot < -1.5 ? "Losing patience. Your job is at risk." : tot < 0 ? "Wants to see more." : tot < 1.5 ? "Satisfied." : "Thrilled."}</b> The owner judges you on four things, and recent seasons count most. Mood now: <b>${Math.abs(tot) < .05 ? "0" : (tot > 0 ? "+" : "−") + Math.abs(Math.round(tot * 10) / 10)}</b>; ${grace > 0 ? `after your ${ORD(grace)} season, ` : ""}below −2.5 you are fired.</p>${bar("Winning", o.w)}${bar("Playoffs", o.p)}${bar("Money", o.m)}${bar("Goals", o.g || 0)}
 	<h2 class="d" style="font-size:22px">Goals for ${seasonName(live ? G.season : G.season + 1)}</h2>${gl ? `<div class="list">${gl.map((g) => `<div><span>${esc(goalLabel(g))}${slot("goal-progress", g)}</span></div>`).join("")}</div><p class="note">Each goal met lifts the owner's mood by ${GOALW}; each one missed lowers it by ${GOALW}.</p>` : `<p class="note">The owner sets goals for your team when ${live ? "the next" : "the"} season starts.</p>`}
-	${last ? `<p class="note"><b>Last season (${seasonName(last.s)}):</b> ${last.goals.filter((g) => g[2]).length} of ${last.goals.length} goals met${last.gd ? `, mood ${last.gd > 0 ? "+" : "−"}${Math.abs(last.gd)}` : ""}. ${last.goals.map((g) => `${g[2] ? "✓" : "✗"} ${esc(g[1])}`).join(" · ")}</p>` : ""}</section>${slot("owner-bottom")}`;
+	${last ? `<p class="note"><b>Last season (${seasonName(last.s)}):</b> ${last.goals.filter((g) => g[2]).length} of ${last.goals.length} goal${last.goals.length === 1 ? "" : "s"} met${last.gd ? `, mood ${last.gd > 0 ? "+" : "−"}${Math.abs(last.gd)}` : ""}. ${last.goals.map((g) => `${g[2] ? "✓" : "✗"} ${esc(g[1])}`).join(" · ")}</p>` : ""}</section>${slot("owner-bottom")}`;
 }
 // How many seasons the owner waits before he can fire you.
 const ownerGrace = () => (chalOn("rebuild") ? 5 : 3);
@@ -2657,7 +2683,7 @@ function vLeague() {
 		const po = G.po, row = (x, live) => `<div class="${x.a === G.userTid || x.b === G.userTid ? "me" : ""}"><span>${x.wa >= x.wb ? "<b>" : ""}${tname(team(x.a))}${x.wa >= x.wb ? "</b>" : ""} &nbsp;${x.wa}–${x.wb}&nbsp; ${x.wb > x.wa ? "<b>" : ""}${tname(team(x.b))}${x.wb > x.wa ? "</b>" : ""}</span><span class="mute">${x.wa === (x.n || 4) || x.wb === (x.n || 4) ? "Final" : live ? ((x.n || 4) === 1 ? "One game" : "Best of " + (2 * (x.n || 4) - 1)) : ""}</span></div>`;
 		body = !po ? `<section><h2 class="d">Playoffs</h2><p class="mute">The top ${opt("pot")} teams in each conference qualify once the regular season ends.${opt("pot") === 8 && opt("playin") !== "off" ? (opt("playin") === "on" ? " Seeds seven to ten play in first." : " From 2020-21 on, seeds seven to ten play in first.") : ""} You can change the format in Office, under League settings.</p></section>` : [4, 3, 2, 1].map((r) => { const done = (po.done || []).filter((x) => x.r === r), live = G.phase === "playoffs" && po.round === r ? po.series : []; return done.length + live.length ? `<section><h2 class="d">${ROUND[r]}</h2><div class="list">${(live.length ? live : done).map((x) => row(x, live.length)).join("")}</div></section>` : ""; }).join("") || '<section><h2 class="d">Playoffs</h2><p class="mute">The champion for this season is in the History tab.</p></section>';
 	}
-	else body = `<section><h2 class="d">Season by season</h2>${G.history.length ? `<div class="scroll"><table><tr><th>Season</th><th>Champion</th><th>You</th><th>MVP</th></tr>${G.history.map((h) => `<tr data-a="hist" data-s="${h.s}"><td>${seasonName(h.s)} ›</td><td>${esc(h.champ)}</td><td>${esc(h.rec)} · ${esc(h.res)}</td><td>${esc(h.mvp)}</td></tr>`).join("")}</table></div>` : '<p class="mute">Finish a season and it shows up here.</p>'}</section>${G.hof && G.hof.length ? `<section><h2 class="d">Hall of Fame</h2><div class="list">${G.hof.slice(0, 40).map((x) => `<div><span><b>${esc(x.n)}</b> <span class="sub">retired ${x.y} · ${x.gp} games</span></span><span class="mute">${x.pts.toLocaleString()} pts${x.mvp ? " · " + x.mvp + "× MVP" : ""}</span></div>`).join("")}</div></section>` : ""}${vRecords()}`;
+	else body = `<section><h2 class="d">Season by season</h2>${G.history.length ? `<div class="scroll"><table><tr><th>Season</th><th>Champion</th><th>You</th><th>MVP</th></tr>${G.history.map((h) => `<tr data-a="hist" data-s="${h.s}"><td>${seasonName(h.s)} ›</td><td>${esc(h.champ)}</td><td>${h.uab ? `<b>${esc(h.uab)}</b> · ` : ""}${esc(h.rec)} · ${esc(h.res)}</td><td>${esc(h.mvp)}</td></tr>`).join("")}</table></div>` : '<p class="mute">Finish a season and it shows up here.</p>'}</section>${G.hof && G.hof.length ? `<section><h2 class="d">Hall of Fame</h2><div class="list">${G.hof.slice(0, 40).map((x) => `<div><span><b>${esc(x.n)}</b> <span class="sub">retired ${x.y} · ${x.gp} games</span></span><span class="mute">${x.pts.toLocaleString()} pts${x.mvp ? " · " + x.mvp + "× MVP" : ""}</span></div>`).join("")}</div></section>` : ""}${vRecords()}`;
 	return `<div class="chips">${tabs.map(([k, l]) => `<button class="chip" aria-pressed="${UI.league === k}" data-a="league" data-k="${k}">${l}</button>`).join("")}</div>${UI.league === "playoffs" && G.po && G.po.pin ? pinTab() : body}${slot("league-bottom", UI.league)}`;
 }
 function vRecords() {

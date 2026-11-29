@@ -373,8 +373,9 @@ Two test assumptions from before the engine merged, each seen in repeat runs:
 - Left as built. The reviewer found no rule being skipped (super teams come from a team's own picks and young players
   who became stars) and a tighter margin ceiling did no better within the noise; none of the integration changes touch
   ratings, development or the sim, and there is no cheap fix that would not move the rest of the calibration.
-- Since verify fixes engine-7/8 (computer teams always keep their stars rated 85+ when they fit): 41 of 600 seasons
-  (6.8%; 5.0% by hand, 8.7% on auto-play), best record 75 once; see NOTES-pending/verify-engine.md.
+- Since verify fixes engine-7/8/9 (computer teams always keep their stars rated 85+ when they fit; real-age invented
+  classes): 53 of 599 seasons (8.8%; 9.0% by hand, 8.7% on auto-play; 8.0% from 2028 on, was 12.5%), best record 75
+  once; see NOTES-pending/verify-engine.md.
 
 ### Full regressions (second integrator): four flakes found and fixed
 
@@ -427,6 +428,6 @@ playoffs, after the Finals, the draft, re-signing, free agency and a new season'
 Left for others or later:
 - A team with every rating raised to 97 still lost a playoff series now and then (home-cards plays a new league until
   it wins, at most five times); like the play-in note above, a calibration question for the engine owner.
-- 70+ win teams: 9.3% of seasons against about 5% in real life (item 18), left as built (6.8% since verify fixes engine-7/8).
+- 70+ win teams: 9.3% of seasons against about 5% in real life (item 18), left as built (about 8.8% since verify fixes engine-7/8/9).
 - A future Home card should use `addHomeCard` (foundation.md), not `home-top`, unless it needs acting on now.
 

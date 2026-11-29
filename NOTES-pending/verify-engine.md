@@ -126,6 +126,19 @@ with the fix stashed) and passes after. New tests are appended to LIST in `tests
   life; auto-play stays a little high (8.7%). What is left is homegrown: draft picks who became stars on rookie
   deals, kept by their teams, as with the real 2016 Warriors or 2025 Thunder. With the engine-9 fix on top (400
   seasons): 7.5%, best 75 once, within the noise of 6.8%.
+- Re-check (second pair of eyes, final code, the verifier's own `long.mjs` with only the owner's firing cleared, 8 more
+  runs = 199 seasons): 70+ win teams in 22 (11.1%; 11 of 99 auto, 11 of 100 by hand), best 74. Pooled with the 400
+  final-code seasons above: 53 of 599 = 8.8% (by hand 27 of 300 = 9.0%, auto 26 of 299 = 8.7%), best 75 once. Seasons
+  2028 on (no real rosters left to shape it): 40 of 503 = 8.0%, against 21 of 168 = 12.5% before the fix with the same
+  harness; 2024-2027 swing with the real rosters (OKC 2026 won 70+ in 3 of 8 runs). So engine-7 is improved, not
+  closed: about 8-9% against about 5% in real life, and the 5.0% by-hand figure above (before engine-9, 300 seasons)
+  did not hold up. The cheap-star feeder is gone (below); what is left is talent concentration on homegrown teams (the
+  32 teams of 70+ in the fixer's final runs had a 95.6 and a 91.3 on average as their best two; league-wide the top three
+  are 98, 97 and 96, as in real seasons).
+  Not tuned further here: telling 9% from 5% takes about 600 seasons a setting, and the levers left (the margin
+  ceiling, the rank pull) move the rest of the calibration.
+- Re-check of engine-8 in the same 199 seasons: computer teams signed 43 free agents rated 90+ (4 for $8M or less) and
+  92 rated 85-89 (2 for $8M or less); before the fix the verifier saw 88 of 190 and 124 of 368.
 - Test: `tests/fix-engine-resign.mjs`: with the walk-away roll forced to be lost, a 90 and an 85 who fit are kept, a 78
   walks and a 92 turning 37 walks; with it won, an 86 owed $91M + $17M (over `AIMAX`, inside the allowance) is kept and
   a 90 over the allowance and an 80 over `AIMAX` walk; then two offseasons by hand (2024) and two auto seasons (2016):
@@ -161,6 +174,10 @@ with the fix stashed) and passes after. New tests are appended to LIST in `tests
   a year, potential within 1.5 for the first round, none under 19, the potential cap held for 24+), and a 2024 league
   auto-played to 2031 has at most 80 players under 23 from 2029 (now 50-64; old code 88, 116, 121, and every class
   check fails). Screenshot looked at: `classes-draft-2031.png` (the 2031 draft list, ages 20-23, 390 px).
+- Re-check: one more 45-season auto run from 2024 (2040-2069): mean age 27.6-28.0, 35+ rostered 33-45, rated 65+ 20-35,
+  under 23 45-62, top-30 age 26.8-29.1, every season inside the real ranges; a 1990 start auto-played to 2035 (real
+  classes to 2026, invented after) stays there too (mean age 27.6-28.3, under 23 40-59), no page errors. The new test
+  fails on the old code (every class check, and 88+ under 23 from 2029).
 
 ## engine-10 (R6): the top of the league at or above the real range
 
@@ -172,3 +189,31 @@ with the fix stashed) and passes after. New tests are appended to LIST in `tests
   seasons), 30th 86.4, 100th 79.1, all closer to real; 90+ and the 30th best are now within a point of the real range.
   The 100th-best excess sits at ranks 80+, where the pull is .5; main had it too (80.6). Left there; recorded in
   NOTES-pending/engine.md (R6).
+- Re-check (8 runs, season starts from the fourth season): 90+ 15.3-15.6, 30th best 86.2-86.6, 100th best 79.0-79.1.
+  The best three players average 98.0 / 96.8 / 95.9, as in real seasons (98 / 96 / 95.6). Note on the `AGE.top` .9
+  trial: its 9.0% of 70-win seasons is no worse than the final code's pooled 8.8% (engine-7 above), so the reason given
+  for dropping it is noise; the 77-win season it produced is the only real argument against it. Still open as a nit:
+  90+ and the 30th best sit at the top of the real range, the 100th best a point above it.
+
+## Re-check (second pair of eyes, after the fixer's report)
+
+- Every new test (`fix-engine-autofill`, `-awards`, `-capbox`, `-classes`, `-playin`, `-potcap`, `-resign`, `-retire`,
+  `-settings`) run against the code before the fixes (`0f78ea1`, served on its own): all nine fail, each on its own
+  finding. No existing test was changed.
+- The verifiers' own repros against the fixed game: `p4c` with 4 and with 2 teams per conference (the playoffs reach the
+  draft, 16 seeds, no errors), `p4d` (next season starts), `p1` (news "His $1M a year comes off your books.", row
+  `["Maxi Kleber",1,2027]`), `r3b` ("You have $3M of cap room, less than his price, but…" with the header's $3M room),
+  `knecht` (Knecht 51/63 in 2025-26). The probe still counts 18 players "over" because it sums growth from next
+  season's age; `develop()` grows a player at the age he had in the season just played (`age(p)` before
+  `G.season++`), so `potCap(p, season - 1)` is right and the probe is a year short (see engine-4's timing note).
+- Saves made on main (before the branch: regular season, playoffs, draft, re-sign, free agency; 2024 and 2026) load
+  here, get the potential cap once, and play through a season by hand and one on auto-play with no page errors.
+- New leagues in 1990 (45 seasons on auto-play, real then invented classes) and 2024/2026, full seasons and offseasons
+  by hand and on auto-play: no errors.
+- Screens at 390x844, light and dark, looked at: the settings sheet in a 29-team league (games hint, playoff hints;
+  no tap target under 44 px, no sideways scroll), the contract box under the cap, the draft screen's retiree line.
+- Merge check: `git merge-tree` of `fix/engine` with today's `claude/all-ideas-tfnb1v` conflicts only in
+  `tests/run-all.mjs` LIST (every fixer appends there). In the merged `newGame`, the potential-cap line sits before
+  `addClass()`, `loaded()` and `startFantasy()`, so a fantasy draft's players are capped too.
+- Full regression (`JOBS=2 RETRY=1`): 106 of 106; `t27` and `t28` (both unchanged legacy tests, running side by side)
+  crashed once together in Node and passed on retry, then 3 of 3 alone each. `ONLY=mig,t26,t27`: 3 of 3.

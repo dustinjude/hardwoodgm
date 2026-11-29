@@ -129,7 +129,8 @@ Steady state (verify finding engine-10; season starts 2028-2049, 25-season runs 
 players 90+, 14.6 on average, 30th best 85-86, 100th 77-78): with the old invented classes 16.2 at 90+ (14-18, 17 or
 more in a third of seasons), 30th 86.8, 100th 79.8; since verify fix engine-9 (real-age classes) 15.5 (14-17, 17 in 3%
 of seasons), 30th 86.4, 100th 79.1. `AGE.top` .9 was tried (90+ 15.1, 30th 86.0, 100th 79.7) and not kept: 70-win
-teams came out at 9.0% of 400 seasons (6.8% without) with a 77-win season. The 100th-best excess sits at ranks 80+,
+teams came out at 9.0% of 400 seasons with a 77-win season (the final code's pooled rate is 8.8% of 599 seasons, so
+the 77 wins, not the rate, is the argument against it). The 100th-best excess sits at ranks 80+,
 where the pull is .5; it was on main too (80.6).
 
 ## Measurements (old = main before these changes, new = this branch)

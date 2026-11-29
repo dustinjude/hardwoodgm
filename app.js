@@ -3026,7 +3026,8 @@ function navGo(id) {
 	UI.navTo = null;
 	if (sheet) UI.sheet = sheet;
 	else {
-		UI.sheet = null; UI.tab = t.tab || r.area; UI.viewTid = null; UI.keepScroll = false;
+		const tab = [t.tab, r.area].find((a) => NAV_AREAS.some((x) => x[0] === a)) || "home"; // never a tab that does not exist
+		UI.sheet = null; UI.tab = tab; UI.viewTid = null; UI.keepScroll = false;
 		if (t.league) UI.league = t.league; if (t.moves) UI.moves = t.moves; if (t.more) UI.more = t.more;
 		if (t.ui) Object.assign(UI, t.ui);
 		if (t.hc) UI.hc = t.hc;
@@ -3034,18 +3035,26 @@ function navGo(id) {
 	}
 	if (r.go) { try { r.go(); } catch (e) { featureFailed("menu row " + r.id, e); } }
 }
-// Search: every word typed must be found (accents and capitals do not matter).
-const navNorm = (s) => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+// Search: every word typed must be found. Accents and capitals do not matter, and neither do apostrophes and full
+// stops, typed or left out, straight or curly ("o'neal", "o’neal" and "oneal" all find O'Neal; "whos selling" finds
+// Who's selling?; "jr" finds J.R.).
+const navNorm = (s) => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const navKey = (s) => navNorm(s).replace(/['’‘ʼ`.]/g, "");
+// The words of a name a search word may start: split at spaces and hyphens, and also at an apostrophe or a full stop
+// inside a word ("neal" finds O'Neal, "alexander" finds Gilgeous-Alexander, "aaron" finds De'Aaron), and a hyphenated
+// name also as one word ("caldwellpope").
+const navParts = (name) => navNorm(name).split(/\s+/).flatMap((W) => [navKey(W).replace(/-/g, ""), ...W.split(/-+/).flatMap((w) => [navKey(w), ...w.split(/['’‘ʼ`.]+/)])]).filter(Boolean);
 function navSearch(q, rows) {
-	const ws = navNorm(q).split(/\s+/).filter(Boolean), has = (hay) => ws.every((w) => hay.includes(w)), an = (a) => (NAV_AREAS.find((x) => x[0] === a) || ["", ""])[1];
-	const first = ws[0] || "", rank = (name) => { const n = navNorm(name); return n.startsWith(navNorm(q).trim()) ? 0 : n.split(/[\s-]+/).some((w) => w.startsWith(first)) ? 1 : 2; };
+	const ws = navKey(q).split(/\s+/).filter(Boolean), has = (hay) => ws.every((w) => hay.includes(w)), an = (a) => (NAV_AREAS.find((x) => x[0] === a) || ["", ""])[1];
+	const nws = navKey(q).split(/[\s\-]+/).filter(Boolean), hy = (s) => { const k = navKey(s); return k.includes("-") ? `${k} ${k.replace(/-/g, "")} ${k.replace(/-/g, " ")}` : k; }; // "autoplay" and "auto play" find Auto-play
+	const first = nws[0] || "", rank = (name) => (navKey(name).replace(/[\s\-]+/g, " ").startsWith(nws.join(" ")) ? 0 : navParts(name).some((w) => w.startsWith(first)) ? 1 : 2);
 	// Pages whose own name has a word starting with what was typed come first; ones that only mention it (in their line
 	// or their other words) come after the teams and players.
-	const all = rows.filter((x) => has(navNorm(`${x.label} ${x.hint} ${x.r.words || ""} ${an(x.r.area)}`))), named = (x) => navNorm(x.label).split(/[^a-z0-9]+/).some((w) => w.startsWith(first)) && ws.every((w) => navNorm(x.label).includes(w));
+	const all = ws.length ? rows.filter((x) => has(hy(`${x.label} ${x.hint} ${x.r.words || ""} ${an(x.r.area)}`))) : [], w0 = (ws[0] || "").split("-").find(Boolean) || ws[0], named = (x) => { const l = hy(x.label); return l.split(/[^a-z0-9]+/).some((w) => w.startsWith(w0)) && ws.every((w) => l.includes(w)); };
 	const pages = all.filter(named), more = all.filter((x) => !named(x));
-	const long = navNorm(q).replace(/\s/g, "").length >= 2;
+	const long = nws.join("").length >= 2;
 	// A player or a team is found by the start of any word of its name ("la" finds the Lakers and LaMelo, not Atlanta).
-	const starts = (name) => { const parts = navNorm(name).split(/[\s\-'’.]+/).filter(Boolean); return ws.every((w) => parts.some((p) => p.startsWith(w))); };
+	const starts = (name) => { const parts = navParts(name); return nws.every((w) => parts.some((p) => p.startsWith(w))); };
 	const ps = long ? G.players.filter((p) => p.tid >= -2 && starts(p.n)).sort((a, b) => rank(a.n) - rank(b.n) || b.ovr - a.ovr) : [];
 	const ts = long ? G.teams.filter((t) => starts(`${t.region} ${t.name} ${t.ab}`)) : [];
 	return { pages, more, players: ps.slice(0, 12), np: ps.length, teams: ts.slice(0, 8), short: !long };
@@ -3083,16 +3092,28 @@ const menuShut = () => { const s = UI.sheet; return !G || !!G.fired || !!(s && (
 ACTS.menu = () => { if (menuShut()) return false; UI.navQ = ""; UI.sheet = { k: "menu" }; };
 ACTS.nav = (d) => { navGo(d.k); };
 ACTS.navteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; };
-ACTS.navclear = () => { UI.navQ = ""; const i = $("#navq"), l = $("#navlist"); if (i) { i.value = ""; i.focus(); } if (l) l.innerHTML = navList(); return false; };
+// What was typed changed: the list under the box is drawn again and starts at its top (the menu may have been scrolled far down).
+function navListDraw() { const l = $("#navlist"), sh = l && l.closest(".sheet"); if (!l) return; l.innerHTML = navList(); if (sh) sh.scrollTop = 0; }
+ACTS.navclear = () => { UI.navQ = ""; const i = $("#navq"); if (i) { i.value = ""; i.focus(); } navListDraw(); return false; };
 ACTS.more = (d) => { if (UI.more !== d.k) UI.keepScroll = false; UI.more = d.k; };
 // Typing in the search box redraws the list under it only, so the box keeps the keyboard.
 document.addEventListener("input", (e) => {
 	const i = e.target; if (!i || i.id !== "navq" || !G) return;
 	UI.navQ = String(i.value || "").slice(0, 40);
-	const l = $("#navlist"); if (l) l.innerHTML = navList();
+	navListDraw();
 });
 // The keyboard's Search key puts the keyboard away so the whole list shows.
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.id === "navq") e.target.blur(); });
+// A double tap in the menu: the first tap has already changed the screen, so the second would land on whatever is now
+// under the finger (a button of the pop-up or page the row opened, or Play under the menu's Close). Taps are ignored
+// for a moment after a tap on a row, Back or Close of the menu. Only real taps: a click made by code is not held back.
+let NAVQUIET = 0; const NAV_QUIET_MS = 400;
+document.addEventListener("click", (e) => {
+	if (!e.isTrusted) return;
+	if (Date.now() < NAVQUIET) { e.stopPropagation(); e.preventDefault(); return; }
+	const t = e.target;
+	if (G && UI.sheet && UI.sheet.k === "menu" && t && t.closest && t.closest(".sheet [data-a]") && !t.closest(".nav-top")) NAVQUIET = Date.now() + NAV_QUIET_MS;
+}, true);
 // A jump stops landing again as soon as the player touches the screen.
 for (const ev of ["touchstart", "pointerdown", "wheel", "click"]) document.addEventListener(ev, () => { UI.navTo = null; }, { capture: true, passive: true });
 
@@ -3112,7 +3133,8 @@ function swipeRows() {
 		el.scrollLeft = Math.max(0, x);
 		const mark = () => { el.classList.toggle("more-l", el.scrollLeft > 4); el.classList.toggle("more-r", el.scrollLeft + el.clientWidth < el.scrollWidth - 4); };
 		SWX[key] = { x: el.scrollLeft, on: onK }; mark();
-		el.addEventListener("scroll", () => { SWX[key] = { x: el.scrollLeft, on: onK }; mark(); }, { passive: true });
+		// A row that has already been replaced by a newer drawing reports 0: its late scroll event must not be remembered.
+		el.addEventListener("scroll", () => { if (!el.isConnected) return; SWX[key] = { x: el.scrollLeft, on: onK }; mark(); }, { passive: true });
 	});
 }
 // The top bar's height, for what sticks under it (the page chips).

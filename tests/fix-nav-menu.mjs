@@ -196,6 +196,35 @@ check(tm.found && tm.heads.includes("TEAMS"), `search finds a team ("${who.team.
 await type("lan");
 const ws = await ev(() => { const strip = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), ok = (n) => strip(n).split(/[\s\-'’.]+/).some((w) => w.startsWith("lan")); const names = [...document.querySelectorAll('.sheet .nav-r[data-a="player"] b, .sheet .nav-r[data-a="navteam"] b')].map((b) => b.innerText); return { n: names.length, mid: names.filter((n) => !ok(n)), league: window.HG.G.teams.filter((t) => /lan/i.test(t.region + " " + t.name)).length }; });
 check(ws.n >= 1 && !ws.mid.length && ws.league >= 2, 'typing "lan" lists only names with a word that starts that way (not Atlanta, Cleveland or Portland)', JSON.stringify(ws));
+// Names with an apostrophe, a hyphen or full stops are found as written, with the phone's curly apostrophe, with the
+// marks left out, and by the part after the mark (D'Angelo Russell, Kentavious Caldwell-Pope, J.R. Smith).
+const marks = await ev(() => {
+	const H = window.HG, G = H.G, rows = H.navRows(), out = { n: 0, kinds: {}, miss: [] };
+	const found = (q, p) => { const r = H.navSearch(q, rows); return r.players.some((x) => x.id === p.id) || r.np > r.players.length; };
+	for (const [kind, re] of [["apostrophe", /'/], ["hyphen", /-/], ["full stop", /\./]]) {
+		const ps = G.players.filter((p) => p.tid >= -2 && re.test(p.n)).sort((a, b) => b.ovr - a.ovr).slice(0, 6); out.kinds[kind] = ps.length;
+		for (const p of ps) {
+			const word = p.n.split(" ").find((w) => re.test(w)), tries = [p.n, p.n.toLowerCase(), p.n.replace(/'/g, "\u2019"), p.n.replace(/['.]/g, ""), word, word.replace(/['.\-]/g, ""), p.n.replace(/-/g, " ")];
+			if (kind !== "full stop") tries.push(word.split(/['\-]/).filter((x) => x.length > 1).pop());
+			for (const q of tries) { out.n++; if (!found(q, p)) out.miss.push(`${p.n} <- ${q}`); }
+		}
+	}
+	return out;
+});
+check(marks.kinds.apostrophe >= 1 && marks.kinds.hyphen >= 1 && marks.kinds["full stop"] >= 1 && !marks.miss.length, `names with an apostrophe, a hyphen or full stops are found however they are typed (${marks.n} searches)`, JSON.stringify(marks.miss.slice(0, 6)) + " " + JSON.stringify(marks.kinds));
+const apo = await ev(() => { const p = window.HG.G.players.filter((p) => p.tid >= 0 && /'/.test(p.n)).sort((a, b) => b.ovr - a.ovr)[0]; return { id: p.id, n: p.n, q: p.n.split(" ").find((w) => /'/.test(w)).toLowerCase().replace(/'/g, "\u2019") }; });
+await type(apo.q);
+check(await ev((id) => !!document.querySelector(`.sheet .nav-r[data-a="player"][data-id="${id}"]`), apo.id), `typed in the box with the phone's curly apostrophe, "${apo.q}" finds ${apo.n}`);
+const marked = await ev(() => { const H = window.HG, rows = H.navRows(), top = (q) => { const r = H.navSearch(q, rows); return (r.pages[0] || { r: {} }).r.id || ""; }; return { whos: top("whos selling"), curly: top("who\u2019s selling"), auto1: top("autoplay"), auto2: top("auto play"), auto3: top("auto-play"), star: top("allstar"), only: H.navSearch("'", rows) }; });
+check(marked.whos === "sellers" && marked.curly === "sellers" && marked.auto1 === "auto" && marked.auto2 === "auto" && marked.auto3 === "auto" && marked.star === "allstars" && !marked.only.pages.length && !marked.only.more.length && !marked.only.players.length, "pages are found with or without their apostrophe or hyphen (whos selling, autoplay, allstar); a lone apostrophe finds nothing", JSON.stringify({ ...marked, only: [marked.only.pages.length, marked.only.more.length, marked.only.players.length] }));
+// The menu scrolled far down, then something typed: what is found starts at the top of the list, not at its end.
+await ev(() => { const i = document.querySelector("#navq"); if (i.value) document.querySelector('[data-a="navclear"]').click(); document.querySelector(".sheet").scrollTop = 1400; });
+const deepY = await ev(() => Math.round(document.querySelector(".sheet").scrollTop));
+await page.type("#navq", "tra"); await sleep(60);
+const topped = await ev(() => { const sh = document.querySelector(".sheet"), h = document.querySelector("#navlist .nav-h"), r = document.querySelector("#navlist .nav-r"), bar = document.querySelector(".nav-top").getBoundingClientRect(); return { y: Math.round(sh.scrollTop), head: h ? Math.round(h.getBoundingClientRect().top - bar.bottom) : -99, first: r ? r.innerText.replace(/\s+/g, " ").slice(0, 30) : "" }; });
+check(deepY >= 1000 && topped.y === 0 && topped.head >= 0 && topped.head < 40 && /trade/i.test(topped.first), "typing after scrolling the menu far down shows what was found from its top", JSON.stringify({ deepY, ...topped }));
+await ev(() => { document.querySelector(".sheet").scrollTop = 300; document.querySelector('[data-a="navclear"]').click(); });
+check((await ev(() => Math.round(document.querySelector(".sheet").scrollTop))) === 0, "Clear starts the full list at its top too");
 await type(who.team.q);
 await click(`.sheet .nav-r[data-a="navteam"][data-tid="${who.team.tid}"]`);
 const tv = await ev(() => ({ tab: window.HG.UI.tab, view: window.HG.UI.viewTid, sheet: !!document.querySelector(".sheet"), h2: document.querySelector("main h2").innerText, bar: document.querySelector('.tabs button[aria-current="true"]').dataset.k }));
@@ -227,6 +256,33 @@ await click('.top [data-a="menu"]'); await click(".veil");
 check(!(await ev(() => !!document.querySelector(".sheet"))) && (await ev(() => Math.round(window.scrollY))) === y0, "tapping outside the menu closes it the same way");
 await click('.top [data-a="menu"]'); await page.keyboard.press("Escape"); await settle(page);
 check(!(await ev(() => !!document.querySelector(".sheet"))), "Escape closes the menu");
+// A double tap (two real taps on the same spot) must not fall through: the first tap changes the screen, and the second
+// would land on whatever is now under the finger. On "Play games" that was a button of the Play pop-up (a game played);
+// on the menu's Close it was the Play button behind it.
+const tapAt = async (sel, times = 2, gap = 70) => { const pt = await ev((sel) => { const e = document.querySelector(sel); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; }, sel); if (!pt) return false; for (let i = 0; i < times; i++) { await page.touchscreen.tap(pt[0], pt[1]); if (i < times - 1) await sleep(gap); } await settle(page); return pt; };
+const lg = () => ev(() => { const g = window.HG.G; return JSON.stringify([g.day, g.phase, g.teams.map((t) => [t.w, t.l]), g.players.length, g.log.length, g.news.length]); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "home"; H.render(); window.scrollTo(0, 0); }); await sleep(450);
+const lg0 = await lg();
+await tapAt(".top .menu", 1); await sleep(450);
+check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "menu", "a real tap on the Menu button opens the menu");
+const under = await tapAt('.sheet button[data-a="nav"][data-k="play"]', 3);
+const dbl = await ev(() => ({ k: window.HG.UI.sheet && window.HG.UI.sheet.k, tab: window.HG.UI.tab, back: !!document.querySelector('.shbar [data-a="shback"]') }));
+check(!!under && dbl.k === "play" && dbl.tab === "home" && dbl.back && (await lg()) === lg0, "a triple tap on the row Play games opens the Play pop-up and plays nothing", JSON.stringify(dbl) + (await lg() === lg0 ? "" : " LEAGUE CHANGED"));
+await sleep(450);
+for (const id of ["standings", "roster", "auto", "fa"]) {
+	await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "home"; H.render(); window.scrollTo(0, 0); }); await sleep(450);
+	await tapAt(".top .menu", 1); await sleep(450);
+	await tapAt(`.sheet button[data-a="nav"][data-k="${id}"]`, 2);
+	const r = await ev((id) => { const H = window.HG, row = H.NAV.find((x) => x.id === id), U = H.UI; return { tab: U.tab, want: (row.to && row.to.tab) || row.area, sheet: U.sheet ? U.sheet.k : "", view: U.viewTid, auto: !!U.autoN }; }, id);
+	check(r.tab === r.want && !r.sheet && r.view == null && !r.auto && (await lg()) === lg0, `a double tap on the row ${id} lands on its page and nothing else happens`, JSON.stringify(r));
+}
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "home"; H.render(); window.scrollTo(0, 0); }); await sleep(450);
+await tapAt(".top .menu", 1); await sleep(450);
+await tapAt('.shbar [data-a="close"]', 2);
+check((await ev(() => window.HG.UI.sheet)) === null, "a double tap on the menu's Close closes it and does not open Play behind it", JSON.stringify(await ev(() => window.HG.UI.sheet)));
+await sleep(450); await tapAt(".top .play", 1);
+check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "play", "a moment later taps work as always (Play opens)");
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.render(); }); await sleep(450);
 // From a pop-up: the Menu button in its bar replaces it; Back returns to it at the same place.
 await click('[data-a="tab"][data-k="roster"]'); await click('main tr[data-a="player"]'); await ev(() => { document.querySelector(".sheet").scrollTop = 350; });
 const pid = await ev(() => window.HG.UI.sheet.id);
@@ -254,6 +310,7 @@ await ev(() => { const H = window.HG;
 	H.addNav({ id: "navtest-label", area: "league", ord: 1, label: () => { throw new Error("navtest label"); } });
 	H.addNav({ id: "navtest-go", area: "moves", ord: 1, label: "Broken go", to: { moves: "trade" }, go: () => { throw new Error("navtest go"); } });
 	H.addNav({ id: "navtest-sheet", area: "more", ord: 1, label: "Broken sheet", to: { sheet: () => { throw new Error("navtest sheet"); } } });
+	H.addNav({ id: "navtest-tab", area: "league", ord: 1, label: "Wrong tab", to: { tab: "nowhere", league: "teams" } });
 	H.UI.sheet = null; H.UI.tab = "home"; H.render(); });
 const logged = []; page.on("console", (m) => { if (m.type() === "error" && /menu row navtest-/.test(m.text())) logged.push(m.text().slice(0, 80)); });
 await click('.top [data-a="menu"]');
@@ -264,6 +321,9 @@ check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "menu", "
 await click('.sheet [data-k="navtest-go"]');
 const after = await ev(() => ({ tab: window.HG.UI.tab, moves: window.HG.UI.moves, sheet: !!document.querySelector(".sheet"), main: document.querySelector("main").innerText.length }));
 check(after.tab === "moves" && after.moves === "trade" && !after.sheet && after.main > 200, "a row whose extra step throws still goes to its page", JSON.stringify(after));
+await click('.top [data-a="menu"]'); await click('.sheet [data-k="navtest-tab"]');
+const wrong = await ev(() => ({ tab: window.HG.UI.tab, league: window.HG.UI.league, bar: (document.querySelector('.tabs button[aria-current="true"]') || { dataset: {} }).dataset.k || "", chip: (document.querySelector('main > .subnav .chip[aria-pressed="true"]') || { dataset: {} }).dataset.k || "" }));
+check(wrong.tab === "league" && wrong.bar === "league" && wrong.chip === "teams", "a row that names a tab that does not exist goes to its own area, with the bottom bar marked", JSON.stringify(wrong));
 await sleep(100);
 check(logged.length >= 4, "each failure is logged for the console", `${logged.length} lines`);
 await ev(() => { const H = window.HG; for (let i = H.NAV.length - 1; i >= 0; i--) if (/^navtest-/.test(H.NAV[i].id)) H.NAV.splice(i, 1); });

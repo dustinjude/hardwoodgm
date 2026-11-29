@@ -77,6 +77,15 @@ for (const [tab, a, lastK] of [["league", "league", "history"], ["more", "more",
 	const kept = await ev(async () => { const s = document.querySelector("main > .subnav .subnav-s"); s.scrollLeft = 30; await new Promise((r) => setTimeout(r, 80)); window.HG.UI.keepScroll = true; window.HG.render(); const s2 = document.querySelector("main > .subnav .subnav-s"); return { x: Math.round(s2.scrollLeft), l: s2.classList.contains("more-l"), r: s2.classList.contains("more-r") }; });
 	check(kept.x === 30 && kept.l && kept.r, `${tab}: swiped by hand, it stays put when the screen is drawn again, both edges fading`, JSON.stringify(kept));
 }
+// Two drawings inside one frame (a page with the chip row, then a tab without it): the first row's scroll event arrives
+// after it has left the screen and reads 0. It must not be remembered, or the chosen chip is out of view next time.
+for (const [tab, key, k] of [["league", "league", "history"], ["more", "more", "about"]]) {
+	await ev((tab, key, k) => { const H = window.HG, U = H.UI; U.sheet = null; U.tab = tab; U[key] = "x"; H.render(); U[key] = k; H.render(); U.tab = "home"; H.render(); }, tab, key, k);
+	await sleep(200);
+	await click(`[data-a="tab"][data-k="${tab}"]`);
+	const r2 = await rowInfo();
+	check(r2.on === k && r2.onIn && r2.x > 40, `${tab}: drawn and left again within one frame, the chosen chip (${k}) is still in view on the way back`, JSON.stringify({ on: r2.on, in: r2.onIn, x: r2.x }));
+}
 // Sticky under the top bar on a long page, and it follows the top bar when that grows (the Not saved line).
 await click('[data-a="tab"][data-k="league"]'); await click('main > .subnav .chip[data-k="standings"]');
 await ev(() => window.scrollTo(0, 700)); await sleep(80);

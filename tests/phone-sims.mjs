@@ -166,6 +166,9 @@ check((await ev(() => window.HG.G.day)) === dl.dl && !(await ev(() => !!window.H
 const LONG = "Regular season over. You finished 39–43. Next: the play-in, at Phoenix (44–38). LeBron James has a sprained ankle: out about 14 games.";
 await ev((m) => { window.HG.UI.sheet = null; toast(m); }, LONG); const t0 = Date.now();
 const through = await ev(() => getComputedStyle(document.querySelector(".toast")).pointerEvents);
+// It uses the screen's width (16 px each side), not half of it: three lines, not six.
+const box = await ev(() => { const r = document.querySelector(".toast").getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth }; });
+check(box.w >= 340 && box.l >= 12 && box.r <= box.vw - 12 && box.h <= 90, "a long message is as wide as the screen allows, so it takes three lines", JSON.stringify(box));
 const toastAt = async (ms) => { await sleep(Math.max(0, ms - (Date.now() - t0))); return txt(".toast"); };
 const long = [await toastAt(3600), await toastAt(7000), await toastAt(8600)];
 check(long[0] === LONG && long[1] === LONG && !long[2], "a 22-word message stays about 7.8 s (there at 3.6 s and 7 s, gone at 8.6 s)", JSON.stringify(long.map((x) => x.length)));

@@ -192,6 +192,11 @@ check(backTo.k === "menu" && backTo.q === who.star.q && backTo.n >= 1, "Back ret
 await type(who.team.q);
 const tm = await ev((tid) => { const b = document.querySelector(`.sheet .nav-r[data-a="navteam"][data-tid="${tid}"]`); return { found: !!b, heads: [...document.querySelectorAll(".sheet .nav-h")].map((h) => h.innerText.trim().toUpperCase()) }; }, who.team.tid);
 check(tm.found && tm.heads.includes("TEAMS"), `search finds a team ("${who.team.q}" finds the ${who.team.name})`, JSON.stringify(tm));
+// A team or a player is found by the start of a word of its name: "lan" finds Lance and Langston, not Atlanta or Cleveland.
+await type("lan");
+const ws = await ev(() => { const strip = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), ok = (n) => strip(n).split(/[\s\-'’.]+/).some((w) => w.startsWith("lan")); const names = [...document.querySelectorAll('.sheet .nav-r[data-a="player"] b, .sheet .nav-r[data-a="navteam"] b')].map((b) => b.innerText); return { n: names.length, mid: names.filter((n) => !ok(n)), league: window.HG.G.teams.filter((t) => /lan/i.test(t.region + " " + t.name)).length }; });
+check(ws.n >= 1 && !ws.mid.length && ws.league >= 2, 'typing "lan" lists only names with a word that starts that way (not Atlanta, Cleveland or Portland)', JSON.stringify(ws));
+await type(who.team.q);
 await click(`.sheet .nav-r[data-a="navteam"][data-tid="${who.team.tid}"]`);
 const tv = await ev(() => ({ tab: window.HG.UI.tab, view: window.HG.UI.viewTid, sheet: !!document.querySelector(".sheet"), h2: document.querySelector("main h2").innerText, bar: document.querySelector('.tabs button[aria-current="true"]').dataset.k }));
 check(tv.tab === "roster" && tv.view === who.team.tid && !tv.sheet && tv.bar === "roster" && tv.h2.toUpperCase().includes(who.team.name.toUpperCase()), "tapping a found team shows its roster, menu closed", JSON.stringify(tv));

@@ -6,7 +6,7 @@ general knowledge (one menu on every screen, each thing its own page, find by ty
 copied, and every label is our own. The full write-up, with every row, is `NOTES-pending/nav.md`. Branch `fix/nav`.
 
 Commits: `619c73a` built the four together (the menu's rows point at the Office pages and the chip row, so they could
-not be tested apart); `NAV2` added the follow-ups listed under each finding and the notes.
+not be tested apart); `e688262` added the follow-ups listed under each finding and the notes.
 
 ## nav-1 [must] One menu of every page, with search
 - Cause: five tabs, chip rows inside them, and features deep in long pages or behind buttons; no list of what exists
@@ -20,7 +20,7 @@ not be tested apart); `NAV2` added the follow-ups listed under each finding and 
   typing, greyed, with the reason. Search also finds players (rostered, free agents, prospects; accents optional) and
   teams. The menu only sets screen state; it never touches the league or saves. No menu before a league exists, while
   coaching or watching a game, during a long sim, or on the fired notice.
-- Follow-ups in `NAV2`: search puts pages named for the typed word first, then teams, players, and pages that only
+- Follow-ups in `e688262`: search puts pages named for the typed word first, then teams, players, and pages that only
   mention it; the keyboard's Search key puts the keyboard away; rows "The list of free agents" (past the offseason
   steps) and "Make room so the game can save" (only while saving fails).
 - Test: `tests/fix-nav-menu.mjs`. Measured: 84 rows; in a 2016 league after 20 days 56 are buttons (7 pop-ups, 29
@@ -50,7 +50,7 @@ not be tested apart); `NAV2` added the follow-ups listed under each finding and 
   edge while chips are off that side, brings a newly chosen chip into view and remembers where it was swiped to.
   Stats' mode and filter chips are swipe rows; Show / Sort get the same fade. A page chip tapped opens its page at
   the top. Trade: the two tool buttons share a line (`.tools`), the three trade buttons are one row.
-- Follow-up in `NAV2`: the phase line next to the Menu button wraps only between its parts.
+- Follow-up in `e688262`: the phase line next to the Menu button wraps only between its parts.
 - Test: `tests/fix-nav-pages.mjs`. Measured: one 59 px row (589 px of chips in 390); stuck within 1 px of the top bar
   at scroll 700, and under a 147 px top bar; Trade heading 305 to 226 px, You send 565 to 443 px; with a trade being
   built the chip row ends at 129 px and the trade bar starts at 700 px.
@@ -64,8 +64,18 @@ not be tested apart); `NAV2` added the follow-ups listed under each finding and 
   with the search as typed).
 
 ## Runs
-- Full regression: see the report (numbers filled in there).
-- Old saves: `ONLY=mig,t26,t27`, plus the v20 / v21 part of `fix-nav-pages`.
+- Full regression, `CHROME=/opt/pw-browsers/chromium PORT=4100 JOBS=2 RETRY=1 node tests/run-all.mjs`: 111 of 111 passed
+  in 8.7 min. office-teams ("offers come from teams that value the player highly") and fix-office-roster ("your roster
+  is over 15 after your first pick") each failed once under the parallel load and passed on the retry; run alone three
+  times afterwards, both passed every time. Both are the occasional failures already written down in verify-office.md
+  and verify-integ.md; neither goes near the navigation.
+- Before any test was updated, the same run had 96 of 109 passing: the 13 that failed all looked for something on the
+  one-scroll Office (t6, t7, t13, office-owner, office-chal, engine-auto, stories-voices, phone-saves, phone-files,
+  phone-app, advisors-owner, fix-aiplumb-keep, fix-integ-backup). Tests that still passed but no longer did what they
+  meant (t3, t4, t5, t23) were sent to the right page as well.
+- Old saves: `ONLY=mig,t26,t27` pass, `node tests/mig.mjs 4121` (a v21 save in the regular season, the draft and
+  re-signing: the menu draws 58, 63 and 61 rows) passes, plus the v20 / v21 part of `fix-nav-pages`. `phone-jsc` (the
+  game headless, with page stubs) passes.
 
 ## Honest notes
 - Screens were checked in headless Chrome at 390x844, light and dark, not on a real iPhone. Safe-area insets are 0

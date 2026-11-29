@@ -3034,7 +3034,7 @@ function navGo(id) {
 	}
 	if (r.go) { try { r.go(); } catch (e) { featureFailed("menu row " + r.id, e); } }
 }
-// Search: every word typed must be in the name (accents and capitals do not matter).
+// Search: every word typed must be found (accents and capitals do not matter).
 const navNorm = (s) => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 function navSearch(q, rows) {
 	const ws = navNorm(q).split(/\s+/).filter(Boolean), has = (hay) => ws.every((w) => hay.includes(w)), an = (a) => (NAV_AREAS.find((x) => x[0] === a) || ["", ""])[1];
@@ -3044,8 +3044,10 @@ function navSearch(q, rows) {
 	const all = rows.filter((x) => has(navNorm(`${x.label} ${x.hint} ${x.r.words || ""} ${an(x.r.area)}`))), named = (x) => navNorm(x.label).split(/[^a-z0-9]+/).some((w) => w.startsWith(first)) && ws.every((w) => navNorm(x.label).includes(w));
 	const pages = all.filter(named), more = all.filter((x) => !named(x));
 	const long = navNorm(q).replace(/\s/g, "").length >= 2;
-	const ps = long ? G.players.filter((p) => p.tid >= -2 && has(navNorm(p.n))).sort((a, b) => rank(a.n) - rank(b.n) || b.ovr - a.ovr) : [];
-	const ts = long ? G.teams.filter((t) => has(navNorm(`${t.region} ${t.name} ${t.ab}`))) : [];
+	// A player or a team is found by the start of any word of its name ("la" finds the Lakers and LaMelo, not Atlanta).
+	const starts = (name) => { const parts = navNorm(name).split(/[\s\-'’.]+/).filter(Boolean); return ws.every((w) => parts.some((p) => p.startsWith(w))); };
+	const ps = long ? G.players.filter((p) => p.tid >= -2 && starts(p.n)).sort((a, b) => rank(a.n) - rank(b.n) || b.ovr - a.ovr) : [];
+	const ts = long ? G.teams.filter((t) => starts(`${t.region} ${t.name} ${t.ab}`)) : [];
 	return { pages, more, players: ps.slice(0, 12), np: ps.length, teams: ts.slice(0, 8), short: !long };
 }
 function navRowHtml(x, withArea) {
@@ -3068,7 +3070,7 @@ function navList() {
 	if (tm) out.push(`<h2 class="d nav-h">Teams</h2><div class="nav-g">${tm}</div>`);
 	if (pl) out.push(`<h2 class="d nav-h">Players${f.np > f.players.length ? ` <small>the best ${f.players.length} of ${f.np}: type more of the name</small>` : ""}</h2><div class="nav-g">${pl}</div>`);
 	if (f.more.length) out.push(`<h2 class="d nav-h">${out.length ? "More pages" : "Pages"}</h2><div class="nav-g">${f.more.map((x) => navRowHtml(x, true)).join("")}</div>`);
-	if (!out.length) out.push(`<p class="note nav-none">${f.short ? "Nothing yet. Type one more letter to look for players and teams too." : `Nothing found for “${esc(q)}”. Try fewer letters, or part of a name.`}</p>`);
+	if (!out.length) out.push(`<p class="note nav-none">${f.short ? "Nothing yet. Type one more letter to look for players and teams too." : `Nothing found for “${esc(q)}”. Try fewer letters, or the first letters of a name.`}</p>`);
 	return out.join("");
 }
 SHEETS.menu = () => {

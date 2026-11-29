@@ -116,8 +116,9 @@ addNav({ id, area, ord, label, hint, words, page, when, to, go })      // window
 - Search (`#navq`, a text box so `renderKeepTyping` keeps it): an `input` listener redraws only `#navlist`, so the
   keyboard stays. Every typed word must be found, accents and capitals ignored (`navNorm`). Order: pages whose own
   name has a word starting with the first typed word; teams (region, name, short name; from 2 letters); players
-  (everyone in `G.players` with `tid >= -2`: rostered, free agents, prospects; name-start matches first, then by
-  overall; the best 12, with a count when there are more); then pages that only mention it in their line or words.
+  (everyone in `G.players` with `tid >= -2`: rostered, free agents, prospects; a name starting with what was typed
+  first, then by overall; the best 12, with a count when there are more). A team or a player is found by the start
+  of any word of its name ("la" finds the Lakers and LaMelo Ball, not Atlanta); then pages that only mention it in their line or words.
   A player opens his page (Back returns to the menu with the search as it was); a team opens its roster
   (`ACTS.navteam`). Clear empties the box in place; the keyboard's Search key puts the keyboard away.
 - A jump (`navGo`): closes the sheet, sets the tab and chip, `UI.viewTid = null`, starts the page at the top, and if

@@ -82,3 +82,27 @@ Findings from the independent verifiers on `claude/all-ideas-tfnb1v` @ 0f78ea1, 
 - Not changed (not this group's code): ai-stories.js's career-story facts send real rows' `x[1]` to Claude as the team
   (C12, `t: x[1]` in the career facts), so a story could still name "OKC" for Payton's Sonics years. One call,
   `realAb(x[0], x[1])`, would fix it.
+
+## phonehist-7 (P2): "N other players retired." with nobody listed
+
+- Cause: `HI_review` wrote "other" whatever was listed above; only "And " depended on the list.
+- Fix (history.js): "N players retired." when nobody is listed, "And N other players retired." otherwise.
+- Test: `tests/history-review.mjs` changes the review's retirements in memory (nobody notable, then one) and puts them
+  back: "43 players retired." with no rows, then one row and "And 42 other players retired.". The old code read "44
+  other players retired." with no rows.
+
+## phonehist-8 (P2): an old save's review showed a moved champion as a bare abbreviation
+
+- Cause: for seasons from before season snapshots (old saves), `HI_review` looked the champion up with
+  `G.teams.find((t) => t.ab === H.champ)`. A team that has moved since (SEA → OKC after 2007-08) wears another
+  abbreviation now, so nothing matched and the card read "SEA" with no badge and no name.
+- Fix (history.js): `HI_champOf(S, x, ab)`: the snapshot's champion, else the team that wore that abbreviation that
+  season (`HI_tidOf`, which knows the real franchise of an abbreviation in a season and what this league recorded).
+  Name and badge colours are the real team's that season when data.json has it and the abbreviation matches (Seattle
+  SuperSonics, an SEA badge in Sonics colours), else the team's own. Also applies to the snapshot path: its badge now
+  shows the abbreviation and colours of that season (it used the team's badge of today, e.g. OKC under "Seattle
+  SuperSonics").
+- Test: `tests/history-review.mjs`: old/v20 (PORT+20) makes a 2008 Seattle league, makes Seattle strong and
+  auto-plays 2007-08 (Seattle champion, then OKC for 2008-09); the save loads here and the 2007-08 review (no
+  snapshot) reads "Champions Seattle SuperSonics" with an SEA badge. The old code: "Champions SEA", no badge.
+- No save-shape change.

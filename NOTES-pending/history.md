@@ -142,12 +142,15 @@ A one-time page after the Finals, before the draft (`SHEETS.review`, `UI.sheet =
   the draft does not open it again.
 - **What it shows** (`HI_review(S)`), from the season snapshot (KEEP `season`; `LASTSNAP` straight after the season,
   `KEEP.get` after a reload, "Loading…" meanwhile; seasons from before snapshots fall back to the `G.history` row):
-  the champion card (badge, "Champions", the Finals opponent and series score, Finals MVP); your season (record and
+  the champion card (badge, "Champions", the Finals opponent and series score, Finals MVP; `HI_champOf`: the team as it
+  was that season, the snapshot's name or, for older saves, the team that wore that abbreviation then via `HI_tidOf`,
+  with the real team's badge colours that season; verify fix); your season (record and
   conference rank, how far you went, the owner's verdict: the owner's own news lines written while the season closed,
   captured from `playoffsEnd` to `seasonEnd`, else a sentence from the owner's total using the Office thresholds);
   awards (MVP with his line, Defensive Player, Rookie of the Year, Sixth Man, Most Improved, All-League first, second,
   third teams; your players tagged "yours" by team at season end); retirements (yours first, then players you drafted,
-  then the notable: 10,000+ points, an MVP or the Hall of Fame; up to 10, then "And N other players retired"), with
+  then the notable: 10,000+ points, an MVP or the Hall of Fame; up to 10, then "And N other players retired", or "N
+  players retired" when none is listed), with
   Honor him (F7) for your franchise's greats; for the season just ended: contracts ending (yours with `exp <= season`,
   draft and re-sign phases only) and the draft (your pick numbers, second-round marked, who you took, and the lottery
   move of your own pick; after the draft, "You drafted …" from the snapshot); "In real life" (F3); the button "On to

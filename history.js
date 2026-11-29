@@ -317,6 +317,16 @@ function HI_ownerLine(o, own) {
 	if (own) return `${HI_ownerLine(o, "")} ${own}`;
 	return t < -2.5 ? "The owner is furious with how things are going." : t < -1.5 ? "The owner is losing patience. Your job is at risk." : t < 0 ? "The owner wants to see more from the team." : t < 1.5 ? "The owner is satisfied with the season." : "The owner is thrilled with the job you are doing.";
 }
+// The champion of season S as the team was that season: the season snapshot's record (x.champ), else, for saves from
+// before snapshots, the team that wore that abbreviation that season (HI_tidOf: a team that has moved since, like the
+// 2007-08 Sonics, is found too). Name and badge colours are the real team's that season when data.json has it and the
+// abbreviation matches, else the team's own.
+function HI_champOf(S, x, ab) {
+	const c = x && x.champ, tid = c ? c.tid : HI_tidOf(S, ab), t = tid != null ? team(tid) : null; if (!t) return null;
+	const T = !G.fake && S <= 2026 && DATA["s" + S], d = T ? T.teams.find((r) => r[8] === t.fr) : null, was = c ? c.ab : ab;
+	const real = d && d[0] === was ? { ab: d[0], region: d[1], name: d[2], c1: d[3], c2: d[4] } : null;
+	return { tid, ab: was || t.ab, region: c ? c.region : real ? real.region : t.region, name: c ? c.name : real ? real.name : t.name, c1: real ? real.c1 : t.c1, c2: real ? real.c2 : t.c2 };
+}
 function HI_review(S) {
 	const H = G.history.find((h) => h.s === S); if (!H) return "";
 	const d = HI_revData(S); if (!d) return `<h2 class="d">Season in review <small>${seasonName(S)}</small></h2><p class="mute">Loading…</p>`;
@@ -326,9 +336,9 @@ function HI_review(S) {
 	const aw = (label, f) => (x && x.awards && x.awards[label] ? x.awards[label] : (Array.isArray(H[f]) ? H[f] : H[f] ? [H[f]] : []).map((n) => ({ n })));
 	const out = [];
 	// The champion
-	const ct = x ? x.champ : G.teams.find((t) => t.ab === H.champ), cobj = ct ? team(ct.tid) : null, fin = x && x.finals, fm = aw("Finals MVP", "fmvp")[0];
+	const ct = HI_champOf(S, x, H.champ), fin = x && x.finals, fm = aw("Finals MVP", "fmvp")[0];
 	out.push(`<h2 class="d">Season in review <small>${seasonName(S)}</small></h2>`);
-	out.push(`<section class="hi-champ"><div class="hi-champ-top">${cobj ? badge(cobj, 52) : ""}<div><span class="hi-kick">Champions</span><b class="d">${esc(ct ? ct.region + " " + ct.name : H.champ)}</b></div></div>${fin ? `<p>They beat the ${esc(tm(fin.l).region + " " + tm(fin.l).name)} ${fin.wins[0]}–${fin.wins[1]} in the Finals.</p>` : ""}${fm ? `<p>Finals MVP: <b>${who(fm)}</b></p>` : ""}</section>`);
+	out.push(`<section class="hi-champ"><div class="hi-champ-top">${ct ? badge(ct, 52) : ""}<div><span class="hi-kick">Champions</span><b class="d">${esc(ct ? ct.region + " " + ct.name : H.champ)}</b></div></div>${fin ? `<p>They beat the ${esc(tm(fin.l).region + " " + tm(fin.l).name)} ${fin.wins[0]}–${fin.wins[1]} in the Finals.</p>` : ""}${fm ? `<p>Finals MVP: <b>${who(fm)}</b></p>` : ""}</section>`);
 	// Your season
 	const ut = x ? x.teams[utid] : null, rank = ut && ut.rank ? `, ${ORD(ut.rank)} in the ${ut.cid ? "West" : "East"}` : "", ol = HI_ownerLine(x ? x.owner : S === G.season ? G.owner : null, d.own);
 	out.push(`<section><h2 class="d hi-h3">Your season</h2><div class="list"><div><span class="mute">Record</span><b class="hi-r">${esc(H.rec)}${rank}</b></div><div><span class="mute">How far you went</span><b class="hi-r">${esc(H.res || "–")}</b></div></div>${ol ? `<p><b>${esc(ol)}</b></p>` : ""}</section>`);
@@ -338,7 +348,7 @@ function HI_review(S) {
 	// Retirements: yours first
 	if (x && x.retired && x.retired.length) {
 		const rk = (r) => (r.tid === utid ? 0 : r.mine ? 1 : 2), shown = x.retired.filter((r) => r.tid === utid || r.mine || r.pts >= 10000 || r.mvp || r.hof).sort((a, b) => rk(a) - rk(b) || b.pts - a.pts).slice(0, 10), more = x.retired.length - shown.length;
-		out.push(`<section><h2 class="d hi-h3">Retiring</h2>${shown.length ? `<div class="list">${shown.map((r) => `<div><span><b>${esc(r.n)}</b>${r.tid === utid ? " " + HI_yours : r.mine ? ' <span class="tag q">you drafted him</span>' : ""}<span class="sub">age ${r.age}${r.ab ? " · " + esc(r.ab) : " · free agent"} · ${(r.pts || 0).toLocaleString()} career points${r.mvp ? ` · ${r.mvp}× MVP` : ""}${r.hof ? " · Hall of Fame" : ""}</span></span>${HI_honorBtn(r.id)}</div>`).join("")}</div>` : ""}${more > 0 ? `<p class="note">${shown.length ? "And " : ""}${more} other player${more === 1 ? "" : "s"} retired.</p>` : ""}</section>`);
+		out.push(`<section><h2 class="d hi-h3">Retiring</h2>${shown.length ? `<div class="list">${shown.map((r) => `<div><span><b>${esc(r.n)}</b>${r.tid === utid ? " " + HI_yours : r.mine ? ' <span class="tag q">you drafted him</span>' : ""}<span class="sub">age ${r.age}${r.ab ? " · " + esc(r.ab) : " · free agent"} · ${(r.pts || 0).toLocaleString()} career points${r.mvp ? ` · ${r.mvp}× MVP` : ""}${r.hof ? " · Hall of Fame" : ""}</span></span>${HI_honorBtn(r.id)}</div>`).join("")}</div>` : ""}${more > 0 ? `<p class="note">${shown.length ? `And ${more} other` : more} player${more === 1 ? "" : "s"} retired.</p>` : ""}</section>`);
 	}
 	// Contracts ending and the draft: only for the season that just ended
 	if (cur && (G.phase === "draft" || G.phase === "resign")) {

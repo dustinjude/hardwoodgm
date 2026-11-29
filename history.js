@@ -325,12 +325,10 @@ function HI_ownerLine(o, own) {
 // The champion of season S as the team was that season: the season snapshot's record (x.champ), else, for saves from
 // before snapshots, the team that wore that abbreviation that season (HI_tidOf: a team that has moved since, like the
 // 2007-08 Sonics, is found too). Name and badge colours are the real team's that season when data.json has it and the
-// abbreviation matches, else the team's own.
+// abbreviation matches, else the team's own (teamThen, app.js); a snapshot keeps its own name.
 function HI_champOf(S, x, ab) {
-	const c = x && x.champ, tid = c ? c.tid : HI_tidOf(S, ab), t = tid != null ? team(tid) : null; if (!t) return null;
-	const T = !G.fake && S <= 2026 && DATA["s" + S], d = T ? T.teams.find((r) => r[8] === t.fr) : null, was = c ? c.ab : ab;
-	const real = d && d[0] === was ? { ab: d[0], region: d[1], name: d[2], c1: d[3], c2: d[4] } : null;
-	return { tid, ab: was || t.ab, region: c ? c.region : real ? real.region : t.region, name: c ? c.name : real ? real.name : t.name, c1: real ? real.c1 : t.c1, c2: real ? real.c2 : t.c2 };
+	const c = x && x.champ, tid = c ? c.tid : HI_tidOf(S, ab), r = tid != null ? teamThen(S, tid, c ? c.ab : ab) : null; if (!r) return null;
+	return c ? { ...r, region: c.region, name: c.name } : r;
 }
 function HI_review(S) {
 	const H = G.history.find((h) => h.s === S); if (!H) return "";

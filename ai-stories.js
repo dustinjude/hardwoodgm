@@ -1000,7 +1000,7 @@ function stRealItems(S) {
 	// the season's results
 	let champ = "", lose = "", score = "";
 	if (snap && snap.finals) { const nm = (tid) => { const t = snap.teams.find((y) => y.tid === tid); return t ? t.region + " " + t.name : stFull(tid); }; champ = nm(snap.finals.w); lose = nm(snap.finals.l); score = snap.finals.wins.join("-"); }
-	else { const row = (t, c) => (t.hist || []).find((x) => x[0] === S && x[3] === c); const c = G.teams.find((t) => row(t, 5)), l = G.teams.find((t) => row(t, 4)); champ = c ? stFull(c.tid) : H.champ || ""; lose = l ? stFull(l.tid) : ""; }
+	else { const row = (t, c) => (t.hist || []).find((x) => x[0] === S && x[3] === c); const c = G.teams.find((t) => row(t, 5)), l = G.teams.find((t) => row(t, 4)), nm = (t, ab) => { const r = teamThen(S, t.tid, ab); return r.region + " " + r.name; }; champ = c ? nm(c, H.champ) : H.champ || ""; lose = l ? nm(l) : ""; }   // no snapshot (an older save): each team as it was that season
 	push({ kind: "season", n: "", why: "The season", real: `${RS.champ} beat ${RS.runnerUp} ${RS.result}. MVP ${RS.mvp}, Finals MVP ${RS.finalsMvp}.`, here: `${champ}${lose ? ` beat ${lose}${score ? " " + score : ""}` : " won the title"}.${H.mvp ? ` MVP ${H.mvp}` : ""}${H.fmvp ? `, Finals MVP ${H.fmvp}` : ""}.` }, champ, lose);
 	// league scoring
 	const lg = DATA.lg && DATA.lg[S], ts = snap ? snap.teams : null;

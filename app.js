@@ -2793,6 +2793,15 @@ function realRows(p) { if (!HIST || !PIDX || p.gen) return []; const i = PIDX[p.
 const REAL_FR = { BKN: "BRK", CHA: "CHO", GS: "GSW", NOL: "NOP", NYC: "NYK", SA: "SAS" };
 const realFr = (code) => REAL_FR[code] || code;
 function realAb(S, code) { const fr = realFr(code), T = DATA["s" + Math.max(S, 1990)], d = T && T.teams.find((t) => t[8] === fr); return d ? d[0] : code; }
+// Team tid as it was in season S of this league: { tid, ab, region, name, c1, c2 }. In a real league (through 2026) it
+// is the real team of its franchise that season, from data.json (the 2007-08 Sonics for a team that is Oklahoma City
+// now), when it wore that abbreviation then: ab, what this league recorded (a history row's champion), must match;
+// with none recorded, the league must follow real history and the team keep its real name. Otherwise the team as now.
+function teamThen(S, tid, ab) {
+	const t = team(tid); if (!t) return null;
+	const T = !G.fake && S <= 2026 && DATA["s" + S], d = T ? T.teams.find((r) => r[8] === t.fr) : null;
+	return d && (ab != null ? d[0] === ab : opt("timeline") && !t.custom) ? { tid, ab: d[0], region: d[1], name: d[2], c1: d[3], c2: d[4] } : { tid, ab: ab || t.ab, region: t.region, name: t.name, c1: t.c1, c2: t.c2 };
+}
 // A small line of overall rating by season: real seasons first, then seasons played in this league, then today.
 function ovrLine(p, real) {
 	const pts = [...real.filter((x) => x[2]).map((x) => [x[0], x[2]]), ...(p.h || []).map((x) => [x[0], x[2]]), ...(p.tid >= -1 && !(p.h || []).some((x) => x[0] === G.season) && !off() ? [[G.season, p.ovr]] : [])].sort((a, b) => a[0] - b[0]);

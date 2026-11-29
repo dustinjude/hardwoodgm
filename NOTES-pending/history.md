@@ -61,8 +61,8 @@ this season (verify fix); an invented player shows nothing; the team page card, 
 checked against the league (one moved to another team on purpose), another team's card; an invented-player league
 shows no real-life piece anywhere. In `run-all` (LIST end).
 
-**On the phone.** Start a real-player league (say 1997-98), play a season. League > History > the season: "In real
-life" at the bottom. Open a player who has played a season here, scroll to the bottom, tap "What really happened".
+**On the phone.** Start a real-player league (say 1997-98), play a season. League > History > the season: the real
+Finals and MVPs, as the first line of "What really happened" ("In real life" while those lines load). Open a player who has played a season here, scroll to the bottom, tap "What really happened".
 Roster tab (yours or any team's): "The real 1998–99 …" card, tap "Show the real roster".
 
 ## F7 Milestones, records and franchise legends
@@ -160,7 +160,8 @@ A one-time page after the Finals, before the draft (`SHEETS.review`, `UI.sheet =
   the draft" (draft phase only: closes it and shows Moves > Draft); then slot `review-bottom` (args `S`, the snapshot or
   null) for other features.
 - **Open it again:** a chip "2015–16 season in review ›" in the offseason steps (slot `offsteps`: draft, re-sign, free
-  agency) and a "Season in review" button on every season sheet (slot `history-season`, under "In real life").
+  agency) and a "Season in review" button on every season sheet (slot `history-season`, under "In real life" when it
+  shows; see F3).
 - No save-shape change.
 
 **app.js, outside my ownership (one line):** in `render()`, right after the `progPending` line:
@@ -174,8 +175,8 @@ render. Listeners must be cheap (render runs after every tap).
 end stays open and the review follows when it closes; title, champion and Finals result, Finals MVP, record and result,
 owner, awards (your winners tagged), retirements, contracts ending, your first pick, the real 2015-16 Finals; On to
 the draft closes it and it does not come back by itself; the offseason chip reopens it; after the draft it lists your
-picks and has no draft button; after a reload it comes back from KEEP; the season sheet has "In real life" and the
-button; auto-play never opens it; being fired shows the job offers, not the review. `tests/history-legends.mjs` also
+picks and has no draft button; after a reload it comes back from KEEP; the season sheet shows the real season once
+(What really happened, since the verify fixes) and the button; auto-play never opens it; being fired shows the job offers, not the review. `tests/history-legends.mjs` also
 checks that the review offers Honor him for a retired great. In `run-all` (LIST end).
 
 **For other tests:** a test that plays through the Finals and then renders will now find this sheet open (on the

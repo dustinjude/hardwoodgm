@@ -127,3 +127,28 @@ Findings from the independent verifiers on `claude/all-ideas-tfnb1v` @ 0f78ea1, 
   "Chicago Bulls beat Utah Jazz" once, in What really happened, with no "In real life"; with hist.json not loaded yet
   (HIST set aside for a moment) the In real life block shows, once. The old code: twice. `tests/history-review.mjs`:
   the 2015-16 season sheet shows the real season once and the review button. stories-real still passes.
+
+## For the merge
+
+- app.js lines touched (outside phone/history code): `toast()` plus the new `toastMs` line above it (duration only);
+  `realRows`'s neighbourhood: new `REAL_FR`, `realFr`, `realAb` (shared real-team helpers) right after `realRows`; the
+  player sheet's season table: the real rows' team cell is `esc(realAb(x[0], x[1]))` (was `esc(x[1])`). Nothing else in
+  app.js; no change to `migrate()`, `MIGRATIONS`, index.html, run-all's LIST, kinds/index.mjs or fn-claude.mjs.
+- Names gone from history.js: `HI_realAb`, `HI_HFR` (use `realAb`, `realFr`). No other file used them.
+- ai-stories.js: unchanged. Follow-up for its owner: the career-story facts (C12) still send real rows' `x[1]` as the
+  team (franchise codes such as "OKC" for the 1990s Sonics); `realAb(x[0], x[1])` there would match the screens.
+- No save-shape change, no new saved values, no migration needed.
+
+## Checks run (after the last code commit, a85ed6c)
+
+- Full regression: `PORT=3800 JOBS=2 RETRY=1 node tests/run-all.mjs`: 97 of 97 passed in 6.8 min. office-teams failed
+  once ("offers come from teams that value the player highly (average rank of 29)", not this group's code) and passed on
+  the retry and twice more when run alone.
+- Old saves: `ONLY=mig,t26,t27`: 3 of 3 passed; `node tests/mig.mjs 3821` (v21 saves): ERRORS [].
+- `sh tests/jsc/run.sh` (Node stand-in for jsc): all passed, 41 to 41 home games; `run.sh old` with each old version's
+  make step broken: "1 failed", exit 1.
+- 390x844 screenshots looked at: the stop-for-news sheet with Review the offer, the trade screen it opens (deal on the
+  first screen), a 22-word message at 5 s, Curry's real-life table on opening day, Jason Kidd's career table (NJ), an
+  old save's 2007-08 review (Seattle SuperSonics, SEA badge), the review's "3 players retired.", the 2012-13 season sheet
+  with the real Finals once.
+- Not verified: jsc itself (no Mac here; run.sh ran with its Node stand-in), a real iPhone.

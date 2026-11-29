@@ -1137,7 +1137,7 @@ function dealBox(p, re) {
 	else if (ask <= 1.5) fit = `He asks ${money(1.5)} or less, so you can sign him even over the cap.`;
 	else if (broke()) fit = "You are too deep in debt, so the owner will only approve minimum deals.";
 	else if (ask <= room + 1e-9) fit = `You have ${money(room)} of cap room. Signing him at ${money(ask)} leaves ${money(room - ask)}.`;
-	else if (ocFits(G.userTid, ask)) fit = `You are over the cap, but you can still sign him with your over-the-cap signing (one free agent a year for up to ${money(OCX())}). Signing him uses it for this offseason.`;
+	else if (ocFits(G.userTid, ask)) fit = `${room > .05 ? `You have ${money(room)} of cap room, less than his price` : room > -.05 ? "You have no cap room" : "You are over the cap"}, but you can still sign him with your over-the-cap signing (one free agent a year for up to ${money(OCX())}). Signing him uses it for this offseason.`;
 	else fit = `You have ${room > .05 ? money(room) + " of" : "no"} cap room and he wants ${money(ask)}, so you are ${money(ask - Math.max(0, room))} short. Make room by trading${opt("dead") ? "" : " or releasing"} players with salary, or wait for his price to drop.`;
 	{ const cs = re ? chalStop("resign", ask, pay) : G.phase !== "resign" ? chalStop("sign", ask, payroll(G.userTid), roster(G.userTid).length) : ""; if (cs) fit = cs + " " + fit; }
 	const btn = (y) => { const a = askFor(p, y), ok = re ? canResignAt(p, y) : canSignAt(p, y); return `<button class="btn ${y === y0 ? "go" : "alt"}" style="flex:1 1 40%" data-a="${re ? "resign" : "sign"}" data-id="${p.id}" data-y="${y}" ${ok ? "" : "disabled"}>${y} yr${y > 1 ? "s" : ""} · ${money(a)}</button>`; };

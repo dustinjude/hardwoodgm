@@ -98,5 +98,22 @@ const dl0 = (await cardText(page, "deadline")) || "";
 check(/can't fire you over his mood at this season's review or the next one/.test(dl0), "deadline card, first season: two safe reviews (this one and the next)", (dl0.split("\n").find((l) => /Owner:/.test(l)) || "").slice(-160));
 await ev(() => { window.HG.G.owner.yrs = 0; });
 
+// ---------- aiplumb-11: whole words in the assistant GM's lookups ----------
+const look = await safe(() => {
+	const L = (q) => { const r = window.HG.AD.AD_gmLook(q); return { look: r.look, pos: (r.out && r.out.fa ? r.out.fa.map((p) => p.pos) : []), prices: !!(r.out && r.out.prices && r.out.prices.length) }; };
+	return {
+		post: L("Which free agent should we sign for the postseason run?"), budget: L("What is our budget for free agents this year?"),
+		prime: L("Who is in his prime among the free agents?"), ideal: L("What is the ideal free agent signing for us?"),
+		center: L("We need a center under $10M"), guard: L("Find me a point guard in free agency"), wing: L("Which wings could we sign?"),
+		trade: L("Can we trade for a better rebounder?"), get: L("Who can we get for our first-round pick?"), points: L("Which free agents score the most points?") };
+});
+const fcs = (x) => !!x && !!x.look && x.look.some((l) => /\(centers\)/.test(l));
+if (look.err) check(false, "assistant GM lookups", look.err);
+else check(!look.post.look.some((l) => /\(/.test(l)) && !look.post.prices, "'postseason' is not 'post': free agents at every position, no trade prices", JSON.stringify(look.post));
+if (!look.err) check(!look.budget.prices && !look.budget.look.some((l) => /trade/.test(l)), "'budget' is not 'get': no trade lookups for a money question", JSON.stringify(look.budget));
+if (!look.err) check(!fcs(look.prime) && !fcs(look.ideal) && !look.ideal.prices, "'prime' is not 'rim', 'ideal' is not 'deal'", JSON.stringify([look.prime.look, look.ideal.look]));
+if (!look.err) check(fcs(look.center) && look.guard.look.some((l) => /\(guards\)/.test(l)) && look.wing.look.some((l) => /\(forwards\)/.test(l)) && !look.points.look.some((l) => /\(guards\)/.test(l)), "whole words still find the position asked about (center, point guard, wings; 'points' is no position)", JSON.stringify([look.center.look, look.guard.look, look.wing.look, look.points.look]));
+if (!look.err) check(look.trade.prices && fcs(look.trade) && look.get.prices, "trade words and plurals still start trade lookups ('trade', 'rebounder', 'get')", JSON.stringify([look.trade.look, look.get.look]));
+
 await browser.close();
 console.log("ERRORS", JSON.stringify(errors));

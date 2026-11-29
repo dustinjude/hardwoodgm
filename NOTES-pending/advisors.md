@@ -606,7 +606,9 @@ made independent of the random parts of a new league (which goal has offers, the
   field `#askq`, the Ask button (the built-in `askgm` action, `UI.asks`, keys `ask:<time>`) are unchanged, so typing
   while an answer arrives still survives (`aiEnd`), and t30 passes unchanged.
 - Lookups (`AD_gmLook(question)`), all the game's; names match as typed on a phone (`AD_norm`: any case, accents
-  left off, curly or straight apostrophes, possessives): teams named (name, city or abbreviation; two at most): record, rank,
+  left off, curly or straight apostrophes, possessives); the words that pick a position, a trade or a money question
+  match whole words only, with the plurals and endings listed (verify-aiplumb: "postseason" had meant centers,
+  "budget" a trade question, also "prime", "ideal", "escape", "drawing", "points"): teams named (name, city or abbreviation; two at most): record, rank,
   payroll, roster with ids and trade values, tradable picks with keys; players named (full name, or a last name of 4+
   letters that only one player has; four at most): contract, where he is, trade value, every rating, style, injury;
   when the question is about signing, the cap, money, a position, or isn't about trades: the best 10 free agents (at

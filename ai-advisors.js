@@ -1736,13 +1736,15 @@ const AD_gmPk = (k) => ({ k: pkKey(k), l: pkLabel(k) });
 // ("the Kings' roster", "Harden's contract") and punctuation all match.
 const AD_norm = (x) => ` ${String(x || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’`]s\b/g, "").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim()} `;
 function AD_gmLook(q) {
-	const me = AD_me(), words = AD_norm(q), has = (w) => new RegExp(`\\b${w}`, "i").test(words);
+	// Whole words only, for every alternative (and the plurals and endings listed): "postseason" is not "post", "budget"
+	// not "get", "prime" not "rim", "ideal" not "deal", "escape" not "cap", "drawing" not "wing", "points" not "point".
+	const me = AD_me(), words = AD_norm(q), has = (w) => new RegExp(`\\b(?:${w})\\b`, "i").test(words);
 	const teams = G.teams.filter((t) => t.tid !== me && (words.includes(AD_norm(t.name)) || words.includes(AD_norm(t.name + "s")) || words.includes(AD_norm(t.region)) || new RegExp(`\\b${t.ab}\\b`).test(q))).slice(0, 2);
 	const last = (p) => AD_norm(p.n).trim().split(" ").slice(-1)[0], pool = G.players.filter((p) => p.tid >= -1);
 	const byLast = new Map(); for (const p of pool) { const l = last(p); byLast.set(l, byLast.has(l) ? null : p); }
 	const players = pool.filter((p) => words.includes(AD_norm(p.n)) || (last(p).length >= 4 && byLast.get(last(p)) === p && words.includes(` ${last(p)} `))).slice(0, 4);
-	const pos = has("guard|point|ball.?handler|shooter") ? "G" : has("center|big|rim|post|rebound") ? "C" : has("forward|wing") ? "F" : "";
-	const tradeQ = has("trade|deal|acquire|target|get |swap|upgrade") || players.some((p) => p.tid >= 0 && p.tid !== me) || teams.length > 0, signQ = has("sign|free.?agent|cap|room|afford|money|budget|contract");
+	const pos = has("guards?|point|ball.?handl(?:er|ers|ing)|shooters?") ? "G" : has("centers?|bigs|big (?:man|men)|rims?|post|post players?|rebound(?:s|ing|er|ers)?") ? "C" : has("forwards?|wings?") ? "F" : "";
+	const tradeQ = has("trades?|trading|deals?|acquir(?:e|ed|ing)|targets?|get|getting|swaps?|upgrades?|upgrading") || players.some((p) => p.tid >= 0 && p.tid !== me) || teams.length > 0, signQ = has("sign|signs|signing|signed|free.?agents?|free.?agency|cap|room|afford|money|budget|contracts?");
 	const look = [], out = {};
 	if (teams.length) { out.teams = teams.map((t) => ({ name: tFull(t), w: t.w, l: t.l, rank: confRank(t), pay: AD_r1(payroll(t.tid)), roster: sortRoster(t.tid).map((p) => ({ ...AD_gmP(p), value: AD_r1(asset(p)) })), picks: tradablePicks(t.tid).map(AD_gmPk) })); look.push(...teams.map((t) => `the ${t.name}${/s$/i.test(t.name) ? "'" : "'s"} roster`)); }
 	if (players.length) { out.players = players.map((p) => ({ ...AD_gmP(p), where: AD_where(p), value: p.tid >= 0 ? AD_r1(asset(p)) : null, r: RLAB.filter(([, k]) => p.r[k] != null).map(([l, k]) => [l, p.r[k]]), style: styleOf(p).map(([l]) => l), inj: p.inj ? `${p.inj} games (${p.injN || "injury"})` : "" })); look.push(...players.map((p) => p.n)); }

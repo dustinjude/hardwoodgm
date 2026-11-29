@@ -15,9 +15,16 @@ function OF_capWords(after) {
 	if (after <= cap + 1e-9) return `${money(cap - after)} under the cap`;
 	return `${money(after - cap)} over the cap` + (tax < 1e8 ? `, ${after > tax + 1e-9 ? money(after - tax) + " over" : money(tax - after) + " under"} the tax line` : "");
 }
+// "Roster after: 14 of 15": red when the limit stops the deal. In the re-sign phase your players whose contracts are up
+// are not counted (as for the payroll); a side left over 15 by a swap after the draft is told it gets cut to 15.
+function OF_rosterWords(x) {
+	const stop = rosterOver(x.now, x.n), up = x.up ? `, not counting ${x.up} whose contract${x.up === 1 ? " is" : "s are"} up` : "";
+	const cut = x.n > RMAX && !stop ? (x.me ? `. You will need to get down to ${RMAX} before the season starts` : `. They will cut down to ${RMAX} before the season starts`) : "";
+	return `Roster after: <b class="${stop ? "bad" : ""}">${x.n} of ${RMAX}</b>${up}${cut}.`;
+}
 function OF_sideLine(x) {
 	const nm = x.me ? "You" : `The ${esc(team(x.tid).name)}`;
-	return `${nm} send ${money(x.out)} and get ${money(x.in)}. ${x.me ? "Your" : "Their"} payroll after: <b>${money(x.after)}</b> (${OF_capWords(x.after)}). Roster after: <b class="${x.n > RMAX ? "bad" : ""}">${x.n} of ${RMAX}</b>.`;
+	return `${nm} send ${money(x.out)} and get ${money(x.in)}. ${x.me ? "Your" : "Their"} payroll after: <b>${money(x.after)}</b> (${OF_capWords(x.after)}). ${OF_rosterWords(x)}`;
 }
 function OF_meter(c, small) {
 	const t = OF_tone(c); if (!t) return "";

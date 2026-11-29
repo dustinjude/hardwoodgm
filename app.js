@@ -1550,10 +1550,18 @@ function tradeSel(o) {
 const expiring = (p) => !!p && G.phase === "resign" && p.tid === G.userTid && p.ask != null && (G.resign || []).includes(p.id);
 // The payroll the trade rules count: in re-signing and free agency, next season's (contracts that just ended drop off).
 const tradePay = (tid) => (G.phase === "resign" || G.phase === "fa" ? committed(capYear(), tid) : payroll(tid));
-// Salary each way, payroll and roster after, and the most salary a side may take back (lim; Infinity with no cap).
+// The players a side counts toward the roster limit in a trade: like the payroll above, your players whose contracts
+// just ended (still asking, in the re-sign phase) are left out, since they leave unless you re-sign them.
+const tradeCount = (tid) => roster(tid).filter((p) => !expiring(p)).length;
+// The 15-player limit stops a deal only when it would leave a side over the limit with more players than it has now. A
+// swap of picks or a one-for-one never breaks it, even for a team over 15 after the draft: every roster is cut to 15
+// before the season starts (rosterProblem for yours, fillRosters for the computer's). AI-to-AI deals use it too.
+const rosterOver = (now, n) => n > RMAX && n > now;
+// Salary each way, payroll and roster after (n; now = before, up = your players left out because their contracts are
+// up), and the most salary a side may take back (lim; Infinity with no cap).
 const tradeSides = (S) => [[G.userTid, S.A, S.B], [S.tid, S.B, S.A]].map(([tid, out, inn]) => {
-	const o = out.reduce((s, p) => s + p.sal, 0), i = inn.reduce((s, p) => s + p.sal, 0), pay = tradePay(tid);
-	return { tid, me: tid === G.userTid, out: o, in: i, pay, after: pay - o + i, n: roster(tid).length - out.length + inn.length, lim: capFree() ? Infinity : Math.max(hardCap() ? o + .05 : o * 1.25 + .1, opt("cap") - pay + o) };
+	const o = out.reduce((s, p) => s + p.sal, 0), i = inn.reduce((s, p) => s + p.sal, 0), pay = tradePay(tid), now = tradeCount(tid);
+	return { tid, me: tid === G.userTid, out: o, in: i, pay, after: pay - o + i, now, up: roster(tid).length - now, n: now - out.filter((p) => !expiring(p)).length + inn.length, lim: capFree() ? Infinity : Math.max(hardCap() ? o + .05 : o * 1.25 + .1, opt("cap") - pay + o) };
 });
 // Judges a deal from the other team's side. Returns { ok, msg } plus the numbers behind it: get (what they value your
 // side at), give (what they value their side at), need (what it takes), ratio (get / need), why ("deadline" | "empty" | "contract" | "roster" | "cap" | "value"),
@@ -1567,7 +1575,7 @@ function tradeCheck(deal) {
 	Object.assign(r, { get, give, need, ratio: need > .05 ? get / need : get >= need ? 1 : 0 });
 	for (const x of sides) {
 		const who = x.me ? "You" : "They";
-		if (x.n > RMAX) return { ...r, why: "roster", rule: x, msg: `${who} would have ${x.n} players. The limit is ${RMAX}.` };
+		if (rosterOver(x.now, x.n)) return { ...r, why: "roster", rule: x, msg: `${who} would have ${x.n} players. The limit is ${RMAX}.` };
 		if (!capFree() && x.pay - x.out + x.in > opt("cap") && x.in > (hardCap() ? x.out + .05 : x.out * 1.25 + .1)) return { ...r, why: "cap", rule: x, msg: `${who} would be over the cap and taking back too much salary (${money(x.in)} for ${money(x.out)}).` };
 		const cs = x.me ? chalStop("trade", x.in - x.out, x.after) : ""; if (cs) return { ...r, why: "challenge", rule: x, msg: cs };
 	}
@@ -1578,7 +1586,10 @@ function doTrade(force) {
 	const S = tradeSel(), { A, B, PA, PB } = S, t = team(S.tid), la = [...A.map((p) => p.n), ...PA.map(pkLabel)], lb = [...B.map((p) => p.n), ...PB.map(pkLabel)];
 	A.forEach((p) => { p.tid = t.tid; }); B.forEach((p) => { p.tid = G.userTid; if (!G.auto) G.order.push(p.id); }); PA.forEach((k) => { k.t = t.tid; }); PB.forEach((k) => { k.t = G.userTid; }); syncDraft();
 	G.order = G.order.filter((id) => !UI.tradeA.includes(id));
-	news(`Trade: you send ${la.join(", ")} to the ${t.name} for ${lb.join(", ")}.`); emit("trade", { user: true, a: G.userTid, b: t.tid, toA: B.map((p) => p.id), toB: A.map((p) => p.id), picksToA: PB, picksToB: PA }); UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = []; fillRosters(false); save(); toast("Trade completed.");
+	news(`Trade: you send ${la.join(", ")} to the ${t.name} for ${lb.join(", ")}.`); emit("trade", { user: true, a: G.userTid, b: t.tid, toA: B.map((p) => p.id), toB: A.map((p) => p.id), picksToA: PB, picksToB: PA }); UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = [];
+	// In the season every computer roster stays at 13 to 15. In the offseason they are filled and cut when the season
+	// starts, so a trade on draft day or in the summer does not make every team over 15 release its newest players.
+	if (!off()) fillRosters(false); save(); toast("Trade completed.");
 }
 function whatWould() {
 	if (!(UI.tradeB.length + UI.tradePB.length)) return toast("First pick what you want from them.");
@@ -1627,7 +1638,8 @@ function aiTradeOnce() {
 	let out = give.reduce((s, p) => s + p.sal, 0); const fill = pool.filter((p) => !give.includes(p)).sort((a, b) => asset(a) - asset(b));
 	const over = () => payroll(A.tid) - out + target.sal > opt("cap") && target.sal > out * 1.25 + .1;
 	while (over() && fill.length) { const f = fill.shift(); give.push(f); out += f.sal; }
-	if (over() || (payroll(B.tid) - target.sal + out > opt("cap") && out > target.sal * 1.25 + .1) || roster(B.tid).length - 1 + give.length > RMAX) return;
+	const nA = roster(A.tid).length, nB = roster(B.tid).length;
+	if (over() || (payroll(B.tid) - target.sal + out > opt("cap") && out > target.sal * 1.25 + .1) || rosterOver(nA, nA + 1 - give.length) || rosterOver(nB, nB - 1 + give.length)) return;
 	const label = [...give.map((p) => p.n), pick ? pkLabel(pick) : ""].filter(Boolean).join(", ");
 	target.tid = A.tid; give.forEach((p) => { p.tid = B.tid; }); if (pick) pick.t = B.tid; syncDraft();
 	news(`Trade: the ${A.name} get ${target.n} from the ${B.name} for ${label}.`); emit("trade", { user: false, a: A.tid, b: B.tid, toA: [target.id], toB: give.map((p) => p.id), picksToA: [], picksToB: pick ? [pick] : [] }); fillRosters(false); return true;

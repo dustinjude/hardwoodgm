@@ -132,6 +132,7 @@ function newGame(season, userTid, opts) {
 	G.fin = newFin(); G.owner = { w: 0, p: 0, m: 0, yrs: 0 }; G.offers = [];
 	G.players = G.fake ? fakePlayers() : snap.rows.map((r) => mkP(r[0], r[1], r[2], r[3], r.slice(4, 11).concat(r.slice(15, 23), r.slice(23, 25)), 0, r.slice(11, 15)));
 	for (const t of G.teams) { const ps = roster(t.tid).sort((a, b) => b.ovr - a.ovr); ps.slice(RMAX).forEach((p) => { p.tid = -1; }); }
+	for (const p of G.players) potCap(p, season - 1); G.pcap = 1; // potential no higher than his age still allows (first growth after this season)
 	for (const p of G.players) {
 		const a = age(p);
 		if (p.tid < 0) { setAsk(p); continue; }
@@ -366,6 +367,8 @@ function estShape(p) {
 	const r = d.r.map((v, k) => { const x = .6 * v + .4 * avg(k); return k === 6 || k >= 15 ? Math.round(x) : clamp(Math.round(x + (p.ovr - oo) * .5 + (R() - .5) * 6), 25, 99); });
 	r[0] = p.r[0]; r[16] = p.r[16]; p.r = r; p.est = 1;
 }
+// potCap(p, season): his first development is after the season following `season` (age season - born + 1), as for a
+// prospect in that season's class; a player already in the league develops after this season, so he takes season - 1.
 function potCap(p, season) {
 	let cap = p.ovr; for (let a = season - p.born + 1; a <= 27; a++) cap += (AGE.c.find((x) => a <= x[0]) || AGE.c[AGE.c.length - 1])[2];
 	if (season - p.born + 1 >= 24 && p.pot > cap) p.pot = Math.max(p.ovr, cap);
@@ -375,6 +378,10 @@ function potCap(p, season) {
 // to be picked there, real veterans and rookies included). Runs on every load; reshaped skills are no longer shared,
 // so it does nothing the second time.
 MIGRATIONS.push((g) => { if (!Array.isArray(g.players) || !g.season || (g.draft && g.draft.fantasy)) return; estClass(g.players.filter((p) => p.tid === -2 && Array.isArray(p.r) && !(p.c && p.c[0])), g.season); });
+// Saves made before the cap reached players already in the league (rostered and free agents; in a fantasy draft, every
+// player waiting to be picked): their potential is capped once, the way a new league's is. g.pcap = 1 marks a league
+// that has had it (new leagues are capped when made), so later seasons' potentials are never touched again.
+MIGRATIONS.push((g) => { if (g.pcap || !Array.isArray(g.players) || !g.season) return; const fan = !!(g.draft && g.draft.fantasy); for (const p of g.players) if ((p.tid >= -1 || (fan && p.tid === -2)) && Number.isFinite(p.pot) && Number.isFinite(p.ovr) && p.born) potCap(p, p.fresh === g.season ? g.season : g.season - 1); g.pcap = 1; });
 // prev in the sign event is where he was: -1 a free agent, -2 a draft prospect, the same team for a re-signing.
 function sign(p, tid, sal, years) { const prev = p.tid; if (prev === -1 && ocUses(tid, sal)) team(tid).oc = G.season; p.tid = tid; p.sal = sal; p.exp = G.season + (off() ? 1 : 0) + years - 1; p.inj = p.inj || 0; delete p.ask; delete p.askY; rcDrop(); emit("sign", p, tid, sal, years, prev); rcDrop(); }
 // Teams short of 13 players take the best free agents who really ask for the minimum (the user's team: at their price

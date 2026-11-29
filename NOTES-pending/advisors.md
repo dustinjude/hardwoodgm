@@ -15,7 +15,10 @@ Shared helpers (top of `ai-advisors.js`): `AD_sgn` (signed numbers with a plain 
 drops the minus sign U+2212 that the game's own lines use, so `AD_asc` converts those), `AD_cut`, `AD_strs`,
 `AD_unusable(key, what)` (also marks the reply `unusable`, so no Keep button is drawn under it; verify-aiplumb) +
 action `adretry` (forget the reply and ask again), `AD_where(p)`, `AD_range(age, below)` and
-`AD_devText(p)` (the age table of `develop()`: **keep in step with develop()**; builder 1's R4 may change it),
+`AD_devText(p)` (the engine's own age table `AGE.c` and `AGE.sd`, read at every call since verify-aiplumb, so a tuned
+table is what Claude is told; the breakout / setback / late-bloom / rough-year odds are written inside `develop()`, so
+they are copied in `AD_EV`, and tests/fix-aiplumb-advisors checks them against `develop()`'s source; `AD_ages()` and
+`AD_evWords()` give the same in words for the development report),
 `AD_adv(p)` (the player page's advanced line), `AD_lineup(n)`, `AD_teamFacts()`. Test hooks: `window.HG.AD`.
 
 ## C10 Who helps us more? (kind `compare`)

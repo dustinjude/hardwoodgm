@@ -47,12 +47,22 @@ function AD_where(p) {
 	if (p.tid === -2) return "a draft prospect";
 	return p.tid >= 0 ? `on the ${tFull(team(p.tid))}` : "out of the league";
 }
-// The usual size of next year's change for a player, from the age table in develop() (keep the two in step).
-// a is his age in the season being played (develop() uses that age); below: still under his potential.
-function AD_range(a, below) {
-	return a <= 21 ? (below ? [2, 9] : [0, 4]) : a <= 24 ? (below ? [0, 7] : [-2, 3]) : a <= 27 ? (below ? [-2, 5] : [-3, 2]) : a <= 30 ? [-4, 2] : a <= 33 ? [-6, 1] : a <= 36 ? [-8, -1] : [-10, -3];
+// The usual size of next year's change for a player: the engine's own age table (AGE.c in app.js, the one develop()
+// uses), read at every call so a tuned table is what Claude is told. a is his age in the season being played (develop()
+// uses that age); below: still under his potential.
+const AD_band = (a) => AGE.c.find((x) => a <= x[0]) || AGE.c[AGE.c.length - 1];
+function AD_range(a, below) { const c = AD_band(a); return below ? [c[1], c[2]] : [c[3], c[4]]; }
+// develop()'s unusual years. The breakout, setback, late-bloom and rough-year odds and sizes are written inside develop()
+// itself, so they are copied here (tests/fix-aiplumb-ages.mjs reads develop() and fails when the two differ); the
+// sudden decline from 31 is AGE.sd, read at every call.
+const AD_EV = { young: { to: 25, up: [.09, 4, 10], down: [.06, 3, 7] }, mid: { to: 30, up: [.05, 3, 6], down: [.05, 3, 7] }, old: [4, 8] };
+const AD_pc = (x) => `${Math.round(x * 1000) / 10}%`;
+function AD_events(a) {
+	const Y = AD_EV.young, M = AD_EV.mid;
+	return a <= Y.to ? `${AD_pc(Y.up[0])} chance of a breakout year (${Y.up[1]} to ${Y.up[2]} more), ${AD_pc(Y.down[0])} of a setback year (${Y.down[1]} to ${Y.down[2]} less)`
+		: a <= M.to ? `${AD_pc(M.up[0])} chance of a late bloom (${M.up[1]} to ${M.up[2]} more), ${AD_pc(M.down[0])} of a rough year (${M.down[1]} to ${M.down[2]} less)`
+		: `${AD_pc(AGE.sd)} chance of a sudden decline (${AD_EV.old[0]} to ${AD_EV.old[1]} less)`;
 }
-const AD_events = (a) => (a <= 25 ? "9% chance of a breakout year (4 to 10 more), 6% of a setback year (3 to 7 less)" : a <= 30 ? "5% chance of a late bloom (3 to 6 more), 5% of a rough year (3 to 7 less)" : "9% chance of a sudden decline (4 to 8 less)");
 function AD_devText(p) {
 	if (p.tid === -2 || p.fresh === G.season) return "he starts developing a year after he enters the league";
 	const a = age(p), [lo, hi] = AD_range(a, p.ovr < p.pot);
@@ -132,12 +142,20 @@ function AD_progRow(r, p) {
 	return { n: p.n, pos: p.pos, age: r[6], slot: at || null, ...(p.tid >= 0 ? { sal: p.sal, exp: p.exp } : {}), from: r[1], to: r[2], potFrom: r[3], potTo: r[4], bits: AD_asc(progBits(r)), split: AD_asc(progSplit(r)), why: r[8] || [], usual: `${AD_sgn(lo)} to ${AD_sgn(hi)}` };
 }
 const AD_coachRule = (lv) => (lv === 3 ? "an average staff: no nudge either way" : lv > 3 ? `each of your players has a ${(lv - 3) * 15}% chance of one extra point a year` : `each of your players has a ${(3 - lv) * 15}% chance of losing one extra point a year`);
-const AD_AGES = "by age in the season just played, if still below potential (at it in brackets): 21 and under +2 to +9 (0 to +4); 22 to 24 0 to +7 (-2 to +3); 25 to 27 -2 to +5 (-3 to +2); 28 to 30 -4 to +2; 31 to 33 -6 to +1; 34 to 36 -8 to -1; older -10 to -3";
-const AD_EVENTS = "25 and under: 9% breakout year (+4 to +10), 6% setback year (-3 to -7); 26 to 30: 5% late bloomer (+3 to +6), 5% rough year (-3 to -7); over 30: 9% sudden decline (-4 to -8). Players who just entered the league start a year later";
+// The age table and the unusual years in words, from the engine's table at the time of the call (see AD_range).
+function AD_ages() {
+	const out = []; let from = 0;
+	for (const [to, lo, hi, lo2, hi2] of AGE.c) {
+		const ages = from === 0 ? `${to} and under` : to >= 99 ? "older" : `${from} to ${to}`, r = (a, b) => `${AD_sgn(a)} to ${AD_sgn(b)}`;
+		out.push(`${ages} ${r(lo, hi)}${lo !== lo2 || hi !== hi2 ? ` (${r(lo2, hi2)})` : ""}`); from = to + 1;
+	}
+	return "by age in the season just played, if still below potential (at it in brackets): " + out.join("; ");
+}
+const AD_evWords = () => { const Y = AD_EV.young, M = AD_EV.mid; return `${Y.to} and under: ${AD_pc(Y.up[0])} breakout year (+${Y.up[1]} to +${Y.up[2]}), ${AD_pc(Y.down[0])} setback year (-${Y.down[1]} to -${Y.down[2]}); ${Y.to + 1} to ${M.to}: ${AD_pc(M.up[0])} late bloomer (+${M.up[1]} to +${M.up[2]}), ${AD_pc(M.down[0])} rough year (-${M.down[1]} to -${M.down[2]}); over ${M.to}: ${AD_pc(AGE.sd)} sudden decline (-${AD_EV.old[0]} to -${AD_EV.old[1]}). Players who just entered the league start a year later`; };
 AIF.progress = (key) => {
 	const [, id, s, pid] = key.split(":"); if (!G.prog || String(G.prog.s) !== s || String(G.id) !== id) return null;
 	const lv = (G.fin && G.fin.lv && G.fin.lv[0]) || 3;
-	const base = { season: seasonName(G.prog.s), team: tFull(team(AD_me())), coach: lv, coachRule: AD_coachRule(lv), ages: AD_AGES, events: AD_EVENTS };
+	const base = { season: seasonName(G.prog.s), team: tFull(team(AD_me())), coach: lv, coachRule: AD_coachRule(lv), ages: AD_ages(), events: AD_evWords() };
 	if (pid) { const p = byId(+pid), r = p && progRow(p); return r ? { ...base, one: AD_progRow(r, p) } : null; }
 	const sm = progSummary(); if (!sm) return null;
 	const lineup = sortRoster(AD_me()), rows = sm.rs.slice().sort((x, y) => lineup.indexOf(x[1]) - lineup.indexOf(y[1])).map(([r, p]) => AD_progRow(r, p));
@@ -1828,7 +1846,7 @@ addSlot("ask-box", () => {
 });
 
 /* ---------- test hooks ---------- */
-if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
+if (window.HG) window.HG.AD = { AD_cmpShow, AD_devText, AD_range, AD_ages, AD_evWords, AD_events, AD_EV, AD_PK, AD_TF, AD_TFC, AD_tfCands, AD_tfKey, AD_judge, AD_after, AD_withTrade, AD_PG, AD_next, AD_pgKey, AD_practice, AD_pgPlan, AD_TO, AD_toKey, AD_toCheck, AD_LK, AD_lkFlags, AD_lkKey, AD_lkT, AD_OW, AD_owEvent, AD_owKey, AD_ownerGoals,
 	AD_DB, AD_dbOn, AD_dbOddsNow, AD_dbOrder, AD_dbKey, AD_dbPlan, AD_DL, AD_dlOn, AD_dlKey, AD_race, AD_rest, AD_dlMoves, AD_dlPrice,
 	AD_FA, AD_faKey, AD_faOn, AD_faPool, AD_faPaper, AD_faPlan, AD_faOdds,
 	AD_CT, AD_ctKey, AD_ctCands, AD_ctDeal, AD_tsig, AD_AT, AD_atFact, AD_TK, AD_tkRule, AD_tkFloor, AD_tkFrac, AD_tkOffer, AD_tkTalk, AD_tkDay, AD_tkMigrate, AD_tkCan,

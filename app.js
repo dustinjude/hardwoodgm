@@ -288,10 +288,14 @@ function syncDraft() { if (!draftOn()) return; const d = G.draft; for (let i = d
 const SLOTV = (s) => 3 + 55 * Math.exp(-(s - 1) / 5.5);
 const SLOTAVG = (n) => { let t = 0; for (let s = 1; s <= n; s++) t += SLOTV(s); return t / n; };
 let PV = { key: "" };
+// Which league the cached pick orders and team directions (TDIR) belong to: two leagues can stand on the same day.
+// Both caches are also dropped whenever a league is loaded (switching, import, restore).
+const lgKey = () => (G.uid || "") + ":" + (G.id || "");
+on("load", () => { PV = { key: "" }; TDIR = { key: "", m: null }; });
 // Teams from worst to best: "now" for the next draft (rating, then record as the season goes on), "later" for drafts
 // after that (rating only). Worked out once a day.
 function pickOrders() {
-	const key = G.season + "|" + G.day + "|" + G.phase + "|" + (G.faDay || 0) + "|" + G.teams.length; if (PV.key === key) return PV;
+	const key = lgKey() + "|" + G.season + "|" + G.day + "|" + G.phase + "|" + (G.faDay || 0) + "|" + G.teams.length; if (PV.key === key) return PV;
 	const R = allRatings(), w = G.phase === "regular" ? clamp(G.day / Math.max(1, (G.sched || []).length / 2), 0, 1) : G.phase === "playoffs" ? 1 : 0;
 	const order = (f) => G.teams.map((t) => [t.tid, f(t)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
 	PV = { key, now: order((t) => w * (pct(t) + (t.pf - t.pa) / 1e6) + (1 - w) * R[t.tid] / 100), later: order((t) => R[t.tid] / 100), avg: SLOTAVG(G.teams.length) };
@@ -1518,7 +1522,7 @@ function asset(p) { const [v, c] = assetParts(p); return v - c; }
    players average 25 or younger. Worked out once a week in the season and once a day in the offseason. */
 let TDIR = { key: "", m: null };
 function teamDirs() {
-	const key = G.season + "|" + G.phase + "|" + (G.phase === "regular" ? Math.floor(G.day / 7) : G.day) + "|" + (G.faDay || 0) + "|" + G.teams.length; if (TDIR.key === key && TDIR.m) return TDIR.m;
+	const key = lgKey() + "|" + G.season + "|" + G.phase + "|" + (G.phase === "regular" ? Math.floor(G.day / 7) : G.day) + "|" + (G.faDay || 0) + "|" + G.teams.length; if (TDIR.key === key && TDIR.m) return TDIR.m;
 	const R = allRatings(), w = G.phase === "regular" ? clamp(G.day / Math.max(1, (G.sched || []).length / 2), 0, 1) : G.phase === "playoffs" ? 1 : 0, N = G.teams.length, sc = (t) => w * pct(t) + (1 - w) * R[t.tid] / 100, m = {};
 	G.teams.slice().sort((a, b) => sc(b) - sc(a)).forEach((t, i) => {
 		const top = roster(t.tid).sort((a, b) => b.ovr - a.ovr).slice(0, 8), ag = top.reduce((s, p) => s + age(p) + (off() ? 1 : 0), 0) / (top.length || 1), q = N > 1 ? i / (N - 1) : .5;

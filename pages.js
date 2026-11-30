@@ -507,8 +507,8 @@ function TB_box(cfg, st) {
 	if (pages > 1) {
 		const cur = st.page, nums = [...new Set([0, cur - 1, cur, cur + 1, pages - 1].filter((p) => p >= 0 && p < pages))], btn = (p, t, l, off) => `<button class="tb-p${t !== "‹" && t !== "›" && p !== cur && p !== 0 && p !== pages - 1 ? " tb-nb" : ""}" data-a="tbpage" data-id="${id}" data-k="${p}" aria-label="${l}"${off ? " disabled" : ""}${p === cur && t !== "‹" && t !== "›" ? ' aria-current="page"' : ""}>${t}</button>`;
 		// The two arrows sit at the two ends of the line and never move, whatever page numbers lie between them: tapping
-			// "next" (or "before") again and again always finds the arrow under the finger.
-			pager = `<div class="tb-pg">${btn(cur - 1, "‹", "Page before", cur <= 0)}<span class="tb-nums">${nums.map((p, i) => (i && p - nums[i - 1] > 1 ? '<span class="tb-gap" aria-hidden="true">…</span>' : "") + btn(p, String(p + 1), "Page " + (p + 1))).join("")}</span>${btn(cur + 1, "›", "Next page", cur >= pages - 1)}</div>`;
+		// "next" (or "before") again and again always finds the arrow under the finger.
+		pager = `<div class="tb-pg">${btn(cur - 1, "‹", "Page before", cur <= 0)}<span class="tb-nums">${nums.map((p, i) => (i && p - nums[i - 1] > 1 ? '<span class="tb-gap" aria-hidden="true">…</span>' : "") + btn(p, String(p + 1), "Page " + (p + 1))).join("")}</span>${btn(cur + 1, "›", "Next page", cur >= pages - 1)}</div>`;
 	}
 	const tints = cfg.tint ? [...new Set((cfg.rows || []).map((r) => cfg.tint(r)).filter((t) => TB_TINT[t]))] : [];
 	const leg = tints.length ? `<p class="note tb-leg">${tints.map((t) => `<span class="tb-key ${t}"></span> ${TB_TINT[t]}`).join(" &nbsp; ")}</p>` : "";
@@ -539,10 +539,9 @@ function TB_paint(id, top) {
 	const row = el.querySelector("table tr + tr"); if (row && row.offsetHeight) st.rh = row.offsetHeight; // a row's height, for the space under a short last page
 	// After a page turn. A short table (ten rows) stays where it is: the page buttons stay under the finger, so tapping
 	// "next" again and again works, also on the last page (it keeps a full page's height; should the buttons move all
-	// the same, the screen follows them). A long one
-	// (more than a screen and a half between the bars) starts at its top, since its first rows are far above; the
-	// buttons then move away, so taps are ignored for a moment (a second quick tap would land on a row that has just
-	// come under the finger and open that player).
+	// the same, the screen follows them). A long one (more than a screen and a half between the bars) starts at its
+	// top, since its first rows are far above; the buttons then move away, so taps are ignored for a moment (a second
+	// quick tap would land on a row that has just come under the finger and open that player).
 	if (top) {
 		const bar = $(".top"), sub = $("main > .subnav"), tabs = $(".tabs"), lim = (bar ? bar.offsetHeight : 0) + (sub ? sub.offsetHeight : 0) + 8, box = el.parentNode.getBoundingClientRect(), room = window.innerHeight - lim - (tabs ? tabs.offsetHeight : 0);
 		if (box.top < lim && box.height > 1.5 * room) { window.scrollBy(0, box.top - lim); NAVQUIET = Date.now() + NAV_QUIET_MS; }

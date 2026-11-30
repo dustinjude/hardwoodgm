@@ -19,15 +19,16 @@ const ids = await ev(() => {
 	const H = window.HG; H.UI.season = 2004; H.newGame(2004, H.DATA.s2004.teams.findIndex((t) => t[0] === "LAL"));
 	const p = H.G.players.find((x) => x.n === "Gary Payton"), o = H.G.players.find((x) => x.n === "Karl Malone");
 	const raw = p ? window.HG.HIST[PIDX[p.n + "|" + p.born]] || null : null;   // PIDX: app.js's name|born index into hist.json
-	H.UI.sheet = { k: "player", id: p.id }; H.render();
+	H.UI.sheet = { k: "player", id: p.id, sec: "st" }; H.render(); // (Stage 30: his seasons are the Stats part of his page)
 	return { p: p && p.id, o: o && o.id, rawCodes: raw ? [...new Set(raw.filter((x) => x[0] < 2004).map((x) => x[1]))] : null };
 });
 check(ids.p != null && ids.o != null, "Payton and Malone are in the 2003-04 league");
 console.log("hist.json codes for his real seasons:", JSON.stringify(ids.rawCodes));
-const table = await until(() => { const rows = [...document.querySelectorAll(".sheet table tr")].map((r) => r.innerText.split("\t")); const r = rows.filter((x) => /^\d{4}–\d\d$/.test(x[0]) && +x[0].slice(0, 4) < 2003); return r.length ? r.map((x) => x[1]) : null; });
+const table = await until(() => { const rows = [...document.querySelectorAll(".sheet .pp-body table tr.pp-real")].map((r) => [r.cells[0].querySelector(".nm").innerText.trim(), r.cells[1].innerText.trim()]); const r = rows.filter((x) => /^\d{4}–\d\d$/.test(x[0]) && +x[0].slice(0, 4) < 2003); return r.length ? r.map((x) => x[1]) : null; });
 check(table && table.every((t) => t === "SEA"), "his page's real career table reads SEA", JSON.stringify(table && [...new Set(table)]));
 
 // ---------- the career story (C12) ----------
+await ev(() => { const H = window.HG; H.UI.sheet = { k: "player", id: H.UI.sheet.id }; H.render(); }); // (back to Overview, where the Stories are)
 check(await until(() => !!document.querySelector('.sheet [data-a="ai"][data-k^="career:"]')), "his page offers his career story");
 await ev(() => document.querySelector('.sheet [data-a="ai"][data-k^="career:"]').click());
 check(await until(() => !!document.querySelector('.sheet [data-aikey^="career:"] .recap')), "the story arrives");

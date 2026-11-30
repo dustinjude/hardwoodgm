@@ -613,10 +613,8 @@ function AR_bxSeason(S) {
 	return undefined;
 }
 
-/* ---------- the plain sheet for a player who has left ----------
-   A tap on any player's name opens { k: "player", id }. When the id is no longer in the league, app.js asks this slot:
-   who he was, why he left, his awards and his seasons per game. The full player page is a later stage's. */
-const AR_ht = (h) => (h ? `${Math.floor(h / 12)}'${h % 12}"` : "");
+/* ---------- why a player left, in words ----------
+   Used by the player's page (pg-players.js, Stage 30), which now draws everyone, those who left included. */
 function AR_leftWords(e) {
 	if (e.why === 1) return `Retired after ${seasonName(e.left)}`;
 	if (e.why === 2) return `Out of the league since ${e.left}`;
@@ -624,34 +622,6 @@ function AR_leftWords(e) {
 	if (e.why === 4) return "Not picked in the fantasy draft";
 	return "No longer in the league";
 }
-function AR_sheet(id) {
-	const e = AR_who(id);
-	if (e === undefined) return '<h2 class="d">Player</h2><p class="note">Loading…</p>';
-	if (!e) { const k = AR_keptLine(); return `<h2 class="d">Player</h2><p class="note">This player is not in the league's records.${k ? " " + esc(k) : ""}</p>`; }
-	const c = AR_career(id), pg = (st, i) => (st[0] ? f1(st[i] / st[0]) : "–"), pct = (m, a) => (a ? (100 * m / a).toFixed(1) : "–");
-	const bits = [esc(e.pos || ""), e.born ? `born ${e.born}` : "", AR_ht(e.hgt), e.dy ? `entered ${e.dy}` : "",
-		e.dp ? `drafted ${ORD(e.dp[1])} by ${esc(AR_ab(e.dp[0], e.dp[2]))} in ${e.dp[0]}` : e.slot ? `pick ${e.slot} in real life` : "",
-		e.why === 1 && e.born ? `retired at ${e.left - e.born}` : "", e.ab ? `last team ${esc(e.ab)}` : "", e.mvp ? `${e.mvp}× MVP` : ""].filter(Boolean);
-	let h = `<h2 class="d">${esc(e.n)} <small>${esc(AR_leftWords(e))}</small></h2><p class="note">${bits.join(" · ")}</p>`;
-	if (e.hof) h += `<p class="note"><b>Hall of Fame</b>, class of ${e.hof}.</p>`;
-	if (e.c && e.c[0]) h += `<p class="note">Career: ${e.c[0].toLocaleString()} games, ${e.c[1].toLocaleString()} points (${f1(e.c[1] / e.c[0])} a game), ${f1(e.c[2] / e.c[0])} rebounds, ${f1(e.c[3] / e.c[0])} assists.${e.t && e.t[1] && e.t[1] < e.c[0] ? ` In this league: ${e.t[1].toLocaleString()} games, ${e.t[3].toLocaleString()} points.` : ""}</p>`;
-	if (!e.last && e.part !== 1 && e.why !== 3 && e.why !== 4) h += '<p class="note">He never played a game in this league.</p>';
-	if (e.aws && e.aws.length) h += `<p class="note">Awards: ${esc(Object.entries(e.aws.reduce((m, x) => { (m[x[1]] = m[x[1]] || []).push(x[0]); return m; }, {})).map(([l, ys]) => `${l} (${ys.join(", ")})`).join("; "))}</p>`;
-	if (c === undefined) return h + '<p class="note">Loading his seasons…</p>';
-	if (c) {
-		const hi = c.hi || [], hb = [[1, "points"], [2, "rebounds"], [3, "assists"], [4, "steals"], [5, "blocks"], [6, "threes"]].filter(([i]) => hi[i] && hi[i][0] > 0).map(([i, l]) => `${hi[i][0]} ${hi[i][0] === 1 ? l.slice(0, -1) : l} (${seasonName(hi[i][1])})`);
-		if (hb.length) h += `<p class="note">Best games: ${hb.join(", ")}.</p>`;
-		let real = []; try { real = realRows({ n: e.n, born: e.born, gen: e.gen, h: c.rs.map((r) => [r.s]) }); } catch (x) { real = []; }
-		const row = (r, po) => `<tr${r.tot === 2 ? ' class="mute"' : ""}><td>${r.tot === 2 ? "" : seasonName(r.s)}</td><td>${r.tot === 1 ? "Total" : esc(r.ab)}</td>${po ? "" : `<td>${r.tot === 2 || r.ovr == null ? "" : r.ovr}</td>`}<td>${r.st[0]}</td><td>${pg(r.st, 1)}</td><td><b>${pg(r.st, 2)}</b></td><td>${pg(r.st, 3)}</td><td>${pg(r.st, 4)}</td><td>${pct(r.st[8], r.st[9])}</td><td>${pct(r.st[7], r.st[10])}</td></tr>`;
-		// newest season first; a season with several teams keeps its total first, then each team
-		const groups = (rows) => { const g = []; for (const r of rows) { if (r.tot === 2 && g.length) g[g.length - 1].push(r); else g.push([r]); } return g.reverse().flat(); };
-		if (c.rs.length || real.length) h += `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${groups(c.rs).map((r) => row(r, false)).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(realAb(x[0], x[1]))}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pct(x[9], x[10])}</td><td>${pct(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}`;
-		if (c.po.length) h += `<h2 class="d">Playoffs</h2><div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${groups(c.po).map((r) => row(r, true)).join("")}</table></div>`;
-		if (c.miss.length || (e.part === 1 && (c.rs.length || (e.c && e.c[0] > 0)))) h += `<p class="note">${c.rs.length ? "Some of his seasons in this league" : "His seasons in this league"} were played before it kept every player's records, so they are not shown here.${AR_keptLine() ? " " + esc(AR_keptLine()) : ""}</p>`;
-	}
-	return h + slot("player-gone-bottom", id);
-}
-addSlot("player-gone", (id) => AR_sheet(+id));
 // Office > Leagues: how much the open league's records weigh and since when they are whole.
 addSlot("office-leagues", () => {
 	const A = G && G.ar; if (!A || !(A.b > 0)) return "";

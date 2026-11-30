@@ -339,18 +339,21 @@ function AR_boxKeep(S, nb, finals) {
    Page code draws at once and the database answers later. Every getter returns the value when it has it, undefined
    while it is being read (ARCH then draws the screen again, once, when everything asked for has arrived) and null when
    nothing is stored. AR.c caches what was read (the newest AR_MAX records); AR.n counts reads on their way. */
-const AR = { id: null, c: new Map(), q: new Map(), size: new Map(), n: 0, asked: false, timer: 0, gone: null, goneP: null, act: null, actKey: "", live: null, careers: new Map(), all: new Map(), allP: new Map(), fr: null, frP: null, bx: new Map(), bxS: null };
+const AR = { id: null, c: new Map(), q: new Map(), size: new Map(), max: 96, n: 0, asked: false, timer: 0, gone: null, goneP: null, act: null, actKey: "", live: null, careers: new Map(), all: new Map(), allP: new Map(), fr: null, frP: null, bx: new Map(), bxS: null };
 const AR_MAX = 96;
-function AR_reset() { AR.id = G ? G.id : null; AR.c.clear(); AR.q.clear(); AR.size.clear(); AR.asked = false; AR.gone = null; AR.goneP = null; AR.act = null; AR.live = null; AR.careers.clear(); AR.all.clear(); AR.allP.clear(); AR.fr = null; AR.frP = null; AR.bx.clear(); AR.bxS = null; }
-function AR_set(k, v) { AR.c.delete(k); AR.c.set(k, v); if (AR.c.size > AR_MAX) AR.c.delete(AR.c.keys().next().value); }
+function AR_reset() { AR.id = G ? G.id : null; AR.max = AR_MAX; AR.c.clear(); AR.q.clear(); AR.size.clear(); AR.asked = false; AR.gone = null; AR.goneP = null; AR.act = null; AR.live = null; AR.careers.clear(); AR.all.clear(); AR.allP.clear(); AR.fr = null; AR.frP = null; AR.bx.clear(); AR.bxS = null; }
+function AR_set(k, v) { AR.c.delete(k); AR.c.set(k, v); while (AR.c.size > AR.max) AR.c.delete(AR.c.keys().next().value); }
 // The screen is drawn again once, when a draw asked for something that was not there and every read has answered.
 function AR_soon() { if (!AR.asked || AR.n > 0) return; AR.asked = false; clearTimeout(AR.timer); const id = AR.id; AR.timer = setTimeout(() => { if (G && G.id === id) keepRedraw(); }, 0); }
+// A record from a future the save does not know (the browser refused a save, the game was reloaded, and the league is
+// back at an earlier day): it is ignored, and written again when the league gets there.
+const AR_stale = (kind, s) => { const A = G && G.ar; if (!A || typeof s !== "number" || !(s > 0)) return false; return kind === "ar-t" || kind === "ar-x" ? s >= G.season : kind === "ar-d" ? s > G.season : kind.startsWith("ar-") ? A.last == null || s > A.last : false; };
 // A read that answers later: resolves with the record, or null when nothing is stored.
 function AR_load(kind, S) {
 	const k = kind + "|" + S; if (AR.c.has(k)) return Promise.resolve(AR.c.get(k));
 	let p = AR.q.get(k); if (p) return p;
 	const id = G.id; AR.n++;
-	p = KEEP.get(kind, S, id).catch(() => undefined).then((v) => { AR.n--; if (AR.id !== id) return null; AR.q.delete(k); if (!AR.c.has(k)) AR_set(k, v === undefined ? null : v); AR_soon(); return AR.c.get(k); });
+	p = KEEP.get(kind, S, id).catch(() => undefined).then((v) => { AR.n--; if (AR.id !== id) return null; AR.q.delete(k); if (!AR.c.has(k)) AR_set(k, v === undefined || AR_stale(kind, +S) ? null : v); AR_soon(); return AR.c.get(k); });
 	AR.q.set(k, p); return p;
 }
 function AR_get(kind, S) {
@@ -367,7 +370,7 @@ function AR_allLoad(kind) {
 	if (AR.all.has(kind)) return Promise.resolve(AR.all.get(kind));
 	let p = AR.allP.get(kind); if (p) return p;
 	const id = G.id; AR.n++;
-	p = KEEP.list(kind, id).catch(() => []).then((rows) => { AR.n--; if (AR.id !== id) return []; AR.allP.delete(kind); const a = rows.map((r) => r.value).filter((v) => v && typeof v === "object"); AR.all.set(kind, a); AR_soon(); return a; });
+	p = KEEP.list(kind, id).catch(() => []).then((rows) => { AR.n--; if (AR.id !== id) return []; AR.allP.delete(kind); const a = rows.map((r) => r.value).filter((v) => v && typeof v === "object" && !AR_stale(kind, v.s)); AR.all.set(kind, a); AR_soon(); return a; });
 	AR.allP.set(kind, p); return p;
 }
 // The season under way, in the shape of the stored records (built from the league, once per day played).
@@ -400,7 +403,7 @@ function AR_goneLoad() {
 	const id = G.id; AR.n++;
 	return (AR.goneP = KEEP.list("ar-x", id).catch(() => []).then((rows) => {
 		AR.n--; if (AR.id !== id) return new Map();
-		const m = new Map(); for (const r of rows.slice().sort((a, b) => (/^\d+$/.test(a.key) ? 1 : 0) - (/^\d+$/.test(b.key) ? 1 : 0))) for (const e of (r.value && r.value.x) || []) m.set(e[0], AR_obj(e));
+		const m = new Map(); for (const r of rows.slice().sort((a, b) => (/^\d+$/.test(a.key) ? 1 : 0) - (/^\d+$/.test(b.key) ? 1 : 0))) if (r.value && !AR_stale("ar-x", r.value.s)) for (const e of r.value.x || []) m.set(e[0], AR_obj(e));
 		AR.gone = m; AR.goneP = null; AR.act = null; AR_soon(); return m;
 	}));
 }
@@ -441,6 +444,7 @@ function AR_career(id) {
 	if (lo) for (let S = lo; S <= hi; S++) if (has(S)) need.push(["ar-p", S], ["ar-q", S]);
 	const t0 = Math.min(e.dp ? e.dp[0] : 9999, lo ? lo - 1 : 9999, e.left || G.season), t1 = e.on ? G.season - 1 : e.left || e.last || 0;
 	for (let S = Math.max(t0, A.first == null ? 9999 : A.first); S <= Math.min(t1, G.season - 1); S++) need.push(["ar-t", S]);
+	if (need.length + 8 > AR.max) AR.max = need.length + 8; // (a very long career: the cache must hold all of it at once)
 	let ok = true; for (const [k, S] of need) if (AR_get(k, S) === undefined) ok = false;
 	if (!ok) return undefined;
 	const rs = [], po = [], yr = [], tx = [], inj = [], miss = [], hiC = AR_HI.map(() => null), hipC = AR_HI.map(() => null);
@@ -481,7 +485,7 @@ function AR_frLoad() {
 	const id = G.id; AR.n++;
 	return (AR.frP = KEEP.list("ar-p", id).catch(() => []).then((rows) => {
 		AR.n--; if (AR.id !== id) return new Map();
-		const M = new Map(); for (const r of rows) if (r.value) AR_frAdd(M, r.value);
+		const M = new Map(); for (const r of rows) if (r.value && !AR_stale("ar-p", r.value.s)) AR_frAdd(M, r.value);
 		AR.fr = M; AR.frP = null; AR_soon(); return M;
 	}));
 }

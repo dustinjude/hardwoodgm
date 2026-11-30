@@ -173,4 +173,21 @@ check(live.before && live.gone && live.text.includes(live.n) && /Retired after 2
 	check(!r.db && r.R > 300 && r.T === 30 && r.all && r.c >= 1 && r.x > 20 && r.box && r.sheet && r.mem >= 8, "without IndexedDB the archive works from memory for the visit (tables, index, a career, a kept box score, the sheet)", r);
 	await ctx.close();
 }
+// ---------- the league is put back to an earlier day (a refused save, then a reload): records from the lost future are ignored ----------
+{
+	const ctx = await browser.createBrowserContext(), p3 = await ctx.newPage(); await p3.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); watchErrors(p3, errors, { prefix: "[put back] " });
+	await p3.goto(GAME, { waitUntil: "networkidle2" }); await sleep(600);
+	await p3.evaluate(async () => { const HG = window.HG; HG.newGame(2016, 5); HG.playDays(30, true); HG.save(true); const early = localStorage.getItem("hardwoodgm1"); HG.autoSeason(); HG.playDays(3, true); HG.save(true); await new Promise((r) => setTimeout(r, 600)); localStorage.setItem("hardwoodgm1", early); });
+	await p3.reload({ waitUntil: "networkidle2" }); await sleep(800);
+	const r = await p3.evaluate(async () => {
+		const HG = window.HG, A = HG.ARCH, G = HG.G, keys = await HG.KEEP.tx("readonly", (st) => st.getAllKeys(), []);
+		const out = { day: G.day, season: G.season, stored: keys.filter((k) => String(k).includes("|ar-")).length, seasons: A.seasons().map((x) => [x.s, x.live ? 1 : 0]), all: (await A.allLoad("ar-s")).length, p: await A.load("ar-p", 2016), t: await A.load("ar-t", 2016), live: A.players(2016).live };
+		const idx = await A.indexLoad(); out.gone = A.gone().length; out.idx = idx.size === G.nextId - 1; out.fr = (await (async () => { let f; for (let i = 0; i < 40 && (f = A.franchise(G.userTid)) === undefined; i++) await new Promise((r) => setTimeout(r, 30)); return f; })()).every((x) => x.from === 2016 && x.st[0] <= 30);
+		HG.autoSeason(); await new Promise((r) => setTimeout(r, 400)); const p = await A.load("ar-p", 2016); out.after = [HG.G.ar.last, p && p.part, p && p.R.length > 300, A.seasons().map((x) => x.s).join()];
+		return out;
+	});
+	check(r.day === 30 && r.season === 2016 && r.stored >= 8 && JSON.stringify(r.seasons) === "[[2016,1]]" && r.all === 0 && r.p === null && r.t === null && r.live && r.gone === 0 && r.idx && r.fr, "a league put back to day 30 ignores the records of the season it had finished before (nobody is listed as gone, no season as archived)", { ...r, p: !!r.p, t: !!r.t });
+	check(r.after[0] === 2016 && r.after[1] === 0 && r.after[2] && r.after[3] === "2017,2016", "and writes them again when it gets there", r.after);
+	await ctx.close();
+}
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8))); await browser.close();

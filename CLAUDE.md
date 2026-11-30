@@ -21,7 +21,7 @@ Dustin's personal basketball GM game: run a franchise from any NBA season 1990�
 - `NOTES.md` – the build log: one line per stage. Stages 19 on have their own file in `notes/` with the exact formulas, constants, save-shape changes and measurements. **Read the relevant stage file before changing the engine, ratings, development, free agency, finances, a Claude feature, the menu, the archive or the save shape**; add to it (or add a stage file and a line in NOTES.md) when you finish a change.
 - `netlify/functions/claude/` – the one server function (see Claude features).
 - `old/v20`, `old/v21` – two earlier published versions, used by the save-compatibility tests.
-- `tests/` – headless-browser tests (Puppeteer), 125 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
+- `tests/` – headless-browser tests (Puppeteer), 126 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
 
 ## Running
 
@@ -40,7 +40,7 @@ Start the server first (`npm start` in another terminal). Tests assume port 3400
 - Season realism: `node tests/test.mjs 2016 2` (season, number of seasons). Compare league stats and leaders with real NBA numbers for that era; NOTES.md has the last measured values.
 - Coaching balance: `node tests/mc.mjs 2024 1500` (effect of each tactic, in points per game).
 - Old saves: `npm run serve:old` (serves old/v20 on 3420 and old/v21 on 3421), then `node tests/t26.mjs`, `node tests/t27.mjs` and `node tests/mig.mjs` (saves made on v20; `node tests/mig.mjs 3421` for v21).
-- The archive (`archive.js`): `node tests/rec-data-season.mjs`, `tests/rec-data-read.mjs`, `tests/rec-data-files.mjs`, and `tests/rec-data-old.mjs` (saves from v20, v21 and from just before the archive; it needs the old versions served too: `npm run serve:all` instead of `npm start`).
+- The archive (`archive.js`): `node tests/rec-data-season.mjs`, `tests/rec-data-read.mjs`, `tests/rec-data-files.mjs`, and `tests/rec-data-old.mjs` and `tests/rec-data-edge.mjs` (saves from v20, v21 and from just before the archive; these two need the old versions served too: `npm run serve:all` instead of `npm start`).
 - Full regression: `npm run test:all` (starts its own servers on `PORT`, `PORT+20` and `PORT+21`, and `phone-offline` uses `PORT+7`; `JOBS=4` runs four at a time, `ONLY=t5,t28` just those, `RETRY=1` runs a failure once more, `PORT=4400` other ports; every test also reads `PORT`). About 7 minutes with `JOBS=3`. A test that taps the Menu with real taps must wait 0.4 s after each (`notes/stage-26-navigation-and-verification.md`). The Claude function on its own: `node tests/fn-claude.mjs` (no browser, no key).
 - Set `CHROME=/path/to/chrome` to use an installed Chrome instead of Puppeteer's.
 

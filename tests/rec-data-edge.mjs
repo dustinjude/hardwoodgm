@@ -32,12 +32,16 @@ const fresh = async (url, prefix, before) => { const ctx = await browser.createB
 	const keys = () => page.evaluate(() => new Promise((res) => { const HG = window.HG; if (!HG.BX.db) return res(null); const rq = HG.BX.db.transaction("box").objectStore("box").getAllKeys(); rq.onsuccess = () => res(rq.result.map(String)); rq.onerror = () => res(null); }));
 	const a = await page.evaluate(async () => { const HG = window.HG; HG.newGame(2016, HG.DATA.s2016.teams.findIndex((t) => t[0] === "CHI")); HG.playDays(5, true); HG.UI.sheet = null; HG.save(true); const first = await HG.BX.open(); return { first, db: !!HG.BX.db, pend: HG.BX.pend.size, mem: HG.BX.mem.size }; });
 	check(a.first === false && a.pend === 5 && a.mem === 5, "while the box database is not open the game carries on, and the five days played stay waiting to be written", a);
-	await sleep(1400);
+	for (let i = 0; i < 100 && !(await page.evaluate(() => !!window.__bxOpen)); i++) await sleep(100);
+	const settled = async (n) => { for (let i = 0; i < 80; i++) { const k = await keys(); if (k && k.length >= n && !(await page.evaluate(() => window.HG.BX.pend.size))) return; await sleep(100); } };
+	await settled(5);
 	const b = await page.evaluate(async () => ({ open: await window.HG.BX.open(), pend: window.HG.BX.pend.size }));
 	const k1 = await keys();
 	check(b.open === true && k1 && k1.length === 5 && b.pend === 0, "when it opens after all, later calls get it and the days played meanwhile are written", { b, keys: k1 && k1.length });
 	const c = await page.evaluate(async () => {
-		const HG = window.HG, A = HG.ARCH; HG.playDays(3, true); HG.UI.sheet = null; HG.autoSeason(); HG.UI.sheet = null; HG.playDays(2, true); HG.UI.sheet = null; HG.save(true); await new Promise((r) => setTimeout(r, 700));
+		const HG = window.HG, A = HG.ARCH; HG.playDays(3, true); HG.UI.sheet = null; HG.autoSeason(); HG.UI.sheet = null; HG.playDays(2, true); HG.UI.sheet = null; HG.save(true);
+		// (box scores are written in the background after a save: wait until nothing waits and the database has them)
+		for (let i = 0; i < 80; i++) { const n = await new Promise((res) => { const rq = HG.BX.db.transaction("box").objectStore("box").count(); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(0); }); if (n >= 100 && !HG.BX.pend.size) break; await new Promise((r) => setTimeout(r, 100)); }
 		const wait = async (f) => { let v; for (let i = 0; i < 80 && (v = f()) === undefined; i++) await new Promise((r) => setTimeout(r, 30)); return v; };
 		const g = (await wait(() => A.games(2016))).g, box = await wait(() => A.box(2016, g[0], 0));
 		return { season: HG.G.season, box: box && [box.h === g[1] && box.a === g[2] && box.hs === g[3], box.b[0].length >= 8], mem16: [...HG.BX.mem.keys()].filter((k) => String(k).includes("|2016|")).length };
@@ -132,7 +136,11 @@ const LOOK = async (was, cnt) => {
 let made = null;
 for (const mode of ["mid", "off", "nobox"]) {
 	const old = await fresh(OLD20, `[v20 ${mode}] `);
-	const was = await old.evaluate(MAKE, mode === "off"); await sleep(1300);
+	// (v20 gives up on its box database for the whole visit when its first open falls inside a long sim: open it first;
+	// and it writes box scores in the background after a save: wait until every day is there before copying)
+	await old.evaluate(() => window.HG.BX.open());
+	const was = await old.evaluate(MAKE, mode === "off");
+	for (let i = 0; i < 100; i++) { const n = await old.evaluate(() => new Promise((res) => { const B = window.HG.BX; if (!B.db) return res(-1); const rq = B.db.transaction("box").objectStore("box").count(); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(-1); })); if (n >= was.days) break; await sleep(100); }
 	const d = await old.evaluate(DUMP); await old.browserContext().close();
 	const cnt = await (async () => { const p = await phonePage(browser); const c = await p.evaluate(COUNT, d.box, was.S); await p.close(); return c; })();
 	if (mode === "nobox") d.box = d.box.filter((x, i) => i !== 3); // (one day's box scores are gone)

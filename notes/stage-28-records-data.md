@@ -57,9 +57,9 @@ and for code that is not drawing. Treat everything `ARCH` hands out as read-only
 - No running "records" table that is read, changed and written back each season (see write-once above): each season
   stores its own leaders and best games, and a helper merges seasons when asked.
 - Game results of seasons before the archive cannot be rebuilt (the scores were deleted each season); nor can
-  transactions, injuries, games started or highs. The season during which the archive arrives is not completed from
-  that season's box scores on the device either (it could be; its rows and results are whole, its games started and
-  highs are marked not recorded).
+  transactions, injuries, games started or highs. The one exception is the season during which the archive arrives:
+  it is completed from that season's box scores when the device still has every one of them (added by the re-check,
+  `AR_boxSeason` below); its transactions and injuries from before the arrival stay unknown.
 
 ### The save
 
@@ -70,7 +70,9 @@ G.ar = { v: 1,
   last,    // last season whose end has been archived; null = none yet
   back,    // 1 = an older save whose past seasons (up to bk) still wait for the backfill; 0 = done
   bk,      // older saves only: the last season the backfill covers (its records are part 1)
-  mid,     // older saves only: the season during which the archive arrived (part 2); gone when the next one starts
+  mid,     // older saves only: the season during which the archive arrived (part 2, or whole but for its moves once
+           // AR_boxSeason has completed it); gone when the next one starts
+  bx,      // older saves only: 1 = the arrival season can still be completed from the device's box scores
   d,       // the last season whose draft this code recorded (the backfill leaves that draft alone)
   n,       // next transaction id
   tx: [],  // this cycle's transactions so far, rows as in ar-t
@@ -108,8 +110,9 @@ archive arrived (totals and results whole; `gs` -1; highs, notable games and tra
 Bytes are JSON lengths per season, the average of a 30-season league from 2024.
 
 - **`ar-p`** player stats, 36 KB: `{ R, O }`. `R` regular season and `O` playoff rows
-  `[pid, tid, gs, ...17 stats]` (20 numbers), one row per team he played for, in the order he played for them; no
-  total row is stored (`ARCH.rowsOf` adds it). `gs` is -1 where it was not recorded. A player on no roster at the end
+  `[pid, tid, gs, ...17 stats]` (20 numbers), one row per team he played for, the team he played for last coming
+  last (a player traded away and back in one season has his two spells with that team added up, in its place at the
+  end); no total row is stored (`ARCH.rowsOf` adds it, under the last row's team). `gs` is -1 where it was not recorded. A player on no roster at the end
   who played has his rows; his team is the one he played for.
 - **`ar-q`** ratings and highs, 58 KB: `{ P, H, HO }`. `P` rows `[pid, tid at season's end (-1 unsigned), age, ovr,
   pot, salary x 10, contract end, ...17 ratings]` (24 numbers; backfilled rows have 7, with pot and salary -1) for
@@ -154,7 +157,9 @@ Bytes are JSON lengths per season, the average of a 30-season league from 2024.
   7 retired, 8 contract ran out, 9 left the league unsigned, 10 expansion draft (tid, tid2), 11 a pick traded (pid 0,
   a = year x 10 + round, b = the team whose pick it was), 12 picked in the fantasy draft (a = pick), 13 moved by the
   commissioner. `group` = the id of the first row of the same trade, else 0. `inj` rows
-  `[pid, day, tid, games he was due to miss, what (index into ARCH.INJ, or the words)]`.
+  `[pid, day, tid, games he was due to miss, what (index into ARCH.INJ, or the words)]`. `part` is 2 for the season
+  the archive arrived in (moves and injuries only from the arrival on), even when that season's other records are
+  whole; `ARCH.moves(S)` says the same for the season under way.
 - **`ar-x`** everyone who left in the cycle, 13 KB: `{ x: [entry] }`. An entry:
   `[0 id, 1 name, 2 born, 3 pos, 4 height, 5 entry year, 6 real-life pick (0 none), 7 why (1 retired, 2 nobody signed
   him, 3 never drafted, 4 left over after a fantasy draft), 8 Hall of Fame season (0 no), 9 MVPs, 10 best overall,
@@ -181,6 +186,11 @@ Sum: 377 KB a season, 11.3 MB after 30 seasons, half of it the kept box scores.
 - `draftPick`: the log row carries `id`; the snapshot's draft picks too.
 - `startSeason`: `BX.prune(id, season, season - 1)`: box scores stay for the season under way and the one before;
   last season's leave memory once the database has them.
+- `BX.open` / `BX.flush` (re-check): callers still wait at most 2 s for the box database, but when it opens after that
+  (a slow first open, or one that fell inside a long sim) `BX.opening` becomes true, `BX.full` is cleared and what
+  waited is written. A day that could not be written (database not open, transaction refused) goes back into
+  `BX.pend`, is tried again at the next save, and never leaves memory while it waits. Before, one late open meant no
+  box score reached the database for the rest of the visit, and last season's then left memory unstored.
 - `vSheet`: `{ k: "player", id }` for an id not in `G.players` draws `slot("player-gone", id)`.
 - `save` / `addLeague`: the leagues index row gets `ar`; `arSize(l)` words for the three leagues lists (`leaguesBox`,
   `vStart`, phone.js `SHEETS.room`); `exportLeague` waits for a cold archive (`coldOut(id)`, `KEEP.full`).
@@ -211,7 +221,8 @@ the backfill; `ARCH`.
 **During games** (one listener on `gameBox`, 7 ms a season): a player's regular-season line `p.g` starts at his first
 game; when he plays for another team than last time his totals before that game, less earlier stints, close a stint in
 `p.sp`; games started = the first five of a team's rotation who played; highs are compared per line; the notable rule
-runs on every line that played (play-in games count for notable games only).
+runs on every line that played (play-in games count for notable games only). `AR_rows` turns stints into rows: one
+per team (spells with the same team added up, best games the best of both), the last team last.
 
 **Notable games, one plain rule** (`ARCH.NB`, `ARCH.NBW`, `ARCH.flagsOf(line)`): 1 = 50 or more points, 2 = a
 triple-double (10 or more in three of points, rebounds, assists, steals, blocks), 4 = 20 or more rebounds, 8 = 20 or
@@ -244,6 +255,26 @@ players in the league and from KEEP `career` records (11 of 14 stat columns ther
 else `G.drafts` (14 picks by name); `ar-x` "old" from `career`, the snapshots' `retired` lists, `G.legends.ret` and
 `G.hof`; `G.ar.ab` from the snapshots, `G.legends.ab` or data.json. It ends with `save()`, `emit("archiveBack")` and
 a redraw. A league switch aborts it (the flag stays 1); it yields between seasons.
+
+**The arrival season from the device's box scores** (`AR_boxSeason`, the first step of `AR_backfill`, run when
+`G.ar.bx`; added by the re-check). Every game of the season under way is in the box database with each player's line
+in rotation order, in every version back to v20. The step reads them (`BX.loadSeason`) and counts exactly as the
+`gameBox` listener would have: spells per team, games started (line index under 5), best games, notable games, and the
+number of overtimes (from the quarter scores; written into `G.sc` rows as the fifth number). It uses nothing unless
+every game in `G.sc` has its box score with the same teams and score, and every player's games add up to his season
+line (`p.s[0]` / `p.ps[0]`; in an offseason `p.ls[0]`).
+- Arrived during a season (`G.ar.mid`): `p.g` / `p.sp` / `p.gp` and `G.ar.nb` are rebuilt, `G.ar.on` becomes that
+  season, and at its end `ar-p/q/s/g/b` are part 0. `G.ar.mid` stays until the next season starts so `ar-t` is part 2.
+  The page line then reads "Kept from <that season> on" (or nothing, when it is the league's first season).
+- Arrived in an offseason (`G.ar.bk` = the season just ended): the backfill writes that season from the box scores:
+  `ar-p` part 0 with a row per team for everyone who played (retirees too; one known from nowhere else gets an index
+  entry with his name from the box score, why 1, part 1), `ar-q` part 1 with real `H` / `HO`, `ar-s` part 1 with split
+  records, head-to-head, leaders and best games, `ar-g` part 0 (every result, notable games) and `ar-b` (the user's
+  games, the Finals, notable games). `G.ar.on` is left alone, so the season stays listed as part 1.
+- Box scores missing or not adding up: nothing is guessed, the flag is dropped and the season is recorded as before
+  (part 2, or part 1 from the season rows). The flag survives only when the box database did not open in that visit.
+Measured on saves from the starting commit, v20 and v21: all rows equal a count made from the old box scores, five
+starters a team a game.
 
 ### `ARCH`: what pages call
 
@@ -351,6 +382,10 @@ seasons are from before the records. "Loading…" first in a new visit; an id th
   browser without IndexedDB; a league put back to an earlier day.
 - `tests/rec-data-files.mjs`: Back up now within the tap and through "Getting the file ready"; import into a fresh
   browser; the all-leagues file; deleting a league; sizes in the lists.
+- `tests/rec-data-edge.mjs` (re-check): the box database opening 2.6 s late; a player traded away and back (one row
+  per team, the last team last, against the test's own count); a v20 save arriving on day 31 with a trade on day 12
+  (the season completed from its box scores, then played out: whole, its moves partial), arriving in the draft (the
+  season just ended written whole), and with one day's box scores missing (nothing guessed).
 - `tests/rec-data-old.mjs`: saves from old/v20 and old/v21 (two past seasons backfilled, the arrival season, playing
   on to the first whole season, interrupted and run again) and a save from just before the archive with its kept
   pieces (run with `REC_BASE=<url of a served copy of that commit>` it uses a real one: passed against commit
@@ -398,3 +433,71 @@ scripts from index.html; `tests/phone-offline.mjs` and `tests/jsc/run.sh` pass w
   age, last team and career totals; the careers stories kept give season rows for up to 15 notable retirees a season).
 - Left for the page stages: showing any of this (only the plain sheet exists); the menu search over `ARCH.find`; the
   Hall of Fame, records and history lists linking by id (`G.hof` rows now carry `id`; older rows do not).
+
+### Re-check (an independent pass over the finished build, same day)
+
+Read the whole diff and `archive.js`, then tried to break it in the running game. Scratch scripts are not kept in the
+repository; what they found is in `tests/rec-data-edge.mjs`.
+
+**Checked and found right** (no change needed):
+- A full 2005 season with a player traded away, back and away again, a coached game, a release and a player traded
+  while hurt who never played for his new team, against an independent recount from `gameBox`: 0 differences in 1,310
+  games (rows, games started, highs, playoffs), every stored number an integer.
+- Saves made on the starting commit in the regular season, the playoffs, mid-draft, re-signing and free agency, and
+  on v20 and v21 (playoffs, free agency, regular season, draft), moved over with their kept pieces and box scores:
+  migrated, backfilled, played on two seasons, no page error; every id in every stored season row has an index entry.
+- New leagues from 1990 (27 teams, expansion on the way: 10 seasons), 2026 (6 seasons) and an invented league
+  (6 seasons): the index holds every id the league ever gave out; the plain sheet for a Hall of Fame player, a traded
+  one, one who left unsigned, one never drafted, one who never played, the longest name and an unknown id, at 390 and
+  320 px, light and dark: nothing wider than the screen, no small buttons, 40 rapid open / close taps while reads were
+  on their way end on the right sheet.
+- Browsers where IndexedDB is missing, throws on open, or never answers: three seasons, every table of every season,
+  box scores, the sheet, Back up now (24 archive records in the file), and that file imported into a normal browser:
+  no error. Export, import, the all-leagues file and deleting a league are covered by the builder's
+  `tests/rec-data-files.mjs` down to the database's keys.
+- The builder's four tests fail on the starting commit, and no existing test file was changed (`tests/run-all.mjs`
+  only gained names at the end of `LIST`).
+- Words: no label of any other game; every sentence the sheet and the Leagues page show is plain.
+
+**Found and fixed** (commits f5fd4fc, e26079d and the notes commit after them):
+1. *The box database opening late* (`BX.open`, app.js). When the first open of `hardwoodgm` fell inside a sim longer
+   than 2 s (two auto-played seasons in one go; a slow first open on a phone), `BX.opening` stayed false for the visit:
+   no box score reached the database (measured: 0 keys after three seasons, six runs out of six), while `BX.db` was
+   set, so the new `prune(…, also)` then dropped last season's from memory unstored. It also made
+   `tests/rec-data-read.mjs` fail now and then ("last season's box scores open"). Fixed as described under Engine and
+   bookkeeping changes.
+2. *Traded away and back.* A player who returned to a team he had left got two rows for that team (per-team leaders
+   and any page keyed by player and team would have been wrong). Now one row per team, the last team last.
+3. *The arrival season* (the builder's "not done"). Completed from the device's box scores, mid-season and in an
+   offseason (`AR_boxSeason`, above).
+4. *Words on the plain sheet.* "Total" instead of "TOT"; "1 block", "1 three" instead of "1 blocks", "1 threes".
+
+**Measured again** (headless Chrome, the machine shared with the other half's tests; never idle):
+- Auto-play, 10 seasons from 2024, three alternating rounds: starting commit 0.60, 0.59, 0.66 s a season; this branch
+  0.65, 0.57, 0.73. Inside the noise; the direct count of the listeners (21 ms a season) is the better number.
+- 30 seasons from 2024: save 770,848 characters (1.5 MB of the browser's 5 MB); archive 11.7 MB (`ar-b` 205 KB a
+  season, `ar-q` 58, `ar-p` 36, `ar-g` 35, `ar-s` 27, `ar-t` 15, `ar-x` 13, `ar-d` 3: 391 KB a season); backup file
+  13.9 MB (archive read into memory 209 ms, text built 210 ms, parsed again 126 ms); memory 93 MB cold, 187 MB with the
+  archive held ready. Reads, nothing cached: a season's player table 1.7 ms, ratings 1.2, the season record 0.8; the
+  index of 3,015 players 13 ms; a 19-season career of a player in the league 68 ms, a 20-season retired career 31 ms,
+  again from the cache 1 ms; a franchise's players 39 ms; every season record 47 ms, then bests and leaders 1.3 ms.
+  Notable games 104 to 202 a season, kept box scores 190 to 286.
+- The size the builder gave (377 KB a season) is right within a few percent for the engine of the starting commit.
+
+**For the merge.** The base branch moved on while this stage was built (single-game habits: more overtime games,
+triple-doubles and 20-rebound games; commit b00f260). `git merge-tree` of this branch with it is clean. On the merged
+tree, four seasons from 2024: no error, 160 to 200 notable games a season (150 to 205 before), 250 to 290 kept box
+scores, `ar-b` 232 KB and 414 KB a season in all (397 for the same four seasons before the merge).
+
+**Still open** (known, not fixed here):
+- A write to the keep store that the browser refuses while the database is open (storage full) is silent: the record
+  stays in memory for the visit and is gone after it. `ARCH.seasons()` still lists that season; its tables answer
+  `null` ("nothing is kept"). The same holds for a league whose save reaches a device without its archive (a save-only
+  copy): nothing detects that the records are missing and rebuilds what the save could still give.
+- No name of a player who has left is tappable anywhere yet (the Hall of Fame list, news, box scores of old games):
+  that is the shell's link helper and the page stages. The plain sheet is reached by `{ k: "player", id }` only.
+- `ar-b` written when a season ends in a visit that did not play all of it waits for `BX.loadSeason`; closing the
+  tab in that moment leaves the record with only this visit's games (`part` 2). It is not retried later.
+- The backfilled season of an offseason arrival keeps `part` 1 in `ARCH.seasons()` although its `ar-p`, `ar-g` and
+  `ar-b` are whole (each record's own `part` says so).
+- Nothing was run on an iPhone or in Safari.

@@ -22,6 +22,8 @@ const PLAY = () => {
 	return { A: A.id, B: B.id, me, other, season: HG.G.season, userGame: [mine.d, mine.gi] };
 };
 const info = await page.evaluate(PLAY); await sleep(900);
+// (box scores are written in the background after a save: wait until nothing waits and the database has two seasons' worth)
+await page.evaluate(async () => { const HG = window.HG; for (let i = 0; i < 100; i++) { await HG.BX.open(); const n = await new Promise((res) => { if (!HG.BX.db) return res(0); const rq = HG.BX.db.transaction("box").objectStore("box").count(); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(0); }); if (n >= 120 && !HG.BX.pend.size) break; await new Promise((r) => setTimeout(r, 100)); } });
 check(info.season === 2018, "two seasons played", info);
 
 // ---------- a new visit: nothing is in memory ----------

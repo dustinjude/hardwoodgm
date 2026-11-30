@@ -2787,7 +2787,7 @@ function vLeague() {
 		const rt = allRatings(), rows = G.teams.map((t) => { const g = t.w + t.l, ps = roster(t.tid), d = g ? (t.pf - t.pa) / g : 0; return { t, g, d, r: rt[t.tid], pay: ps.reduce((a, p) => a + p.sal, 0), age: ps.reduce((a, p) => a + age(p), 0) / (ps.length || 1), pw: (g >= 10 ? d * 2.5 : 0) + rt[t.tid] * .3 }; }).sort((a, b) => b.pw - a.pw);
 		body = `<section><h2 class="d">Power rankings</h2><p class="note">Ranked on point difference and roster strength.</p><div class="scroll"><table><tr><th>Team</th><th>W</th><th>L</th><th>Rating</th><th>Pts</th><th>Opp</th><th>Diff</th><th>Payroll</th><th>Age</th></tr>${rows.map((x, i) => `<tr data-a="viewteam" data-tid="${x.t.tid}" class="${x.t.tid === G.userTid ? "me" : ""}"><td>${i + 1}. ${tname(x.t)}</td><td>${x.t.w}</td><td>${x.t.l}</td><td><b>${x.r}</b></td><td>${x.g ? f1(x.t.pf / x.g) : "–"}</td><td>${x.g ? f1(x.t.pa / x.g) : "–"}</td><td>${x.g ? (x.d >= 0 ? "+" : "") + f1(x.d) : "–"}</td><td>${money(x.pay)}</td><td>${f1(x.age)}</td></tr>`).join("")}</table></div></section>
 		${slot("league-teams")}
-		${(() => { const out = G.players.filter((p) => p.tid >= 0 && p.inj > 0).sort((x, y) => y.ovr - x.ovr).slice(0, 15); return out.length ? `<section><h2 class="d">Injury report</h2><div class="list">${out.map((p) => `<div data-a="player" data-id="${p.id}" class="${p.tid === G.userTid ? "me" : ""}"><span><b>${esc(p.n)}</b> <span class="sub">${esc(team(p.tid).ab)} · ${p.ovr} · ${esc(p.injN || "injury")}</span></span><span class="mute" style="white-space:nowrap">${p.inj} game${p.inj === 1 ? "" : "s"}</span></div>`).join("")}</div></section>` : ""; })()}`;
+		`; // (team stats and the injury report are pages of their own now: Stats > Team stats and Injuries, pg-stats.js)
 	}
 	else if (UI.league === "awards") {
 		const el = (f) => (off() ? [] : G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= f * (team(p.tid).w + team(p.tid).l))), race = (t, ps, f, n) => `<section><h2 class="d">${t}</h2><div class="list">${ps.sort((a, b) => f(b) - f(a)).slice(0, n).map((p, i) => `<div data-a="player" data-id="${p.id}" style="cursor:pointer"><span>${i + 1}. <b>${esc(p.n)}</b> <span class="sub">${esc(team(p.tid).ab)} · ${pg(p, 2)} pts, ${pg(p, 3)} reb, ${pg(p, 4)} ast</span></span><span class="ovr">${p.ovr}</span></div>`).join("") || '<div class="mute">Too early to say.</div>'}</div></section>`;
@@ -2811,10 +2811,8 @@ function vLeague() {
 	return `${subNav("league", UI.league, tabs)}${UI.league === "playoffs" && G.po && G.po.pin ? pinTab() : body}${slot("league-bottom", UI.league)}`;
 }
 function vRecords() {
-	const r = G.rec || { g: [], s: [] }, row = (l, x, u) => (x ? `<div><span>${l}</span><b style="text-align:right">${x[0]}${u} · ${pname(x[1])} <span class="sub">${tlink(PG_tid(x[2]), x[2], x[3])}, ${seasonName(x[3])}</span></b></div>` : "");
-	const car = [...G.players.filter((p) => p.tid >= -1).map((p) => [p.c[1] + p.s[2], p.n, "active", p.id]), ...(G.hof || []).map((x) => [x.pts, x.n, "retired " + x.y])].sort((a, b) => b[0] - a[0]).slice(0, 10);
-	return `<section><h2 class="d">Records <small>since this league began</small></h2><div class="list">${["Points", "Rebounds", "Assists", "Steals", "Blocks", "Threes"].map((l, k) => row(l + " in a game", r.g[k], "")).join("")}${["Points", "Rebounds", "Assists"].map((l, k) => row(l + " a game, season", r.s[k], "")).join("") || ""}</div></section>
-	<section><h2 class="d">Career points <small>real totals included</small></h2><div class="list">${car.map((x, i) => `<div><span>${i + 1}. <b>${x[3] != null ? plink(x[3], x[1]) : pname(x[1])}</b> <span class="sub">${x[2]}</span></span><b>${x[0].toLocaleString()}</b></div>`).join("")}</div></section>`;
+	// Records and the career points list are pages of their own now (pg-stats.js, Stage 29): a line of links to them.
+	return `<section><h2 class="d">Records</h2><p class="pg-also sp-moved"><span>See</span> ${pglink("stats/records", "Records")}<i aria-hidden="true"> · </i>${pglink("stats/alltime", "Career points, real seasons too", { k: "pts", c: "all" })}<i aria-hidden="true"> · </i>${pglink("stats/alltime", "All-time leaders")}<i aria-hidden="true"> · </i>${pglink("stats/games", "Big games")}</p></section>`;
 }
 function vMoves() {
 	const tabs = PG_chips("moves"); // Free agents, Trade, Scouting; Draft first during the draft; Re-sign first while re-signing

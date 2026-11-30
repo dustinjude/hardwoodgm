@@ -339,3 +339,26 @@ season with the arrows, or Whole careers after the newest. Tap Leaders: the top 
 stat's leader; tap Rebounds there. Tap All-time and choose Whole career: the career points list with real seasons. Open
 Records, tap Box score next to the points record. Open Big games, All seasons, and tap a 50-point game. League > Teams
 now ends with a line to Team stats and Injuries; League > History with a line to Records.
+
+**Test runs.** Full regression on `833bc79` (`CHROME=… PORT=4300 JOBS=2 RETRY=1 node tests/run-all.mjs`, the other
+builder's tests sharing the four processors): 139 of 139 in 13.4 minutes; `t31` and `office-owner` passed on their
+second try (`office-owner` is on Stage 26's list of tests that fail now and then on a random league; `t31`'s "every
+slot appears on its screen" passed alone at once and on its retry, and nothing it checks moved in this stage). After the
+last code commit (`7455fa0`): the five Stats tests, `mig`, `t26`, `t27`, `t31` and `history-teamstats` pass. The engine
+was not touched (no `tests/test.mjs` run needed: only pages, a menu row and the team stats table changed).
+
+**For the merge with Stage 30 (Players) and the next wave.** Lines outside `pg-stats.js`, `pg-stats.css` and the
+`tests/pg-stats-*` files:
+- `app.js`: `vLeague`, League > Teams branch (the injury report expression, one line); `vRecords` (whole body). No
+  other line; the `records`, `injuries` and `career-pts` menu rows are replaced from pg-stats.js by id, not edited.
+- `pages.js`: the block "Stats > Player stats and Player ratings" (from `PG_VIEWS` to the end of `PG_archRows`) moved
+  out. If the Players page calls `PG_statCols` or `PG_archRows`, point it at `SP_statCols(view, A, careers)` /
+  `SP_seasonRows(S, po)` (rows carry `teams`, a player's part with each team).
+- `history.js`: the team stats table (from `HI_TSV` to the `hitssort` action) replaced by one comment line; `SHEETS.hits`
+  two lines (the phase from `s.po`); the `league-teamstats` menu row deleted. `history.css`: two rules deleted.
+- `index.html`: `pg-stats.css` after `pages.css`, `pg-stats.js` after `archive.js` (the Players builder adds its own
+  lines next to them: keep both).
+- `tests/run-all.mjs`: five names at the end of `LIST` (keep both builders'). Changed tests: `history-teamstats`,
+  `rec-shell-pages`, `rec-shell-links`, `rec-shell-recheck`, `rec-shell-router`, `fix-nav-pages`, `fix-nav-menu`.
+- `CLAUDE.md`: a file bullet, the test count (139 here: add the other builder's), a Testing bullet, a paragraph at the
+  end. `NOTES.md`: one line at the end.

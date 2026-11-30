@@ -498,20 +498,25 @@ function TB_box(cfg, st) {
 	const id = esc(cfg.id), list = TB_rows(cfg, st), n = list.length, all = cfg.pager === false || !st.per, per = all ? Math.max(1, n) : st.per, pages = Math.max(1, Math.ceil(n / per));
 	st.page = Math.max(0, Math.min(pages - 1, st.page || 0));
 	const from = st.page * per, show = list.slice(from, from + per);
-	const head = `<tr>${cfg.cols.map((c) => `<th${c.cls ? ` class="${c.cls}"` : ""}>${TB_can(c) ? `<button class="thb" data-a="tbsort" data-id="${id}" data-k="${esc(c.k)}" aria-pressed="${st.k === c.k}"${c.tip ? ` title="${esc(c.tip)}"` : ""}>${esc(c.t)}${st.k === c.k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</button>` : esc(c.t)}</th>`).join("")}</tr>`;
+	const head = `<tr>${cfg.cols.map((c) => `<th${c.cls || TB_can(c) ? ` class="${[TB_can(c) ? "ths" : "", c.cls || ""].filter(Boolean).join(" ")}"` : ""}>${TB_can(c) ? `<button class="thb" data-a="tbsort" data-id="${id}" data-k="${esc(c.k)}" aria-pressed="${st.k === c.k}"${c.tip ? ` title="${esc(c.tip)}"` : ""}>${esc(c.t)}${st.k === c.k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</button>` : esc(c.t)}</th>`).join("")}</tr>`;
 	const body = show.map(({ r, n: rank }) => {
 		const tap = cfg.tap ? cfg.tap(r) : null, cls = [cfg.tint ? cfg.tint(r) : "", cfg.rowCls ? cfg.rowCls(r, rank) : ""].filter(Boolean).join(" ");
 		return `<tr${tap ? Object.keys(tap).map((k) => ` data-${k}="${esc(tap[k])}"`).join("") : ""}${cls ? ` class="${cls}"` : ""}>${cfg.cols.map((c) => `<td${c.cls ? ` class="${c.cls}"` : ""}>${TB_cell(c, r, rank, st.k === c.k)}</td>`).join("")}</tr>`;
 	}).join("");
 	let pager = "";
 	if (pages > 1) {
-		const cur = st.page, nums = [...new Set([0, cur - 1, cur, cur + 1, pages - 1].filter((p) => p >= 0 && p < pages))], btn = (p, t, l, off) => `<button class="tb-p" data-a="tbpage" data-id="${id}" data-k="${p}" aria-label="${l}"${off ? " disabled" : ""}${p === cur && t !== "‹" && t !== "›" ? ' aria-current="page"' : ""}>${t}</button>`;
-		pager = `<div class="tb-pg">${btn(cur - 1, "‹", "Page before", cur <= 0)}${nums.map((p, i) => (i && p - nums[i - 1] > 1 ? '<span class="tb-gap" aria-hidden="true">…</span>' : "") + btn(p, String(p + 1), "Page " + (p + 1))).join("")}${btn(cur + 1, "›", "Next page", cur >= pages - 1)}</div>`;
+		const cur = st.page, nums = [...new Set([0, cur - 1, cur, cur + 1, pages - 1].filter((p) => p >= 0 && p < pages))], btn = (p, t, l, off) => `<button class="tb-p${t !== "‹" && t !== "›" && p !== cur && p !== 0 && p !== pages - 1 ? " tb-nb" : ""}" data-a="tbpage" data-id="${id}" data-k="${p}" aria-label="${l}"${off ? " disabled" : ""}${p === cur && t !== "‹" && t !== "›" ? ' aria-current="page"' : ""}>${t}</button>`;
+		// The two arrows sit at the two ends of the line and never move, whatever page numbers lie between them: tapping
+			// "next" (or "before") again and again always finds the arrow under the finger.
+			pager = `<div class="tb-pg">${btn(cur - 1, "‹", "Page before", cur <= 0)}<span class="tb-nums">${nums.map((p, i) => (i && p - nums[i - 1] > 1 ? '<span class="tb-gap" aria-hidden="true">…</span>' : "") + btn(p, String(p + 1), "Page " + (p + 1))).join("")}</span>${btn(cur + 1, "›", "Next page", cur >= pages - 1)}</div>`;
 	}
 	const tints = cfg.tint ? [...new Set((cfg.rows || []).map((r) => cfg.tint(r)).filter((t) => TB_TINT[t]))] : [];
 	const leg = tints.length ? `<p class="note tb-leg">${tints.map((t) => `<span class="tb-key ${t}"></span> ${TB_TINT[t]}`).join(" &nbsp; ")}</p>` : "";
 	const none = `<p class="mute tb-none">${esc(n || !st.q ? cfg.empty || "Nothing to show yet." : `Nothing here matches “${st.q}”.`)}</p>`;
-	return `${n ? `<div class="scroll"><table class="tb-t">${head}${body}</table></div>` : none}${n && cfg.pager !== false ? `<div class="tb-foot"><span class="tb-n">${from + 1}–${Math.min(n, from + per)} of ${n}</span>${pager}</div>` : ""}${n ? leg : ""}`;
+	// A last page with fewer rows keeps the height of a full one, so the page buttons under it stay where they are
+	// (ten rows a page only: with 25 or 50 the empty space would be longer than the screen).
+	const fill = pages > 1 && per <= 10 && show.length < per ? `<div class="tb-fill" style="height:${(per - show.length) * (st.rh || 45)}px" aria-hidden="true"></div>` : "";
+	return `${n ? `<div class="scroll"><table class="tb-t">${head}${body}</table>${fill}</div>` : none}${n && cfg.pager !== false ? `<div class="tb-foot"><span class="tb-n">${from + 1}–${Math.min(n, from + per)} of ${n}</span>${pager}</div>` : ""}${n ? leg : ""}`;
 }
 function tbl(cfg) {
 	TB[cfg.id] = cfg; const st = TB_state(cfg), id = esc(cfg.id);
@@ -528,11 +533,21 @@ function tblState(id) { return TB_S[id] || null; }
 // Draws one table again in place (its sideways scroll stays where it was).
 function TB_paint(id, top) {
 	const cfg = TB[id], st = TB_S[id], el = cfg && st && typeof document.querySelector === "function" ? document.querySelector(`[data-tb="${String(id).replace(/"/g, "")}"] .tb-box`) : null; if (!el) return;
-	const sc = el.querySelector(".scroll"), x = sc ? sc.scrollLeft : 0;
+	const sc = el.querySelector(".scroll"), x = sc ? sc.scrollLeft : 0, pg0 = top ? el.querySelector(".tb-pg") : null, y0 = pg0 ? pg0.getBoundingClientRect().top : null;
 	try { el.innerHTML = TB_box(cfg, st); } catch (e) { featureFailed("table " + id, e); return; }
 	const ns = el.querySelector(".scroll"); if (ns && x) ns.scrollLeft = x;
-	// A new page starts at the table's top when that has scrolled away under the bars.
-	if (top) { const bar = $(".top"), sub = $("main > .subnav"), lim = (bar ? bar.offsetHeight : 0) + (sub ? sub.offsetHeight : 0) + 8, y = el.parentNode.getBoundingClientRect().top; if (y < lim) window.scrollBy(0, y - lim); }
+	const row = el.querySelector("table tr + tr"); if (row && row.offsetHeight) st.rh = row.offsetHeight; // a row's height, for the space under a short last page
+	// After a page turn. A short table (ten rows) stays where it is: the page buttons stay under the finger, so tapping
+	// "next" again and again works, also on the last page (it keeps a full page's height; should the buttons move all
+	// the same, the screen follows them). A long one
+	// (more than a screen and a half between the bars) starts at its top, since its first rows are far above; the
+	// buttons then move away, so taps are ignored for a moment (a second quick tap would land on a row that has just
+	// come under the finger and open that player).
+	if (top) {
+		const bar = $(".top"), sub = $("main > .subnav"), tabs = $(".tabs"), lim = (bar ? bar.offsetHeight : 0) + (sub ? sub.offsetHeight : 0) + 8, box = el.parentNode.getBoundingClientRect(), room = window.innerHeight - lim - (tabs ? tabs.offsetHeight : 0);
+		if (box.top < lim && box.height > 1.5 * room) { window.scrollBy(0, box.top - lim); NAVQUIET = Date.now() + NAV_QUIET_MS; }
+		else { const pg1 = el.querySelector(".tb-pg"), d = y0 != null && pg1 ? pg1.getBoundingClientRect().top - y0 : 0; if (d) { window.scrollBy(0, d); const left = pg1.getBoundingClientRect().top - y0; if (Math.abs(left) > 4) NAVQUIET = Date.now() + NAV_QUIET_MS; } } // (the page's end may not let the screen follow all the way)
+	}
 }
 ACTS.tbsort = (d) => { const cfg = TB[d.id], st = TB_S[d.id], c = cfg && st && cfg.cols.find((x) => x.k === d.k); if (!c) return false; if (st.k === c.k) st.dir = -st.dir || -1; else { st.k = c.k; st.dir = TB_dir(c); } st.page = 0; TB_paint(d.id); return false; };
 ACTS.tbpage = (d) => { const st = TB_S[d.id]; if (!st) return false; st.page = Math.max(0, +d.k || 0); TB_paint(d.id, true); return false; };
@@ -565,7 +580,7 @@ function PG_hasPO() {
 }
 function PG_statCols(v, A) {
 	const per = (i) => (s) => s[i] / s[0], q8 = (s, x) => (s[1] >= 8 * s[0] ? x : null), c = (k, t, f, dp, tip) => ({ k, t, v: (r) => f(r.s), dp, tip });
-	const name = { k: "name", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${n}. ${plink(r.id, r.n)}</span><span class="sub">${r.tid >= 0 ? tlink(r.tid, r.ab, r.sea) : esc(r.ab)}${r.pos ? " · " + esc(r.pos) : ""}</span>` };
+	const name = { k: "name", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${plink(r.id, n + ". " + r.n)}</span><span class="sub">${r.tid >= 0 ? tlink(r.tid, r.ab, r.sea) : esc(r.ab)}${r.pos ? " · " + esc(r.pos) : ""}</span>` };
 	const gp = c("gp", "GP", (s) => s[0], 0, "Games played"), min = c("min", "Min", per(1), 1, "Minutes a game");
 	if (v === "tot") return [name, gp, c("tmin", "Min", (s) => Math.round(s[1]), 0, "Minutes"), c("tpts", "Pts", (s) => s[2], 0, "Points"), c("treb", "Reb", (s) => s[3], 0, "Rebounds"), c("torb", "OReb", (s) => s[13], 0, "Offensive rebounds"), c("tast", "Ast", (s) => s[4], 0, "Assists"), c("tstl", "Stl", (s) => s[5], 0, "Steals"), c("tblk", "Blk", (s) => s[6], 0, "Blocks"),
 		c("tfgm", "FGM", (s) => s[8], 0, "Shots made"), c("tfga", "FGA", (s) => s[9], 0, "Shots taken"), c("ttpm", "3PM", (s) => s[7], 0, "Threes made"), c("ttpa", "3PA", (s) => s[10], 0, "Threes taken"), c("tftm", "FTM", (s) => s[11], 0, "Free throws made"), c("tfta", "FTA", (s) => s[12], 0, "Free throws taken"), c("ttov", "TO", (s) => s[14], 0, "Turnovers"), c("tpf", "PF", (s) => s[15], 0, "Fouls"), c("tpm", "+/−", (s) => s[16], 0, "Team's points margin while he played")];
@@ -603,7 +618,7 @@ addPage({ id: "stats/ratings", nav: "stats-rat", name: "Player ratings", ord: 10
 	also: [["stats/players", "Player stats"], ["players/fa", "Free agents"], ["players/draft"]],
 	draw: (P) => {
 		const plus = off() ? 1 : 0, rows = G.players.filter((p) => p.tid >= -2 && (P.t === "all" || p.tid === +P.t) && (P.w === "fa" ? p.tid === -1 : P.w === "pro" ? p.tid === -2 : P.w === "rook" ? p.tid >= 0 && p.dy === G.season - 1 : P.w === "watch" ? !!p.w : P.w === "any" ? true : p.tid >= 0));
-		const cols = [{ k: "name", t: "Player", text: true, sv: (p) => p.n, html: (p, n) => `<span class="nm">${n}. ${plink(p.id, p.n)}</span><span class="sub">${p.tid >= 0 ? tlink(p.tid) : p.tid === -1 ? "Free agent" : "Prospect"} · ${esc(p.pos)}</span>` },
+		const cols = [{ k: "name", t: "Player", text: true, sv: (p) => p.n, html: (p, n) => `<span class="nm">${plink(p.id, n + ". " + p.n)}</span><span class="sub">${p.tid >= 0 ? tlink(p.tid) : p.tid === -1 ? "Free agent" : "Prospect"} · ${esc(p.pos)}</span>` },
 			{ k: "ovr", t: "Ovr", v: (p) => p.ovr, tip: "Overall" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "Potential" }, { k: "age", t: "Age", v: (p) => age(p) + plus }, ...PG_RAT.map(([k, t, i, tip]) => ({ k, t, v: (p) => p.r[i], tip }))];
 		return `<section>${tbl({ id: "pratings", cols, rows, sort: "ovr", findWord: "Find a player by name", tap: (p) => ({ a: "player", id: p.id }), tint: (p) => (p.tid === G.userTid ? "me" : ""), empty: P.w === "watch" ? "Your watch list is empty. Open a player and tap Watch to add him." : "Nobody here." })}<p class="note">Tap a column to sort. ${PG_RAT.map((x) => x[3].toLowerCase()).join(", ")}.</p></section>`;
 	} });
@@ -682,7 +697,7 @@ addPage({ id: "league/standings", nav: "standings", name: "Standings", ord: 0, h
 			return `<section>${title ? `<h2 class="d">${title}</h2>` : ""}${tbl(cfg)}</section>`;
 		}).join("");
 		const c = poCut(standings(0).length);
-		return `${tables}<p class="note ph-key"><span class="ph-k1"></span> ${c.pi ? `The top ${c.top} in each conference go to the playoffs. <span class="ph-k2"></span> 7th to 10th play in for the last two places.` : `The top ${c.top} in each conference go to the playoffs.`}${P.g === "conf" ? "" : " The lines show in the view by conference."}</p>${slot("standings-bottom")}${slot("league-bottom", "standings")}`;
+		return `${tables}<p class="note ph-key"><span class="ph-k1"></span> ${c.pi ? `The top ${c.top} in each conference go to the playoffs. <span class="ph-k2"></span> 7th to 10th play in for the last two places.` : `The top ${c.top} in each conference go to the playoffs.`}${P.g === "conf" ? "" : " The lines show in the view by conference."}</p><p class="note">GB is games behind the leader. ${S ? `Home and Road are the records at home and away, Conf ${div ? "and Div the records against the team's own conference and division" : "the record against the team's own conference"}. ` : ""}Pts and Opp are points scored and allowed a game, Diff the gap between them.${S ? " L10 is the last ten games, Strk the wins or losses in a row." : ""} Tap a column to sort by it; tap Team to put the standings back in order.</p>${slot("standings-bottom")}${slot("league-bottom", "standings")}`;
 	} });
 
 Object.assign(window.HG, { PAGES, PG_GROUPS, PG_rowPage, addPage, go, tbl, tblState, pickRow, seeAlso, plink, tlink, tbadge, pglink, pname, pnames, PG_can, PG, PG_Q, PG_here, PG_now, PG_sync, PG_params, PG_chips, PG_names, PG_linkText, TB, TB_S });

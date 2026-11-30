@@ -7,7 +7,13 @@
 // 3. A table's search box keeps the keyboard when the screen is drawn again behind the player's back (a kept piece
 //    arrives from storage), but not when the drawing was asked for by a tap.
 // 4. The views of Player stats share what was typed in the search box.
-// 5. The menu's group headings are tap targets.
+// 5. Turning pages: the two arrows under a table never move, so tapping "next" twice turns two pages (the second tap
+//    opened a player before, because the table jumped under the finger), also coming off a last page with fewer rows.
+// 6. A long name that is a link is cut with an ellipsis ("Michael Carter-Wil…"); the whole name was dropped for "…".
+// 7. A heading that sorts is a tap target as wide as its column ("L" was 11 px wide).
+// 8. A second quick tap after a see-also link does nothing on the page it opened (it opened a picker, or went on to
+//    a third page).
+// 9. Standings says in words what its short headings mean (a phone shows no tooltips).
 import { GAME, launch, phonePage, watchErrors, settle, sleep, pickSet, tblFind } from "./lib.mjs";
 
 const browser = await launch();
@@ -52,7 +58,64 @@ await ev(() => window.HG.act("menu", {})); await sleep(350); await page.type("#n
 check((await ev(() => document.activeElement && document.activeElement.id + "|" + document.activeElement.value)) === "navq|sta", "the menu's search box keeps the keyboard through a redraw, as before");
 await ev(() => { window.HG.UI.dw = null; window.HG.UI.navQ = ""; window.HG.render(); }); await sleep(300); await settle(page);
 
-// ---------- 5: a picker and a pop-up; the drawer's headings ----------
+// ---------- 5: turning pages with real taps ----------
+// A real tap in the middle of an element (scrolled into view first), n times in a row.
+const tap = async (sel, n = 1, gap = 70) => { const box = await ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel); if (!box) return null; await sleep(80); for (let i = 0; i < n; i++) { await page.touchscreen.tap(box.x, box.y); if (i < n - 1) await sleep(gap); } await sleep(200); await settle(page); return box; };
+const foot = () => ev(() => { const r = (e) => { const x = e.getBoundingClientRect(); return [Math.round(x.left), Math.round(x.right)]; }, bs = [...document.querySelectorAll("main .tb-pg > .tb-p")]; return { n: (document.querySelector("main .tb-n") || {}).innerText || "", from: +(((document.querySelector("main .tb-n") || {}).innerText || "").match(/^(\d+)/) || [0, 0])[1], prev: bs[0] ? r(bs[0]) : null, next: bs[1] ? r(bs[1]) : null, sheet: window.HG.UI.sheet ? window.HG.UI.sheet.k : null, wide: document.documentElement.scrollWidth }; });
+await ev(() => { window.HG.go("stats/players", { w: "all" }); }); await settle(page); await sleep(450);
+const where = [];
+for (const pg of [0, 1, 14, 99]) { await ev((pg) => window.HG.act("tbpage", { id: "pstats-pg", k: String(pg) }), pg); where.push(await foot()); }
+check(where.every((w) => w.prev && w.next && w.prev[0] === where[0].prev[0] && w.next[1] === where[0].next[1] && w.next[1] <= 390 - 15 && w.wide <= 390), "the two arrows under the table sit in the same place on the first page, the second, a middle one and the last", JSON.stringify(where.map((w) => [w.n, w.prev, w.next])));
+await ev(() => window.HG.act("tbpage", { id: "pstats-pg", k: "0" })); await sleep(450);
+await tap('main [data-a="tbpage"][aria-label="Next page"]', 2);
+let ft = await foot();
+check(ft.from === 21 && !ft.sheet, "a double tap on the next-page arrow turns two pages and opens nothing", JSON.stringify(ft));
+// A last page with fewer rows keeps a full page's height, so the buttons do not move there either. (A table of 96
+// rows here, so the last page always has six; rows open a player, as on the real pages.)
+await ev(() => { const H = window.HG, ids = H.G.players.filter((p) => p.tid >= 0).slice(0, 96).map((p) => p.id);
+	H.addPage({ id: "stats/recheck96", name: "Ninety-six", ord: 90, draw: () => `<section>${H.tbl({ id: "recheck96", sort: "v", cols: [{ k: "n", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${n}. Player ${r.n}</span>` }, { k: "v", t: "Value", v: (r) => r.v }], rows: ids.map((id, i) => ({ id, n: i, v: (i * 37) % 101 })), tap: (r) => ({ a: "player", id: r.id }) })}</section>` });
+	H.go("stats/recheck96"); H.act("tbpage", { id: "recheck96", k: "9" }); }); await settle(page); await sleep(450);
+const last = await foot();
+await tap('main [data-a="tbpage"][aria-label="Page before"]', 3);
+ft = await foot();
+check(last.n === "91–96 of 96" && ft.n === "61–70 of 96" && !ft.sheet, "three taps on the page-before arrow from the last page (which has fewer rows) go three pages back", JSON.stringify({ last: last.n, now: ft.n, sheet: ft.sheet }));
+// And with a single row on the last page.
+await ev(() => { const H = window.HG, ids = H.G.players.filter((p) => p.tid >= 0).slice(0, 91).map((p) => p.id);
+	H.addPage({ id: "stats/recheck91", name: "Ninety-one", ord: 91, draw: () => `<section>${H.tbl({ id: "recheck91", sort: "v", cols: [{ k: "n", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${n}. Player ${r.n}</span>` }, { k: "v", t: "Value", v: (r) => r.v }], rows: ids.map((id, i) => ({ id, n: i, v: (i * 37) % 101 })), tap: (r) => ({ a: "player", id: r.id }) })}</section>` });
+	H.go("stats/recheck91"); H.act("tbpage", { id: "recheck91", k: "9" }); }); await settle(page); await sleep(450);
+await tap('main [data-a="tbpage"][aria-label="Page before"]', 3);
+ft = await foot();
+check(ft.n === "61–70 of 91" && !ft.sheet, "and from a last page of one row", JSON.stringify({ now: ft.n, sheet: ft.sheet }));
+await ev(() => { window.HG.UI.sheet = null; window.HG.go("stats/players", { w: "all" }); }); await settle(page); await sleep(450);
+// 25 rows a page is longer than the screen: the new page starts at its top, and a second quick tap is ignored.
+await ev(() => { const x = document.querySelector('main [data-a="tbper"]'); x.value = "25"; x.dispatchEvent(new Event("change", { bubbles: true })); }); await sleep(450);
+await tap('main [data-a="tbpage"][aria-label="Next page"]', 2);
+ft = await foot(); const topRow = await ev(() => Math.round(document.querySelector("main .tb").getBoundingClientRect().top));
+check(ft.from === 26 && !ft.sheet && topRow > 100 && topRow < 220, "with 25 rows a page the next page starts at its top, and the second tap of a double tap opens no player", JSON.stringify({ ...ft, top: topRow }));
+await ev(() => { const x = document.querySelector('main [data-a="tbper"]'); x.value = "10"; x.dispatchEvent(new Event("change", { bubbles: true })); try { localStorage.removeItem("hardwoodgm:shell"); } catch (e) { /* nothing kept */ } }); await sleep(450);
+
+// ---------- 6 and 7: long names, headings ----------
+await ev(() => { const x = document.querySelector('main [data-a="tbper"]'); x.value = "0"; x.dispatchEvent(new Event("change", { bubbles: true })); }); await sleep(200);
+const names = await ev(() => { const all = [...document.querySelectorAll("main .tb .nm")].filter((n) => n.querySelector(".lk")); return { n: all.length, dropped: all.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.innerText).slice(0, 4), cut: all.filter((n) => n.querySelector(".lk").scrollWidth > n.querySelector(".lk").clientWidth + 1).map((n) => n.innerText + " " + Math.round(n.querySelector(".lk").getBoundingClientRect().width)).slice(0, 4) }; });
+check(names.n > 250 && names.cut.length >= 1 && !names.dropped.length && names.cut.every((x) => +x.split(" ").pop() > 120), "a long name that is a link is cut short at the end of its cell, never dropped whole", JSON.stringify(names));
+await ev(() => { const x = document.querySelector('main [data-a="tbper"]'); x.value = "10"; x.dispatchEvent(new Event("change", { bubbles: true })); try { localStorage.removeItem("hardwoodgm:shell"); } catch (e) { /* nothing kept */ } }); await sleep(200);
+const headW = async (id) => { await ev((id) => window.HG.go(id), id); await settle(page); return ev(() => [...document.querySelectorAll("main .tb-t th")].filter((th) => th.querySelector(".thb")).map((th) => [th.innerText.trim(), Math.round(th.querySelector(".thb").getBoundingClientRect().width), Math.round(th.getBoundingClientRect().width), Math.round(th.querySelector(".thb").getBoundingClientRect().height)])); };
+const hs = [...(await headW("league/standings")), ...(await headW("stats/players")), ...(await headW("stats/ratings"))];
+check(hs.length > 40 && hs.every((h) => h[1] >= h[2] - 17 && h[1] >= 24 && h[3] >= 44), "every heading that sorts is a tap target as wide as its column and 44 px tall", JSON.stringify(hs.filter((h) => !(h[1] >= h[2] - 17 && h[1] >= 24 && h[3] >= 44)).slice(0, 6)) + " narrowest " + Math.min(...hs.map((h) => h[1])));
+
+// ---------- 8 and 9: a double tap on a see-also link; the words under Standings ----------
+await ev(() => { delete window.HG.PG_Q["stats/players"]; window.HG.go("league/standings"); }); await settle(page); await sleep(450);
+const key = await ev(() => document.querySelector("main").innerText);
+check(/GB is games behind/.test(key) && /L10 is the last ten games/.test(key) && /Conf the record against/.test(key) && /tap Team to put the standings back in order/.test(key), "Standings says what GB, Conf, L10, Strk and the rest stand for, and how to get the order back");
+await tap('main .pg-also [data-p="stats/players"]', 2);
+let dbl = await ev(() => ({ hash: location.hash, on: document.activeElement ? document.activeElement.tagName : "" }));
+check(dbl.hash === "#/stats/players" && dbl.on !== "SELECT", "a double tap on See also › Player stats opens that page and no picker on it", JSON.stringify(dbl));
+await sleep(450); await tap('main .pg-also [data-p="league/teams"]', 2);
+dbl = await ev(() => ({ hash: location.hash, sheet: window.HG.UI.sheet ? window.HG.UI.sheet.k : null }));
+check(dbl.hash === "#/league/teams" && !dbl.sheet, "a double tap on See also › Team stats stops on that page (it went on to a team's roster before)", JSON.stringify(dbl));
+await sleep(450);
+
+// ---------- the menu's headings ----------
 const heads = await ev(() => { window.HG.act("menu", {}); return [...document.querySelectorAll(".dw button.nav-h")].map((b) => Math.round(b.getBoundingClientRect().height)); });
 check(heads.length === 5 && heads.every((h) => h >= 44), "the menu's five group headings are tap targets of 44 px or more", heads.join(","));
 await ev(() => { window.HG.UI.dw = null; window.HG.render(); }); await sleep(300); await settle(page);

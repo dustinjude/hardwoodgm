@@ -103,6 +103,11 @@ const headW = async (id) => { await ev((id) => window.HG.go(id), id); await sett
 const hs = [...(await headW("league/standings")), ...(await headW("stats/players")), ...(await headW("stats/ratings"))];
 check(hs.length > 40 && hs.every((h) => h[1] >= h[2] - 17 && h[1] >= 24 && h[3] >= 44), "every heading that sorts is a tap target as wide as its column and 44 px tall", JSON.stringify(hs.filter((h) => !(h[1] >= h[2] - 17 && h[1] >= 24 && h[3] >= 44)).slice(0, 6)) + " narrowest " + Math.min(...hs.map((h) => h[1])));
 
+// The column that stays put has a line at its right edge and room before it: a number sliding under it must read as
+// half hidden ("13–6" showed as "3–6" right against the team's name).
+const edge = await ev(() => { window.HG.go("league/standings"); const td = document.querySelector("main .tb-t td:first-child"), cs = getComputedStyle(td); document.querySelector("main .scroll").scrollLeft = 150; const r = td.getBoundingClientRect(); return { pos: cs.position, shadow: cs.boxShadow, pad: parseFloat(cs.paddingRight), left: Math.round(r.left) }; });
+check(edge.pos === "sticky" && edge.shadow !== "none" && edge.pad >= 8 && edge.left === 0, "the first column stays put when the table is slid sideways, with a line at its right edge", JSON.stringify(edge));
+
 // ---------- 8 and 9: a double tap on a see-also link; the words under Standings ----------
 await ev(() => { delete window.HG.PG_Q["stats/players"]; window.HG.go("league/standings"); }); await settle(page); await sleep(450);
 const key = await ev(() => document.querySelector("main").innerText);

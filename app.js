@@ -468,6 +468,25 @@ function dayCtx() {
 	let s2 = 0, a2 = 0, s3 = 0, a3 = 0; for (const rt of rots) for (const x of rt) { s2 += x.m * x.f.w2; a2 += x.m * x.f.w2 * x.f.p2; s3 += x.m * x.f.w3; a3 += x.m * x.f.w3 * x.f.p3; } ctx.LG = { p2: a2 / s2, p3: a3 / s3 };
 	const R = scoutRanks(ctx), memo = {}; ctx.rk = (tid) => memo[tid] || (memo[tid] = R(tid)); return ctx;
 }
+/* Hot nights. Shot by shot a game is a string of coin flips, which never gives a 70-point night: real ones come when a
+   scorer gets going, keeps getting the ball, hits more than usual, lives at the line and stays on the floor. So in
+   each game every player in the rotation has a small chance (`p`, times .6 to 1.6 by how much he looks for his own
+   shot) of a hot night of size e, drawn from a long-tailed distribution (exponential, mean `mean`, at most `max`):
+   most are a few extra points, a few are historic. For that game he takes more of his team's twos (weight
+   x (1 + e)^use) and some more threes (^use3), draws more fouls (^ft), makes a little more (x (1 + eff * e), at most
+   effMax) and plays longer (x (1 + min * e), at most minMax minutes). It is applied after the team's efficiency is
+   solved, so a hot scorer lifts his team that night; the league's scoring level is unchanged (G.cal). Two random
+   numbers a player a game, watched or not. Knobs, so a harness can change them; p = 0 switches it off.
+   Measured numbers and the real ones they were set against: notes/stage-27-hot-nights.md. */
+const HOT = { p: .09, mean: .35, max: 1.2, use: .8, use3: .3, ft: 1.3, eff: .18, effMax: 1.25, min: .12, minMax: 45 };
+function hotNights(T) {
+	for (const t of T) for (const x of t.pl) {
+		const u = Math.random(), r = Math.random(); x.hot = 0;
+		if (u >= HOT.p * clamp(x.uf, .6, 1.6)) continue;
+		const e = Math.min(HOT.max, -HOT.mean * Math.log(1 - r)), k = Math.pow(1 + e, HOT.use), fe = Math.min(HOT.effMax, 1 + HOT.eff * e);
+		x.hot = e; x.w2 *= k; x.w3 *= Math.pow(1 + e, HOT.use3); x.wfd *= Math.pow(1 + e, HOT.ft); x.p2 *= fe; x.p3 *= fe; x.tgt = Math.max(x.tgt, Math.min(HOT.minMax, x.tgt * (1 + HOT.min * e)));
+	}
+}
 const pickW = (arr, fn) => { let s = 0; for (const x of arr) s += fn(x); let r = Math.random() * s; for (const x of arr) { r -= fn(x); if (r <= 0) return x; } return arr[0]; };
 const pickBy = (arr, k, not) => { let s = 0; for (const x of arr) if (x !== not) s += x[k]; let r = Math.random() * s; for (const x of arr) { if (x === not) continue; r -= x[k]; if (r <= 0) return x; } return arr[0] === not ? arr[1] : arr[0]; };
 /* Play-by-play wording. The words are only written out for a game that is being watched or kept, but the phrase is
@@ -498,6 +517,7 @@ function makeGame(h, a, ctx, userSide, opts) {
 		}
 		t.lam = lam; t.q3 = q; t.p2a = p2; t.p3a = p3; t.nAvg = net(ctx.rots[t.tid]);
 	});
+	hotNights(T);
 	// League shooting levels, for judging how well a team can take extra threes or extra shots at the rim.
 	const LG = ctx.LG, gpp = gp * (1 + PF * (T[0].c.pace + T[1].c.pace));
 	const short = (x) => x.p.n.split(" ").slice(1).join(" ") || x.p.n;

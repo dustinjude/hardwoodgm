@@ -20,7 +20,7 @@ Dustin's personal basketball GM game: run a franchise from any NBA season 1990�
 - `NOTES.md` – the build log: one line per stage. Stages 19 on have their own file in `notes/` with the exact formulas, constants, save-shape changes and measurements. **Read the relevant stage file before changing the engine, ratings, development, free agency, finances, a Claude feature, the menu or the save shape**; add to it (or add a stage file and a line in NOTES.md) when you finish a change.
 - `netlify/functions/claude/` – the one server function (see Claude features).
 - `old/v20`, `old/v21` – two earlier published versions, used by the save-compatibility tests.
-- `tests/` – headless-browser tests (Puppeteer), 120 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
+- `tests/` – headless-browser tests (Puppeteer), 121 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
 
 ## Running
 
@@ -87,7 +87,8 @@ unless the game supplies them.
 
 ## Where things stand
 
-Recent work (newest first): the "all ideas" build, Stages 19–26: 84 reviewed items (engine realism, phone and saving,
+Recent work (newest first): hot nights, so 60- and 70-point games happen at a real rate (Stage 27,
+`notes/stage-27-hot-nights.md`); the "all ideas" build, Stages 19–26: 84 reviewed items (engine realism, phone and saving,
 front office, history, Claude stories and advisors) plus a Menu with search and Office as pages; Claude features and
 Netlify hosting (17–18); team strategy and player tendencies (16); development moved to after the offseason (15).
 Known and left as is (details at the end of `notes/stage-26-navigation-and-verification.md`): a 70-win team in about 9%

@@ -489,6 +489,20 @@ triple-doubles and 20-rebound games; commit b00f260). `git merge-tree` of this b
 tree, four seasons from 2024: no error, 160 to 200 notable games a season (150 to 205 before), 250 to 290 kept box
 scores, `ar-b` 232 KB and 414 KB a season in all (397 for the same four seasons before the merge).
 
+**Runs on the final code.** Full regression (`JOBS=2 RETRY=1`): 126 of 126 in 10.8 minutes, `office-teams` passing
+on its second try (its "offers come from teams that value the player highly" check depends on a random league; run
+alone it passed 8 of 8 on this branch and 8 of 8 on the starting commit; the archive is not involved). The run before
+it, 126 of 126 as well, had `rec-data-edge` pass on its second try: the v20 copy it makes a save on has the late-open
+fault itself and had written no box scores; the test now opens v20's box database before its long sim and waits for
+the writes. `ONLY=mig,t26,t27`: 3 of 3; `tests/mig.mjs 4321`: no errors. `tests/test.mjs 2016 2`: 102.7 and 105.7
+points a game, no errors. On the scratch merge with the moved base: the five `rec-data-*` tests, `engine-hot`,
+`engine-speed`, `engine-auto`, `t16`, `t28`, `history-teamstats`, `stories-career`, `mig`, `t26`, `t27`: 15 of 15.
+`tests/rec-data-edge.mjs` fails on the builder's last commit (17 checks) and on the starting commit.
+
+**For whoever makes a save on an old version in a test:** v20, v21 and the starting commit give up on their box
+database for the whole visit when its first open falls inside a sim longer than 2 s. Call `await HG.BX.open()` in its
+own step before the sim, and wait for the writes (`BX.pend` is not in v20: count the keys) before copying the database.
+
 **Still open** (known, not fixed here):
 - A write to the keep store that the browser refuses while the database is open (storage full) is silent: the record
   stays in memory for the visit and is gone after it. `ARCH.seasons()` still lists that season; its tables answer

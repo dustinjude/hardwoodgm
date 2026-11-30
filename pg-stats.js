@@ -223,6 +223,9 @@ addNav({ id: "stats-adv", area: "stats", ord: 3, label: "Advanced stats", hint: 
 addNav({ id: "stats-best", area: "stats", ord: 4, label: "Best games of each player", hint: "His most points, rebounds and the rest in one game", words: "highs career highs season highs best game most", to: { page: "stats/players", q: { v: "best" } } });
 addNav({ id: "stats-careers", area: "stats", ord: 6, label: "Career stats of every player", hint: "One row per player who ever played in this league", words: "career totals all players ever history", to: { page: "stats/players", q: { s: "car" } } });
 
+// League > History's career points list became All-time leaders, whole careers (the row keeps its id).
+addNav({ id: "career-pts", area: "stats", ord: 21, label: "Career points", hint: "The highest scorers ever, real seasons before this league counted too", words: "all time scoring list career points", to: { page: "stats/alltime", q: { k: "pts", c: "all", t: "all", ph: "r" } } });
+
 /* ---------- Stats > Player ratings ---------- */
 const SP_RAT = [["cre", "Cre", 0, "Shot creation"], ["ins", "Ins", 7, "Inside scoring"], ["tp", "3pt", 8, "Three-point shot"], ["ft", "FT", 9, "Free throws"], ["pas", "Pas", 2, "Passing"], ["hnd", "Hnd", 10, "Ball security"], ["orb", "OReb", 11, "Offensive rebounding"], ["drb", "DReb", 12, "Defensive rebounding"], ["def", "Def", 4, "Defense"], ["rim", "Rim", 13, "Rim protection"], ["stl", "Stl", 14, "Steals"], ["sta", "Sta", 5, "Stamina"]];
 // A past season's ratings (as they were at its end): { rows, part } | { wait } | { none }.
@@ -484,11 +487,16 @@ function SP_realPace(tid, S) { const t = team(tid); if (G.fake || S > 2026 || ty
 // Every team's numbers in season S: { rows: [{ tid, t (the team as it was: ab, region, name, colours), c, w, l, pf, pa }],
 // ts (true when the team totals were kept), part, games: [counted, played] } | { wait } | { none }.
 function SP_tsRows(S, po) {
-	const A = SP_A();
-	let rec = null;
-	if (A) { rec = SP_get("season " + S, () => A.season(S)); if (rec === undefined) return { wait: true }; }
-	if (!rec && S === G.season) rec = { T: G.teams.map((t) => [t.tid, t.ab, t.region, t.name, t.cid, -1, t.c1, t.c2, t.w, t.l, t.pf, t.pa]), ts: G.tstat && G.tstat.s === S ? { r: G.tstat.r, p: G.tstat.p, part: G.tstat.part || 0 } : null, live: true };
-	if (!rec) return { none: true };
+	const T0 = G.tstat;
+	// The season under way, or the one just played (kept until the next one starts): the league's own counts, always fresh.
+	if (T0 && T0.s === S && Array.isArray(T0.r)) {
+		const src = (po ? T0.p : T0.r) || [], rows = [];
+		for (const t of G.teams) { const c = SP_tsCalc(src[t.tid]); if (c) rows.push({ tid: t.tid, t, c, w: t.w, l: t.l, pf: t.pf, pa: t.pa }); }
+		const got = rows.reduce((a, r) => a + r.c.g, 0) / 2, want = G.teams.reduce((a, t) => a + t.w + t.l, 0) / 2;
+		return { rows, ts: true, part: T0.part || 0, games: !po && got < want ? [got, want] : null, cur: true, po: (T0.p || []).some((y) => y && y[0]) };
+	}
+	const A = SP_A(); if (!A) return { none: true };
+	const rec = SP_get("season " + S, () => A.season(S)); if (rec === undefined) return { wait: true }; if (!rec) return { none: true };
 	let m = SP.wm.get(rec); if (!m) SP.wm.set(rec, (m = {})); const k = po ? "p" : "r"; if (m[k]) return m[k];
 	const ts = rec.ts, src = ts ? (po ? ts.p : ts.r) || [] : null, rows = [];
 	for (const x of rec.T || []) {
@@ -496,7 +504,7 @@ function SP_tsRows(S, po) {
 		const now = team(tid) || {}; rows.push({ tid, t: { tid, ab: x[1], region: x[2], name: x[3], c1: x[6] || now.c1, c2: x[7] || now.c2 }, c, w: x[8], l: x[9], pf: x[10], pa: x[11] });
 	}
 	const got = src ? rows.reduce((a, r) => a + r.c.g, 0) / 2 : 0, want = rows.reduce((a, r) => a + r.w + r.l, 0) / 2;
-	return (m[k] = { rows, ts: !!src, part: ts ? ts.part || 0 : 0, games: !po && src && got < want ? [got, want] : null, live: !!rec.live, po: !!(ts && (ts.p || []).some((y) => y && y[0])) });
+	return (m[k] = { rows, ts: !!src, part: ts ? ts.part || 0 : 0, games: !po && src && got < want ? [got, want] : null, cur: false, po: !!(ts && (ts.p || []).some((y) => y && y[0])) });
 }
 // Ranks for the columns that have a direction (1: more is better, -1: less is better, 0: ranked by most): ties share.
 function SP_ranks(rows, cols) {
@@ -523,12 +531,12 @@ addPage({ id: "stats/teams", nav: "league-teamstats", name: "Team stats", ord: 7
 		const S = +P.s, po = P.ph === "p", D = SP_tsRows(S, po);
 		if (D.wait) return SP_loading(); if (D.none) return SP_say("mute", SP_none(S));
 		if (!D.rows.length || (D.ts && !D.rows.some((r) => r.c))) return SP_say("mute", po ? "No playoff games have been played yet." : SP_live(S) ? "No games have been played yet this season. The table fills in with the first game." : `Nothing is kept for ${esc(seasonName(S))}.`);
-		const v = D.ts ? P.v : "pg", cols0 = SP_tsCols(v, D, S), R = SP_ranks(D.rows, cols0), cur = !!(G.tstat && G.tstat.s === S);
+		const v = D.ts ? P.v : "pg", cols0 = SP_tsCols(v, D, S), R = SP_ranks(D.rows, cols0), cur = D.cur;
 		const cols = [{ k: "team", t: "Team", text: true, sv: (r) => r.t.ab, html: (r, n) => `<span class="team"><span class="tb-rk">${n}</span>${badge(r.t, 22)}${tlink(r.tid, r.t.ab, S)}</span>` },
 			...cols0.map((c) => Object.assign({}, c, { fmt: (val, r) => { const h = c.fmt ? c.fmt(val, r) : SP_f(val, c.dp == null ? 0 : c.dp), rk = R.get(c.k) && R.get(c.k).get(r); return rk ? `${h}<small class="sp-rk">${rk}</small>` : h; } }))];
 		const sort = v === "adv" ? "net" : v === "opp" ? "opts" : v === "plan" ? "pl-bal" : "pts";
 		const words = { pg: "Per game, counted for the team each game was played for: a traded player's games stay with his old team.", tot: "Season totals.", opp: "What opponents did against each team, per game. Fewest points allowed first.", adv: "Pace is trips down the floor (possessions) a game" + (cols0.some((c) => c.k === "real") ? "; Real is the real team's pace that season" : "") + ". Off and Def are points scored and allowed per 100 trips, Net the difference. eFG% counts a three as one and a half shots, 3PA% is the share of shots taken from three, FT rate free throws per 100 shots, TOV% turnovers per 100 trips, OReb% the share of its own misses a team gets back, Opp eFG% the opponents' shooting.", plan: "How many games each team played with each plan. Inside is attack the rim, Star is run the offense through one player, Press is pressure the ball, Pack is pack the paint. Computer teams' coaches pick a plan for each opponent; yours follow your Team strategy." }[v];
-		const gaps = [!D.ts ? `Team totals were not kept for ${seasonName(S)}: only each team's record and points are known.` : "", D.part === 1 && cur ? "Adding this season's earlier games from the box scores on this device…" : D.games ? `These numbers count ${D.games[0]} of the ${D.games[1]} games played: games from before team stats were kept are not all here.` : "", v === "plan" && D.rows.some((r) => r.c && r.c.planN < r.c.g) ? "Game plans are counted from when team stats arrived." : ""].filter(Boolean).join(" ");
+		const gaps = [!D.ts ? `Team totals were not kept for ${seasonName(S)}: only each team's record and points are known.` : "", D.part === 1 && cur ? "Adding this season's earlier games from the box scores on this device…" : D.games ? `These numbers count ${D.games[0]} of the ${D.games[1]} games played: games from before team stats were kept are not all here.` : "", v === "plan" && D.rows.some((r) => r.c && r.c.planN < r.c.g) ? "Game plans are counted from when this page arrived." : ""].filter(Boolean).join(" ");
 		return `<section>${tbl({ id: "tstats-" + v + (D.ts ? "" : "-wl"), cols, rows: D.rows, sort, find: false, tap: (r) => (cur && D.ts ? { a: "spts", tid: r.tid, po: po ? 1 : 0 } : { a: "viewteam", tid: r.tid }), tint: (r) => (r.tid === G.userTid ? "me" : "") })}<p class="note">${esc(words)} The small number under each is the team's rank (1 is the best). Tap a column to sort, again to turn it round${cur && D.ts ? "; tap a team for its full line" : ""}.${gaps ? " " + esc(gaps) : ""}</p></section>`;
 	} });
 ACTS.spts = (d) => { UI.sheet = { k: "hits", tid: +d.tid, po: +d.po ? 1 : 0, id: "hits" + d.tid }; };
@@ -589,7 +597,7 @@ function SP_trWork(by) {
 	for (const x of by["ar-g"]) SP_trGames(x.g || [], x.s, acc);
 	return { acc, titles, recs };
 }
-addPage({ id: "stats/records", name: "Records", ord: 30, hint: "The best ever in this league: single games, seasons, careers and teams", words: "records most ever best single game season career franchise team streak",
+addPage({ id: "stats/records", nav: "records", name: "Records", ord: 30, hint: "The best ever in this league: single games, seasons, careers and teams", words: "records most ever best single game season career franchise team streak",
 	pickers: () => [{ k: "v", label: "Which records", opts: [["game", "Single game"], ["season", "A season"], ["career", "A career"], ["team", "Teams"]], def: "game" }, SP_phase(!!(G.ar && G.ar.last != null) || G.players.some((p) => p.ps && p.ps[0] > 0)), { pick: "team", all: "Whole league", arrows: false, opts: () => SP_teamOpts(G.season, "Whole league") }],
 	also: [["stats/alltime", "All-time leaders"], ["stats/games", "Big games"], ["stats/byyear", "Each season's leader"], ["league/history", "History"]],
 	draw: (P) => {
@@ -701,7 +709,7 @@ addPage({ id: "stats/averages", name: "League averages", chip: "Averages", ord: 
    Who is hurt now (the season under way), every injury of a season (ARCH.moves(S).inj: [pid, day, tid, games he was
    expected to miss, what]), and a count per team. */
 const SP_injWhat = (w) => (typeof w === "number" ? (SP_A() ? SP_A().INJ[w] || "" : "") : String(w || ""));
-addPage({ id: "stats/injuries", name: "Injuries", ord: 60, hint: "Who is hurt now, and every injury of any season", words: "injuries injured hurt out injury report health",
+addPage({ id: "stats/injuries", nav: "injuries", name: "Injuries", ord: 60, hint: "Who is hurt now, and every injury of any season", words: "injuries injured hurt out injury report health",
 	pickers: () => { const S = SP_season("stats/injuries"), now = S === G.season; return [{ pick: "season" }, { pick: "view", label: "Which list", opts: [...(now ? [["now", "Hurt now"]] : []), ["all", "Every injury"], ["teams", "By team"]], def: now ? "now" : "all" }, { pick: "team", all: "All teams", arrows: false, opts: () => SP_teamOpts(S, true) }]; },
 	also: [["team/roster", "Your roster"], ["stats/players", "Player stats"], ["league/standings", "Standings"]],
 	draw: (P) => {

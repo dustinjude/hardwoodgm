@@ -625,9 +625,9 @@ const HI_paceWord = (r, n) => (r === 1 ? "the fastest" : r === n ? "the slowest"
 function HI_tsSummary(A, x) { return { off: HI_rank(A, x, "me.rtg", 1), def: HI_rank(A, x, "op.rtg", -1), pace: HI_rank(A, x, "pace", 1) }; }
 SHEETS.hits = (s) => {
 	const tid = +s.tid, t = team(tid), T = G.tstat; if (!t || !T || T.s !== G.season) return "";
-	// The playoff numbers when the table shows the playoffs, unless this team has played no playoff games (its team page
-	// links here too): then the regular season.
-	let po = !!HI.tsPo && T.p.some((y) => y && y[0]), A = HI_tsAll(po), x = A && A.rows.find((y) => y.t.tid === tid);
+	// The playoff numbers when the team stats page shows the playoffs (s.po, Stats > Team stats), unless this team has
+	// played no playoff games (its team page links here too): then the regular season.
+	let po = (s.po != null ? !!+s.po : !!HI.tsPo) && T.p.some((y) => y && y[0]), A = HI_tsAll(po), x = A && A.rows.find((y) => y.t.tid === tid);
 	if (!x && po) { po = false; A = HI_tsAll(false); x = A && A.rows.find((y) => y.t.tid === tid); }
 	if (!x) return "";
 	const c = x.c, sm = HI_tsSummary(A, x), w = HI_tsWords(A, x), rp = HI_realPace(tid, G.season), cap = (z) => z.charAt(0).toUpperCase() + z.slice(1);

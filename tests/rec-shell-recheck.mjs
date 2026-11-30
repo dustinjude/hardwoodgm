@@ -115,9 +115,10 @@ check(/GB is games behind/.test(key) && /L10 is the last ten games/.test(key) &&
 await tap('main .pg-also [data-p="stats/players"]', 2);
 let dbl = await ev(() => ({ hash: location.hash, on: document.activeElement ? document.activeElement.tagName : "" }));
 check(dbl.hash === "#/stats/players" && dbl.on !== "SELECT", "a double tap on See also › Player stats opens that page and no picker on it", JSON.stringify(dbl));
-await sleep(450); await tap('main .pg-also [data-p="league/teams"]', 2);
+// (Stage 29: Team stats is a page of its own, stats/teams, where a row opens the team's full line)
+await sleep(450); await tap('main .pg-also [data-p="stats/teams"]', 2);
 dbl = await ev(() => ({ hash: location.hash, sheet: window.HG.UI.sheet ? window.HG.UI.sheet.k : null }));
-check(dbl.hash === "#/league/teams" && !dbl.sheet, "a double tap on See also › Team stats stops on that page (it went on to a team's roster before)", JSON.stringify(dbl));
+check(dbl.hash === "#/stats/teams" && !dbl.sheet, "a double tap on See also › Team stats stops on that page (it went on to a team's roster before)", JSON.stringify(dbl));
 await sleep(450);
 
 // ---------- the menu's headings ----------

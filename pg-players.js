@@ -226,7 +226,8 @@ function PP_rt(p, e, id, c) {
 	if (c === undefined) return '<p class="note">Loading his ratings…</p>';
 	if (!c) return '<p class="note">Nothing is kept about his ratings.</p>';
 	const rows = c.yr.map((y) => ({ S: y.s, tid: y.tid, ab: y.tid >= 0 ? PP_ab(y.s, y.tid) : "", age: y.age, ovr: y.ovr, pot: y.pot, r: y.r }));
-	if (p && !rows.some((r) => r.S === G.season) && !off()) rows.push({ S: G.season, tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "", age: age(p), ovr: p.ovr, pot: p.pot, r: p.r, now: true });
+	// today's ratings: in the season under way, or (in the offseason) for a player with no season on record yet, a draft prospect or a rookie
+	if (p && ((!off() && !rows.some((r) => r.S === G.season)) || (off() && !rows.length))) rows.push({ S: G.season + (off() ? 1 : 0), tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "", age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, r: p.r, now: true });
 	const real = PP_real(p, e, c).filter((x) => x.ovr != null).map((x) => ({ S: x.S, real: true, ab: x.ab, age: (p || e).born ? x.S - (p || e).born : null, ovr: x.ovr, pot: null, r: null }));
 	const all = [...rows, ...real];
 	if (!all.length) return '<p class="note">No ratings are kept for him yet: they are written at the end of each season he plays.</p>';
@@ -349,4 +350,139 @@ SHEETS.ppbox.addr = true;
 ACTS.ppbox = (d) => { const S = +d.s, dk = +d.d, i = +d.i; if (![S, dk, i].every(Number.isInteger)) return false; const t = PP_boxTap(S, dk, i); UI.sheet = t.a === "gbox" ? { k: "gbox", d: dk, i, id: dk + "-" + i } : { k: SHEETS.spbox ? "spbox" : "ppbox", s: S, d: dk, i }; };
 // Opens the box score of any kept game from code: PP_box(2031, 40, 2).
 function PP_box(S, d, i) { return act("ppbox", { s: S, d, i }); }
+
+/* ---------- Players > All players: everyone who ever played in this league ----------
+   From the archive's index of everyone ever (ARCH.index()): numbers are this league's (regular season), best overall
+   is his best season's. Rows are built once per index (the index is a new Map whenever the league moves on). */
+const PP_yrs = (e) => (e.first && e.last ? (e.first === e.last ? seasonName(e.first) : `${e.first - 1}–${e.last}`) : "");
+function PP_allRows() {
+	const m = PP_ar((A) => A.index()); if (m === undefined) return undefined; if (!m) return null;
+	if (PP.all && PP.allKey === m) return PP.all;
+	const rows = [];
+	for (const e of m.values()) {
+		const t = e.t, gp = t && t[1] > 0 ? t[1] : 0;
+		if (!gp && !(e.on && e.tid >= -1)) continue; // prospects and players who never got a game are not "players who played"
+		rows.push({ id: e.id, n: e.n, pos: e.pos || "", yrs: PP_yrs(e), first: e.first || 0, tid: e.tid, ab: e.ab || "", last: e.last || e.left || G.season, gp, t, peak: e.peak || 0, hof: !!e.hof, on: !!e.on,
+			now: e.on ? (e.tid >= 0 ? "Playing" : "Free agent") : PP_status(e) });
+	}
+	PP.all = rows; PP.allKey = m; return rows;
+}
+addPage({ id: "players/all", name: "All players", ord: 40, hint: "Everyone who has ever played in this league, the ones who left too", words: "every player ever all time retired former gone career find search list",
+	pickers: [{ pick: "view", opts: [["pg", "Per game"], ["tot", "Totals"]], def: "pg" }, { k: "w", label: "Which players", opts: [["all", "Everyone"], ["now", "In the league now"], ["gone", "Gone"], ["hof", "Hall of Fame"]], def: "all" }],
+	also: [["players/hof", "Hall of Fame"], ["players/compare", "Compare"], ["stats/alltime"], ["stats/players", "Player stats"]],
+	draw: (P) => {
+		const all = PP_allRows();
+		if (all === undefined) return '<section><p class="note">Loading everyone who ever played…</p></section>';
+		if (!all) return '<section><p class="mute">The league\'s records cannot be read on this device right now.</p></section>';
+		const rows = all.filter((r) => (P.w === "now" ? r.on : P.w === "gone" ? !r.on : P.w === "hof" ? r.hof : true)), tot = P.v === "tot", v = (i) => (r) => (r.t && r.gp ? (tot ? r.t[i] : r.t[i] / r.gp) : null);
+		const cols = [{ k: "n", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${plink(r.id, n + ". " + r.n)}</span><span class="sub">${esc(r.pos)}${r.yrs ? " · " + esc(r.yrs) : ""}</span>` },
+			{ k: "tm", t: "Team", text: true, sv: (r) => r.ab, html: (r) => (r.tid >= 0 && r.ab ? tlink(r.tid, r.ab, r.last) : "–"), tip: "His team now, or the last he played for" },
+			{ k: "gp", t: "GP", v: (r) => r.gp || null, tip: "Games played in this league" }, { k: "pts", t: "Pts", v: v(3), dp: tot ? 0 : 1, tip: "Points" }, { k: "reb", t: "Reb", v: v(4), dp: tot ? 0 : 1, tip: "Rebounds" }, { k: "ast", t: "Ast", v: v(5), dp: tot ? 0 : 1, tip: "Assists" },
+			{ k: "peak", t: "Best", v: (r) => r.peak || null, tip: "His best overall rating in a season" }, { k: "now", t: "Now", text: true, v: (r) => r.now }];
+		const k = PP_ar((A) => A.keptLine()) || "";
+		return `<section>${tbl({ id: "pp-all-" + P.v, qid: "pp-all", cols, rows, sort: tot ? "pts" : "gp", findWord: "Find a player by name", tap: (r) => ({ a: "player", id: r.id }), tint: (r) => (r.hof ? "hof" : r.on && r.tid === G.userTid ? "me" : ""), empty: P.w === "hof" ? "Nobody is in the Hall of Fame yet." : P.w === "gone" ? "Nobody has left the league yet." : "Nobody has played a game yet." })}<p class="note">Everyone who has played a game in this league, with his numbers here (regular season)${tot ? ", added up" : ", per game"}. Best is his best overall rating in a season; Now says where he is. Tap a column to sort, or a player for his page.${k ? " " + esc(k) : ""}</p></section>`;
+	} });
+
+/* ---------- Players > Hall of Fame ----------
+   Everyone voted in (index entries with a class, and older saves' name-only rows), with the game's own rule. */
+function PP_hofRows() {
+	const m = PP_ar((A) => A.index()); if (m === undefined) return undefined;
+	const key = (m || "") && m, n = (G.hof || []).length; if (PP.hof && PP.hofKey === key && PP.hof.n === n) return PP.hof.rows;
+	const rows = [], seen = new Set();
+	for (const e of m ? m.values() : []) if (e.hof) { seen.add(e.id); rows.push({ id: e.id, n: e.n, pos: e.pos || "", yrs: PP_yrs(e), cls: e.hof, c: e.c || [0, 0, 0, 0], mvp: e.mvp || 0, peak: e.peak || null, mine: false }); }
+	for (const h of G.hof || []) if (!(h.id != null && seen.has(h.id)) && !rows.some((r) => r.n === h.n && r.cls === h.y)) rows.push({ id: h.id != null ? h.id : null, n: h.n, pos: "", yrs: "", cls: h.y, c: [h.gp || 0, h.pts || 0, null, null], mvp: h.mvp || 0, peak: null, old: true });
+	PP.hof = { rows, n }; PP.hofKey = key; return rows;
+}
+const PP_HOFRULE = "A player goes in when he retires with 17,000 career points (his real seasons before this league count), or after winning an MVP or four All-League first teams in this league.";
+addPage({ id: "players/hof", nav: "hof", name: "Hall of Fame", ord: 50, hint: "The retired greats of this league, and how a player gets in", words: "hall fame retired legends greats inducted class",
+	also: [["players/all", "All players"], ["league/history", "History"], ["stats/alltime"]],
+	draw: () => {
+		const all = PP_hofRows();
+		if (all === undefined) return '<section><p class="note">Loading…</p></section>';
+		const pg = (i) => (r) => (r.c[0] && r.c[i] != null ? r.c[i] / r.c[0] : null);
+		const cols = [{ k: "n", t: "Player", text: true, sv: (r) => r.n, html: (r) => `<span class="nm">${r.id != null ? plink(r.id, r.n) : pname(r.n)}</span><span class="sub">${esc(r.pos)}${r.yrs ? (r.pos ? " · " : "") + esc(r.yrs) : ""}</span>` },
+			{ k: "cls", t: "Class", v: (r) => r.cls, tip: "The season after which he went in" }, { k: "gp", t: "GP", v: (r) => r.c[0] || null, tip: "Career games" }, { k: "ppg", t: "Pts", v: pg(1), dp: 1, tip: "Points a game" }, { k: "rpg", t: "Reb", v: pg(2), dp: 1, tip: "Rebounds a game" }, { k: "apg", t: "Ast", v: pg(3), dp: 1, tip: "Assists a game" },
+			{ k: "pts", t: "Points", v: (r) => r.c[1] || null, tip: "Career points", fmt: (x) => x.toLocaleString() }, { k: "mvp", t: "MVP", v: (r) => r.mvp, tip: "MVP awards in this league" }, { k: "peak", t: "Best", v: (r) => r.peak, tip: "His best overall rating in a season" }];
+		return `<section><p class="note pp-rule"><b>How a player gets in.</b> ${PP_HOFRULE}</p>${tbl({ id: "pp-hof", cols, rows: all, sort: "cls", findWord: "Find a member", tap: (r) => (r.id != null && PG_can(r.id) ? { a: "player", id: r.id } : null), empty: "Nobody is in the Hall of Fame yet. The first class comes in when a great player retires." })}<p class="note">Career numbers count his real seasons before this league, as the rule does. Tap a column to sort, or a member for his page.</p></section>`;
+	} });
+
+/* ---------- Players > Watch list ---------- */
+ACTS.ppunwatch = (d) => { const p = byId(+d.id); if (!p) return false; p.w = 0; save(); };
+addPage({ id: "players/watch", name: "Watch list", ord: 60, hint: "The players you starred, with their numbers and contracts", words: "watch list starred follow favourites favorites",
+	also: [["players/all", "All players"], ["players/compare", "Compare"], ["stats/players", "Player stats", { w: "watch" }]],
+	draw: () => {
+		const plus = off() ? 1 : 0, rows = G.players.filter((p) => p.w && p.tid >= -2), st = (p) => (off() && p.ls ? p.ls : p.s), pgv = (i) => (p) => (st(p)[0] ? st(p)[i] / st(p)[0] : null);
+		if (!rows.length) return '<section><p class="mute">Nobody is on your watch list yet.</p><p class="note">Open any player\'s page (tap his name anywhere) and tap <b>Add to watch list</b>. He shows up here with his team, ratings, this season\'s numbers and his contract.</p></section>';
+		const cols = [{ k: "n", t: "Player", text: true, sv: (p) => p.n, html: (p) => `<span class="nm">${plink(p.id, p.n)}</span><span class="sub">${p.tid >= 0 ? tlink(p.tid) : p.tid === -1 ? "Free agent" : "Prospect"} · ${esc(p.pos)}</span>` },
+			{ k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1 }, { k: "ovr", t: "Ovr", v: (p) => p.ovr, tip: "Overall" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "Potential" },
+			{ k: "gp", t: "GP", v: (p) => st(p)[0] || null }, { k: "pts", t: "Pts", v: pgv(2), dp: 1 }, { k: "reb", t: "Reb", v: pgv(3), dp: 1 }, { k: "ast", t: "Ast", v: pgv(4), dp: 1 },
+			{ k: "sal", t: "Contract", v: (p) => (p.tid >= 0 ? p.sal : null), html: (p) => (p.tid >= 0 ? `${money(p.sal)}<span class="sub">to ${seasonName(p.exp)}</span>` : p.tid === -1 ? '<span class="sub">free agent</span>' : '<span class="sub">prospect</span>') },
+			{ k: "x", t: "", sort: false, html: (p) => `<button class="btn alt pp-rm" data-a="ppunwatch" data-id="${p.id}" aria-label="Take ${esc(p.n)} off the watch list">Remove</button>` }];
+		return `<section>${tbl({ id: "pp-watch", cols, rows, sort: "ovr", find: rows.length > 10 ? undefined : false, findWord: "Find a player", tap: (p) => ({ a: "player", id: p.id }), tint: (p) => (p.tid === G.userTid ? "me" : "") })}<p class="note">${PP_n(rows.length, "player")} you starred. Numbers are ${off() ? "last season's" : "this season's"}, per game. Remove takes him off the list; a player who retires leaves it.</p></section>`;
+	} });
+
+/* ---------- Players > Compare: two players, anyone who ever played ----------
+   a and b are the page's hidden pickers (they ride in the address); each is chosen by typing a name. With both in the
+   league, today's side-by-side table and its Claude button (slot compare-bottom) come first, exactly as on a player's
+   page. Then numbers for his career or one season, from the archive, the better of each pair in bold. */
+const PP_CMPID = "players/compare";
+const PP_okId = (v) => v !== "" && v != null && Number.isFinite(+v) && (!!byId(+v) || !!PP_who(+v));
+function PP_cmpPick(k) {
+	const q = PG_Q[PP_CMPID] || {}, v = q[k] != null ? q[k] : k === "a" && UI.cmp != null ? UI.cmp : null;
+	return [["", "Nobody"], ...(v != null && PP_okId(v) ? [[+v, "Player " + v]] : [])];
+}
+const PP_CQ = { a: "", b: "" }; // what is typed in each search box (memory)
+function PP_find(text, max) {
+	const ws = navNorm(text).trim().split(/[\s\-.']+/).filter(Boolean); if (!ws.length) return [];
+	const hit = (n) => { const parts = navNorm(n).split(/[\s\-.']+/); return ws.every((w) => parts.some((x) => x.startsWith(w))); };
+	const now = G.players.filter((p) => p.tid >= -2 && hit(p.n)).sort((a, b) => b.ovr - a.ovr).slice(0, max).map((p) => ({ id: p.id, n: p.n, sub: `${p.tid >= 0 ? team(p.tid).ab : p.tid === -1 ? "Free agent" : "Prospect"} · ${p.pos} · ${p.ovr} overall` }));
+	const gone = (PP_ar((A) => A.find(text, max)) || []).map((e) => ({ id: e.id, n: e.n, sub: `${PP_yrs(e)} · ${PP_status(e)}${e.ab ? " · last " + e.ab : ""}` }));
+	return [...now, ...gone].slice(0, max);
+}
+function PP_findList(k) { const q = PP_CQ[k] || ""; if (!q.trim()) return ""; const l = PP_find(q, 8); return l.length ? `<div class="list pp-hits">${l.map((x) => `<button class="pp-hit" data-a="ppcmpset" data-k="${k}" data-id="${x.id}"><b>${esc(x.n)}</b><span class="sub">${esc(x.sub)}</span></button>`).join("")}</div>` : `<p class="mute">Nobody by that name${PP_A() && PP_ar((A) => A.gone()) === undefined ? " yet (still reading the records)" : ""}.</p>`; }
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") document.addEventListener("input", (e) => { const i = e.target, k = i && i.dataset ? i.dataset.ppq : null; if (k !== "a" && k !== "b") return; PP_CQ[k] = String(i.value || "").slice(0, 30); const box = document.querySelector(`[data-pphits="${k}"]`); if (box) box.innerHTML = PP_findList(k); });
+ACTS.ppcmpset = (d) => { const k = d.k === "b" ? "b" : "a"; PG_set(PP_CMPID, k, d.id == null ? "" : String(d.id)); PP_CQ[k] = ""; UI.keepScroll = true; };
+function PP_cmpSlot(k, v) {
+	const id = v === "" || v == null ? null : +v, w = id != null ? byId(id) || PP_who(id) : null, label = k === "a" ? "First player" : "Second player";
+	if (w) return `<div class="pp-who"><span><span class="sub">${label}</span><b>${plink(id, w.n)}</b><span class="sub">${w.tid >= 0 && (byId(id) || w.on) ? esc(team(w.tid).ab) : esc(PP_status(w.on ? PP_who(id) || w : w) || "")}</span></span><button class="btn alt" data-a="ppcmpset" data-k="${k}" data-id="">Change</button></div>`;
+	return `<div class="pp-who pp-q"><label class="sub" for="ppq-${k}">${label}</label><input type="text" id="ppq-${k}" data-ppq="${k}" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30" placeholder="Type a name" value="${esc(PP_CQ[k] || "")}"><div data-pphits="${k}">${PP_findList(k)}</div></div>`;
+}
+// One player's numbers for the table: his career here (index totals) or one season (his career rows); ratings at the end
+// of that season (or now, for his career while he is in the league).
+function PP_cmpLine(id, y) {
+	const p = byId(id), e = PP_who(id); if (!e) return e;
+	const aw = (lab) => (e.aws || []).filter((x) => x[1] === lab && (y === "c" || x[0] === +y)).length;
+	let s = null, r = null, ovr = null, pot = null;
+	if (y === "c") { s = e.t ? e.t.slice(1) : null; if (p) { r = p.r; ovr = p.ovr; pot = p.pot; } else { const c = PP_ar((A) => A.career(id)); if (c === undefined) return undefined; const q = c && c.yr.slice().reverse().find((x) => x.r); if (q) { r = q.r; ovr = q.ovr; pot = q.pot; } } }
+	else { const c = PP_ar((A) => A.career(id)); if (c === undefined) return undefined; const row = c && c.rs.find((x) => x.s === +y && x.tot !== 2); s = row ? row.st : null; const q = c && c.yr.find((x) => x.s === +y); if (q) { r = q.r; ovr = q.ovr; pot = q.pot; } }
+	return { n: e.n, s, r, ovr, pot, peak: e.peak || null, mvp: aw("MVP"), all: aw("All-League") + aw("All-League 2nd team") + aw("All-League 3rd team"), star: aw("All-Star"), age: y === "c" ? (p ? age(p) + (off() ? 1 : 0) : null) : e.born ? +y - e.born : null };
+}
+addPage({ id: PP_CMPID, name: "Compare", ord: 70, hint: "Two players side by side: anyone who ever played", words: "compare side by side versus vs two players head",
+	pickers: () => {
+		const q = PG_Q[PP_CMPID] || {}, a = q.a != null && q.a !== "" ? +q.a : UI.cmp, b = q.b != null && q.b !== "" ? +q.b : null, seas = new Set();
+		for (const id of [a, b]) { if (id == null || !Number.isFinite(id)) continue; const c = PP_ar((A) => A.career(id)); for (const r of (c && c.rs) || []) seas.add(r.s); }
+		return [{ k: "a", hide: true, opts: () => PP_cmpPick("a"), def: "" }, { k: "b", hide: true, opts: () => PP_cmpPick("b"), def: "" }, { k: "y", label: "Which numbers", opts: [["c", "Career"], ...[...seas].sort((x, y2) => y2 - x).map((S) => [S, seasonName(S)])], def: "c" }];
+	},
+	also: [["players/all", "All players"], ["players/watch", "Watch list"], ["players/hof", "Hall of Fame"]],
+	draw: (P) => {
+		const a = P.a === "" ? (UI.cmp != null && PP_okId(UI.cmp) ? UI.cmp : "") : P.a, b = P.b;
+		const top = `<section class="pp-cmp">${PP_cmpSlot("a", a)}${PP_cmpSlot("b", b)}</section>`;
+		if (a === "" || b === "") return `${top}<section><p class="note">Choose two players: type part of a name, then tap him. Anyone who ever played in this league can be found, the ones who left too. On a player's page, Compare with… picks him as the first.</p></section>`;
+		if (+a === +b) return `${top}<section><p class="mute">That is the same player twice. Change one of them.</p></section>`;
+		const A0 = byId(+a), B0 = byId(+b), out = [];
+		if (A0 && B0) out.push(`<section><h2 class="d" style="font-size:22px">Today</h2>${PP_cmpTable(A0, B0)}${slot("compare-bottom", A0, B0)}</section>`);
+		const x = PP_cmpLine(+a, String(P.y)), y = PP_cmpLine(+b, String(P.y));
+		if (x === undefined || y === undefined) return top + out.join("") + '<section><p class="note">Loading…</p></section>';
+		if (!x || !y) return top + out.join("") + '<section><p class="mute">One of them is not in the league\'s records.</p></section>';
+		const g = (o, i) => (o.s && o.s[0] ? o.s[i] / o.s[0] : null), pc = (o, m, t) => (o.s && o.s[t] ? 100 * o.s[m] / o.s[t] : null);
+		const lines = [["Games", (o) => (o.s ? o.s[0] : null), 0], ["Minutes", (o) => g(o, 1), 1], ["Points", (o) => g(o, 2), 1], ["Rebounds", (o) => g(o, 3), 1], ["Assists", (o) => g(o, 4), 1], ["Steals", (o) => g(o, 5), 1], ["Blocks", (o) => g(o, 6), 1], ["Threes made", (o) => g(o, 7), 1], ["Turnovers", (o) => g(o, 14), 1, true],
+			["Field goals", (o) => pc(o, 8, 9), 1, false, "%"], ["Threes", (o) => pc(o, 7, 10), 1, false, "%"], ["Free throws", (o) => pc(o, 11, 12), 1, false, "%"],
+			["Overall", (o) => o.ovr, 0], ["Potential", (o) => o.pot, 0], ...(P.y === "c" ? [["Best overall", (o) => o.peak, 0], ["MVP", (o) => o.mvp, 0], ["All-League teams", (o) => o.all, 0], ["All-Star", (o) => o.star, 0]] : []), ["Age", (o) => o.age, 0, true],
+			...PP_RAT.map(([, , i, l]) => [l, (o) => (o.r && o.r[i] != null ? o.r[i] : null), 0])];
+		const rows = lines.map(([l, f, dp, low, unit]) => ({ l, a: f(x), b: f(y), dp, low, unit })).filter((r) => r.a != null || r.b != null);
+		const cell = (r, me, them) => { const v = r[me], o = r[them]; if (v == null) return "–"; const best = o != null && (r.low ? v < o : v > o) && !["Age", "Games", "Minutes"].includes(r.l); const t = (r.dp ? v.toFixed(1) : String(v)) + (r.unit || ""); return best ? `<b>${t}</b>` : t; };
+		const cols = [{ k: "l", t: P.y === "c" ? "Career" : seasonName(+P.y), sort: false, html: (r) => esc(r.l) }, { k: "a", t: x.n, sort: false, html: (r) => cell(r, "a", "b") }, { k: "b", t: y.n, sort: false, html: (r) => cell(r, "b", "a") }];
+		out.push(`<section>${tbl({ id: "pp-cmp", cols, rows, pager: false, find: false })}<p class="note">${P.y === "c" ? "His numbers in this league, per game (regular season), and his ratings now or at the end of his last season." : `${seasonName(+P.y)}, per game (regular season), and ratings at that season's end.`} The better of each pair is in bold. Choose a season above to compare one year.</p></section>`);
+		return top + out.join("");
+	} });
 

@@ -34,3 +34,18 @@
 .pp-key { display: flex; align-items: center; gap: 6px; }
 .pp-k1, .pp-k2 { display: inline-block; width: 22px; height: 0; border-top: 2.5px solid var(--accent-text); }
 .pp-k2 { border-top: 2px dashed var(--mute); margin-left: 10px; }
+
+/* ---------- Players pages ---------- */
+.pp-rule { font-size: 13.5px; }
+.pp-rm { min-height: 44px; padding: 0 12px; font-size: 13px; }
+/* Compare: the two players, one row each (who, then Change), or a search box with what it finds under it. */
+.pp-cmp { gap: 0; border-top: 1px solid var(--rule-strong); }
+.pp-who { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 64px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.pp-who > span { display: flex; flex-direction: column; min-width: 0; }
+.pp-who b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-who .btn { flex: none; min-height: 44px; padding: 0 14px; }
+.pp-who.pp-q { flex-direction: column; align-items: stretch; gap: 6px; }
+.pp-who.pp-q input { width: 100%; flex: none; }
+.pp-hits { border-top: 1px solid var(--rule); }
+.pp-hit { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 48px; padding: 6px 2px; background: none; border: 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-align: left; }
+.pp-hit:active { background: var(--rule); }

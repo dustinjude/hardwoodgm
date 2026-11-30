@@ -147,6 +147,20 @@ await ev(() => { const H = window.HG; H.UI.sheet = null; H.newGame(2024, 3); H.r
 const nid = await ev(() => window.HG.G.players.find((p) => p.tid === 3).id);
 for (const sec of ["st", "rt", "gm", "mm"]) { await open(nid, sec); const t = await ev(() => document.querySelector(".pp-body").innerText.trim()); check(t.length > 20 && !/NaN|undefined/.test(t), `a new league, ${sec}: says what there is`, t.slice(0, 160)); }
 
+// ---------- a browser without IndexedDB: the archive runs from memory, nothing may crash ----------
+const p2 = await phonePage(browser); watchErrors(p2, errors, { prefix: "no-idb " });
+await p2.evaluateOnNewDocument(() => { Object.defineProperty(window, "indexedDB", { get() { throw new Error("blocked"); } }); });
+await p2.goto(GAME, { waitUntil: "networkidle2" }); await sleep(700);
+const nidb = await p2.evaluate(async () => {
+	const H = window.HG; H.newGame(2016, 4); H.G.god = true; H.autoSeason(); H.G.god = false; H.UI.sheet = null; H.playDays(12, true); H.UI.sheet = null;
+	const G = H.G, p = G.players.filter((x) => x.tid >= 0 && (x.h || []).length).sort((a, b) => b.ovr - a.ovr)[0], out = [];
+	for (const sec of [null, "st", "rt", "gm", "mm"]) { H.UI.sheet = Object.assign({ k: "player", id: p.id }, sec ? { sec } : {}); H.render(); await new Promise((r) => setTimeout(r, 250)); H.render(); out.push((document.querySelector(".pp-body") || { innerText: "" }).innerText.replace(/\s+/g, " ").slice(0, 60)); }
+	H.UI.sheet = null; for (const id of ["players/all", "players/hof", "players/compare"]) { H.go(id); await new Promise((r) => setTimeout(r, 250)); out.push(document.querySelector("main").innerText.replace(/\s+/g, " ").slice(0, 40)); }
+	return out;
+});
+check(nidb.length === 8 && nidb.every((t) => t.length > 10 && !/NaN|undefined/.test(t)), "without IndexedDB every part and page draws (memory only)", nidb);
+await p2.close();
+
 console.log(fails.length ? `${fails.length} failed: ${fails.join("; ")}` : "all checks passed");
 if (fails.length) errors.push(...fails.map((x) => "CHECK " + x));
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));

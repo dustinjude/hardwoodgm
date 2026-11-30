@@ -408,7 +408,7 @@ function fillTeams(includeUser, only) {
 		const mine = t.tid === G.userTid, price = (p) => (p.ask == null ? MINSAL : mine ? userAsk(p) : p.ask); let ps = roster(t.tid);
 		// Over the limit: the lowest-rated go. Yours (auto-play, a new league) go through release(), as if you had tapped
 		// Release: under "Released players are still paid" what he is owed stays on your books, and a news line says so.
-		while (ps.length > RMAX) { const w = ps.sort((a, b) => a.ovr - b.ovr).shift(); if (mine) { const parts = release(w); if (parts.length) news(`${w.n} is released to keep your roster at ${RMAX}. You still owe him ${deadWords(parts)}.`); } else { w.tid = -1; setAsk(w); } rcDrop(); }
+		while (ps.length > RMAX) { const w = ps.sort((a, b) => a.ovr - b.ovr).shift(); if (mine) { const parts = release(w); if (parts.length) news(`${w.n} is released to keep your roster at ${RMAX}. You still owe him ${deadWords(parts)}.`); } else { w.tid = -1; setAsk(w); emit("waive", w, t.tid); } rcDrop(); }
 		if (ps.length >= 13) continue;
 		const pool = G.players.filter((x) => x.tid === -1 && price(x) <= 1.5).sort((a, b) => b.ovr - a.ovr);
 		while (ps.length < 13) {
@@ -837,9 +837,9 @@ function simGame(h, a, ctx, playoff) {
 	const pre = COACH && COACH.h === h && COACH.a === a ? COACH.game : null; if (pre) COACH = null;
 	const g = pre ? pre.finish() : playPoss(h, a, ctx, mine ? (home ? 0 : 1) : -1), hs = g.hs, as = g.as, bh = g.bh, ba = g.ba, mins = g.coached ? new Map([...bh, ...ba].map((r) => [r[17], r[1]])) : null;
 	if (playoff) swap(); if (pin) both.forEach((x) => { delete x.p.pis; });
-	const dk = playoff ? (pin ? 999 : 1000 + (G.po.pd || 0)) : G.day, gi = ((G.sc = G.sc || {})[dk] = G.sc[dk] || []).push([h, a, hs, as]) - 1;
+	const dk = playoff ? (pin ? 999 : 1000 + (G.po.pd || 0)) : G.day, ot = Math.max(g.qh.length, g.qa.length) - 4, gi = ((G.sc = G.sc || {})[dk] = G.sc[dk] || []).push(ot > 0 ? [h, a, hs, as, ot] : [h, a, hs, as]) - 1; // a fifth number: overtime periods
 	BX.add(dk, { h, a, hs, as, q: [g.qh, g.qa], b: [bh, ba] });
-	emit("gameBox", h, a, g, playoff ? (pin ? "playin" : "playoffs") : "regular"); // every game's result: box lines g.bh / g.ba and both game plans g.pl
+	emit("gameBox", h, a, g, playoff ? (pin ? "playin" : "playoffs") : "regular", ctx, dk, gi); // every game's result: box lines g.bh / g.ba (line i belongs to ctx.rots[tid][i].p) and both game plans g.pl; G.sc[dk][gi] is the game
 	if (mine) {
 		G.log.push({ o: home ? a : h, home, us: home ? hs : as, them: home ? as : hs, pl: g.pl ? (home ? g.pl : [g.pl[1], g.pl[0]]) : null, b: home ? [bh, ba] : [ba, bh], q: home ? [g.qh, g.qa] : [g.qa, g.qh], d: dk, gi, ...(playoff ? { po: 1 } : {}) });
 		const old = G.log[G.log.length - 13]; if (old) { delete old.b; delete old.q; }
@@ -854,7 +854,7 @@ function simGame(h, a, ctx, playoff) {
 	// Injuries count down by the team's games and can happen in any game, play-in and playoffs included.
 	for (const [tid, rt] of [[h, rh], [a, ra]]) {
 		for (const p of rosters[tid]) if (p.inj > 0) p.inj--;
-		for (const x of rt) if (!G.noInj && Math.random() < .0045 * opt("inj") * (mins ? 1 + Math.max(0, (mins.get(x.p.id) || 0) - 38) / 5 : clamp(1 + (x.m - (x.mn == null ? x.m : x.mn)) / 8, .7, 1.6))) { x.p.inj = Math.min(60, Math.ceil(-Math.log(Math.random()) * 9 * (tid === G.userTid ? 1.3 - .1 * G.fin.lv[1] : 1))); x.p.injN = x.p.inj > 35 ? ["broken foot", "torn knee ligament", "broken hand"][rnd(0, 2)] : INJ[rnd(0, INJ.length - 1)]; if (tid === G.userTid || x.p.ovr >= 90) news(`${x.p.n} (${team(tid).ab}) has a ${x.p.injN} and will miss about ${x.p.inj} game${x.p.inj === 1 ? "" : "s"}.`); }
+		for (const x of rt) if (!G.noInj && Math.random() < .0045 * opt("inj") * (mins ? 1 + Math.max(0, (mins.get(x.p.id) || 0) - 38) / 5 : clamp(1 + (x.m - (x.mn == null ? x.m : x.mn)) / 8, .7, 1.6))) { x.p.inj = Math.min(60, Math.ceil(-Math.log(Math.random()) * 9 * (tid === G.userTid ? 1.3 - .1 * G.fin.lv[1] : 1))); x.p.injN = x.p.inj > 35 ? ["broken foot", "torn knee ligament", "broken hand"][rnd(0, 2)] : INJ[rnd(0, INJ.length - 1)]; emit("injury", x.p, tid, x.p.inj, x.p.injN); if (tid === G.userTid || x.p.ovr >= 90) news(`${x.p.n} (${team(tid).ab}) has a ${x.p.injN} and will miss about ${x.p.inj} game${x.p.inj === 1 ? "" : "s"}.`); }
 	}
 	emit("gameEnd", h, a, hs, as, playoff ? (pin ? "playin" : "playoffs") : "regular", dk, gi);
 	return [hs, as];
@@ -996,12 +996,12 @@ function endSeason(champ) {
 	const gone = new Set(), mine = [];
 	for (const p of G.players) {
 		if (p.tid === -2) continue;
-		if (p.ps && p.ps[0] && p.tid >= 0) { (p.hp = p.hp || []).push([S, team(p.tid).ab, ...p.ps.map(Math.round)]); if (p.hp.length > 22) p.hp.shift(); }
+		if (p.ps && p.ps[0] && p.tid >= 0) (p.hp = p.hp || []).push([S, team(p.tid).ab, ...p.ps.map(Math.round)]);
 		p.ps = null;
-		if (p.s[0] && p.tid >= 0) { (p.h = p.h || []).push([S, team(p.tid).ab, p.ovr, ...p.s.map(Math.round)]); if (p.h.length > 22) p.h.shift(); }
+		{ const ht = p.tid >= 0 ? p.tid : p.g && team(p.g[0]) ? p.g[0] : -1; if (p.s[0] && ht >= 0) (p.h = p.h || []).push([S, team(ht).ab, p.ovr, ...p.s.map(Math.round)]); } // every season he played, however long his career; one ended unsigned goes under the team he last played for (p.g[0], archive.js)
 		p.c[0] += p.s[0]; p.c[1] += p.s[2]; p.c[2] += p.s[3]; p.c[3] += p.s[4]; p.ls = p.s; p.s = Z(); p.inj = 0;
 		const a = age(p);
-		if (Math.random() < retireChance(p, a, S)) { gone.add(p.id); if (p.c[1] >= 17000 || p.aw || (p.aws || []).filter((x) => x[1] === "All-League").length >= 4) { G.hof.unshift({ n: p.n, y: S, gp: p.c[0], pts: p.c[1], mvp: p.aw }); if (p.mine) UI.hallFlag = true; }
+		if (Math.random() < retireChance(p, a, S)) { gone.add(p.id); if (p.c[1] >= 17000 || p.aw || (p.aws || []).filter((x) => x[1] === "All-League").length >= 4) { G.hof.unshift({ n: p.n, y: S, gp: p.c[0], pts: p.c[1], mvp: p.aw, id: p.id }); if (p.mine) UI.hallFlag = true; }
 			const career = `${p.c[1].toLocaleString()} career points${p.aw ? " and " + p.aw + " MVP award" + (p.aw > 1 ? "s" : "") : ""}`;
 			if (p.tid === G.userTid) { const owed = p.exp > S ? [p.sal, p.exp] : p.ext && p.ext.exp > S ? [p.ext.sal, p.ext.exp] : null; // an extension signed this season is money owed too
 				mine.push([p.n, owed ? owed[0] : 0, owed ? owed[1] : p.exp]); news(`${p.n} is retiring at ${a}${p.c[1] > 12000 || p.aw ? `, with ${career}` : ""}. ${owed ? `His ${money(owed[0])} a year comes off your books.` : "His contract was up anyway."}`); }
@@ -1044,7 +1044,7 @@ function applyTimeline(y) {
 	if (!fresh.length) return;
 	// Expansion draft: every existing team keeps its eight most valuable players. The new teams then take turns, each choice coming from a different team.
 	const open = G.teams.filter((t) => !fresh.includes(t)).map((t) => roster(t.tid).sort((a, b) => asset(b) - asset(a)).slice(8)).filter((ps) => ps.length), lost = [];
-	for (let r = 0; r < 13; r++) for (const n of fresh) { if (!open.length) break; open.sort((a, b) => b[0].ovr - a[0].ovr); const p = open.shift()[0]; if (p.tid === G.userTid) { lost.push(p.n); G.order = G.order.filter((id) => id !== p.id); } p.tid = n.tid; }
+	for (let r = 0; r < 13; r++) for (const n of fresh) { if (!open.length) break; open.sort((a, b) => b[0].ovr - a[0].ovr); const p = open.shift()[0]; if (p.tid === G.userTid) { lost.push(p.n); G.order = G.order.filter((id) => id !== p.id); } const was = p.tid; p.tid = n.tid; emit("expand", p, was, n.tid); }
 	for (const n of fresh) { for (let k = 0; k < 3; k++) for (const r of [1, 2]) G.picks.push({ y: G.season + k, r, o: n.tid, t: n.tid }); news(`Expansion: the ${n.region} ${n.name} join the league for ${seasonName(y)} and stock their roster from the other teams.`); }
 	if (lost.length) news(`You lost ${lost.join(" and ")} in the expansion draft.`);
 }
@@ -1058,7 +1058,7 @@ function startFantasy() {
 }
 function endFantasy() {
 	for (const p of G.players) if (p.tid === -2) p.tid = -1;
-	G.players = G.players.filter((p) => p.tid >= 0 || p.ovr >= 58); G.draft = null; G.phase = "regular";
+	emit("drop", G.players.filter((p) => p.tid < 0 && p.ovr < 58), "fantasy"); G.players = G.players.filter((p) => p.tid >= 0 || p.ovr >= 58); G.draft = null; G.phase = "regular";
 	for (const p of G.players) if (p.tid === -1) setAsk(p);
 	fillRosters(true); addClass(); UI.tab = "home"; news("The fantasy draft is done. The season begins.");
 	emit("seasonStart", G.season, true);
@@ -1082,7 +1082,7 @@ const prospects = () => G.players.filter((p) => p.tid === -2);
 function draftPick(p) {
 	const d = G.draft, tid = d.order[d.i], n = d.i + 1, first = n <= d.n;
 	if (d.fantasy) sign(p, tid, fair(p.ovr, age(p)), rnd(1, 4)); else { sign(p, tid, first ? Math.round((6 - 4.5 * (n - 1) / Math.max(1, d.n - 1)) * 10) / 10 : MINSAL, first ? 4 : 2); p.dy = G.season; p.fresh = G.season; }
-	d.log.unshift({ n, tid, name: p.n, ovr: p.ovr, pot: p.pot }); d.i++;
+	d.log.unshift({ n, tid, name: p.n, ovr: p.ovr, pot: p.pot, id: p.id }); d.i++;
 	if (tid === G.userTid) { if (!d.fantasy) p.mine = 1; news(`You draft ${p.n} with pick ${n}.`); }
 	emit("draftPick", p, tid, n);
 	if (d.i >= d.order.length || !prospects().length) endDraft();
@@ -1101,7 +1101,7 @@ function endDraft() {
 	G.picks = G.picks.filter((k) => k.y !== G.season);
 	if (G.draft) { (G.drafts = G.drafts || []).unshift({ s: G.season, p: G.draft.log.slice().reverse().slice(0, 14).map((x) => [x.n, team(x.tid).ab, x.name]) }); G.drafts.length = Math.min(G.drafts.length, 40); }
 	for (const p of prospects()) { if (p.ovr >= 58) { p.tid = -1; p.fresh = G.season; } else p.tid = -9; }
-	G.players = G.players.filter((p) => p.tid !== -9); G.resign = []; const up = [];
+	emit("drop", G.players.filter((p) => p.tid === -9), "undrafted"); G.players = G.players.filter((p) => p.tid !== -9); G.resign = []; const up = [];
 	for (const p of G.players) {
 		if (p.tid === -1) { setAsk(p); continue; }
 		if (p.tid < 0 || p.exp > G.season) continue;
@@ -1112,11 +1112,11 @@ function endDraft() {
 	for (const p of up.sort((a, b) => b.ovr - a.ovr || b.pot - a.pot)) {
 		const a = age(p) + 1;
 		if ((p.ovr >= 70 || (a <= 25 && p.pot >= 74)) && a < 37 && (p.ovr >= RESIGN.star || Math.random() < RESIGN.keep) && committed(G.season + 1, p.tid) + p.ask <= (hardCap() ? opt("cap") : AIMAX() + (p.ovr >= RESIGN.birdAt ? RESIGN.bird : 0))) sign(p, p.tid, p.ask, p.askY);
-		else p.tid = -1;
+		else { const was = p.tid; p.tid = -1; emit("expire", p, was); }
 	}
 	G.phase = G.resign.length ? "resign" : "fa"; G.faDay = 0; UI.tab = "moves"; UI.moves = G.phase === "resign" ? "resign" : "fa";
 }
-function finishResign() { const gone = []; for (const id of G.resign) { const p = byId(id); if (p && p.tid === G.userTid && p.ask != null) { p.tid = -1; p.prevTid = G.userTid; gone.push(p.n); } } if (gone.length) news(`${gone.join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.resign = []; G.phase = "fa"; G.faDay = 0; UI.moves = "fa"; save(); render(); }
+function finishResign() { const gone = []; for (const id of G.resign) { const p = byId(id); if (p && p.tid === G.userTid && p.ask != null) { p.tid = -1; p.prevTid = G.userTid; gone.push(p.n); emit("expire", p, G.userTid); } } if (gone.length) news(`${gone.join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.resign = []; G.phase = "fa"; G.faDay = 0; UI.moves = "fa"; save(); render(); }
 const broke = () => G.fin && G.fin.cash < -DEBT;
 // How a player feels about signing with you changes his price; a star on a losing team may refuse to stay.
 function mood(p) {
@@ -1424,7 +1424,7 @@ function aiWants(t, p, hold) {
 // Sign a free agent to a computer team (letting its worst cheap player go first if the roster is full), with a news line
 // for good players and for the user's former players.
 function aiSign(t, p, line) {
-	if (roster(t.tid).length >= RMAX) { const c = cutFor(t.tid, p); if (c) { c.tid = -1; rcDrop(); setAsk(c); } }
+	if (roster(t.tid).length >= RMAX) { const c = cutFor(t.tid, p); if (c) { c.tid = -1; rcDrop(); setAsk(c); emit("waive", c, t.tid); } }
 	const was = p.prevTid === G.userTid, sal = aiPay(p), oc = ocUses(t.tid, sal) ? ", their over-the-cap signing" : "";
 	if (p.ovr >= line || was) news(`${was ? "Your former player " : ""}${p.n} signs with the ${t.name} (${money(sal)} a year for ${p.askY} year${p.askY > 1 ? "s" : ""}${oc}).`);
 	sign(p, t.tid, sal, p.askY);
@@ -1558,11 +1558,12 @@ function startSeason() {
 	aiFreeAgency(); fillRosters(false); for (let i = 0; i < 3; i++) if (Math.random() < .5) aiTrade();
 	if (G.devSkip) delete G.devSkip; else develop(); G.season++; delete G.faDay; for (const p of G.players) delete p.prevTid;
 	const fa = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr); const keep = new Set(fa.slice(0, 60).map((p) => p.id));
+	emit("drop", G.players.filter((p) => p.tid < 0 && !keep.has(p.id)), "unsigned"); // they leave the league: told first, so nobody is deleted unrecorded
 	G.players = G.players.filter((p) => p.tid >= 0 || keep.has(p.id));
 	G.phase = "regular";
 	for (const p of G.players) if (p.tid === -1) setAsk(p);
 	for (const t of G.teams) { t.w = t.l = t.pf = t.pa = 0; }
-	G.log = []; G.sc = {}; BX.prune(G.id, G.season); G.po = null; G.draft = null; G.ures = ""; makeSchedule(); G.picks.push(...mkPicks(G.season + 2)); addClass();
+	G.log = []; G.sc = {}; BX.prune(G.id, G.season, G.season - 1); G.po = null; G.draft = null; G.ures = ""; makeSchedule(); G.picks.push(...mkPicks(G.season + 2)); addClass();
 	news(`The ${seasonName(G.season)} season begins.`); emit("seasonStart", G.season, false); UI.tab = "home"; save(true); cloudSave(); render();
 }
 
@@ -1862,7 +1863,7 @@ function ofOwnerBody() {
 // How many seasons the owner waits before he can fire you.
 const ownerGrace = () => (chalOn("rebuild") ? 5 : 3);
 // A new job: players whose contracts just ended on the old team (re-sign phase) become free agents instead of staying there.
-function takeJob(tid) { const was = G.userTid, gone = (G.resign || []).map(byId).filter((p) => p && p.tid === was && p.ask != null && tid !== was); for (const p of gone) { p.tid = -1; p.prevTid = was; } if (gone.length) news(`${gone.map((p) => p.n).join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.userTid = tid; G.fired = false; G.owner = { w: 0, p: 0, m: 0, g: 0, yrs: 0 }; G.fin = newFin(); G.order = []; G.auto = true; G.offers = []; G.resign = G.resign.filter(() => false); UI.sheet = null; UI.viewTid = null; news(`You are the new general manager of the ${team(tid).region} ${team(tid).name}.`); if (G.phase === "regular") setGoals(); if (G.phase === "resign" || G.phase === "fa") { for (const p of roster(tid)) if (p.ask != null) { delete p.ask; delete p.askY; } } save(true); }
+function takeJob(tid) { const was = G.userTid, gone = (G.resign || []).map(byId).filter((p) => p && p.tid === was && p.ask != null && tid !== was); for (const p of gone) { p.tid = -1; p.prevTid = was; emit("expire", p, was); } if (gone.length) news(`${gone.map((p) => p.n).join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.userTid = tid; G.fired = false; G.owner = { w: 0, p: 0, m: 0, g: 0, yrs: 0 }; G.fin = newFin(); G.order = []; G.auto = true; G.offers = []; G.resign = G.resign.filter(() => false); UI.sheet = null; UI.viewTid = null; news(`You are the new general manager of the ${team(tid).region} ${team(tid).name}.`); if (G.phase === "regular") setGoals(); if (G.phase === "resign" || G.phase === "fa") { for (const p of roster(tid)) if (p.ask != null) { delete p.ask; delete p.askY; } } save(true); }
 // What would a team give for what you are shopping? They add their best pieces for as long as they would still say yes.
 function buildOffer(tid, cap) {
 	const keep = [UI.tradeTid, UI.tradeB, UI.tradePB]; UI.tradeTid = tid; UI.tradeB = []; UI.tradePB = []; let v = 0;
@@ -2211,9 +2212,11 @@ const BX = {
 		return BX.busy;
 	},
 	// Forget a league's box scores, except (optionally) one season's.
-	prune(id, keepSeason) {
-		const pre = `${id}|`, keep = keepSeason == null ? null : BX.pre(id, keepSeason), gone = (k) => String(k).startsWith(pre) && !(keep && String(k).startsWith(keep));
+	// also: a second season to keep (the one before): it stays in the database, and leaves memory once it is stored there.
+	prune(id, keepSeason, also) {
+		const pre = `${id}|`, keep = keepSeason == null ? null : BX.pre(id, keepSeason), keep2 = also == null ? null : BX.pre(id, also), gone = (k) => String(k).startsWith(pre) && !(keep && String(k).startsWith(keep)) && !(keep2 && String(k).startsWith(keep2));
 		for (const m of [BX.mem, BX.pend]) for (const k of [...m.keys()]) if (gone(k)) m.delete(k);
+		if (keep2 && BX.db) for (const k of [...BX.mem.keys()]) if (String(k).startsWith(keep2) && !BX.pend.has(k)) BX.mem.delete(k);
 		if (!keep || BX.full !== keep) BX.full = "";
 		BX.open().then((ok) => { if (!ok) return; try { const st = BX.db.transaction("box", "readwrite").objectStore("box"), rq = st.openKeyCursor(IDBKeyRange.bound(pre, pre + "\uffff")); rq.onsuccess = () => { const c = rq.result; if (!c) return; if (gone(c.key)) st.delete(c.key); c.continue(); }; } catch (e) { /* ignore */ } });
 	} };
@@ -2235,6 +2238,15 @@ const KEEP = {
 	db: null, opening: null, mem: new Map(), ready: new Set(), gone: new Set(),
 	// While the database is shut: the keys written since (put or deleted) and the leagues dropped, for the flush.
 	dirty: new Set(), drops: [], down: 0, wait: 0, timer: 0, res: null, merge: Object.create(null),
+	// Cold kinds: every kind that starts with COLD (the archive, archive.js) is too big to hold in memory for a whole
+	// visit. A cold record leaves memory once the database has it, and get / list read it from there each time (ARCH
+	// keeps its own small cache). all(id) and ready are about the other kinds only. full(id) reads a league's cold
+	// records into memory for a league file and marks the league hot; chill() lets them go again. The rule that keeps
+	// league files whole: a league is in `hot` only while every one of its cold records is in memory, and now(id) gives
+	// cold records only for a hot league. Without a database nothing ever leaves memory.
+	COLD: "ar-", hot: new Set(), heating: new Set(), seen: 0,
+	isCold: (k) => k.startsWith(KEEP.COLD, k.indexOf("|") + 1),
+	settle(k, v) { if (KEEP.db && KEEP.isCold(k) && KEEP.mem.get(k) === v && !KEEP.dirty.has(k) && !KEEP.hot.has(k.slice(0, k.indexOf("|")))) KEEP.mem.delete(k); },
 	lid: (id) => String(id != null ? id : (G && G.id) || "1"),
 	k: (id, kind, key) => `${KEEP.lid(id)}|${kind}|${key}`,
 	copy: (v) => { try { return typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v)); } catch (e) { return JSON.parse(JSON.stringify(v)); } },
@@ -2273,7 +2285,7 @@ const KEEP = {
 	// since (memory holds its newest value; a kind with a merge rule is combined with what is stored). Then every
 	// screen reads again (keepOpen), and league files read the whole league again (ready is cleared).
 	flush() {
-		const drops = KEEP.drops.splice(0), keys = [...KEEP.dirty]; KEEP.dirty.clear(); KEEP.ready.clear(); KEEP.told = false;
+		const drops = KEEP.drops.splice(0), keys = [...KEEP.dirty]; KEEP.dirty.clear(); KEEP.ready.clear(); KEEP.hot.clear(); KEEP.told = false;
 		const again = () => { for (const k of keys) KEEP.dirty.add(k); KEEP.drops.unshift(...drops); };
 		let t; try { t = KEEP.db.transaction("keep", "readwrite"); } catch (e) { again(); return; }
 		const st = t.objectStore("keep");
@@ -2285,36 +2297,47 @@ const KEEP = {
 			const rq = st.get(k);
 			rq.onsuccess = () => { const mine = KEEP.mem.get(k); let v = mine; if (rq.result !== undefined && mine !== undefined) { try { v = m(rq.result, mine, k); } catch (e) { featureFailed("keep merge " + k, e); v = mine; } } if (v !== undefined) { KEEP.mem.set(k, v); st.put(v, k); } };
 		}
-		t.oncomplete = () => { emit("keepOpen"); keepRedraw(); };
+		t.oncomplete = () => { for (const k of keys) if (KEEP.mem.has(k)) KEEP.settle(k, KEEP.mem.get(k)); emit("keepOpen"); keepRedraw(); };
 		t.onerror = t.onabort = () => again();
 	},
 	// A write while the database is shut is remembered for the flush.
 	note(k) { if (!KEEP.db) KEEP.dirty.add(k); },
 	// Runs fn(store) in a transaction once the database is open; resolves with fn's request result, or fb without IndexedDB.
 	tx(mode, fn, fb) { return KEEP.open().then((ok) => new Promise((res) => { if (!ok || !KEEP.db) return res(fb); try { const t = KEEP.db.transaction("keep", mode), rq = fn(t.objectStore("keep")); t.oncomplete = () => res(rq && "result" in rq ? rq.result : fb); t.onerror = t.onabort = () => res(fb); } catch (e) { res(fb); } })); },
-	put(kind, key, value, id) { const k = KEEP.k(id, kind, key), v = KEEP.copy(value); KEEP.mem.set(k, v); KEEP.gone.delete(k); KEEP.note(k); return KEEP.tx("readwrite", (st) => st.put(v, k), undefined).then(() => true); },
-	get(kind, key, id) { const k = KEEP.k(id, kind, key); if (KEEP.mem.has(k)) return Promise.resolve(KEEP.copy(KEEP.mem.get(k))); return KEEP.tx("readonly", (st) => st.get(k), undefined).then((v) => { if (v === undefined) return undefined; if (!KEEP.mem.has(k)) KEEP.mem.set(k, v); return KEEP.copy(KEEP.mem.get(k)); }); },
+	put(kind, key, value, id) { const k = KEEP.k(id, kind, key), v = KEEP.copy(value); KEEP.mem.set(k, v); KEEP.gone.delete(k); KEEP.note(k); return KEEP.tx("readwrite", (st) => st.put(v, k), undefined).then((r) => { if (r !== undefined) KEEP.settle(k, v); return true; }); },
+	get(kind, key, id) { const k = KEEP.k(id, kind, key); if (KEEP.mem.has(k)) return Promise.resolve(KEEP.copy(KEEP.mem.get(k))); return KEEP.tx("readonly", (st) => st.get(k), undefined).then((v) => { if (v === undefined) return undefined; if (!KEEP.mem.has(k)) { if (KEEP.isCold(k) && !KEEP.hot.has(KEEP.lid(id))) return v; KEEP.mem.set(k, v); } return KEEP.copy(KEEP.mem.get(k)); }); },
 	list(kind, id) {
 		const pre = KEEP.k(id, kind, "");
+		if (KEEP.isCold(pre)) return KEEP.peek(pre).then((m) => [...m.keys()].sort().map((k) => ({ key: k.slice(pre.length), value: m.get(k) })));
 		return KEEP.range(pre).then(() => [...KEEP.mem.keys()].filter((k) => k.startsWith(pre)).sort().map((k) => ({ key: k.slice(pre.length), value: KEEP.copy(KEEP.mem.get(k)) })));
+	},
+	// The stored records whose key starts with pre, as a Map, without holding them in memory (cold kinds). What memory
+	// has is newer; a key deleted in this visit stays deleted.
+	peek(pre) {
+		return KEEP.tx("readonly", (st) => { const r = IDBKeyRange.bound(pre, pre + "￿"), ks = st.getAllKeys(r), vs = st.getAll(r); return { get result() { return [ks.result || [], vs.result || []]; } }; }, null)
+			.then((kv) => { const m = new Map(); if (kv) kv[0].forEach((k, i) => { if (!KEEP.gone.has(k)) m.set(k, kv[1][i]); }); for (const [k, v] of KEEP.mem) if (k.startsWith(pre)) m.set(k, KEEP.copy(v)); return m; });
 	},
 	// Reads every stored record whose key starts with pre into memory (keys and values in one transaction; what memory
 	// already holds is newer, and a key deleted in this visit stays deleted).
-	range(pre) {
-		return KEEP.tx("readonly", (st) => { const r = IDBKeyRange.bound(pre, pre + "￿"), ks = st.getAllKeys(r), vs = st.getAll(r); return { get result() { return [ks.result || [], vs.result || []]; } }; }, null)
+	range(pre, to) {
+		return KEEP.tx("readonly", (st) => { const r = IDBKeyRange.bound(pre, to == null ? pre + "￿" : to, false, to != null), ks = st.getAllKeys(r), vs = st.getAll(r); return { get result() { return [ks.result || [], vs.result || []]; } }; }, null)
 			.then((kv) => { if (kv) kv[0].forEach((k, i) => { if (!KEEP.mem.has(k) && !KEEP.gone.has(k)) KEEP.mem.set(k, kv[1][i]); }); });
 	},
-	all(id) { const lid = KEEP.lid(id); return KEEP.range(lid + "|").then(() => { KEEP.ready.add(lid); return KEEP.now(lid); }); },
-	now(id) { const pre = KEEP.lid(id) + "|"; return [...KEEP.mem.keys()].filter((k) => k.startsWith(pre)).sort().map((k) => [k.slice(pre.length), KEEP.mem.get(k)]); },
+	// (the cold kinds sit together in the key order, between pre + COLD and pre + COLD + "\uffff": all() reads around them)
+	all(id) { const lid = KEEP.lid(id), pre = lid + "|"; return Promise.all([KEEP.range(pre, pre + KEEP.COLD), KEEP.range(pre + KEEP.COLD + "￿", pre + "￿")]).then(() => { KEEP.ready.add(lid); return KEEP.now(lid); }); },
+	full(id) { const lid = KEEP.lid(id), pre = lid + "|" + KEEP.COLD; return KEEP.range(pre).then(() => { KEEP.hot.add(lid); return true; }); },
+	chill() { if (!KEEP.hot.size) return; KEEP.hot.clear(); if (KEEP.db) for (const k of [...KEEP.mem.keys()]) if (KEEP.isCold(k) && !KEEP.dirty.has(k)) KEEP.mem.delete(k); },
+	now(id) { const lid = KEEP.lid(id), pre = lid + "|", hot = KEEP.hot.has(lid); return [...KEEP.mem.keys()].filter((k) => k.startsWith(pre) && (hot || !KEEP.isCold(k))).sort().map((k) => [k.slice(pre.length), KEEP.mem.get(k)]); },
 	restore(id, pairs) {
 		const pre = KEEP.lid(id) + "|", ok = (Array.isArray(pairs) ? pairs : []).filter((x) => Array.isArray(x) && typeof x[0] === "string" && x[0].indexOf("|") > 0 && x[1] !== undefined).map(([rk, v]) => [pre + rk, KEEP.copy(v)]);
 		for (const [k, v] of ok) { KEEP.mem.set(k, v); KEEP.gone.delete(k); KEEP.note(k); }
+		KEEP.hot.add(KEEP.lid(id)); // (restore follows a drop or a new id: what came in is all the league has)
 		return KEEP.tx("readwrite", (st) => { let rq = null; for (const [k, v] of ok) rq = st.put(v, k); return rq; }, undefined).then(() => ok.length);
 	},
 	del(kind, key, id) { const k = KEEP.k(id, kind, key); KEEP.mem.delete(k); KEEP.gone.add(k); KEEP.note(k); return KEEP.tx("readwrite", (st) => st.delete(k), undefined).then(() => true); },
 	// Forget everything kept for a league (when it is deleted, or when a new league reuses its id).
 	dropLeague(id) {
-		const pre = KEEP.lid(id) + "|"; for (const k of [...KEEP.mem.keys()]) if (k.startsWith(pre)) { KEEP.mem.delete(k); KEEP.gone.add(k); }
+		const pre = KEEP.lid(id) + "|"; KEEP.hot.delete(KEEP.lid(id)); for (const k of [...KEEP.mem.keys()]) if (k.startsWith(pre)) { KEEP.mem.delete(k); KEEP.gone.add(k); }
 		if (!KEEP.db) { KEEP.drops.push(pre); for (const k of [...KEEP.dirty]) if (k.startsWith(pre)) KEEP.dirty.delete(k); }
 		return KEEP.tx("readwrite", (st) => st.delete(IDBKeyRange.bound(pre, pre + "￿")), undefined).then(() => true);
 	} };
@@ -2391,7 +2414,7 @@ function snapPatch(S, f) {
 }
 on("seasonEnd", seasonSnap);
 on("draftStart", (d) => { if (d.fantasy) return; const S = G.season; snapPatch(S, (x) => { x.draft = { lot: (d.lot || []).map((r) => ({ tid: r[0], seed: r[1] + 1, pick: r[2] + 1, w: r[3], l: r[4] })), order: d.order.slice(), picks: null }; }); });
-on("draftEnd", (d) => { if (d.fantasy) return; const S = G.season; snapPatch(S, (x) => { x.draft = x.draft || { lot: [], order: d.order.slice(), picks: null }; x.draft.picks = d.log.slice().reverse().map((r) => ({ n: r.n, tid: r.tid, ab: team(r.tid) ? team(r.tid).ab : "", name: r.name, ovr: r.ovr, pot: r.pot })); }); });
+on("draftEnd", (d) => { if (d.fantasy) return; const S = G.season; snapPatch(S, (x) => { x.draft = x.draft || { lot: [], order: d.order.slice(), picks: null }; x.draft.picks = d.log.slice().reverse().map((r) => ({ n: r.n, tid: r.tid, ab: team(r.tid) ? team(r.tid).ab : "", name: r.name, ovr: r.ovr, pot: r.pot, ...(r.id != null ? { id: r.id } : {}) })); }); });
 // True once this season's box scores are in memory; otherwise starts loading them and redraws when they arrive.
 function bxNeed() { const pre = BX.pre(G.id, G.season); if (BX.full === pre) return true; BX.loadSeason().then(() => { if (G && !(UI.sheet && UI.sheet.k === "live")) { UI.keepScroll = true; render(); } }); return false; }
 const dayName = (dk) => (dk >= 1000 ? `Playoffs, day ${dk - 1000}` : dk === 999 ? "Play-in" : `Day ${dk + 1}`);
@@ -2416,7 +2439,7 @@ function save(now) {
 	if (!G) return false; G.id = G.id || "1"; if (!G.uid) G.uid = newUid(); BX.flush();
 	const s = JSON.stringify(G), t = team(G.userTid);
 	let ok = store.set(keyOf(G.id), s);
-	if (ok) { const a = leagues(), was = a.find((x) => x.id === G.id), rest = a.filter((x) => x !== was); rest.unshift({ id: G.id, name: t.region + " " + t.name, season: G.season, t: Date.now(), size: s.length, uid: G.uid, ...(was && was.src ? { src: was.src } : {}) }); ok = store.set(IDX, JSON.stringify(rest)) && store.set(CUR, G.id); }
+	if (ok) { const a = leagues(), was = a.find((x) => x.id === G.id), rest = a.filter((x) => x !== was); rest.unshift({ id: G.id, name: t.region + " " + t.name, season: G.season, t: Date.now(), size: s.length, uid: G.uid, ...(G.ar && G.ar.b ? { ar: G.ar.b } : {}), ...(was && was.src ? { src: was.src } : {}) }); ok = store.set(IDX, JSON.stringify(rest)) && store.set(CUR, G.id); }
 	ROOM.used = null; saved(ok);
 	emit("save", G, ok);
 	if (now && ok) cloudSave();
@@ -2483,15 +2506,26 @@ function leagueFile(all) {
 	return { ids: got, name: `hardwood-gm-${l.name.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "league"}-${l.season ? seasonName(l.season).replace("–", "-") + "-" : ""}${day}.json`, text: parts[0] };
 }
 // Reads every league's kept pieces into memory once a visit, so a backup tap finds them ready.
-function warmKeep() { if (KEEP.warmed) return; KEEP.warmed = true; for (const l of leagues()) KEEP.all(l.id); }
+// The archive of the open league too (KEEP's cold records), and of a league that has none yet; another league's archive
+// is read when its file is asked for (exportLeague waits for it).
+function warmKeep() {
+	KEEP.seen = Date.now(); const ls = leagues();
+	if (!KEEP.warmed) { KEEP.warmed = true; for (const l of ls) KEEP.all(l.id); }
+	for (const l of ls) { const lid = KEEP.lid(l.id); if (!KEEP.hot.has(lid) && !KEEP.heating.has(lid) && ((G && G.id === l.id) || !(l.ar > 0))) { KEEP.heating.add(lid); KEEP.full(l.id).then(() => KEEP.heating.delete(lid)); } }
+}
+// True when the league has an archive that is not in memory now (its file cannot be built at once).
+const coldOut = (id) => { const l = G && G.id === id ? { ar: (G.ar && G.ar.b) || 0 } : leagues().find((x) => x.id === id); return !!(l && l.ar > 0) && !KEEP.hot.has(KEEP.lid(id)); };
+// While a Back up button is on screen the league's archive is held ready, so the tap can hand the file over at once; a
+// minute after the last one left the screen it is let go again.
+on("render", () => { setTimeout(() => { if (!G) return; if (document.querySelector('[data-a="export"]')) warmKeep(); else if (KEEP.hot.size && Date.now() - KEEP.seen > 60000 && !UI.file) KEEP.chill(); }, 0); });
 function exportLeague(all, at) {
 	if (G) save();
 	if (!all && !G) return;
-	const ids = all ? leagues().map((l) => l.id) : [G.id], wait = ids.filter((id) => !KEEP.ready.has(KEEP.lid(id)));
+	const ids = all ? leagues().map((l) => l.id) : [G.id], wait = ids.filter((id) => !KEEP.ready.has(KEEP.lid(id)) || coldOut(id));
 	if (!ids.length) return toast("There is no league to back up yet.");
 	if (wait.length) {
 		const w = UI.file = { st: "wait", all: !!all, at }; render();   // (only the latest tap's wait ends in a button: a second tap elsewhere moves the box there)
-		Promise.all(wait.map((id) => KEEP.all(id))).then(() => { if (UI.file === w) { UI.file = Object.assign(leagueFile(all), { st: "ready", at }); UI.keepScroll = true; render(); } });
+		Promise.all(wait.map((id) => KEEP.all(id).then(() => KEEP.full(id)))).then(() => { if (UI.file === w) { UI.file = Object.assign(leagueFile(all), { st: "ready", at }); UI.keepScroll = true; render(); } });
 		return;
 	}
 	giveFile(Object.assign(leagueFile(all), { at }));
@@ -2558,7 +2592,7 @@ function addLeague(g, keep, replaceId, copy) {
 	if (replaceId) { BX.prune(id, null); KEEP.dropLeague(id); }
 	if (keep && keep.length) KEEP.restore(id, keep);
 	KEEP.ready.add(KEEP.lid(id));
-	const t = g.teams[g.userTid], a = leagues().filter((x) => x.id !== id); a.unshift({ id, name: t.region + " " + t.name, season: g.season, t: Date.now(), size: s.length, uid: g.uid, ...(src && !copy ? { src } : {}) }); store.set(IDX, JSON.stringify(a));
+	const t = g.teams[g.userTid], a = leagues().filter((x) => x.id !== id); a.unshift({ id, name: t.region + " " + t.name, season: g.season, t: Date.now(), size: s.length, uid: g.uid, ...(g.ar && g.ar.b ? { ar: g.ar.b } : {}), ...(src && !copy ? { src } : {}) }); store.set(IDX, JSON.stringify(a));
 	setBackup(id, { t: Date.now(), s: g.season, ph: g.phase, d: g.day, imp: 1 });
 	return { id, name: t.region + " " + t.name, where: leagueWhere(g) };
 }
@@ -2922,7 +2956,8 @@ function vSheet() {
 		else { const left = FA_DAYS - (G.faDay || 0); if (left > 1) o.push(["fa:1", "Next day of free agency"]); if (left > 7) o.push(["fa:7", "Next week of free agency"]); o.push(["fa:" + FA_DAYS, `Finish free agency and start the ${seasonName(G.season + 1)} season`]); }
 		h = `<h2 class="d">${G.phase === "regular" ? `Day ${G.day + 1} of ${G.sched.length}` : G.phase === "playoffs" ? ROUND[G.po.round] : G.phase === "fa" ? `Free agency, day ${G.faDay || 0} of ${FA_DAYS}` : "Offseason"}</h2>${G.phase === "fa" ? `<p class="note">Each day other teams sign players and the rest get cheaper.${rosterProblem() ? " " + esc(rosterProblem()) : ""}</p>` : ""}${o.map(([a, l], i) => `<button class="btn ${i ? "alt" : "go"}" data-a="go" data-k="${a}">${l}</button>`).join("")}${slot("play-sheet", G.phase)}`;
 	} else if (s.k === "player") {
-		const p = byId(s.id); if (!p) return ""; const real = realRows(p); const mine = p.tid === G.userTid, st = off() && p.ls ? p.ls : p.s, idx = G.order.indexOf(p.id);
+		const p = byId(s.id); if (!p) { h = slot("player-gone", s.id); if (!h) return ""; } else { // (a player who has left the league: the archive's plain sheet, archive.js)
+		const real = realRows(p); const mine = p.tid === G.userTid, st = off() && p.ls ? p.ls : p.s, idx = G.order.indexOf(p.id);
 		const acts = [];
 		const yrs = (a2) => `<div class="row">${[1, 2, 3, 4].slice(0, age(p) + (off() ? 1 : 0) >= 32 ? 2 : 4).map((y) => `<button class="btn go" style="flex:1" data-a="${a2}" data-id="${p.id}" data-y="${y}" ${a2 === "resign" || canSign(G.userTid, p) ? "" : "disabled"}>${y} year${y > 1 ? "s" : ""}</button>`).join("")}</div>`;
 		if (mine) acts.push(`<p class="note">Playing time</p><div class="chips">${[[-1, "Fewer minutes"], [0, "Coach decides"], [1, "More minutes"]].map(([k, l]) => `<button class="chip" aria-pressed="${(p.pt || 0) === k}" data-a="pt" data-id="${p.id}" data-k="${k}">${l}</button>`).join("")}</div>`);
@@ -2949,7 +2984,7 @@ function vSheet() {
 		${ovrLine(p, real)}
 		${(p.h && p.h.length) || real.length ? `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${(p.h || []).slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[11], x[12])}</td><td>${pc(x[10], x[13])}</td></tr>`).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(realAb(x[0], x[1]))}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[9], x[10])}</td><td>${pc(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}` : ""}
 		${p.hp && p.hp.length ? `<h2 class="d">Playoffs</h2><div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${p.hp.slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]}</td><td>${f1(x[3] / x[2])}</td><td><b>${f1(x[4] / x[2])}</b></td><td>${f1(x[5] / x[2])}</td><td>${f1(x[6] / x[2])}</td><td>${pc(x[10], x[11])}</td><td>${pc(x[9], x[12])}</td></tr>`).join("")}</table></div>` : ""}
-		${slot("player-bottom", p)}`;
+		${slot("player-bottom", p)}`; }
 	} else if (s.k === "box") {
 		const g = G.log[s.i]; if (!g || !g.b) return "";
 		const tb = (rows) => boxTable(rows);
@@ -3290,7 +3325,7 @@ function act(a, d, el) {
 	else if (a === "leagues") { save(true); stopLive(); stopCoach(); G = null; SAVE.fail = 0; UI.imp = null; UI.file = null; UI.sheet = null; UI.delId = null; UI.newLeague = false; UI.toast = ""; UI.keepScroll = false; window.scrollTo(0, 0); }
 	else if (a === "godtoggle") { G[d.k] = !G[d.k]; if (G[d.k]) G.godUsed = true; if (d.k === "god" && !G.god) { G.noInj = false; G.noCap = false; } save(); }
 	else if (a === "forcetrade") { if (!(UI.tradeA.length + UI.tradePA.length + UI.tradeB.length + UI.tradePB.length)) return; G.godUsed = true; return doTrade(true); }
-	else if (a === "god") { const p = byId(+d.id), v = +d.v; G.godUsed = true; if (d.k === "ovr") { p.ovr = clamp(p.ovr + v, 40, 99); p.pot = Math.max(p.pot, p.ovr); for (const i of [0, 2, 3, 4]) p.r[i] = clamp(p.r[i] + v, 25, 99); } else if (d.k === "pot") p.pot = clamp(p.pot + v, p.ovr, 99); else if (d.k === "age") p.born -= v; else if (d.k === "sal") p.sal = clamp(Math.round(p.sal + v), MINSAL, 60); else if (d.k === "exp") p.exp = Math.max(G.season, (p.exp || G.season) + v); else if (d.k === "heal") p.inj = 0; else if (d.k === "take") { if (p.tid < 0) { p.sal = p.sal || MINSAL; p.exp = Math.max(p.exp || 0, G.season + 1); delete p.ask; delete p.askY; G.resign = G.resign.filter((x) => x !== p.id); } p.tid = G.userTid; } save(); }
+	else if (a === "god") { const p = byId(+d.id), v = +d.v; G.godUsed = true; if (d.k === "ovr") { p.ovr = clamp(p.ovr + v, 40, 99); p.pot = Math.max(p.pot, p.ovr); for (const i of [0, 2, 3, 4]) p.r[i] = clamp(p.r[i] + v, 25, 99); } else if (d.k === "pot") p.pot = clamp(p.pot + v, p.ovr, 99); else if (d.k === "age") p.born -= v; else if (d.k === "sal") p.sal = clamp(Math.round(p.sal + v), MINSAL, 60); else if (d.k === "exp") p.exp = Math.max(G.season, (p.exp || G.season) + v); else if (d.k === "heal") p.inj = 0; else if (d.k === "take") { if (p.tid < 0) { p.sal = p.sal || MINSAL; p.exp = Math.max(p.exp || 0, G.season + 1); delete p.ask; delete p.askY; G.resign = G.resign.filter((x) => x !== p.id); } const was = p.tid; p.tid = G.userTid; if (was !== G.userTid) emit("godMove", p, was, G.userTid); } save(); }
 	else if (a === "sched") UI.sheet = { k: "sched" };
 	else if (a === "settings") UI.sheet = { k: "settings" };
 	else if (a === "cap") UI.sheet = { k: "cap" };

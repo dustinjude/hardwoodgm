@@ -356,6 +356,15 @@ seasons are from before the records. "Loading…" first in a new visit; an id th
   pieces (run with `REC_BASE=<url of a served copy of that commit>` it uses a real one: passed against commit
   b4f4abd; otherwise it takes the archive out of a league played on this code).
 
+Runs on the final code: the full regression (`JOBS=2 RETRY=1`) 125 of 125 in 10.8 minutes with no retry; the two runs
+before it 125 of 125 as well, one of them with `office-owner` passing on its second try (its firing check depends on
+how a random season goes and fails about one run in six on the code before this stage too). `tests/test.mjs 2016 2`:
+102.7 and 105.7 points a game (real 102.7 and 105.6), FG% 45.1 and 46.0, 3P% 34.4 and 35.0: the engine draws no new
+random number. `tests/jsc/run.sh seasons` passes. Tried by hand: a fantasy-draft league (390 picks logged before the
+first season, the 33 players left over indexed), a 1995 league through the 1995-96 expansion (27 then 29 teams, 26
+expansion picks logged, old abbreviations kept), an invented-player league, a 58-game league with four playoff teams a
+conference and a coached game (games started still five a team a game).
+
 ### Lines changed outside `archive.js` and the tests (for the merge with 28b)
 
 `app.js`, by the base's line numbers: 411 (`fillTeams`: `waive`), 840 / 842 / 857 (`simGame`: overtimes, `gameBox`

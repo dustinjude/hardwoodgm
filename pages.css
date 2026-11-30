@@ -7,7 +7,9 @@
 .tob > span:last-child { padding-bottom: 2px; border-bottom: 3px solid transparent; }
 .tob[aria-current="true"] > span:last-child { border-bottom-color: var(--accent); }
 .tob:active { transform: translateY(1px); }
-@media (max-width: 350px) { .top { gap: 7px; } .top .play { padding: 0 12px; } .tabs button { font-size: 15.5px; letter-spacing: .02em; } }
+/* A narrow phone (320 px): the buttons give the record and the phase line a little more room, and a long phase line
+   ("Free agency day 12 · $4.1M room") may break inside its parts, on two lines. */
+@media (max-width: 350px) { .top { gap: 7px; } .top .play { padding: 0 12px; } .top .menu, .tob { width: 46px; } .top .ph { font-size: 11.5px; } .top .ph span { white-space: normal; } .tabs button { font-size: 15.5px; letter-spacing: .02em; } }
 
 /* ---------- the drawer ---------- */
 .dw { position: fixed; inset: 0; z-index: 12; background: rgba(0, 0, 0, .5); display: flex; }
@@ -36,6 +38,7 @@ button.nav-h[aria-expanded="false"] .nav-fold { transform: none; }
 /* ---------- links: a player's name, a team's short name, a page ---------- */
 .lk { display: inline; background: none; border: 0; border-radius: 2px; padding: 0; margin: 0; min-height: 0; font: inherit; font-weight: 600; letter-spacing: inherit; text-transform: inherit; text-align: inherit; color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; -webkit-tap-highlight-color: color-mix(in srgb, var(--accent) 25%, transparent); }
 .lk:active { background: var(--rule); }
+.lk-w { white-space: nowrap; } /* a name and the comma or full stop after it stay on one line */
 /* Inside a row that is itself a tap (a table row, a list row), the name needs no underline: the row says it. */
 tr[data-a] .nm .lk, .list > [data-a] .lk { text-decoration: none; }
 .sub .lk { font-weight: 600; }

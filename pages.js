@@ -373,8 +373,8 @@ function PG_names() {
 function PG_pid(name) { try { const id = PG_names().get(String(name)); return id == null ? null : id; } catch (e) { return null; } }
 // A name as a link when the league knows whose it is, else as plain text.
 function pname(name) { return plink(PG_pid(name), name); }
-// A list of names ("A, B, C") with each known one a link.
-function pnames(list, sep) { return (list || []).map((n) => pname(n)).join(sep == null ? ", " : sep); }
+// A list of names ("A, B, C") with each known one a link. A comma stays on the line of the name before it.
+function pnames(list) { const a = list || []; return a.map((n, i) => (i < a.length - 1 ? `<span class="lk-w">${pname(n)},</span>` : pname(n))).join(" "); }
 // A line of text (a news line) with every known player's name in it made a link. The text is escaped here.
 function PG_linkText(text) {
 	let m; try { m = PG_names(); } catch (e) { return esc(text); }
@@ -385,7 +385,7 @@ function PG_linkText(text) {
 			const raw = words.slice(i, i + n).join(" "), t = /[.,;:!?)]+$/.exec(raw), base = t ? raw.slice(0, t.index) : raw;
 			for (const cand of [raw, base, base.replace(/['’]s$/, "")]) { const v = m.get(cand); if (v != null) { hit = n; id = v; nm = cand; tail = raw.slice(cand.length); break; } }
 		}
-		if (hit) { out.push(plink(id, nm) + esc(tail)); i += hit; } else { out.push(esc(words[i])); i++; }
+		if (hit) { out.push(tail ? `<span class="lk-w">${plink(id, nm)}${esc(tail)}</span>` : plink(id, nm)); i += hit; } else { out.push(esc(words[i])); i++; }
 	}
 	return out.join(" ");
 }

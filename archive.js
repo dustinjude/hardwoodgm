@@ -169,7 +169,7 @@ function AR_entry(p, why, S) {
 }
 // The entry as pages get it.
 const AR_obj = (e) => ({ id: e[0], n: e[1], born: e[2], pos: e[3], hgt: e[4], dy: e[5], slot: e[6], why: e[7], hof: e[8], mvp: e[9], peak: e[10], first: e[11], last: e[12], tid: e[13], ab: e[14], gen: !!e[15], dp: e[16] || null,
-	aws: (e[17] || []).map((x) => [x[0], AR_awLabel(x[1])]), t: e[18] || null, o: e[19] || null, c: e[20] || [0, 0, 0, 0], left: e[21] || 0, on: false, part: !!e[22] });
+	aws: (e[17] || []).map((x) => [x[0], AR_awLabel(x[1])]), t: e[18] || null, o: e[19] || null, c: e[20] || [0, 0, 0, 0], left: e[21] || 0, on: false, part: e[22] || 0 });
 // The same for a player who is in the league now: totals count the season under way.
 function AR_liveObj(p) {
 	const h = p.h || [], hp = p.hp || [], cur = p.s && p.s[0] > 0, t = h.length || cur ? [p.cgs === -1 ? -1 : (p.cgs || 0) + ((p.g && p.g[1]) || 0) + (p.sp || []).reduce((a, x) => a + x[1], 0), ...AR_sum(cur ? [...h.map((x) => x.slice(3)), p.s] : h.map((x) => x.slice(3)), 0)] : null;
@@ -177,7 +177,7 @@ function AR_liveObj(p) {
 	if (t) for (let k = 1; k < 18; k++) t[k] = Math.round(t[k]); if (o) for (let k = 1; k < 18; k++) o[k] = Math.round(o[k]);
 	const hof = 0, c = (p.c || [0, 0, 0, 0]).slice(0, 4); if (cur) { c[0] += p.s[0]; c[1] += p.s[2]; c[2] += p.s[3]; c[3] += p.s[4]; }
 	return { id: p.id, n: p.n, born: p.born, pos: p.pos, hgt: p.hgt, dy: p.dy || 0, slot: p.slot && p.slot < 61 && !p.gen ? p.slot : 0, why: 0, hof, mvp: p.aw || 0, peak: Math.max(p.ovr || 0, ...h.map((x) => x[2] || 0)),
-		first: h.length ? h[0][0] : cur ? G.season : 0, last: cur ? G.season : lastRow ? lastRow[0] : 0, tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "", gen: !!p.gen, dp: p.dp || null, aws: (p.aws || []).map((x) => [x[0], x[1]]), t, o, c, left: 0, on: true, part: false };
+		first: h.length ? h[0][0] : cur ? G.season : 0, last: cur ? G.season : lastRow ? lastRow[0] : 0, tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "", gen: !!p.gen, dp: p.dp || null, aws: (p.aws || []).map((x) => [x[0], x[1]]), t, o, c, left: 0, on: true, part: 0 };
 }
 
 /* ---------- writing ---------- */
@@ -616,7 +616,7 @@ function AR_sheet(id) {
 	let h = `<h2 class="d">${esc(e.n)} <small>${esc(AR_leftWords(e))}</small></h2><p class="note">${bits.join(" · ")}</p>`;
 	if (e.hof) h += `<p class="note"><b>Hall of Fame</b>, class of ${e.hof}.</p>`;
 	if (e.c && e.c[0]) h += `<p class="note">Career: ${e.c[0].toLocaleString()} games, ${e.c[1].toLocaleString()} points (${f1(e.c[1] / e.c[0])} a game), ${f1(e.c[2] / e.c[0])} rebounds, ${f1(e.c[3] / e.c[0])} assists.${e.t && e.t[1] && e.t[1] < e.c[0] ? ` In this league: ${e.t[1].toLocaleString()} games, ${e.t[3].toLocaleString()} points.` : ""}</p>`;
-	else if (!e.last) h += '<p class="note">He never played a game in this league.</p>';
+	if (!e.last && e.part !== 1 && e.why !== 3 && e.why !== 4) h += '<p class="note">He never played a game in this league.</p>';
 	if (e.aws && e.aws.length) h += `<p class="note">Awards: ${esc(Object.entries(e.aws.reduce((m, x) => { (m[x[1]] = m[x[1]] || []).push(x[0]); return m; }, {})).map(([l, ys]) => `${l} (${ys.join(", ")})`).join("; "))}</p>`;
 	if (c === undefined) return h + '<p class="note">Loading his seasons…</p>';
 	if (c) {
@@ -628,7 +628,7 @@ function AR_sheet(id) {
 		const groups = (rows) => { const g = []; for (const r of rows) { if (r.tot === 2 && g.length) g[g.length - 1].push(r); else g.push([r]); } return g.reverse().flat(); };
 		if (c.rs.length || real.length) h += `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${groups(c.rs).map((r) => row(r, false)).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(realAb(x[0], x[1]))}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pct(x[9], x[10])}</td><td>${pct(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}`;
 		if (c.po.length) h += `<h2 class="d">Playoffs</h2><div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${groups(c.po).map((r) => row(r, true)).join("")}</table></div>`;
-		if (c.miss.length || (e.part && !c.rs.length && e.c && e.c[0] > 0)) h += `<p class="note">${c.rs.length ? "Some of his seasons in this league" : "His seasons in this league"} were played before it kept every player's records, so they are not shown here.${AR_keptLine() ? " " + esc(AR_keptLine()) : ""}</p>`;
+		if (c.miss.length || (e.part === 1 && !c.rs.length && e.c && e.c[0] > 0)) h += `<p class="note">${c.rs.length ? "Some of his seasons in this league" : "His seasons in this league"} were played before it kept every player's records, so they are not shown here.${AR_keptLine() ? " " + esc(AR_keptLine()) : ""}</p>`;
 	}
 	return h + slot("player-gone-bottom", id);
 }
@@ -680,7 +680,7 @@ async function AR_backfill() {
 		const c = r.value; if (!c || c.id == null || here.has(c.id)) continue; addRows(c.id, c.born, c.h, c.hp);
 		const h = c.h || [], hp = c.hp || [], aws = codes(c.aws);
 		gone.set(c.id, [c.id, c.n, c.born || 0, c.pos || "", 0, c.dy || 0, c.slot || 0, 1, c.hof ? c.y : 0, c.aw || 0, Math.max(0, ...h.map((x) => x[2] || 0)), h.length ? h[0][0] : 0, h.length ? h[h.length - 1][0] : 0, c.tid >= 0 ? c.tid : -1, c.ab || "", c.gen ? 1 : 0, 0,
-			aws.length ? aws : 0, h.length ? [-1, ...AR_sum(h.map((x) => pad(x.slice(3))), 0)] : 0, hp.length ? [-1, ...AR_sum(hp.map((x) => pad(x.slice(2))), 0)] : 0, (c.c || [0, 0, 0, 0]).slice(0, 4), c.y || 0, 1]);
+			aws.length ? aws : 0, h.length ? [-1, ...AR_sum(h.map((x) => pad(x.slice(3))), 0)] : 0, hp.length ? [-1, ...AR_sum(hp.map((x) => pad(x.slice(2))), 0)] : 0, (c.c || [0, 0, 0, 0]).slice(0, 4), c.y || 0, 2]);
 	}
 	for (const [S, x] of snap) for (const r of (x && x.retired) || []) {
 		if (r.id == null || here.has(r.id) || S > bk) continue;

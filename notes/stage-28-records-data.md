@@ -161,7 +161,8 @@ Bytes are JSON lengths per season, the average of a 30-season league from 2024.
   11 first season, 12 last season played here (0: never played), 13 last team (tid, -1 none), 14 its abbreviation then,
   15 made-up player (1), 16 [season, pick, tid] of his draft here or 0, 17 awards [[season, code]] or 0, 18 regular
   season totals here [gs, ...17 stats] or 0, 19 playoff totals or 0, 20 career totals [games, points, rebounds,
-  assists] counting real seasons before the league (p.c), 21 the season he left, 22 (backfill only) 1 = partial]`.
+  assists] counting real seasons before the league (p.c), 21 the season he left, 22 (backfill only) 1 = only his name
+  and totals are known, 2 = his season rows were kept (from stories' career records)]`.
   The backfill writes its players into one record with key `"old"`.
 
 Sum: 377 KB a season, 11.3 MB after 30 seasons, half of it the kept box scores.
@@ -225,6 +226,17 @@ a season, 191 KB, about 0.9 KB a game. They are in league files; they are half o
 played in an earlier visit its box is read from the box database first (`BX.loadSeason`), and the record is written a
 second time when that answers.
 
+**Records from a lost future** (`AR_stale`). The keep store and the save are two stores. If the browser refuses a save
+and the game is reloaded, the league is back at an earlier day while the database may hold records of a season it had
+already finished. Reads ignore them: `ar-p/q/s/g/b` after `G.ar.last`, `ar-t` / `ar-x` from `G.season` on, `ar-d`
+after `G.season`; they are written again when the league gets there. The working lists live in the save for the same
+reason: what the save says happened is exactly what the archive will write.
+
+**The cache** (`AR.c`): the newest 96 records read (more while one very long career needs them); `AR.all` holds the
+lists read by `ARCH.all`, `AR.gone` the index of those who left, `AR.fr` the franchise sums, `AR.careers` 40 built
+careers, `AR.bx` 40 days of past box scores and `AR.bxS` last season's box scores once a game log asked for them. All
+of it is dropped when another league loads; a record this visit wrote is put in the cache directly.
+
 **The backfill** (`AR_backfill`, started 60 ms after `load` when `G.ar.back`): described in the design above and in the
 comment over the function. Sources per season S from `G.start` to `G.ar.bk`: `ar-p` / `ar-q` from `p.h` / `p.hp` of
 players in the league and from KEEP `career` records (11 of 14 stat columns there); `ar-s` from the snapshot (KEEP
@@ -269,7 +281,7 @@ Every getter: the value, `undefined` (being read; the screen is drawn again), or
 
 An index entry as pages get it: `{ id, n, born, pos, hgt, dy, slot, why, hof, mvp, peak, first, last, tid, ab, gen,
 dp, aws: [[season, label]], t: [gs, ...17] | null, o: playoffs | null, c: [gp, pts, reb, ast] with real seasons,
-left, on (in the league now), part }`.
+left, on (in the league now), part (0, or the backfill's 1 / 2) }`.
 
 `ARCH.career(id)`:
 ```
@@ -305,9 +317,9 @@ seasons are from before the records. "Loading…" first in a new visit; an id th
 
 ### Measured (headless Chrome on the build machine, which another builder's tests shared)
 
-- **Auto-play.** 10 seasons from 2024, three alternating runs each: before 0.55, 0.60, 0.68 s a season; after 0.67
-  (first build), then 0.68, 0.64, 0.58 (final). 30 seasons: before 0.621 (median 0.597), after 0.619 (0.584). The
-  difference is inside the noise of a shared machine. Counted directly (every listener timed over 5 seasons): the
+- **Auto-play.** 10 seasons from 2024 (`HG.autoSeason()` timed, runs alternated): before 0.55, 0.60, 0.68 s a
+  season; after 0.67, 0.68, 0.64. 30 seasons: before 0.621 (median 0.597), after 0.619 (0.584). The difference is
+  inside the noise of a machine another builder's tests were using; not measured alone. Counted directly (every listener timed over 5 seasons): the
   archive's work is 21 ms a season, under 4%: the `seasonEnd` listener 10.8 ms (building the tables 6, measuring their
   size 4), the `gameBox` listener 7, the rest 3.
 - **Sizes after 30 seasons from 2024** (2053-54, 30 days in). Save: 764,161 characters, before 733,298 (+4.2%: `p.g`
@@ -336,13 +348,28 @@ seasons are from before the records. "Loading…" first in a new visit; an id th
   read pattern (undefined, one redraw, value, null); the live season; index, careers (traded and retired), franchise,
   head-to-head against `G.h2h`, bests, leaders, helpers; box scores of last season and two seasons back, game logs;
   the plain sheet (Loading, then drawn; light and dark; unknown id; a player who retires while his page is open); a
-  browser without IndexedDB.
+  browser without IndexedDB; a league put back to an earlier day.
 - `tests/rec-data-files.mjs`: Back up now within the tap and through "Getting the file ready"; import into a fresh
   browser; the all-leagues file; deleting a league; sizes in the lists.
 - `tests/rec-data-old.mjs`: saves from old/v20 and old/v21 (two past seasons backfilled, the arrival season, playing
   on to the first whole season, interrupted and run again) and a save from just before the archive with its kept
   pieces (run with `REC_BASE=<url of a served copy of that commit>` it uses a real one: passed against commit
   b4f4abd; otherwise it takes the archive out of a league played on this code).
+
+### Lines changed outside `archive.js` and the tests (for the merge with 28b)
+
+`app.js`, by the base's line numbers: 411 (`fillTeams`: `waive`), 840 / 842 / 857 (`simGame`: overtimes, `gameBox`
+arguments, `injury`), 999 / 1001 / 1004 (`endSeason`: caps, unsigned row, `G.hof` id), 1047 (`applyTimeline`:
+`expand`), 1061 (`endFantasy`: `drop`), 1085 (`draftPick`: log id), 1104 / 1115 (`endDraft`: `drop`, `expire`), 1119
+(`finishResign`: `expire`), 1427 (`aiSign`: `waive`), 1560 to 1565 (`startSeason`: `drop`, `BX.prune`), 1865
+(`takeJob`: `expire`), 2214 to 2216 (`BX.prune`), 2237 to 2317 (KEEP: cold kinds, `settle`, `flush`, `put`, `get`,
+`list`, `peek`, `range`, `all`, `full`, `chill`, `now`, `restore`, `dropLeague`), 2394 (the snapshot's draft picks:
+`id`), 2419 (`save`: the index row's `ar`), 2448 (`arSize`), 2486 to 2494 (`warmKeep`, `WARM_MAX`, `coldOut`, the
+`render` listener, `exportLeague`), 2561 (`addLeague`: `ar`), 2823 (`leaguesBox`: `arSize`), 2833 (`vStart`:
+`arSize`), 2925 and 2952 (`vSheet`, the player branch: `player-gone`), 3293 (`act`, the `god` action's "take":
+`godMove`). `index.html`: one `<script src="archive.js">` line after `real-seasons.js`. `phone.js` line 36
+(`SHEETS.room`: `arSize`). `tests/run-all.mjs`: four names at the end of `LIST`. `sw.js`: nothing (it reads the
+scripts from index.html; `tests/phone-offline.mjs` and `tests/jsc/run.sh` pass with the new file).
 
 ### Known limits and what is left
 

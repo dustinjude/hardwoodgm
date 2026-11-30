@@ -40,6 +40,7 @@ Start the server first (`npm start` in another terminal). Tests assume port 3400
 - Season realism: `node tests/test.mjs 2016 2` (season, number of seasons). Compare league stats and leaders with real NBA numbers for that era; NOTES.md has the last measured values.
 - Coaching balance: `node tests/mc.mjs 2024 1500` (effect of each tactic, in points per game).
 - Old saves: `npm run serve:old` (serves old/v20 on 3420 and old/v21 on 3421), then `node tests/t26.mjs`, `node tests/t27.mjs` and `node tests/mig.mjs` (saves made on v20; `node tests/mig.mjs 3421` for v21).
+- The archive (`archive.js`): `node tests/rec-data-season.mjs`, `tests/rec-data-read.mjs`, `tests/rec-data-files.mjs`, and `tests/rec-data-old.mjs` (saves from v20, v21 and from just before the archive; it needs the old versions served too: `npm run serve:all` instead of `npm start`).
 - Full regression: `npm run test:all` (starts its own servers on `PORT`, `PORT+20` and `PORT+21`, and `phone-offline` uses `PORT+7`; `JOBS=4` runs four at a time, `ONLY=t5,t28` just those, `RETRY=1` runs a failure once more, `PORT=4400` other ports; every test also reads `PORT`). About 7 minutes with `JOBS=3`. A test that taps the Menu with real taps must wait 0.4 s after each (`notes/stage-26-navigation-and-verification.md`). The Claude function on its own: `node tests/fn-claude.mjs` (no browser, no key).
 - Set `CHROME=/path/to/chrome` to use an installed Chrome instead of Puppeteer's.
 

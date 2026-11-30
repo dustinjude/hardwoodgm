@@ -296,7 +296,9 @@ first check because neither the page nor the pages exist).
   (Real life and real seasons: Stats; real rows are `tr.pp-real`, the season in the first cell's name), `rec-data-edge`
   (the traded season: Stats, read from the page; its check for "1 blocks" no longer counts "2.1 assists" as a count of
   one), `phone-screens` (box score, player, one of his games: Games), `t24` (the free agents' sorts: headings),
-  `click` (free agents: all rows before tapping the 41st). Nothing else changed in existing tests.
+  `click` (free agents: all rows before tapping the 41st), `fix-nav-pages` and `rec-shell-bars` (the Players group's
+  chips: seven now, eight while re-signing, one row that swipes and fades at its right edge; the lists of each offseason
+  step name the four new pages after the built-in ones). Nothing else changed in existing tests.
 
 **Measured** (headless Chrome at 390x844, the processor slowed six times; a 2024 Celtics league after thirty
 auto-played seasons, 2053-54 day 30, 3,015 players in the index; from the action to the next frame painted, lowest /
@@ -318,6 +320,18 @@ pop-up (Home, about 50 ms) is part of every full drawing.
   player's page opens in about the time the old pop-up took (over 100, because the screen behind is drawn too: app.js's
   `render()` draws everything on every tap, which this stage does not change); a sort of a whole career's table takes
   about 70 ms in the middle (it shows every season on one page, 540 cells, where Player stats shows ten rows).
+
+**Runs.** Full regression (`JOBS=2 RETRY=1`, the other builder's tests on the same four processors): 135 of 137 in
+13.2 minutes, no second tries needed; the two that failed (`fix-nav-pages`, `rec-shell-bars`) counted the Players
+group's chips (three, four while re-signing) and failed both tries, as they must once the group has four more pages;
+they were led to the new count (see Tests) and pass. A second full run on the final code: 137 of 137 in 12.7
+minutes, `rec-data-read` passing on its second try (its check expects exactly one move for the player it traded,
+and in that random league a computer team moved him again on day 17 of 2017-18; this stage does not touch what the
+archive records). `ONLY=mig,t26,t27`: 3 of 3; `tests/mig.mjs 4521` (saves made on v21): no errors, "25 pages of 87 rows" in
+each save; `node tests/test.mjs 2016 2`: 102.8 and 105.6 points a game, no errors, save 371,462 bytes (the engine was
+not touched). By hand: every part of a player on your team, a free agent, a prospect, another team's player and a
+retired player, and every Players page, in the regular season, the playoffs (start and a round in), the draft,
+re-signing, free agency and the next opening day: all draw, nothing wider than 390 px, no "NaN" or "undefined".
 
 **Known limits.**
 - Not seen on a real iPhone. The sticky row of parts under the pop-up's bar was checked in Chrome only.
@@ -360,7 +374,9 @@ numbers):
 - `index.html`: one stylesheet line after `ai-advisors.css`, one script line after `archive.js` (Stage 29 adds
   `pg-stats.js` at the same place: keep both, either order).
 - `tests/run-all.mjs`: three names at the end of `LIST`. Existing tests changed: `t15`, `t24`, `t31`, `click`,
-  `engine-playin`, `fix-integ-realab`, `history-real`, `phone-screens`, `rec-data-edge` (see Tests).
+  `engine-playin`, `fix-integ-realab`, `history-real`, `phone-screens`, `rec-data-edge`, `fix-nav-pages`,
+  `rec-shell-bars` (see Tests). Stage 29 adds Stats pages: the last two may count that group's chips too (merge by
+  hand: each group's own count).
 - `CLAUDE.md` (a file bullet, the test count 134 to 137, a Testing bullet), `NOTES.md` (one line),
   `notes/stage-28-records-shell.md` (the kit section), `notes/stage-28-records-data.md` (a note over the plain sheet).
 - Stage 29 renames `PG_statCols` to `SP_statCols`: `PP_statCols` takes either, whichever exists.

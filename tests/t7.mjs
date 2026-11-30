@@ -20,9 +20,9 @@ await tap('[data-a="livebox"]'); await tap('[data-a="liveskip"]'); await sleep(3
 await page.evaluate(() => { const HG = window.HG; HG.UI.sheet = null; HG.render(); });
 // ratings table, team stats, news filters
 await page.evaluate(() => { const HG = window.HG; HG.UI.tab = "league"; HG.UI.league = "leaders"; HG.render(); });
-await tap('[data-a="pmode"][data-k="rat"]'); console.log("ratings", await txt("main table")); await tap('[data-a="rsort"][data-k="5"]'); console.log("sorted 3pt", await txt("main table tr:nth-child(2)"));
+await tap('main > .subnav [data-a="stats"][data-k="ratings"]'); console.log("ratings", await txt("main table")); await tap('main [data-a="tbsort"][data-k="tp"]'); console.log("sorted 3pt", await txt("main table tr:nth-child(2)"));
 await page.screenshot({ path: "tests/shots/t7-ratings.png" });
-await tap('[data-a="pfilter"][data-k="fa"]'); console.log("fa ratings", await txt("main table tr:nth-child(2)")); await tap('[data-a="pmode"][data-k="stat"]'); console.log("stats mode", await txt("main table tr:nth-child(2)"));
+await page.evaluate(() => { const s = document.querySelector('main select[data-a="pgpick"][data-k="w"]'); s.value = "fa"; s.dispatchEvent(new Event("change", { bubbles: true })); }); await sleep(150); console.log("fa ratings", await txt("main table tr:nth-child(2)")); await tap('main > .subnav [data-a="stats"][data-k="players"]'); console.log("stats mode", await txt("main table tr:nth-child(2)"));
 await page.evaluate(() => { const HG = window.HG; HG.UI.league = "teams"; HG.render(); }); console.log("team stats", await page.evaluate(() => { const s = [...document.querySelectorAll("main section")].pop(); return s.innerText.replace(/\s+/g, " ").slice(0, 220); }));
 await page.evaluate(() => { const HG = window.HG; HG.UI.tab = "home"; HG.render(); });
 for (const k of ["trade", "sign", "inj", "big", ""]) { await tap(`[data-a="nfilter"][data-k="${k}"]`); console.log("news", k || "all", await page.evaluate(() => { const s = [...document.querySelectorAll("main section")].find((x) => /News/.test(x.querySelector("h2")?.innerText || "")); return s ? s.querySelectorAll(".list > div").length + " · " + (s.querySelector(".list > div")?.innerText || "").slice(0, 90) : null; })); }

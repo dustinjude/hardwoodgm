@@ -17,7 +17,7 @@ console.log("check:", await page.evaluate(() => { const HG = window.HG; const o 
 await page.evaluate(() => { const HG = window.HG; HG.UI.tab = "league"; HG.UI.league = "teams"; HG.render(); }); console.log("injuries:", await sec("injury", 260));
 await page.evaluate(() => { const HG = window.HG; HG.UI.league = "awards"; HG.render(); }); console.log("all-stars:", (await sec("all-stars", 900) || "").slice(-170));
 await page.evaluate(() => { const HG = window.HG; HG.UI.league = "leaders"; HG.UI.pmode = "stat"; HG.render(); }); console.log("stats head:", await page.evaluate(() => [...document.querySelectorAll("main table tr")].slice(0, 2).map((r) => r.innerText.replace(/\s+/g, " ")).join(" / ")));
-await tap('[data-a="psort"][data-k="14"]'); console.log("by Eff:", await page.evaluate(() => [...document.querySelectorAll("main table tr")].slice(1, 4).map((r) => r.innerText.replace(/\s+/g, " ").slice(0, 34) + " … " + r.innerText.replace(/\s+/g, " ").split(" ").slice(-2).join(" ")).join(" / ")));
+await tap('main [data-a="tbsort"][data-k="eff"]'); console.log("by Eff:", await page.evaluate(() => [...document.querySelectorAll("main table tr")].slice(1, 4).map((r) => r.innerText.replace(/\s+/g, " ").slice(0, 34) + " … " + r.innerText.replace(/\s+/g, " ").split(" ").slice(-2).join(" ")).join(" / ")));
 // commissioner mode reopens trading
 console.log("god:", await page.evaluate(() => { const HG = window.HG; HG.G.god = true; const m = HG.tradeCheck().msg; HG.G.god = false; return m; }));
 // player page chart

@@ -201,6 +201,7 @@ select { background: var(--card); border: 1.5px solid var(--rule); border-radius
 .pick button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: .6; } } }
 </style>
+<link rel="stylesheet" href="pages.css">
 <link rel="stylesheet" href="phone.css">
 <link rel="stylesheet" href="office.css">
 <link rel="stylesheet" href="history.css">
@@ -210,7 +211,9 @@ select { background: var(--card); border: 1.5px solid var(--rule); border-radius
 <body>
 <div id="app"><main><h1 class="d">Hardwood GM</h1><p class="mute">Loading rosters…</p></main></div>
 <script src="app.js"></script>
+<script src="pages.js"></script>
 <script src="real-seasons.js"></script>
+<script src="archive.js"></script>
 <script src="phone.js"></script>
 <script src="office.js"></script>
 <script src="history.js"></script>

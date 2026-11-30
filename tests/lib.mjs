@@ -147,19 +147,42 @@ export async function stubClaude(page, handler, { live = false } = {}) {
 	return ctl;
 }
 
-/* ---------- getting around (the menu, Office's pages) ----------
+/* ---------- getting around (the menu, Office's pages, a page's pickers) ----------
    Office is seven pages, one at a time: owner (the page it opens on), money, leagues, settings, auto, career, about.
-   officePage taps the Office tab and then that page's chip, as the player does. menuGo opens the menu from the Menu
-   button and taps the row with that id (window.HG.NAV lists them); it resolves false when the row is not a button now. */
+   officePage taps the Office button (top bar) and then that page's chip, as the player does. menuGo opens the menu (the
+   drawer) from the Menu button and taps the row with that id (window.HG.NAV lists them): a page's row is in the list, a
+   feature's row is found by typing its name first; it resolves false when the row is not a button now.
+   pickSet chooses a value in one of a page's pickers (k: "t" team, "s" season, "ph" regular season or playoffs, "v"
+   which numbers, "g" grouping, "w" which players), as the phone's wheel does; tblSort taps a column heading of a
+   table of the kit (key: the column's key, for example "pts"); tblFind types into a table's search box. Any page can
+   also be reached by its address: window.HG.go("stats/players", { v: "adv" }) or location.hash = "#/stats/players?v=adv". */
 export async function officePage(page, sub = "owner") {
 	await page.evaluate((sub) => { document.querySelector('[data-a="tab"][data-k="more"]').click(); const c = document.querySelector(`[data-a="more"][data-k="${sub}"]`); if (c) c.click(); }, sub);
 	await settle(page);
 }
 export async function menuGo(page, id) {
 	const ok = await page.evaluate((id) => {
-		const m = document.querySelector('.shbar [data-a="menu"]') || document.querySelector('.top [data-a="menu"]'); if (!m) return false; m.click();
-		const r = document.querySelector(`.sheet button[data-a="nav"][data-k="${id}"]`); if (!r) return false; r.click(); return true;
+		const H = window.HG, m = document.querySelector('.shbar [data-a="menu"]') || document.querySelector('.top [data-a="menu"]'); if (!m) return false; m.click();
+		const row = () => document.querySelector(`.dw button[data-a="nav"][data-k="${id}"]`); let r = row();
+		if (!r) { const x = H.navRows().find((y) => y.r.id === id), i = document.querySelector("#navq"); if (x && i) { i.value = x.label.slice(0, 40); i.dispatchEvent(new Event("input", { bubbles: true })); r = row(); } }
+		if (!r) { const c = document.querySelector('.dw [data-a="dwclose"].dw-x'); if (c) c.click(); return false; }
+		r.click(); return true;
 	}, id);
 	await settle(page);
+	return ok;
+}
+export async function pickSet(page, k, v) {
+	const ok = await page.evaluate((k, v) => { const s = document.querySelector(`main select[data-a="pgpick"][data-k="${k}"]`); if (!s || ![...s.options].some((o) => o.value === String(v))) return false; s.value = String(v); s.dispatchEvent(new Event("change", { bubbles: true })); return true; }, k, v);
+	await settle(page);
+	return ok;
+}
+export async function tblSort(page, key, within = "main") {
+	const ok = await page.evaluate((key, within) => { const b = document.querySelector(`${within} [data-a="tbsort"][data-k="${key}"]`); if (!b) return false; b.click(); return true; }, key, within);
+	await sleep(30);
+	return ok;
+}
+export async function tblFind(page, text, within = "main") {
+	const ok = await page.evaluate((text, within) => { const i = document.querySelector(`${within} .tb-q`); if (!i) return false; i.value = text; i.dispatchEvent(new Event("input", { bubbles: true })); return true; }, text, within);
+	await sleep(30);
 	return ok;
 }

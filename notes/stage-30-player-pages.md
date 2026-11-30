@@ -115,3 +115,252 @@ with `hide: true` is not drawn but still carries its value in the address (Compa
 - No change to what any Claude feature sends; its buttons stay where today's tests find them (Overview).
 - Draft and re-sign screens stay as they are. Team and League pages are the next wave's.
 - No running "watched players who left": the watch flag lives on players in the league, as today.
+
+### What was built (the record)
+
+Commits on branch `pg/players`, cut from the tag `pg-base-1`: the design above, two `kit:` commits (`pages.js`), the
+player's page, a keep-store fix found on the way, the Players pages, the trade picker, the free-agent list, then
+these notes.
+
+**Files.** `pg-players.js` (all of it; private names `PP_`), `pg-players.css`, both named in `index.html` (the
+stylesheet after `ai-advisors.css`, the script right after `archive.js`; `sw.js` reads them from there). Small edits:
+`app.js` (the old player branch of `vSheet` and `cmpBlock`, `glHtml`, `ovrLine`, the `glall` and `tradeteam` actions
+removed; two lines in `tradeView`; the free-agent branch of `vMoves` calls `PP_faList`; one guard in `KEEP.shut`),
+`archive.js` (`AR_sheet`, `AR_ht` and the slot `player-gone` removed; `AR_leftWords` kept, used here), `pages.js` (the
+two kit changes, documented in `notes/stage-28-records-shell.md`).
+
+**1. The player's page: `{ k: "player", id, sec }`** (`SHEETS.player = PP_page`; `SHEETS.player.keep = ["sec"]`).
+- Anyone: `byId(id)` for a player in the league, else `ARCH.who(id)` (the index; "Loading…" while it is read; "This
+  player is not in the league's records" for an id the league never had).
+- Address: `~player:id=N` (Overview, so every old link and test is unchanged), `~player:id=N,sec=st|rt|gm|mm`. A chip
+  tap rewrites the entry (no new history entry); Back from a box score opened in a part returns to that part
+  (`UI.shStack` holds the pop-up object with its `sec`); a reload reopens the part (kit change 1). Changing part keeps
+  the chip row where it was; when the row was stuck under the bar, the new part starts at its top. The row of chips
+  sticks under the pop-up's bar (`top: 41px`); the pop-up keeps 88% of the screen's height whatever the part.
+- Top (`PP_top`): the name and the team as a link (`tlink`), or "Free agent", "Draft prospect", or the archive's words
+  for why he left (`AR_leftWords`). Facts: position; age (one more in the offseason, as everywhere), or born and the
+  seasons he played; height; the draft (`e.dp`: "drafted 3rd by CHI in 2028", the team a link to it that season; else
+  "drafted in 2003, pick 1 in real life"; else "entered 2003"); seasons here (`p.h` plus this one; for a player who left,
+  his career's seasons); the contract (and an extension he has signed); last team, age at retirement, Hall of Fame class,
+  MVPs; "healthy" or "out N games (what)". Buttons that apply now: Add to watch list / Stop watching, Compare with…
+  (UI.cmp, as before), Trade for him (another team's player while trading is open: `ACTS.pptrade` opens the trade
+  screen with his team and him ticked), Release (your player, two taps, as before, not in the playoffs). A player who
+  has left: only "Compare with another player" (the Compare page with him first).
+- Overview (`PP_ov`): the development line and slot `player-top`; the prospect box, deal box (free agent; your player
+  while re-signing) or extension box; playing time; move up / down; commissioner edits; the six-number strip; the 13
+  rating bars; How he plays with its two bars and note; shooting and advanced lines (this season); awards grouped
+  (`PP_awards`: "All-Star, 5 times", the seasons under it, each a link to League > Seasons once that page exists);
+  the career line (real seasons included, as before, and "In this league: …"); a two-row table of his numbers in this
+  league per game (regular season, playoffs: the index's totals); best games (`career.hi`, singular for one); slot
+  `player-stats` (Stories). For a player who has left: his ratings at the end of his last stored season (said so) and
+  all 15 bars instead of the strip, then awards, career, slot `player-gone-bottom`.
+- Stats (`PP_st`): picker row (ad hoc page `pp/stats`: Per game, Totals, Per 36 minutes, Advanced; Regular season or
+  Playoffs when he has playoff rows). One kit table (`pp-st-<view>-<r|p>`, no paging, no search): Season (a link once
+  League > Seasons exists), Team (`tlink` with the season; "Total" on a traded season's total), then Stats > Player
+  stats' own columns (`SP_statCols` after Stage 29, else `PG_statCols`, without its name column). Rows:
+  `ARCH.career(id).rs` / `.po` (one row per season; a season with several teams: its total, then a quieter row per team
+  in the order he played for them, which stay under it whatever the sort: their sort value is the total's); his real
+  seasons from before the league (`realRows`, hist.json: games, minutes, points, rebounds, assists, threes and
+  shots only, the rest NaN so it draws "–"; marked "real life"); a Career row that always sorts last (`c.tot` /
+  `c.totp`). Advanced: each season against its own league (`PP_advOf(S)`: `advCtx` over that season's `ARCH.players(S)`
+  rows summed per player, cached per record in a WeakMap); the career row's PER and the shares are his seasons'
+  minutes-weighted average, EWA their sum (said under the table). Minimums as on Player stats (FG% 3 shots a game, 3P%
+  one three, FT% 1.5 free throws, per 36 and advanced 8 minutes). Under it: a key, slot `player-bottom` (Real life),
+  and the honest line when some of his seasons predate the records (`c.miss`, or `e.part === 1`) with
+  `ARCH.keptLine()`.
+- Ratings (`PP_rt`): the chart (`PP_chart`: overall solid, potential dashed where stored, first, last and best named)
+  and a kit table (`pp-rt`): Season, Team, Age, Ovr, Pot and the 15 named ratings (short headings, their words in the
+  key under it). Rows: `career.yr` (end-of-season ratings, `ar-q`), today's ratings while the season is under way (or
+  in the offseason for a player with nothing on record: a prospect, a rookie), real seasons' overall. Backfilled
+  seasons have only the overall (dashes, said so).
+- Games (`PP_gm`): a season picker (ad hoc `pp/games`, key `s`) listing only seasons whose kept box scores can hold his
+  games (`PP_gmSeasons`: this season and last keep every game; older seasons keep your team's games, the Finals and the
+  notable games, so a season is listed when he played for your team that season (`G.history[].ut`), for a team in that
+  season's Finals (`G.poHist`), or had a notable game). The log (`ARCH.gameLog(id, S)`) in a kit table (`pp-gl`, ten a
+  page): game (won or lost, vs / at, score, "day 30", "play-in", "playoffs, day 3"), Min, Pts, Reb, Ast, Stl, Blk, FG,
+  3P, FT, TO, +/−; a row opens the box score (`gbox` for this season, `ppbox` for another). Best games: that season's
+  and its playoffs' (`yr.hi`, `yr.hip`), his career's (`career.hi`, `.hip`) with the season. Big games: every notable
+  game of his career (`PP_notable`: `ARCH.notable(S)` for each season he played, cached per player), each opening its
+  box score.
+- Moves (`PP_mm`): the contract now; salary by season (`yr.sal`, `yr.exp`, kit table `pp-sal`); every move
+  (`career.tx` in `ARCH.txWords`, with `ARCH.dayName`; his draft from `e.dp` when no move says it); injuries
+  (`career.inj`: when, what, games out, team); "Moves and injuries are kept from <season> on" when his career started
+  before the archive did.
+- A box score of another season: pop-up `{ k: "ppbox", s, d, i }` (`SHEETS.ppbox`, `addr: true`), from `ARCH.box`,
+  team names as they were (`teamThen`), the game's own `boxTable`; "not kept" said plainly. `ACTS.ppbox` opens `gbox`
+  for this season, Stage 29's `spbox` when it is there, else `ppbox`.
+
+**2. Players > All players (`players/all`).** Pickers: view (`v`: `pg` Per game, `tot` Totals), who (`w`: `all`
+Everyone, `now` In the league now, `gone` Gone, `hof` Hall of Fame). Rows (`PP_allRows`, built once per index Map):
+every entry of `ARCH.index()` with a game in this league (`e.t[1] > 0`), plus players on a team or free agents now
+who have not played yet; prospects and never-drafted players without a game are left out. Columns: Player (name;
+position and years, first season's start to last season's end, "2015–2031"), Team (now, or the last he played for,
+`tlink` with that season), GP, Pts, Reb, Ast (this league's regular season, `e.t`: per game or totals), Best (best
+overall in a season, `e.peak`), Now (Playing, Free agent, Retired, Out of the league, Not drafted, Not picked, Hall of
+Fame). Search by name; Hall of Fame rows gold, your players tinted; a tap opens his page. Starts sorted by games (per
+game) or points (totals). "Loading…" while the index is read; the "kept from" line for an older league.
+
+**3. Players > Hall of Fame (`players/hof`, menu row `hof`).** Every index entry with a class (`e.hof`), plus rows of
+`G.hof` that match no entry (older saves: name, class, games, points, MVPs only; the name a link when exactly one known
+player has it). Columns: Player, Class (the season after which he went in), GP, Pts, Reb, Ast (a game, career with real
+seasons, `e.c`, as the rule counts), Points (career total), MVP, Best. The rule, read from `endSeason`: he retires with
+17,000 career points (real seasons before the league count), or with an MVP or four All-League first teams in this
+league. The menu's "Hall of Fame" row (`hof`, which went to League > History's list) now opens this page; History keeps
+its own list for the League builder to tidy.
+
+**4. Players > Compare (`players/compare`).** Pickers: `a`, `b` (hidden: kit change 2; ids of any player ever, checked
+against the archive), `y` (Career, or a season either of them played). Each player is found by typing (`PP_find`:
+players in the league by name, best first, then `ARCH.find` for those who left; the hits are repainted in place as you
+type, the keyboard stays). With both in the league: "Today", `PP_cmpTable(a, b)` (today's table: overall, potential,
+age, this season's points, rebounds and assists, every rating, the better in bold) and `slot("compare-bottom", a, b)`
+(the Claude button, its key `compare:<a>:<b>:<season>:<phase>` as on a player's page). Then for anyone: a kit table of
+the chosen numbers (`PP_cmpLine`: career from the index's totals here, or the season's total row from
+`ARCH.career`), per game, shooting, overall, potential, best overall, MVPs, All-League teams, All-Star games, age, and
+the 15 ratings (now or at the end of that season); the better of each pair in bold (fewer turnovers and a younger age
+count as better; games and minutes are not judged). `UI.cmp` (Compare with… on a player's page) is the first player
+when none is chosen. On a player's page the side-by-side table (as before) now ends with "Open both in Compare".
+
+**5. Players > Watch list (`players/watch`).** Everyone with `p.w` (players in the league; a player who retires leaves
+it, said under the table). Columns: Player (team or Free agent or Prospect, position), Age, Ovr, Pot, GP, Pts, Reb, Ast
+(this season's, last season's in the offseason, per game), Contract (salary to its last season), Remove
+(`ACTS.ppunwatch`: `p.w = 0`, saved). Empty: "Nobody is on your watch list yet", and how to add one.
+
+**6. Trade.** `tradeView` (app.js) calls `PP_tradeSync()` first and `PP_tradeHead(o)` for its title row. The picker is
+an ad hoc page `players/tradewith` (key `t`: every team but yours, sorted by name, arrows that go round). Its value
+and `UI.tradeTid` follow each other (`PP.tw` remembers the value last shown: a different value in `PG_Q` means the
+player chose it, so it becomes the other team and what was asked for from the old team is cleared). Under it: "<team>:
+W–L, 3rd in the East, 6–4 in the last 10." (last ten from `G.sc`; in the offseason "last season" and no last ten), a
+link to their roster, then office.js's direction line (slot `trade-team`) as before. Trading closed: the screen says so,
+as before, without the picker.
+
+**7. Free agents.** `vMoves` (app.js) builds the pool with its own rules (`can`, `shortBy`, Only ones I can sign) and
+calls `PP_faList(pool, can, shortBy)`: the Show chips (Only ones I can sign, All, Guards, Forwards, Centers: the same
+actions `faonly` and `lpos`), then one kit table `pp-fa` of every free agent (ten a page to start; search). Columns:
+Player (as before: name, OUT tag, MVP star, position, age, style, price to you and years, "✓ You can sign him" or "Needs
+$X more cap room"), Ovr, Pot, Pts, Reb, Ast, then Ask (cheapest first on the first tap), Age (youngest first), Min. The
+old Sort chips (Overall, Potential, Youngest, Cheapest, Points, Rebounds, Assists) are these headings; Overall,
+potential, points, rebounds and assists stay in view at 390 px (phone-screens checks it). Draft and re-sign screens are
+unchanged.
+
+**Functions other builders may call.**
+- The page: `UI.sheet = { k: "player", id, sec }`, or any `plink(id, name)`; `sec`: `st` Stats, `rt` Ratings, `gm`
+  Games, `mm` Moves (absent: Overview). From HTML: `PP_secLink(412, "gm", "his games")` (a link that opens his page on
+  that part; plain text when nobody with that id can be opened).
+- A box score of any kept game of any season: `PP_box(2031, 40, 2)` from code, or a row/button with
+  `data-a="ppbox" data-s="2031" data-d="40" data-i="2"` (this season: `gbox`; Stage 29's `spbox` when it exists; else
+  `ppbox`).
+- `PP_awards(aws)`: `[[season, label]]` grouped as a list ("All-Star · 5 times" and the seasons), seasons linked to
+  League > Seasons once it exists. `PP_status(entry)`: "Playing", "Free agent", "Retired", "Out of the league",
+  "Hall of Fame"... for an index entry. `PP_cmpTable(o, p)`: today's side-by-side table of two players in the league.
+- Pages: `go("players/all", { v: "tot", w: "gone" })`, `go("players/hof")`, `go("players/watch")`,
+  `go("players/compare", { a: 12, b: 345, y: 2031 })`.
+
+**Words.** Page names: All players, Hall of Fame, Watch list, Compare; parts: Overview, Stats, Ratings, Games, Moves;
+headings: Seasons, Ratings by season, Game log, Best games, Big games, Contract, Salary by season, Moves, Injuries, Side
+by side, Today. None of the labels the plan rules out (`pg-players-pages` reads every page for them at 390 and 320 px).
+Short headings have their words in a key under the table (ratings) or as tips (`tip`) and in the notes under each
+table. The look is the game's own: its fonts, tokens and chips; the bars and the strip as before; light and dark.
+
+**Tests** (`tests/run-all.mjs`, 137 now: three appended at the end of `LIST`). Each fails on the starting code
+(`pg-base-1`, served from a copy on a scratch port: `pg-players-kit` fails in both parts, the other two stop at their
+first check because neither the page nor the pages exist).
+- `pg-players-kit` (about 10 s): kit change 1 (a part in the address comes back; other fields are dropped; an unknown
+  part opens on Overview; `k` cannot be overwritten; a pop-up without `keep` keeps nothing more; any built-in pop-up drawn
+  by a feature can name fields) and kit change 2 (a hidden picker is not drawn, carries its value in the address, falls
+  back to its default for a value not among its choices, and comes back with a reload).
+- `pg-players-page` (about 35 s): a 2016 league with two archived seasons, a third under way and a trade forced in the
+  first. The page from a roster row with its old address; five chips; the facts line; Overview's pieces; your player's
+  buttons. Stats: every season's games and points a game against the archive's own `ar-p` rows (and this season's
+  against `p.s`), newest first, career last; totals: the career row equals the sum of the seasons and the index;
+  advanced: 2016-17's PER worked out independently from that season's rows; a reload keeps the part. The traded
+  season: Total then each team in order, adding up, and staying under its total when sorted by points. Ratings:
+  overall, potential and three-point shot against `ar-q`; the chart. Games: this season's log has every game and adds up
+  to his points and rebounds (`p.s`); a game opens `gbox` and Back returns to Games; last season's log has every regular
+  season and playoff game (`ar-p`) and opens `ppbox` from the archive. Moves: every move on record (counted in `ar-t`
+  and `G.ar.tx`), the trade with its day; salary by season against `ar-q`. A retired player: why he left, his career,
+  no action, only Compare; his four other parts draw. An unknown id. A free agent's deal box; another team's player:
+  Trade for him (the trade screen with him ticked). 390 and 320 px: nothing wider than the screen in any part. A
+  brand-new league: every part says what there is. A browser without IndexedDB (the name throws): every part and the
+  new pages draw (this check found the keep-store fix).
+- `pg-players-pages` (about 25 s): a 2016 league after three seasons. All players: count equals the index's entries
+  with a game (or on a team now), Gone, a former player's games and points a game against his entry, a tap opens him.
+  Hall of Fame: the rule, the menu row, every member, a member's numbers against his entry. Watch list: empty state,
+  starred from his page with his numbers, Remove. Compare: two players found by typing, today's table and the Claude
+  button keyed first then second, the address, career points a game against the index with the better in bold, a reload,
+  a former player against one in the league (no Claude button), one season. Trade: the picker with arrows, record,
+  place and direction, the next arrow clears what you asked for, Trade for him sets the picker. Free agents: every one
+  (not 80), Ask cheapest first, Age youngest first, the position chip, Only ones I can sign, the search box. Every page
+  at 390 and 320 px without sideways scroll or a borrowed label.
+- Existing tests led to where the player now finds what they read (what each protects is unchanged): `t15` and
+  `engine-playin` (the game log: Games), `t31` (slot `player-bottom`: Stats), `history-real` and `fix-integ-realab`
+  (Real life and real seasons: Stats; real rows are `tr.pp-real`, the season in the first cell's name), `rec-data-edge`
+  (the traded season: Stats, read from the page; its check for "1 blocks" no longer counts "2.1 assists" as a count of
+  one), `phone-screens` (box score, player, one of his games: Games), `t24` (the free agents' sorts: headings),
+  `click` (free agents: all rows before tapping the 41st). Nothing else changed in existing tests.
+
+**Measured** (headless Chrome at 390x844, the processor slowed six times; a 2024 Celtics league after thirty
+auto-played seasons, 2053-54 day 30, 3,015 players in the index; from the action to the next frame painted, lowest /
+middle / highest of seven). The page's own drawing (its HTML) takes 2 to 15 ms of these; drawing the screen behind a
+pop-up (Home, about 50 ms) is part of every full drawing.
+- Opening the page (a full drawing, from no pop-up): a 19-season player in the league, Overview 86 / 125 / 152, Stats
+  100 / 135 / 192, Ratings 112 / 120 / 215, Games 116 / 122 / 134, Moves 91 / 134 / 186; a 22-season retired player
+  Overview 64 / 81 / 100, Stats 117 / 120 / 143, Ratings 115 / 119 / 132, Games 102 / 108 / 212, Moves 85 / 113 / 132.
+  For comparison, on the same league saved at 2029-30 and a six-season player, measured the same way (JS of the page,
+  then the full drawing to the next frame), the old pop-up of the starting code took 115 to 142 ms in the middle of
+  five runs, the new page 91 (Moves) to 143 (Ratings): no slower to open. The first visit to a player reads his
+  archive records: 66 to 90 ms more, once.
+- Another part (only the pop-up's page drawn again): 70 / 77 / 113 (a full drawing would be about 135).
+- Stats, sort by points (a 19-season table, no paging): 56 / 70 / 104. Games, the log's next page: 35 / 36 / 65.
+- Pages (from Home): All players 62 / 73 / 97 (3,015 entries, ten a page), Hall of Fame 49 / 75 / 123, Compare 54 / 59 /
+  102, Watch list 26 / 28 / 32, Free agents 57 / 69 / 112, Trade 59 / 65 / 123. All players: sort by points 38 / 45 /
+  74, next page 35 / 38 / 53. Free agents: sort by Ask 30 / 48 / 73.
+- Against the targets (a page under 100 ms, a sort or page turn under 60): pages and page turns meet them; the
+  player's page opens in about the time the old pop-up took (over 100, because the screen behind is drawn too: app.js's
+  `render()` draws everything on every tap, which this stage does not change); a sort of a whole career's table takes
+  about 70 ms in the middle (it shows every season on one page, 540 cells, where Player stats shows ten rows).
+
+**Known limits.**
+- Not seen on a real iPhone. The sticky row of parts under the pop-up's bar was checked in Chrome only.
+- The career row's PER and shares (Advanced) are his seasons' minutes-weighted average, EWA their sum; Stage 29 shows no
+  career PER on its pages. Both are stated where they appear.
+- Real seasons from before the league have only games, minutes, points, rebounds, assists, threes and shots (hist.json);
+  the other columns show "–", and Advanced shows them without numbers. They are regular season only.
+- The game log of a season older than last lists only the kept games (your team's, the Finals, big games): the picker
+  offers such a season when it can hold one of his games, and says so when none was kept after all (a Finals team he
+  did not play for in the Finals, for one).
+- A box score of a past season opens in `ppbox` (this file). Stage 29 builds `spbox` for the same thing; `ppbox`
+  already hands over to it when it is there, and one of the two can go at the merge.
+- The watch list holds players in the league only, as the flag always did: a watched player who retires leaves it.
+- The Compare page's Claude button appears only when both players are in the league, as today's (it reads their live
+  ratings and contracts); for anyone else it shows the numbers only.
+- The free agents' Sort chips became headings; a tap on a heading sorts, a second turns the order round, as on every
+  kit table. The position chips and Only ones I can sign are as before.
+- History's own Hall of Fame list stays on League > History (the League builder tidies that page); the menu's "Hall of
+  Fame" row now opens Players > Hall of Fame.
+
+**What is left (for the next stages).**
+- Season links: every season on the player's page and in awards is `pglink("league/seasons", …, { s })`, which lights
+  up when the League builder adds that page; team links carry the season (`tlink(tid, ab, S)`) for the Team builder.
+- One box score pop-up for past seasons (`ppbox` or Stage 29's `spbox`) at the merge.
+- If drawing the screen behind a pop-up is ever skipped when only the pop-up changes (app.js `render()`), every
+  pop-up, this page included, would open in about half the time.
+
+**For the merge** (lines touched outside `pg-players.js`, `pg-players.css` and the new tests, by the starting tag's line
+numbers):
+- `app.js`: `tradeView` (1706: one line added at its top; 1714: the "With" select replaced by `PP_tradeHead(o)`), `KEEP.shut`
+  (2306: the `indexedDB` check inside a try), `vMoves` free agents (2824 and 2829 to 2831: the pool, and `PP_faList`
+  instead of the list bar, note and table), `cmpBlock` (2904 to 2908, removed), `ovrLine` (2928 to 2934, removed),
+  `glHtml` (2954 to 2959, removed), `vSheet`'s player branch (2981 to 3010, removed: `SHEETS.player` draws it), `act`
+  (3402 `glall`, 3435 `tradeteam`, both removed). `RLAB`, `realRows`, `gameLog`, `playerRows`, `releaseBtn`, `dealBox`,
+  `extBox`, `prospectBox`, `styleOf` are used from pg-players.js and stay.
+- `archive.js`: lines 616 to 654 (the plain sheet: `AR_ht`, `AR_sheet`, its slot) replaced by a two-line comment over
+  `AR_leftWords`, which stays.
+- `pages.js`: `PG_shDec` (one line: `SHEETS[k].keep`), `pickRow` (the filter: `!pk.hide`), each with a comment. Two
+  `kit:` commits; documented in `notes/stage-28-records-shell.md` ("Kit changes made by Stage 30").
+- `index.html`: one stylesheet line after `ai-advisors.css`, one script line after `archive.js` (Stage 29 adds
+  `pg-stats.js` at the same place: keep both, either order).
+- `tests/run-all.mjs`: three names at the end of `LIST`. Existing tests changed: `t15`, `t24`, `t31`, `click`,
+  `engine-playin`, `fix-integ-realab`, `history-real`, `phone-screens`, `rec-data-edge` (see Tests).
+- `CLAUDE.md` (a file bullet, the test count 134 to 137, a Testing bullet), `NOTES.md` (one line),
+  `notes/stage-28-records-shell.md` (the kit section), `notes/stage-28-records-data.md` (a note over the plain sheet).
+- Stage 29 renames `PG_statCols` to `SP_statCols`: `PP_statCols` takes either, whichever exists.

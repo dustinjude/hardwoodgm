@@ -6,8 +6,8 @@
 "use strict";
 
 /* ---------- small helpers ---------- */
-const PP = { adv: new Map(), all: null, allKey: "", hof: null, hofKey: "", nb: new Map(), tw: null };
-on("load", () => { PP.adv.clear(); PP.all = null; PP.allKey = ""; PP.hof = null; PP.hofKey = ""; PP.nb.clear(); PP.tw = null; });
+const PP = { all: null, allKey: "", hof: null, hofKey: "", nb: new Map(), tw: null }; // memory only: rows built per index, notable games per player, the trade picker's last value
+on("load", () => { PP.all = null; PP.allKey = ""; PP.hof = null; PP.hofKey = ""; PP.nb.clear(); PP.tw = null; });
 const PP_A = () => (typeof ARCH !== "undefined" && ARCH ? ARCH : null);
 // An archive call that may not be there or may throw: undefined (being read) is passed on; a failure reads as null.
 function PP_ar(f) { const A = PP_A(); if (!A) return null; try { return f(A); } catch (e) { featureFailed("player pages", e); return null; } }

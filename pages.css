@@ -1,0 +1,85 @@
+/* The shell (Stage 28b): the top and bottom bars, the drawer, the top of a page (name, pickers, see-also), the table
+   kit and links. Everything uses the game's own tokens (--ink, --paper, --card, --rule, --accent), so it follows the
+   team's colour and light and dark mode. Loaded after the built-in styles and before phone.css. */
+
+/* ---------- top bar: Menu, record and phase, Office, Play ---------- */
+.tob { flex: none; width: 50px; min-height: 48px; padding: 0; background: none; border: 0; border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--ink); font-family: var(--f-display); font-weight: 800; font-size: 12.5px; letter-spacing: .07em; text-transform: uppercase; line-height: 1; }
+.tob > span:last-child { padding-bottom: 2px; border-bottom: 3px solid transparent; }
+.tob[aria-current="true"] > span:last-child { border-bottom-color: var(--accent); }
+.tob:active { transform: translateY(1px); }
+@media (max-width: 350px) { .top { gap: 7px; } .top .play { padding: 0 12px; } .tabs button { font-size: 15.5px; letter-spacing: .02em; } }
+
+/* ---------- the drawer ---------- */
+.dw { position: fixed; inset: 0; z-index: 12; background: rgba(0, 0, 0, .5); display: flex; }
+.dw-p { width: min(88vw, 380px); height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--paper); border-right: 5px solid var(--accent); display: flex; flex-direction: column; padding: env(safe-area-inset-top) 14px calc(24px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); transition: transform .16s ease-out; }
+.dw-p > * { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+	.dw { animation: dwfade .16s ease-out; } .dw-p { animation: dwin .16s ease-out; }
+	.dw.still, .dw.still .dw-p { animation: none; }
+	.dw.out { opacity: 0; transition: opacity .16s ease-out; } .dw.out .dw-p { transform: translateX(-100%); }
+	@keyframes dwin { from { transform: translateX(-60%); } } @keyframes dwfade { from { background: rgba(0, 0, 0, 0); } }
+}
+.dw .nav-top { top: 0; margin: 0 -14px 0 calc(-1 * max(14px, env(safe-area-inset-left))); padding: 8px 6px 8px max(14px, env(safe-area-inset-left)); gap: 0; }
+.dw .nav-top input { min-width: 0; margin-right: 4px; }
+.dw .nav-top .shb { min-width: 56px; padding: 0 8px; }
+.dw .nav-home { margin-top: 2px; }
+/* A group's heading: a button that folds the group away. */
+.nav-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+button.nav-h { width: 100%; min-height: 48px; margin-top: 10px; padding: 0 2px 0 0; background: none; border: 0; border-bottom: 2px solid var(--rule-strong); color: var(--ink); text-align: left; font-size: 22px; }
+button.nav-h.on > .d { box-shadow: inset 0 -4px 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+.nav-fold { color: var(--mute); font: 400 22px/1 var(--f-body); transition: transform .15s; transform: rotate(90deg); }
+button.nav-h[aria-expanded="false"] .nav-fold { transform: none; }
+.nav-g[hidden] { display: none; }
+.dw .nav-r.pg { min-height: 48px; }
+.nav-tip { padding: 16px 0 0; }
+
+/* ---------- links: a player's name, a team's short name, a page ---------- */
+.lk { display: inline; background: none; border: 0; border-radius: 2px; padding: 0; margin: 0; min-height: 0; font: inherit; font-weight: 600; letter-spacing: inherit; text-transform: inherit; text-align: inherit; color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; -webkit-tap-highlight-color: color-mix(in srgb, var(--accent) 25%, transparent); }
+.lk:active { background: var(--rule); }
+/* Inside a row that is itself a tap (a table row, a list row), the name needs no underline: the row says it. */
+tr[data-a] .nm .lk, .list > [data-a] .lk { text-decoration: none; }
+.sub .lk { font-weight: 600; }
+.sheet .lk.btn { width: auto; }
+
+/* ---------- the top of a page: its name and its pickers on one line, then "see also" ---------- */
+.pg-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: -8px; }
+.pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pg-name { border: 0; padding: 0; margin-right: 2px; flex: none; font-size: 26px; }
+.pk { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; border: 1.5px solid var(--rule); border-radius: 999px; background: var(--card); overflow: hidden; }
+.pk-m { position: relative; display: inline-flex; min-width: 0; }
+.pk-v { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; min-width: 0; padding: 0 13px; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-arr .pk-v { padding: 0 4px; }
+.pk-c { flex: none; width: 0; height: 0; border: 4.5px solid transparent; border-top: 6px solid var(--mute); border-bottom: 0; }
+.pk select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; opacity: 0; cursor: pointer; }
+.pk-m:focus-within .pk-v { outline: 3px solid var(--accent-text); outline-offset: -3px; border-radius: 999px; }
+.pk-a { flex: none; width: 38px; min-height: 44px; background: none; border: 0; padding: 0; color: var(--ink); font: 400 24px/1 var(--f-body); }
+.pk-a:disabled { opacity: .3; }
+.pk-a:active:not(:disabled) { background: var(--rule); }
+.pg-also { font-size: 13.5px; line-height: 30px; max-width: none; color: var(--mute); white-space: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.pg-also::-webkit-scrollbar { display: none; }
+.pg-also > span { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-right: 4px; }
+.pg-also .lk { color: var(--ink); padding: 6px 0; }
+
+/* ---------- the table kit ---------- */
+.tb { display: flex; flex-direction: column; gap: 6px; }
+.tb-bar { display: flex; gap: 8px; align-items: center; }
+.tb-q { flex: 1; min-width: 0; }
+.tb-rk { min-width: 1.4em; color: var(--mute); font-size: 12.5px; text-align: right; }
+.tb-per { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.tb-per select { min-height: 44px; padding: 0 6px; color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 600; }
+.tb-box { display: flex; flex-direction: column; gap: 6px; }
+.tb-t td:first-child, .tb-t th:first-child { z-index: 1; }
+.tb-t th:first-child .thb { padding-left: 0; }
+.tb-t tr.hof td { background: color-mix(in srgb, #c9a227 20%, var(--paper)); }
+.tb-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tb-n { font-size: 13px; color: var(--mute); white-space: nowrap; }
+.tb-pg { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.tb-p { min-width: 44px; min-height: 44px; padding: 0 4px; background: none; border: 1.5px solid transparent; border-radius: 999px; color: var(--ink); font-weight: 600; font-size: 15px; }
+.tb-p[aria-current="page"] { background: var(--ink); color: var(--paper); }
+.tb-p:disabled { opacity: .3; }
+.tb-p:active:not(:disabled) { border-color: var(--rule); }
+.tb-gap { color: var(--mute); padding: 0 1px; }
+.tb-key { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; border: 1px solid var(--rule); border-radius: 2px; }
+.tb-key.me { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
+.tb-key.hof { background: color-mix(in srgb, #c9a227 20%, var(--paper)); }
+.tb-none { padding: 10px 0; }

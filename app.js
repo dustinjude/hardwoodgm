@@ -2706,27 +2706,11 @@ function vRoster() {
 }
 const LEAD = [[2, "Points"], [3, "Rebounds"], [4, "Assists"], [5, "Steals"], [6, "Blocks"], [7, "Threes"]];
 function vLeague() {
-	const tabs = [["standings", "Standings"], ["scores", "Scores"], ["teams", "Teams"], ["leaders", "Stats"], ["awards", "Awards"], ["playoffs", "Playoffs"], ["history", "History"]];
+	const tabs = PG_chips("league"); // Standings is drawn by pages.js; Stats is its own group now (Stats > Player stats)
 	let body = "";
-	if (UI.league === "standings") body = [0, 1].map((cid) => { const st = standings(cid); if (!st.length) return ""; const lead = st[0], cut = poCut(st.length); return `<section><h2 class="d">${cid ? "Western" : "Eastern"} conference</h2><div class="scroll"><table><tr><th>Team</th><th>W</th><th>L</th><th>Pct</th><th>GB</th><th>Diff</th></tr>${st.map((t, i) => `<tr data-a="viewteam" data-tid="${t.tid}" class="${t.tid === G.userTid ? "me" : ""} ${i === cut.top - 1 && i < st.length - 1 ? "cut" : i === cut.pi - 1 && i < st.length - 1 ? "picut" : ""}"><td>${tname(t)}</td><td>${t.w}</td><td>${t.l}</td><td>${pct(t).toFixed(3).slice(1)}</td><td>${i ? f1(((lead.w - t.w) + (t.l - lead.l)) / 2) : "–"}</td><td>${t.w + t.l ? ((t.pf - t.pa) / (t.w + t.l) >= 0 ? "+" : "") + f1((t.pf - t.pa) / (t.w + t.l)) : "–"}</td></tr>`).join("")}</table></div></section>`; }).join("") + (() => { const c = poCut(standings(0).length); return `<p class="note ph-key"><span class="ph-k1"></span> ${c.pi ? `The top ${c.top} in each conference go to the playoffs. <span class="ph-k2"></span> 7th to 10th play in for the last two places.` : `The top ${c.top} in each conference go to the playoffs.`}</p>`; })() + slot("standings-bottom");
-	else if (UI.league === "leaders") {
-		const modeChips = `<div class="chips sw" data-sw="pmode">${[["stat", "Stats"], ["p36", "Per 36"], ["adv", "Advanced"], ["rat", "Ratings"]].map(([x, l]) => `<button class="chip" aria-pressed="${(UI.pmode || "stat") === x}" data-a="pmode" data-k="${x}">${l}</button>`).join("")}</div>`;
-		if (UI.pmode === "rat") {
-			const rc = [["Ovr", (p) => p.ovr], ["Pot", (p) => p.pot], ["Age", (p) => age(p) + (off() ? 1 : 0)], ...[["Cre", 0], ["Ins", 7], ["3pt", 8], ["FT", 9], ["Pas", 2], ["Hnd", 10], ["OReb", 11], ["DReb", 12], ["Def", 4], ["Rim", 13], ["Stl", 14], ["Sta", 5]].map(([l, x]) => [l, (p) => p.r[x]])], k = Math.min(UI.rsort || 0, rc.length - 1), pf = UI.pf === "po" ? "all" : UI.pf || "all";
-			const nq = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), q = nq(UI.pq || "").trim();
-			const ps = G.players.filter((p) => (q ? nq(p.n).includes(q) : pf === "mine" ? p.tid === G.userTid : pf === "watch" ? p.w : pf === "rook" ? p.tid >= 0 && p.dy === G.season - 1 : pf === "fa" ? p.tid === -1 : p.tid >= 0)).sort((a, b) => rc[k][1](b) - rc[k][1](a)).slice(0, 60);
-			body = `<section>${modeChips}<div class="chips sw" data-sw="pfilter">${[["all", "Everyone"], ["mine", "My team"], ["watch", "Watch list"], ["rook", "Rookies"], ["fa", "Free agents"]].map(([x, l]) => `<button class="chip" aria-pressed="${pf === x}" data-a="pfilter" data-k="${x}">${l}</button>`).join("")}</div><div class="row"><input type="text" id="psearch" data-a="psearch" value="${esc(UI.pq || "")}" placeholder="Find a player by name" aria-label="Find a player by name" autocomplete="off" enterkeyhint="search">${UI.pq ? '<button class="btn alt" data-a="psearchclear" style="flex:0 0 auto">Clear</button>' : ""}</div><p class="note">${q ? "Everyone whose name matches, free agents and prospects included. " : ""}Tap a column to sort. Creation, inside, three-point shot, free throws, passing, handling, offensive and defensive rebounding, defense, rim protection, steals, stamina.</p><div class="scroll"><table><tr><th>Player</th>${rc.map((c, i) => `<th><button class="thb" data-a="rsort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${ps.map((p, i) => `<tr data-a="player" data-id="${p.id}" class="${p.tid === G.userTid ? "me" : ""}"><td><span class="nm">${i + 1}. ${esc(p.n)}</span><span class="sub">${p.tid >= 0 ? esc(team(p.tid).ab) : p.tid === -1 ? "FA" : "prospect"} · ${esc(p.pos)}</span></td>${rc.map((c, j) => `<td>${j === k ? "<b>" : ""}${c[1](p)}${j === k ? "</b>" : ""}</td>`).join("")}</tr>`).join("") || '<tr><td class="mute">Nobody here yet.</td></tr>'}</table></div></section>`;
-		} else {
-		const po = UI.pf === "po" && G.phase === "playoffs", st = (p) => (po ? p.ps || Z() : off() && p.ls ? p.ls : p.s), mode = UI.pmode === "adv" || UI.pmode === "p36" ? UI.pmode : "stat", A = mode === "adv" ? advCtx(G.players.map(st)) : null, q = (s, v) => (s[1] >= 8 * s[0] ? v : -1);
-		const cols = mode === "adv" ? [["GP", (s) => s[0], 0], ["Min", (s) => s[1] / s[0], 1], ["PER", (s) => q(s, ADV.per(s, A)), 1], ["EWA", (s) => ADV.ewa(s, A), 1, 1], ["TS%", (s) => q(s, ADV.ts(s)), 1], ["eFG%", (s) => q(s, ADV.efg(s)), 1], ["USG%", (s) => q(s, ADV.usg(s, A)), 1], ["AST%", (s) => q(s, ADV.ast(s, A)), 1], ["REB%", (s) => q(s, ADV.reb(s, A)), 1], ["STL%", (s) => q(s, ADV.stl(s, A)), 1], ["BLK%", (s) => q(s, ADV.blk(s, A)), 1], ["TOV%", (s) => q(s, ADV.tov(s)), 1]]
-			: mode === "p36" ? [["GP", (s) => s[0], 0], ["Min", (s) => s[1] / s[0], 1], ...[["Pts", 2], ["Reb", 3], ["Ast", 4], ["Stl", 5], ["Blk", 6], ["3PM", 7], ["TO", 14], ["PF", 15]].map(([l, i]) => [l, (s) => q(s, 36 * s[i] / s[1]), 1])]
-			: [["GP", (s) => s[0], 0], ["Min", (s) => s[1] / s[0], 1], ["Pts", (s) => s[2] / s[0], 1], ["Reb", (s) => s[3] / s[0], 1], ["Ast", (s) => s[4] / s[0], 1], ["Stl", (s) => s[5] / s[0], 1], ["Blk", (s) => s[6] / s[0], 1], ["3PM", (s) => s[7] / s[0], 1], ["TO", (s) => s[14] / s[0], 1], ["+/−", (s) => s[16] / s[0], 1], ["FG%", (s) => (s[9] >= 3 * s[0] ? 100 * s[8] / s[9] : -1), 1], ["3P%", (s) => (s[10] >= s[0] ? 100 * s[7] / s[10] : -1), 1], ["FT%", (s) => (s[12] >= 1.5 * s[0] ? 100 * s[11] / s[12] : -1), 1], ["TS%", (s) => (s[9] >= 3 * s[0] ? 100 * s[2] / (2 * (s[9] + .44 * s[12])) : -1), 1], ["Eff", (s) => (s[2] + s[3] + s[4] + s[5] + s[6] - (s[9] - s[8]) - (s[12] - s[11]) - s[14]) / s[0], 1]];
-
-		const k = Math.min(mode === "stat" ? UI.psort : UI["ps" + mode] != null ? UI["ps" + mode] : 2, cols.length - 1), f = cols[k][1], pf = UI.pf || "all", ps = G.players.filter((p) => p.tid >= 0 && st(p)[0] >= (pf === "all" ? Math.max(1, .6 * (off() ? NG() : team(p.tid).w + team(p.tid).l)) : 1) && (pf === "mine" ? p.tid === G.userTid : pf === "watch" ? p.w : pf === "rook" ? p.dy === G.season - 1 : true)).sort((a, b) => f(st(b)) - f(st(a))).slice(0, 40);
-		body = `<section>${modeChips}<div class="chips sw" data-sw="pfilter">${[["all", "Everyone"], ["mine", "My team"], ["watch", "Watch list"], ["rook", "Rookies"], ...(G.phase === "playoffs" ? [["po", "Playoffs"]] : [])].map(([x, l]) => `<button class="chip" aria-pressed="${pf === x}" data-a="pfilter" data-k="${x}">${l}</button>`).join("")}</div><p class="note">Tap a column to sort.${pf === "all" ? " Players need 60% of their team's games to qualify." : ""} ${mode === "adv" ? "PER rates all-round production per minute, with 15 as league average. EWA estimates wins added over a bench-level player. USG% is the share of team plays a player uses; the others are shares of what was available while he played. Rates need 8 minutes a game." : mode === "p36" ? "What each player produces per 36 minutes on the floor. Needs 8 minutes a game." : "TS% is true shooting; Eff adds up the box score, minus misses and turnovers."}</p><div class="scroll"><table><tr><th>Player</th>${cols.map((c, i) => `<th><button class="thb" data-a="psort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${ps.map((p, i) => `<tr data-a="player" data-id="${p.id}" class="${p.tid === G.userTid ? "me" : ""}"><td><span class="nm">${i + 1}. ${esc(p.n)}</span><span class="sub">${esc(team(p.tid).ab)} · ${esc(p.pos)}</span></td>${cols.map((c, j) => { const v = c[1](st(p)); return `<td>${j === k ? "<b>" : ""}${v < 0 && !c[3] ? "–" : c[2] ? f1(v) : v}${j === k ? "</b>" : ""}</td>`; }).join("")}</tr>`).join("") || '<tr><td class="mute">No games played yet.</td></tr>'}</table></div></section>`;
-		}
-	}
-	else if (UI.league === "teams") {
+	// Standings and the player stats table are pages of their own, drawn on the table kit (pages.js: "league/standings",
+	// "stats/players", "stats/ratings"); render() never comes here for them.
+	if (UI.league === "teams") {
 		const rt = allRatings(), rows = G.teams.map((t) => { const g = t.w + t.l, ps = roster(t.tid), d = g ? (t.pf - t.pa) / g : 0; return { t, g, d, r: rt[t.tid], pay: ps.reduce((a, p) => a + p.sal, 0), age: ps.reduce((a, p) => a + age(p), 0) / (ps.length || 1), pw: (g >= 10 ? d * 2.5 : 0) + rt[t.tid] * .3 }; }).sort((a, b) => b.pw - a.pw);
 		body = `<section><h2 class="d">Power rankings</h2><p class="note">Ranked on point difference and roster strength.</p><div class="scroll"><table><tr><th>Team</th><th>W</th><th>L</th><th>Rating</th><th>Pts</th><th>Opp</th><th>Diff</th><th>Payroll</th><th>Age</th></tr>${rows.map((x, i) => `<tr data-a="viewteam" data-tid="${x.t.tid}" class="${x.t.tid === G.userTid ? "me" : ""}"><td>${i + 1}. ${tname(x.t)}</td><td>${x.t.w}</td><td>${x.t.l}</td><td><b>${x.r}</b></td><td>${x.g ? f1(x.t.pf / x.g) : "–"}</td><td>${x.g ? f1(x.t.pa / x.g) : "–"}</td><td>${x.g ? (x.d >= 0 ? "+" : "") + f1(x.d) : "–"}</td><td>${money(x.pay)}</td><td>${f1(x.age)}</td></tr>`).join("")}</table></div></section>
 		${slot("league-teams")}
@@ -2760,7 +2744,7 @@ function vRecords() {
 	<section><h2 class="d">Career points <small>real totals included</small></h2><div class="list">${car.map((x, i) => `<div><span>${i + 1}. <b>${esc(x[1])}</b> <span class="sub">${x[2]}</span></span><b>${x[0].toLocaleString()}</b></div>`).join("")}</div></section>`;
 }
 function vMoves() {
-	const tabs = [["fa", "Free agents"], ["trade", "Trade"], ["draft", G.phase === "draft" ? "Draft" : "Scouting"]]; if (G.phase === "draft") tabs.unshift(tabs.pop()); if (G.phase === "resign") tabs.unshift(["resign", "Re-sign"]);
+	const tabs = PG_chips("moves"); // Free agents, Trade, Scouting; Draft first during the draft; Re-sign first while re-signing
 	if (!tabs.some((t) => t[0] === UI.moves)) UI.moves = tabs[0][0];
 	const pay = payroll(G.userTid), n = roster(G.userTid).length; let body = "";
 	if (UI.moves === "fa") {
@@ -2815,7 +2799,7 @@ function vMore() {
 	else if (k === "auto") body = `<section><h2 class="d">Auto-play</h2><p class="note">Hand everything to the coach and front office and let seasons run. Your lineup, draft picks, re-signings and free agents are all decided for you.</p><div class="row"><button class="btn alt" data-a="autoplay" data-k="1">1 season</button><button class="btn alt" data-a="autoplay" data-k="5">5 seasons</button><button class="btn alt" data-a="autoplay" data-k="10">10 seasons</button></div>${slot("office-auto")}</section>`;
 	else if (k === "career") body = `${slot("office-career")}<section><h2 class="d">Achievements <small>${Object.keys(G.ach || {}).length} of ${ACH.length}</small></h2>${G.godUsed ? '<p class="note">Achievements stopped counting in this league when commissioner mode, or a no-injuries or no-cap rule, was first used.</p>' : ""}<div class="list">${ACH.map((a) => `<div><span><b class="${(G.ach || {})[a[0]] ? "good" : "mute"}">${a[1]}</b><span class="sub">${a[2]}</span></span><span class="mute">${(G.ach || {})[a[0]] ? seasonName(G.ach[a[0]]) : ""}</span></div>`).join("")}</div></section>`;
 	else body = `<section><h2 class="d">How it works</h2><p>Every roster, from ${seasonName(1990)} to ${seasonName(2026)}, is the real one for that season. Ratings come from each player's real production that year. Real draft classes arrive on schedule through 2026; after that the prospects are invented.</p><p>Once you start, the future is yours: players develop and decline on their own, and nothing follows real history.</p><p class="note">This is an original game with its own simulation. Every game is played out possession by possession, so the box score and the play-by-play are the game itself. In real-player leagues, expansion teams, moves and renames happen on their real dates through 2026.</p></section>${slot("office-about")}`;
-	return subNav("more", k, MORE) + body;
+	return subNav("more", k, PG_chips("more")) + body;
 }
 // Start a new league or switch to another saved one. Shown on Home and on Office › Leagues.
 function leaguesBox() {
@@ -2999,11 +2983,14 @@ const sheetKey = (s) => (s ? s.k + ":" + (s.id != null ? s.id : s.i != null ? s.
    returns to the same box score, at the same scroll. Screen state only, never saved. act() notes which sheet the tap
    came from (UI.shFrom); render() calls this before drawing. Returns the scroll to restore after going back, or null. */
 function sheetNav(ost) {
-	const cur = UI.sheet, prev = UI.shPrev, from = UI.shFrom; UI.shFrom = null;
+	const cur = UI.sheet, prev = UI.shPrev, from = UI.shFrom, dw = UI.dwFrom; UI.shFrom = null; UI.dwFrom = null;
 	if (cur === prev) return null;
 	UI.shPrev = cur; const st = (UI.shStack = UI.shStack || []);
 	if (!cur) { st.length = 0; return null; }
 	if (UI.shPop) { UI.shPop = false; const y = UI.shPopY; UI.shPopY = null; return y; }
+	// Opened from the drawer (a searched player, a row that is a pop-up): Back returns to the drawer, as it was, over
+	// whatever pop-up was under it.
+	if (dw && !UI.dw) { if (!prev) st.length = 0; st.push({ s: { k: "menu" }, y: dw.y, under: prev || null, uy: ost }); if (st.length > 8) st.shift(); return null; }
 	if (!prev || sheetKey(cur) === sheetKey(prev)) { if (!prev) st.length = 0; return null; }
 	if (from === prev && prev.k !== "play" && !(SHEETS[prev.k] && SHEETS[prev.k].modal)) { st.push({ s: prev, y: ost }); if (st.length > 8) st.shift(); }
 	else st.length = 0;
@@ -3032,7 +3019,7 @@ function sheetNav(ost) {
        go     () => … screen state `to` cannot set (a feature's own "open" flag); runs after `to`, before the screen
               is drawn. It must not change the league.
    Every call into a row is guarded: a row that throws is left out (or does nothing) and logged, like a slot. */
-const NAV = [], NAV_AREAS = [["home", "Home"], ["roster", "Roster"], ["league", "League"], ["moves", "Moves"], ["more", "Office"]];
+const NAV = [], NAV_AREAS = [["home", "Home"], ["roster", "Team"], ["league", "League"], ["moves", "Players"], ["stats", "Stats"], ["more", "Office"]];
 // Office's pages (UI.more), in chip order. Each page ends with its own slot, "office-<key>" (Career: at its top).
 const MORE = [["owner", "Owner"], ["money", "Money"], ["leagues", "Leagues"], ["settings", "Settings"], ["auto", "Auto-play"], ["career", "Career"], ["about", "About"]];
 function addNav(row) { const i = NAV.findIndex((r) => r.id === row.id); if (i >= 0) NAV[i] = row; else NAV.push(row); return row; }
@@ -3043,8 +3030,8 @@ function navWhen(r) { if (!r.when) return true; try { const w = r.when(); return
 function navHere(r) {
 	if (!r.page) return false;
 	try { if (r.here) return !!r.here(); } catch (e) { return false; }
-	const t = r.to || {}; if (t.sheet || (t.tab || r.area) !== UI.tab || (UI.tab === "roster" && UI.viewTid != null)) return false;
-	return (!t.league || t.league === UI.league) && (!t.moves || t.moves === UI.moves) && (!t.more || t.more === UI.more);
+	const t = r.to || {}, cur = PG_here(); if (t.sheet || !cur || (UI.tab === "roster" && UI.viewTid != null)) return false;
+	return cur.id === PG_rowPage(r);
 }
 // Every row that is listed now, in menu order: { r, w (true or why not), label, hint }.
 function navRows() {
@@ -3074,11 +3061,12 @@ function navGo(id) {
 	const r = NAV.find((x) => x.id === id); if (!r || navWhen(r) !== true) return;
 	const t = r.to || {}; let sheet = null;
 	try { sheet = typeof t.sheet === "function" ? t.sheet() : t.sheet || null; } catch (e) { featureFailed("menu row " + r.id, e); return; }
-	UI.navTo = null;
+	UI.navTo = null; UI.dw = null;
 	if (sheet) UI.sheet = sheet;
 	else {
-		const tab = [t.tab, r.area].find((a) => NAV_AREAS.some((x) => x[0] === a)) || "home"; // never a tab that does not exist
+		const pg = t.page ? PG_page(t.page) : null, tab = [t.tab, r.area].find((a) => NAV_AREAS.some((x) => x[0] === a)) || "home"; // never a tab that does not exist
 		UI.sheet = null; UI.tab = tab; UI.viewTid = null; UI.keepScroll = false;
+		if (pg) PG_show(pg, t.q); else if (tab === "roster") UI.rpage = "roster";
 		if (t.league) UI.league = t.league; if (t.moves) UI.moves = t.moves; if (t.more) UI.more = t.more;
 		if (t.ui) Object.assign(UI, t.ui);
 		if (t.hc) UI.hc = t.hc;
@@ -3108,10 +3096,12 @@ function navSearch(q, rows) {
 	const starts = (name) => { const parts = navParts(name); return nws.every((w) => parts.some((p) => p.startsWith(w))); };
 	const ps = long ? G.players.filter((p) => p.tid >= -2 && starts(p.n)).sort((a, b) => rank(a.n) - rank(b.n) || b.ovr - a.ovr) : [];
 	const ts = long ? G.teams.filter((t) => starts(`${t.region} ${t.name} ${t.ab}`)) : [];
-	return { pages, more, players: ps.slice(0, 12), np: ps.length, teams: ts.slice(0, 8), short: !long };
+	// Players who have left the league (retired, or dropped): from the archive's list of everyone ever, when it is there.
+	let gone = []; if (long) { const here = new Set(G.players.filter((p) => p.tid >= -2).map((p) => p.id)); gone = PG_archIndex().filter((x) => x && x.id != null && x.n && !here.has(x.id) && starts(x.n)).sort((a, b) => rank(a.n) - rank(b.n) || (b.pts || 0) - (a.pts || 0)); }
+	return { pages, more, players: ps.slice(0, 12), np: ps.length, teams: ts.slice(0, 8), gone: gone.slice(0, 12), ng: gone.length, short: !long };
 }
-function navRowHtml(x, withArea) {
-	const no = x.w !== true, area = (NAV_AREAS.find((a) => a[0] === x.r.area) || ["", ""])[1], sub = no ? x.w : withArea ? area + (x.hint ? " · " + x.hint : "") : x.hint;
+function navRowHtml(x, withArea, plain) {
+	const no = x.w !== true, area = (NAV_AREAS.find((a) => a[0] === x.r.area) || ["", ""])[1], sub = no ? x.w : plain ? "" : withArea ? area + (x.hint ? " · " + x.hint : "") : x.hint;
 	const here = !no && navHere(x.r), inner = `<span class="nav-t"><b>${esc(x.label)}${here ? ' <i class="nav-here">You are here</i>' : ""}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</span>`, cls = `nav-r${x.r.page ? " pg" : ""}`;
 	if (no) return `<div class="${cls} off" data-k="${esc(x.r.id)}" aria-disabled="true">${inner}</div>`;
 	return `<button class="${cls}" data-a="nav" data-k="${esc(x.r.id)}"${here ? ' aria-current="page"' : ""}>${inner}<span class="nav-go" aria-hidden="true">›</span></button>`;
@@ -3119,9 +3109,17 @@ function navRowHtml(x, withArea) {
 // The list under the search box: every area with its rows, or what the typed words find.
 function navList() {
 	const rows = UI.navRows || (UI.navRows = navRows()), q = (UI.navQ || "").trim();
-	// The plain list: every page (one that is closed now stays, greyed, with why) and every feature that is on its page
-	// right now. A feature that is not there now is left out here; typing its name still finds it, greyed, with why.
-	if (!q) return NAV_AREAS.map(([a, l]) => { const rs = rows.filter((x) => x.r.area === a && (x.w === true || x.r.page)); return rs.length ? `<h2 class="d nav-h">${l}</h2><div class="nav-g">${rs.map((x) => navRowHtml(x)).join("")}</div>` : ""; }).join("");
+	// The plain list: Home, then every group with its pages (one that is closed now stays, greyed, with why). A group
+	// folds when its heading is tapped (remembered on this device). The features and the parts of a page are not listed
+	// here: typing a few letters finds them (and says why one is closed), and each sits on its own page.
+	if (!q) {
+		const fold = PG_ls().fold, here = (x) => x.w === true && navHere(x.r);
+		return NAV_AREAS.map(([a, l]) => {
+			const rs = rows.filter((x) => x.r.area === a && x.r.page); if (!rs.length) return "";
+			if (a === "home") return `<div class="nav-g nav-home">${rs.map((x) => navRowHtml(x, false, true)).join("")}</div>`;
+			return `<button class="nav-h${rs.some(here) ? " on" : ""}" data-a="dwfold" data-k="${a}" aria-expanded="${!fold[a]}"><span class="d">${l}</span><span class="nav-fold" aria-hidden="true">›</span></button><div class="nav-g"${fold[a] ? " hidden" : ""}>${rs.map((x) => navRowHtml(x, false, true)).join("")}</div>`;
+		}).join("") + '<p class="note nav-tip">Looking for something else? Type its name above: every feature, player and team is found there.</p>';
+	}
 	const f = navSearch(q, rows), plus = off() ? 1 : 0;
 	const pl = f.players.map((p) => `<button class="nav-r" data-a="player" data-id="${p.id}"><span class="nav-t"><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · ${age(p) + plus} · ${p.tid >= 0 ? esc(team(p.tid).region + " " + team(p.tid).name) : p.tid === -1 ? "Free agent" : "Draft prospect"}</span></span><span class="ovr">${p.ovr}</span></button>`).join("");
 	const tm = f.teams.map((t) => `<button class="nav-r" data-a="navteam" data-tid="${t.tid}"><span class="nav-t"><b>${esc(t.region)} ${esc(t.name)}</b><span class="sub">${t.w}–${t.l}${t.tid === G.userTid ? " · your team" : ""}</span></span>${badge(t, 30)}</button>`).join("");
@@ -3129,22 +3127,19 @@ function navList() {
 	if (f.pages.length) out.push(`<h2 class="d nav-h">Pages</h2><div class="nav-g">${f.pages.map((x) => navRowHtml(x, true)).join("")}</div>`);
 	if (tm) out.push(`<h2 class="d nav-h">Teams</h2><div class="nav-g">${tm}</div>`);
 	if (pl) out.push(`<h2 class="d nav-h">Players${f.np > f.players.length ? ` <small>the best ${f.players.length} of ${f.np}: type more of the name</small>` : ""}</h2><div class="nav-g">${pl}</div>`);
+	if (f.gone.length) out.push(`<h2 class="d nav-h">Former players${f.ng > f.gone.length ? ` <small>${f.gone.length} of ${f.ng}: type more of the name</small>` : ""}</h2><div class="nav-g">${f.gone.map((x) => `<button class="nav-r" data-a="player" data-id="${+x.id}"><span class="nav-t"><b>${esc(x.n)}</b><span class="sub">${[x.first && x.last ? `${seasonName(x.first)} to ${seasonName(x.last)}` : "No longer in the league", x.hof ? "Hall of Fame" : ""].filter(Boolean).join(" · ")}</span></span><span class="nav-go" aria-hidden="true">›</span></button>`).join("")}</div>`);
 	if (f.more.length) out.push(`<h2 class="d nav-h">${out.length ? "More pages" : "Pages"}</h2><div class="nav-g">${f.more.map((x) => navRowHtml(x, true)).join("")}</div>`);
 	if (!out.length) out.push(`<p class="note nav-none">${f.short ? "Nothing yet. Type one more letter to look for players and teams too." : `Nothing found for “${esc(q)}”. Try fewer letters, or the first letters of a name.`}</p>`);
 	return out.join("");
 }
-SHEETS.menu = () => {
-	UI.navRows = navRows(); // worked out once for each drawing of the menu; typing filters these
-	return `<div class="nav-top"><input type="text" id="navq" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Find a page, a player or a team" aria-label="Find a page, a player or a team" value="${esc(UI.navQ || "")}"><button class="shb" data-a="navclear">Clear</button></div><div id="navlist" class="nav-list">${navList()}</div>`;
-};
-SHEETS.menu.full = true;
-// The Menu button. Not while a game is being coached or watched, a long sim plays, or the fired notice is up.
-const menuShut = () => { const s = UI.sheet; return !G || !!G.fired || !!(s && (s.k === "coach" || s.k === "live" || (SHEETS[s.k] && SHEETS[s.k].modal))); };
-ACTS.menu = () => { if (menuShut()) return false; UI.navQ = ""; UI.sheet = { k: "menu" }; };
+// The Menu button opens the drawer (pages.js draws the panel around navList, and opens it without drawing the page behind
+// it again). Not while a game is being coached or watched, a long sim plays, or the fired notice is up.
+const menuShut = () => { const s = UI.sheet; return !G || !!G.fired || !!UI.simHold || !!(s && (s.k === "coach" || s.k === "live" || (SHEETS[s.k] && SHEETS[s.k].modal))); };
+ACTS.menu = () => { if (menuShut()) return false; UI.navQ = ""; UI.dw = {}; PG_dwOpen(); return false; };
 ACTS.nav = (d) => { navGo(d.k); };
-ACTS.navteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; };
+ACTS.navteam = (d) => { UI.sheet = null; UI.dw = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; };
 // What was typed changed: the list under the box is drawn again and starts at its top (the menu may have been scrolled far down).
-function navListDraw() { const l = $("#navlist"), sh = l && l.closest(".sheet"); if (!l) return; l.innerHTML = navList(); if (sh) sh.scrollTop = 0; }
+function navListDraw() { const l = $("#navlist"), sh = l && l.closest(".dw-p"); if (!l) return; l.innerHTML = navList(); if (sh) sh.scrollTop = 0; }
 ACTS.navclear = () => { UI.navQ = ""; const i = $("#navq"); if (i) { i.value = ""; i.focus(); } navListDraw(); return false; };
 ACTS.more = (d) => { if (UI.more !== d.k) UI.keepScroll = false; UI.more = d.k; };
 // Typing in the search box redraws the list under it only, so the box keeps the keyboard.
@@ -3165,7 +3160,7 @@ document.addEventListener("click", (e) => {
 	if (Date.now() < NAVQUIET) { e.stopPropagation(); e.preventDefault(); return; }
 	const t = e.target;
 	if (!G || !t || !t.closest) return;
-	if (t.closest('[data-a="menu"]') || (UI.sheet && UI.sheet.k === "menu" && t.closest(".sheet [data-a]") && !t.closest(".nav-top"))) NAVQUIET = Date.now() + NAV_QUIET_MS;
+	if (t.closest('[data-a="menu"]') || (t.closest(".dw") && !t.closest("#navq, [data-a=navclear], [data-a=dwfold]"))) NAVQUIET = Date.now() + NAV_QUIET_MS;
 }, true);
 // A jump stops landing again as soon as the player touches the screen.
 for (const ev of ["touchstart", "pointerdown", "wheel", "click"]) document.addEventListener(ev, () => { UI.navTo = null; }, { capture: true, passive: true });
@@ -3214,14 +3209,9 @@ addNav({ id: "prog", area: "roster", ord: 30, label: "Player development", hint:
 addNav({ id: "tlog", area: "roster", ord: 40, label: "Results and head-to-head", hint: "Your games, and your record against every team", words: "record versus opponents rivals game log", to: { sheet: () => ({ k: "tlog", tid: G.userTid, id: G.userTid }) } });
 addNav({ id: "fran-hist", area: "roster", ord: 80, label: "Franchise history", hint: "Your team's record, season by season", words: "past seasons titles", when: () => (team(G.userTid).hist || []).length > 0 || "Shows after your first season.", to: { sec: "h:Franchise history" } });
 
-addNav({ id: "standings", area: "league", ord: 0, page: true, label: "Standings", hint: "Both conferences, and who is in the playoff places", words: "table ranking east west conference seeds", to: { league: "standings" } });
 addNav({ id: "scores", area: "league", ord: 10, page: true, label: "Scores", hint: "Every game in the league, day by day", words: "results box scores games other teams", to: { league: "scores" } });
 addNav({ id: "teams", area: "league", ord: 20, page: true, label: "Teams", hint: "Power rankings; tap a team to see its roster", words: "power rankings other teams rosters payroll", to: { league: "teams" } });
 addNav({ id: "injuries", area: "league", ord: 26, label: "Injury report", hint: "The best players who are out, on every team", words: "injured hurt out", when: () => G.players.some((p) => p.tid >= 0 && p.inj > 0) || "Nobody is injured right now.", to: { league: "teams", sec: "h:Injury report" } });
-addNav({ id: "leaders", area: "league", ord: 30, page: true, label: "Player stats", hint: "League leaders; tap a column to sort", words: "stats leaders points rebounds assists scoring", here: () => UI.tab === "league" && UI.league === "leaders", to: { league: "leaders", ui: { pmode: "stat" } } });
-addNav({ id: "stats-p36", area: "league", ord: 31, label: "Stats per 36 minutes", words: "per 36 rate", to: { league: "leaders", ui: { pmode: "p36" } } });
-addNav({ id: "stats-adv", area: "league", ord: 32, label: "Advanced stats", hint: "PER, true shooting, usage and more", words: "per ewa ts efg usg advanced efficiency", to: { league: "leaders", ui: { pmode: "adv" } } });
-addNav({ id: "stats-rat", area: "league", ord: 33, label: "Player ratings", hint: "Every player's ratings, with a search by name", words: "overall potential ovr pot ratings skills find player search", to: { league: "leaders", ui: { pmode: "rat" } } });
 addNav({ id: "awards", area: "league", ord: 40, page: true, label: "Awards", hint: "The races for MVP and the other awards", words: "mvp defensive rookie sixth man most improved race", to: { league: "awards" } });
 addNav({ id: "allstars", area: "league", ord: 42, label: "All-Stars", hint: "This season's All-Star teams and the game", words: "all star game east west", when: () => (!off() && !!G.as) || "Named at mid-season.", to: { league: "awards", sec: "h:All-Stars" } });
 addNav({ id: "playoffs", area: "league", ord: 50, page: true, label: "Playoffs", hint: "The bracket and every series", words: "bracket series finals play-in postseason", to: { league: "playoffs" } });
@@ -3257,24 +3247,31 @@ addNav({ id: "about", area: "more", ord: 60, page: true, label: "About the game"
 function render() {
 	if (UI.simHold) return; // a long sim is playing a stretch of days; its progress sheet is painted in place (phone.js)
 	const app = $("#app");
-	if (!G) { app.innerHTML = vStart(); return; }
+	if (!G) { UI.dw = null; app.innerHTML = vStart(); PG_sync(); return; }
 	const t = team(G.userTid); setAccent(t.c1);
 	const ph = G.phase === "regular" ? `${seasonName(G.season)} · day ${Math.min(G.day + 1, G.sched.length)} of ${G.sched.length}` : G.phase === "playoffs" ? `${seasonName(G.season)} playoffs · ${ROUND[G.po.round]}` : G.phase === "draft" ? `${G.season} offseason · draft` : `${G.phase === "resign" ? "Re-signing" : `Free agency day ${G.faDay || 0}`} · ${opt("cap") - committed(capYear()) > 0 ? money(opt("cap") - committed(capYear())) + " room" : "over the cap"}`;
 	if (UI.progPending && !UI.sheet && !autoBusy() && G && G.prog) { UI.progPending = false; UI.sheet = { k: "prog" }; }
 	emit("render"); // every full render, before the screen is drawn: a feature may open a one-time sheet here (UI.sheet)
 	const osh = $(".sheet"), ost = osh ? osh.scrollTop : 0, shk = sheetKey(UI.sheet), backY = sheetNav(ost);
 	const fq = document.activeElement, typingNav = fq && fq.id === "navq" ? [fq.selectionStart, fq.selectionEnd] : null; // the menu's search box keeps the keyboard through a redraw
-	const y = window.scrollY, v = UI.tab === "home" ? vHome() : UI.tab === "roster" ? vRoster() : UI.tab === "league" ? vLeague() : UI.tab === "moves" ? vMoves() : vMore();
-	app.innerHTML = `<header class="top">${badge(t, 44)}<div class="who"><div class="d rec">${t.w}–${t.l}</div><div class="ph">${ph.split(" · ").map((x) => `<span>${x}</span>`).join(" · ")}</div></div><button class="menu" data-a="menu" aria-label="Menu: every page, and search"><span class="menu-i" aria-hidden="true"></span><span>Menu</span></button><button class="play" data-a="play">${off() ? "Next" : "Play"}</button>${slot("top-bar")}</header><main>${v}</main>
-	<nav class="tabs" aria-label="Sections"><div>${[["home", "Home"], ["roster", "Roster"], ["league", "League"], ["moves", "Moves"], ["more", "Office"]].map(([k, l]) => `<button data-a="tab" data-k="${k}" aria-current="${UI.tab === k}">${l}</button>`).join("")}</div></nav>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}${vSheet()}`;
+	// The page (pages.js: PG_main draws a registered page, or calls vHome, vRoster, vLeague, vMoves, vMore as before).
+	const odw = $(".dw-p"), dwY = odw ? odw.scrollTop : UI.dw && UI.dw.y ? UI.dw.y : 0, y = window.scrollY, v = PG_main();
+	// Top bar: Menu on the left (the drawer slides in from there), the record and the phase, Office (one tap from every
+	// page, now that the bottom bar follows the groups), Play. Bottom bar: the five groups a thumb goes to most.
+	app.innerHTML = `<header class="top"><button class="menu" data-a="menu" aria-label="Menu: every page, and search"><span class="menu-i" aria-hidden="true"></span><span>Menu</span></button><div class="who"><div class="d rec">${t.w}–${t.l}</div><div class="ph">${ph.split(" · ").map((x) => `<span>${x}</span>`).join(" · ")}</div></div><button class="tob" data-a="tab" data-k="more" aria-current="${UI.tab === "more"}" aria-label="Office: the owner, money, leagues and settings">${badge(t, 26)}<span>Office</span></button><button class="play" data-a="play">${off() ? "Next" : "Play"}</button>${slot("top-bar")}</header><main>${v}</main>
+	<nav class="tabs" aria-label="Sections"><div>${PG_GROUPS.filter((g) => g.tab !== "more").map((g) => `<button data-a="tab" data-k="${g.tab}" aria-current="${UI.tab === g.tab}">${g.name}</button>`).join("")}</div></nav>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}${vSheet()}${UI.dw ? PG_drawer(true) : ""}`;
 	window.scrollTo(0, UI.keepScroll ? y : 0); UI.keepScroll = false;
 	const nsh = $(".sheet"); if (nsh && backY != null) nsh.scrollTop = backY; else if (nsh && shk && shk === UI.shk && ost) nsh.scrollTop = ost; UI.shk = shk;
+	if (UI.dw) { const ndw = $(".dw-p"); if (ndw && dwY) ndw.scrollTop = dwY; UI.dw.y = 0; PG_dwTouch(); }
 	if (typingNav) { const nq = $("#navq"); if (nq) { nq.focus(); try { nq.setSelectionRange(typingNav[0], typingNav[1]); } catch (e) { /* no caret to put back */ } } }
-	topHeight(); swipeRows(); navLand();
+	topHeight(); swipeRows(); navLand(); PG_sync();
 }
 function act(a, d, el) {
 	UI.keepScroll = true; UI.shFrom = UI.sheet && el && el.closest && el.closest(".sheet") ? UI.sheet : null; // H7: which sheet the tap came from
 	if (UI.longSim && UI.longSim.run && !/^phsim/.test(a)) return; // B7: nothing else may change the league while a long sim plays
+	// A tap on a row of the drawer closes the drawer (a menu row closes it itself, in navGo, once it knows it can go);
+	// a pop-up the row opens gets Back to the drawer (sheetNav).
+	if (UI.dw && el && el.closest && el.closest(".dw") && a !== "dwclose" && a !== "dwfold" && a !== "navclear") { UI.dwFrom = { y: PG_dwY() }; if (a !== "nav") UI.dw = null; }
 	if (ACTS[a]) { let r; try { r = ACTS[a](d, el); } catch (e) { featureFailed("action " + a, e); } if (r !== false) render(); return; }
 	if (a === "season") { UI.season = +el.value; UI.team = null; }
 	else if (a === "team") UI.team = +d.tid;
@@ -3343,7 +3340,7 @@ function act(a, d, el) {
 	else if (a === "filego") { if (UI.file && UI.file.st === "ready") giveFile(UI.file); return; }
 	else if (a === "import") { const fs = el.files ? [...el.files] : []; el.value = ""; if (fs.length) importFiles(fs).catch(() => toast("Those files could not be read.")); return; }
 	else if (a === "pt") { byId(+d.id).pt = +d.k; save(); }
-	else if (a === "tab") { UI.tab = d.k; UI.viewTid = null; UI.keepScroll = false; }
+	else if (a === "tab") { UI.tab = d.k; UI.viewTid = null; UI.rpage = "roster"; UI.keepScroll = false; }
 	else if (a === "league") { if (UI.league !== d.k) UI.keepScroll = false; UI.league = d.k; }
 	else if (a === "moves") { if (UI.moves !== d.k) UI.keepScroll = false; UI.moves = d.k; }
 	else if (a === "lead") UI.lead = +d.k;
@@ -3351,14 +3348,14 @@ function act(a, d, el) {
 	else if (a === "player") UI.sheet = { k: "player", id: +d.id };
 	else if (a === "box") { stopLive(); UI.sheet = { k: "box", i: +d.i }; }
 	else if (a === "hist") UI.sheet = { k: "season", s: +d.s };
-	else if (a === "shback") { const b = (UI.shStack || []).pop(); if (b) { stopLive(); if (UI.sheet && UI.sheet.k === "coach") stopCoach(); UI.shPop = true; UI.shPopY = b.y; UI.sheet = b.s; } }
+	else if (a === "shback") { const b = (UI.shStack || []).pop(); if (b) { stopLive(); if (UI.sheet && UI.sheet.k === "coach") stopCoach(); if (b.s.k === "menu") { UI.sheet = b.under || null; UI.shPop = !!b.under; UI.shPopY = b.uy; UI.dw = { y: b.y }; } else { UI.shPop = true; UI.shPopY = b.y; UI.sheet = b.s; } } }
 	else if (a === "close") { if (UI.sheet && UI.sheet.k === "coach" && UI.coach && !UI.coach.done) return coachSim(); stopLive(); stopCoach(); if (UI.sheet && UI.sheet.k === "coach") UI.coach = null; UI.sheet = null; }
 	else if (a === "livefast") { const L = UI.live; L.fast = !L.fast; stopLive(); L.timer = setInterval(liveTick, L.fast ? 110 : 550); }
 	else if (a === "livebox") { UI.live.box = !UI.live.box; }
 	else if (a === "liveskip") { const L = UI.live; stopLive(); L.pos = L.ev.length; L.done = true; }
 	else if (a === "finprice") { G.fin.price = clamp(G.fin.price + (+d.k), 10, 250); save(); }
 	else if (a === "finlv") { const i = +d.i; G.fin.lv[i] = clamp(G.fin.lv[i] + (+d.k), 1, 5); save(); }
-	else if (a === "viewteam") { UI.viewTid = d.tid === "" || +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; }
+	else if (a === "viewteam") { if (PG_locked()) return; stopLive(); UI.sheet = null; UI.viewTid = d.tid === "" || +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; }
 	else if (a === "tradewith") { UI.tradeTid = +d.tid; UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = []; UI.tab = "moves"; UI.moves = "trade"; UI.keepScroll = false; }
 	else if (a === "tradeteam") { UI.tradeTid = +el.value; UI.tradeB = []; UI.tradePB = []; }
 	else if (a === "tsel") { UI.block = null; const l = d.side === "A" ? UI.tradeA : UI.tradeB, id = +d.id, i = l.indexOf(id); if (i < 0) l.push(id); else l.splice(i, 1); }

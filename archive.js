@@ -256,8 +256,9 @@ function AR_seasonRec(S, x, sp, part, live) {
 	const aw = []; for (const [l, ps] of by) { const f = ORDER[l]; if (f && H && H[f]) ps.sort((a, b) => H[f].indexOf(a.n) - H[f].indexOf(b.n)); for (const p of ps) aw.push([AR_awCode(l), p.id, p.tid]); }
 	const lg = [G.teams.reduce((a, t) => a + t.w + t.l, 0), ...AR_Z(16)]; for (const r of x.R) for (let k = 1; k < 17; k++) lg[k] += r[3 + k];
 	const champ = live ? -1 : (T.find((t) => t[14] === 5) || [-1])[0], fs = live ? null : series.filter((s) => s[0] === 4).pop(), u = team(G.userTid), ts = G.tstat && G.tstat.s === S ? { r: G.tstat.r, p: G.tstat.p, part: G.tstat.part || 0 } : null;
+	const fin = !live && G.fin && G.fin.hist && G.fin.hist[0] && G.fin.hist[0].s === S ? G.fin.hist[0] : null, o = G.owner || { w: 0, p: 0, m: 0, yrs: 0 };
 	return { v: 1, s: S, part, ...(live ? { live: true } : {}), start: G.start, fake: G.fake ? 1 : 0, ng: NG(), champ, finals: fs ? (fs[3] > fs[4] ? [fs[1], fs[2], fs[3], fs[4]] : [fs[2], fs[1], fs[4], fs[3]]) : null,
-		T, ts, po: series, aw, as: H && H.as && H.as.sc ? H.as.sc.slice(0, 2) : null, lg, hh: sp.hh, hp: sp.hp, ...AR_leaders(x, live ? Math.max(1, ...G.teams.map((t) => t.w + t.l)) : NG()), user: [G.userTid, u.w, u.l], res: live ? "" : G.ures || "", ret: [] };
+		T, ts, po: series, aw, as: H && H.as && H.as.sc ? H.as.sc.slice(0, 2) : null, lg, hh: sp.hh, hp: sp.hp, ...AR_leaders(x, live ? Math.max(1, ...G.teams.map((t) => t.w + t.l)) : NG()), user: [G.userTid, u.w, u.l], res: live ? "" : G.ures || "", fin: fin ? [fin.rev, fin.exp, fin.tax, fin.cash] : null, own: live ? null : [Math.round((ownerTot(o) + (chalOn("thrift") ? o.m : 0)) * 100) / 100, G.fired ? 1 : 0, o.yrs || 0], ret: [] };
 }
 // A season has ended (awards given, season rows written, retirees still in the league): its tables are written.
 on("seasonEnd", (S, champ, gone) => {
@@ -623,7 +624,7 @@ function AR_sheet(id) {
 		const groups = (rows) => { const g = []; for (const r of rows) { if (r.tot === 2 && g.length) g[g.length - 1].push(r); else g.push([r]); } return g.reverse().flat(); };
 		if (c.rs.length || real.length) h += `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${groups(c.rs).map((r) => row(r, false)).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(realAb(x[0], x[1]))}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pct(x[9], x[10])}</td><td>${pct(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}`;
 		if (c.po.length) h += `<h2 class="d">Playoffs</h2><div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${groups(c.po).map((r) => row(r, true)).join("")}</table></div>`;
-		if (c.miss.length || (e.part && !c.rs.length && e.last)) h += `<p class="note">${c.rs.length ? "Some of his seasons" : "His seasons"} were played before this league kept every player's records, so they cannot be shown.${AR_keptLine() ? " " + esc(AR_keptLine()) : ""}</p>`;
+		if (c.miss.length || (e.part && !c.rs.length && e.c && e.c[0] > 0)) h += `<p class="note">${c.rs.length ? "Some of his seasons in this league" : "His seasons in this league"} were played before it kept every player's records, so they are not shown here.${AR_keptLine() ? " " + esc(AR_keptLine()) : ""}</p>`;
 	}
 	return h + slot("player-gone-bottom", id);
 }
@@ -712,7 +713,7 @@ async function AR_backfill() {
 		const hp = new Map(); for (const r of po) { const lo = Math.min(r[1], r[2]), hi = Math.max(r[1], r[2]), k = lo + "_" + hi, v = hp.get(k) || [lo, hi, 0, 0]; v[2] += r[1] === lo ? r[3] : r[4]; v[3] += r[1] === lo ? r[4] : r[3]; hp.set(k, v); }
 		const u = x && x.user ? [x.user.tid, x.user.w, x.user.l] : H ? [H.ut == null ? -1 : H.ut, ...String(H.rec || "").split("–").map((v) => +v || 0).slice(0, 2)] : [-1, 0, 0];
 		if (T.length) put("ar-s", S, { v: 1, s: S, part: 1, start: G.start, fake: G.fake ? 1 : 0, ng, champ, finals: fin ? (fin[3] > fin[4] ? [fin[1], fin[2], fin[3], fin[4]] : [fin[2], fin[1], fin[4], fin[3]]) : null, T, ts: T0 && T0.r ? { r: T0.r, p: T0.p || [], part: T0.part || 0 } : null, po, aw, as: H && H.as && H.as.sc ? H.as.sc.slice(0, 2) : null, lg, hh: null, hp: [...hp.values()],
-			...AR_leaders({ R: B.R, O: B.O, H: [], HO: [] }, ng, (tid) => tg.get(tid) || ng), user: u, res: (x && x.user && x.user.res) || (H && H.res) || "", ret: ((x && x.retired) || []).map((r) => r.id).filter((v) => v != null) });
+			...AR_leaders({ R: B.R, O: B.O, H: [], HO: [] }, ng, (tid) => tg.get(tid) || ng), user: u, res: (x && x.user && x.user.res) || (H && H.res) || "", fin: (() => { const f = (x && x.user && x.user.fin) || ((G.fin && G.fin.hist) || []).find((r) => r.s === S); return f ? [f.rev, f.exp, f.tax, f.cash] : null; })(), own: x && x.owner ? [x.owner.total || 0, x.owner.fired ? 1 : 0, x.owner.yrs || 0] : null, ret: ((x && x.retired) || []).map((r) => r.id).filter((v) => v != null) });
 		// the draft
 		const dr = x && x.draft && Array.isArray(x.draft.picks) ? x.draft : null, old = (G.drafts || []).find((r) => r.s === S);
 		if (A.d === S) { /* this draft finished after the update: its own record is whole */ }

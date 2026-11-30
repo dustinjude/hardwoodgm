@@ -92,6 +92,7 @@ const r2 = await page.evaluate(async () => {
 	const n = s.hh[0]; let hh = 0; for (let i = 1; i < s.hh.length; i++) hh += s.hh[i]; out.hh = [n, hh, T.end.teams.reduce((a, e) => a + e[0], 0)];
 	out.lgPts = [s.lg[2], T.end.teams.reduce((a, e) => a + e[2], 0), s.lg[0], T.end.teams.reduce((a, e) => a + e[0] + e[1], 0)];
 	out.po = [s.po.length, T.end.series]; out.champ = [s.champ, T.end.champ, s.finals && s.finals[0]]; out.user = s.user; out.ret = [s.ret.length, T.end.gone.length];
+	{ const f = G.fin.hist[0]; out.money = [s.fin && s.fin.join() === [f.rev, f.exp, f.tax, f.cash].join() && f.s === S, Array.isArray(s.own) && s.own.length === 3 && s.user[0] === T.me && s.user[1] === T.end.teams[T.me][0]]; }
 	const H = G.history[0], mvp = s.aw.find((x) => x[0] === 1), idx = await A.indexLoad(); out.mvp = [mvp && idx.get(mvp[1]) && idx.get(mvp[1]).n, H.mvp]; out.aw = s.aw.length; out.all = s.aw.filter((x) => x[0] === 7).map((x) => idx.get(x[1]).n).join() === H.all.join();
 	out.ld = s.ld.filter((x) => x[0] === 2).length; { const top = s.ld.find((x) => x[0] === 2), bestPts = [...T.reg.values()].reduce((m, x) => { const k = x.pid; m.set(k, [(m.get(k) || [0, 0])[0] + x.gp, (m.get(k) || [0, 0])[1] + x.st[1]]); return m; }, new Map()); let b2 = null; for (const [pid, v] of bestPts) if (v[0] >= .6 * 82 && (!b2 || v[1] / v[0] > b2[1])) b2 = [pid, v[1] / v[0]]; out.scorer = [top[1], b2[0]]; }
 	{ const top = s.hi.find((x) => x[0] === 1), mx = Math.max(...[...T.reg.values()].map((x) => x.hi[1])); out.high = [top[1], mx]; }
@@ -127,6 +128,7 @@ if (r2.sync) {
 	check(r2.T === 30 && r2.hwrl && r2.hh[0] === 30 && r2.hh[1] === r2.hh[2] && r2.div >= 20, "teams: home wins equal road losses league-wide, head-to-head wins equal all wins, division records for the real divisions", [r2.hwrl, r2.hh, r2.div]);
 	check(r2.lgPts[0] === r2.lgPts[1] && r2.lgPts[2] === r2.lgPts[3], "league totals equal the teams' points and games", r2.lgPts);
 	check(r2.po[0] === r2.po[1] && r2.po[0] === 15 && r2.champ[0] === r2.champ[1] && r2.champ[2] === r2.champ[0] && r2.ret[0] === r2.ret[1], "bracket, champion, Finals and the retirement list", [r2.po, r2.champ, r2.ret]);
+	check(r2.money.every(Boolean), "the user's record, the season's money and the owner's verdict", r2.money);
 	check(r2.mvp[0] === r2.mvp[1] && r2.all && r2.aw > 40, "awards carry ids: the MVP and the All-League team match the history row", [r2.mvp, r2.aw]);
 	check(r2.ld === 10 && r2.scorer[0] === r2.scorer[1] && r2.high[0] === r2.high[1] && r2.tb === 30 && r2.tl === 30 && r2.ts, "season leaders, best single games (league and per team) and team stats are in the season record", [r2.ld, r2.scorer, r2.high, r2.tb, r2.tl, r2.ts]);
 	check(r2.games[0] === r2.games[1] && r2.sameGames && r2.ot > 5, `every result in order (${r2.games[0]} games), ${r2.ot} with overtime`, r2.games);

@@ -72,7 +72,7 @@ const need = await ev(async () => {
 	H.go("stats/players"); out.modes = [...document.querySelectorAll('main select[data-a="pgpick"][data-k="v"] option')].map((c) => [c.value, c.innerText.trim()]);
 	return out;
 });
-check(JSON.stringify(need.tabs) === JSON.stringify(["home", "roster", "league", "moves", "stats"]) && need.chips.length >= 18 && need.modes.length === 4, "found the five tabs of the bottom bar, the page chips of League, Players, Stats and Office, and the four views of Player stats", `${need.tabs.join(" ")}; ${need.chips.length} chips, ${need.modes.length} views`);
+check(JSON.stringify(need.tabs) === JSON.stringify(["home", "roster", "league", "moves", "stats"]) && need.chips.length >= 18 && need.modes.length === 5, "found the five tabs of the bottom bar, the page chips of League, Players, Stats and Office, and the five views of Player stats (best games since Stage 29)", `${need.tabs.join(" ")}; ${need.chips.length} chips, ${need.modes.length} views`);
 // The row of a page: the page registry says which page a tab and chip are; the row is the one that stands for it.
 const rowFor = (tab, key, val, extra = {}) => ev((tab, key, val, extra) => {
 	const H = window.HG, pg = H.PAGES.find((p) => (H.PG_GROUPS.find((g) => g.k === p.group) || {}).tab === tab && (key ? p.key === val : true));

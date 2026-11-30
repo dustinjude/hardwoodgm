@@ -443,7 +443,9 @@ function pickRow(page, P) {
 		const arrow = (d, ch, w) => `<button class="pk-a" data-a="pgstep" data-p="${id}" data-k="${esc(pk.k)}" data-d="${d}" aria-label="${w} ${esc(low)}"${n < 2 || (!pk.wrap && (d < 0 ? i <= 0 : i >= n - 1)) ? " disabled" : ""}>${ch}</button>`;
 		return `<span class="pk pk-arr">${arrow(-1, "‹", "Previous")}${sel}${arrow(1, "›", "Next")}</span>`;
 	};
-	return `<div class="pg-head" data-pg="${id}"><div class="pg-row"><h2 class="d pg-name">${esc(PG_txt(pg, "name"))}</h2>${picks.filter((pk) => pk.opts.length > 1 || pk.k === "s").map(one).join("")}</div>${seeAlso(pg, P)}</div>`;
+	// (A picker with hide: true is not drawn: the page chooses its value in its own way, and the picker only carries
+	// it, checked against its choices, in the address and in PG_Q. Compare's two players are such pickers.)
+	return `<div class="pg-head" data-pg="${id}"><div class="pg-row"><h2 class="d pg-name">${esc(PG_txt(pg, "name"))}</h2>${picks.filter((pk) => !pk.hide && (pk.opts.length > 1 || pk.k === "s")).map(one).join("")}</div>${seeAlso(pg, P)}</div>`;
 }
 function seeAlso(page, P) {
 	const pg = typeof page === "string" ? PG_page(page) : page; if (!pg) return "";

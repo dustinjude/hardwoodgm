@@ -231,3 +231,8 @@ Fix (`PG_back` in pages.js): when the 0.6 s are up and `history.state` still car
   `PG_shDec`). The drawing must treat a value it does not know as its default. Used by the player's page:
   `SHEETS.player.keep = ["sec"]`, so `#/home~player:id=412,sec=st` reopens his page on Stats after a reload. `k` can
   never be overwritten, and other fields in the address are still dropped. Test: `tests/pg-players-kit.mjs` part 1.
+- **A hidden picker** (`pickRow`). A picker with `hide: true` is not drawn; its value still lives in `PG_Q`, is checked
+  against its choices by `PG_params` and rides in the address like any other (`#/players/compare?a=12&b=345`). For a
+  page that chooses a value in its own way (Compare finds each player by typing a name). Example:
+  `pickers: [{ k: "a", hide: true, opts: () => [["", "Nobody"], [12, "Player 12"]], def: "" }]`. Test:
+  `tests/pg-players-kit.mjs` part 2.

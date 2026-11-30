@@ -106,10 +106,12 @@ await ev(() => { window.HG.addSlot("top-bar", () => (window.__tall ? '<div class
 const st1 = await rowInfo(), topH = await ev(() => Math.round(document.querySelector(".top").getBoundingClientRect().height));
 check(topH > 120 && Math.abs(st1.stuck) <= 1.5 && st1.y === 700, "when the top bar grows (a line under the record), the chip row sticks under the taller bar", JSON.stringify({ topH, gap: st1.stuck }));
 await ev(() => { window.__tall = false; window.HG.UI.keepScroll = false; window.HG.render(); });
-// Players (the old Moves): three chips; four while re-signing (checked on an old save below). Stats: its own group
+// Players (the old Moves): seven chips; eight while re-signing (checked on an old save below). Stats: its own group
 // now, with a chip row of its pages; the modes and filters that were two rows of chips are the page's pickers.
 await click('[data-a="tab"][data-k="moves"]'); const mv = await rowInfo();
-check(mv.n === 3 && mv.tops === 1 && mv.minH >= 44 && !mv.l && !mv.r && mv.pos === "sticky", "Players: its three page chips are one row; nothing fades when everything fits", JSON.stringify({ n: mv.n, rows: mv.tops, l: mv.l, r: mv.r }));
+// (Stage 30 added All players, Hall of Fame, Watch list and Compare: seven chips now, more than fit at 390 px, so the
+// row swipes and fades at its right edge as League's does.)
+check(mv.n === 7 && mv.tops === 1 && mv.minH >= 44 && !mv.l && mv.r && mv.pos === "sticky", "Players: its seven page chips are one row that swipes, its right edge fading while more are off-screen", JSON.stringify({ n: mv.n, rows: mv.tops, l: mv.l, r: mv.r }));
 await click('[data-a="tab"][data-k="stats"]'); const sv = await rowInfo();
 check(sv.n >= 2 && sv.tops === 1 && sv.minH >= 44 && sv.pos === "sticky" && sv.on === "players", "Stats: its page chips are one row under the top bar, Player stats chosen", JSON.stringify({ n: sv.n, rows: sv.tops, on: sv.on }));
 const stats = await ev(() => { const row = document.querySelector("main .pg-row").getBoundingClientRect(), pk = [...document.querySelectorAll("main .pg-row .pk")].map((p) => p.getBoundingClientRect()), sel = [...document.querySelectorAll("main .pg-row select")].map((x) => x.getBoundingClientRect());
@@ -181,7 +183,7 @@ async function oldSave(url, name) {
 		});
 		check(r.menuBtn && r.more === undefined && r.first === "Owner" && Object.values(r.office).every((n) => n >= 1), `${name}, save ${i} (${r.phase}): opens with the Menu button, and Office on Owner with every page drawn`, JSON.stringify(r.office));
 		check(r.heads === 5 && r.pages >= 18 && r.rows >= 30 && r.landed >= 30 && !r.bad.length && r.same, `${name}, save ${i}: the menu lists its pages, every row that applies lands, and the save is untouched`, JSON.stringify({ pages: r.pages, rows: r.rows, landed: r.landed, bad: r.bad, same: r.same }));
-		if (r.phase === "resign") check(r.moves.length === 4 && r.moves[0] === "Re-sign" && r.movesRows === 1, `${name}, save ${i}: while re-signing, Players has four chips in one row`, r.moves.join(" | "));
+		if (r.phase === "resign") check(r.moves.length === 8 && r.moves[0] === "Re-sign" && r.movesRows === 1, `${name}, save ${i}: while re-signing, Players has eight chips (Re-sign first) in one row`, r.moves.join(" | ")); // (four before Stage 30's pages)
 		await pg.close();
 	}
 	if (oerr.length) console.log("     (old version's own console: " + oerr.slice(0, 2).join(" | ") + ")");

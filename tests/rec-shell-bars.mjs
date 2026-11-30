@@ -95,15 +95,17 @@ const step = async (name, wantChips, wantOn) => {
 	check(top.play === "NEXT" && JSON.stringify(x.chips) === JSON.stringify(wantChips), `${name}: Play says Next, and one tap on Players shows ${wantChips.join(", ")}`, JSON.stringify({ play: top.play, chips: x.chips }));
 	return x;
 };
-let st = await step("the draft", ["Draft", "Free agents", "Trade"]);
+// (Stage 30: the Players group also has All players, Hall of Fame, Watch list and Compare, after the built-in pages.)
+const PP4 = ["All players", "Hall of Fame", "Watch list", "Compare"];
+let st = await step("the draft", ["Draft", "Free agents", "Trade", ...PP4]);
 check(st.phase === "draft" && st.on === "Draft" && st.steps && st.stepsTop < 844 && /draft/i.test(st.now) && st.hash === "#/players/draft", "in the draft the Draft page comes first and is the one shown, with the offseason steps on the first screen", JSON.stringify(st));
 await ev(() => { const H = window.HG; H.simDraft(false); H.UI.sheet = null; H.UI.toast = ""; H.render(); }); await settle(page);
-st = await step("re-signing", ["Re-sign", "Free agents", "Trade", "Scouting"]);
+st = await step("re-signing", ["Re-sign", "Free agents", "Trade", "Scouting", ...PP4]);
 await click('main > .subnav [data-a="moves"][data-k="resign"]');
 const rs = await ev(() => ({ steps: !!document.querySelector("main .steps"), now: (document.querySelector("main .steps .now") || {}).innerText || "", hash: location.hash, done: !!document.querySelector('main [data-a="finishresign"]') }));
 check(st.phase === "resign" && rs.steps && /re-sign/i.test(rs.now) && rs.hash === "#/players/resign" && rs.done, "while re-signing the Re-sign page is the first chip, with the steps and the button that moves on", JSON.stringify({ st, rs }));
 await ev(() => { const H = window.HG; H.finishResign(); H.UI.sheet = null; H.UI.toast = ""; H.render(); }); await settle(page);
-st = await step("free agency", ["Free agents", "Trade", "Scouting"]);
+st = await step("free agency", ["Free agents", "Trade", "Scouting", ...PP4]);
 check(st.phase === "fa" && st.on === "Free agents" && st.steps && /free agen/i.test(st.now) && st.hash === "#/players/fa", "in free agency the Free agents page is shown, with the steps", JSON.stringify(st));
 b = await bars();
 check(!b.phCut && b.phParts && b.phLines <= 2 && b.order && b.wide <= 390, "the long phase line of free agency (the day and the cap room) fits the top bar at 390 px, on two lines at most", JSON.stringify({ lines: b.phLines, who: b.who, topH: b.topH }));

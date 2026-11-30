@@ -42,7 +42,9 @@ const AR_Z = (n) => new Array(n).fill(0);
 const AR_new = (on) => ({ v: 1, on, first: null, last: null, back: 0, n: 1, tx: [], inj: [], nb: [], x: [], ab: [], b: 0 });
 // An older save gets its G.ar here. on: the first season recorded from its first game (set when that season starts, unless
 // no game of this one has been played yet); mid: the season during which the archive arrived (its records are marked
-// part 2); back / bk: past seasons up to bk still wait for the backfill (AR_backfill, after the league has loaded).
+// part 2); back / bk: past seasons up to bk still wait for the backfill (AR_backfill, after the league has loaded);
+// bx: the season the archive arrived in (or, in an offseason, the one just ended) can still be completed from the box
+// scores this device has (AR_boxSeason, tried once the league has loaded).
 MIGRATIONS.push((g) => {
 	if (g.ar && g.ar.v === 1) return;
 	if (!Array.isArray(g.players) || !g.season) return;
@@ -50,11 +52,12 @@ MIGRATIONS.push((g) => {
 	const a = g.ar = AR_new(fresh || (g.draft && g.draft.fantasy) ? g.season : null);
 	for (const p of g.players) { if ((p.h || []).length) p.cgs = -1; if ((p.hp || []).length) p.cgp = -1; } // games started in seasons before the archive are not known
 	if (!fresh && !offs && !(g.draft && g.draft.fantasy)) a.mid = g.season;
+	if (!fresh && !(g.draft && g.draft.fantasy)) a.bx = 1;
 	a.bk = offs ? g.season : g.season - 1;
 	if (a.bk >= (g.start || g.season)) a.back = 1; else delete a.bk;
 });
 // A new league has no G.ar when it is built (newGame does not migrate): it is recorded from its first game.
-on("load", (g) => { if (!g.ar) g.ar = AR_new(g.season); AR_reset(); AR_abNote(); if (g.ar.back) AR_backSoon(); });
+on("load", (g) => { if (!g.ar) g.ar = AR_new(g.season); AR_reset(); AR_abNote(); if (g.ar.back || g.ar.bx) AR_backSoon(); });
 on("leagueDelete", (id) => { if (AR.id === id) AR_reset(); });
 on("keepOpen", () => { for (const [k, v] of [...AR.c]) if (v === null) AR.c.delete(k); AR.gone = null; AR.goneP = null; AR.all.clear(); });
 
@@ -200,13 +203,22 @@ function AR_rows(S, live, part) {
 		if (!played && p.tid < 0) continue;
 		P.push([p.id, p.tid, S - p.born, p.ovr, p.pot, Math.round((p.sal || 0) * 10), p.exp || 0, ...p.r]);
 		if (played) {
-			const rest = tot.map(Math.round);
-			for (const st of p.sp || []) { R.push([p.id, st[0], part ? -1 : st[1], ...st.slice(2, 19)]); H.push([p.id, st[0], ...st.slice(19, 34)]); for (let k = 0; k < 17; k++) rest[k] -= st[2 + k]; }
+			// One row per team, the team he played for last coming last: a player who comes back to a team he left earlier
+			// in the season (traded away and back) has his two spells there added up, in that team's place at the end.
+			const rest = tot.map(Math.round), mine = [], mh = [];
+			const add = (tid, gs, st, hi) => {
+				const i = mine.findIndex((x) => x[1] === tid);
+				if (i < 0) mine.push([p.id, tid, gs, ...st]); else { const r = mine.splice(i, 1)[0]; r[2] = r[2] < 0 || gs < 0 ? -1 : r[2] + gs; for (let k = 0; k < 17; k++) r[3 + k] += st[k]; mine.push(r); }
+				if (!hi) return; const j = mh.findIndex((x) => x[1] === tid);
+				if (j < 0) mh.push([p.id, tid, ...hi]); else { const h = mh.splice(j, 1)[0]; for (let k = 0; k < 15; k++) if (hi[k] > h[2 + k]) h[2 + k] = hi[k]; mh.push(h); }
+			};
+			for (const st of p.sp || []) { add(st[0], part ? -1 : st[1], st.slice(2, 19), st.slice(19, 34)); for (let k = 0; k < 17; k++) rest[k] -= st[2 + k]; }
 			if (rest[0] > 0) {
 				let tid = w ? w[0] : p.tid;
 				if (tid < 0) { const x = (p.h || []).find((y) => y[0] === S), t = x && G.teams.find((y) => y.ab === x[1]); tid = t ? t.tid : -1; }
-				R.push([p.id, tid, part || !w ? -1 : w[1], ...rest]); if (w) H.push([p.id, tid, ...w.slice(2)]);
+				add(tid, part || !w ? -1 : w[1], rest, w ? w.slice(2) : null);
 			}
+			for (const r of mine) R.push(r); for (const h of mh) H.push(h);
 		}
 		const px = live ? (p.ps && p.ps[0] > 0 ? p.ps.map(Math.round) : null) : (() => { const x = (p.hp || [])[(p.hp || []).length - 1]; return x && x[0] === S ? x.slice(2, 19) : null; })();
 		if (px && p.tid >= 0) { O.push([p.id, p.tid, part || !p.gp ? -1 : p.gp[0], ...px]); if (p.gp) HO.push([p.id, p.tid, ...p.gp.slice(1)]); }
@@ -280,6 +292,7 @@ on("seasonEnd", (S, champ, gone) => {
 	}
 	for (const id of gone || []) { const p = byId(id); if (!p) continue; AR_tx(7, p.id, p.tid, -1, 0, 0, 0, 2000); A.x.push(AR_entry(p, 1, S)); }
 	A.nb = []; A.last = S; if (A.first == null) A.first = S; AR.live = null; AR.act = null;
+	if (A.mid === S) delete A.bx; // (too late to complete this season from its box scores: its working lines are closed)
 });
 // Players about to be deleted (startSeason's unsigned free agents, endDraft's undrafted prospects, a fantasy draft's
 // leftovers) get their index entry first.
@@ -301,11 +314,12 @@ on("draftEnd", (d) => {
 on("seasonStart", (season, first) => {
 	const A = G && G.ar; if (!A) return;
 	if (first) { AR_abNote(season); return; }
+	// (the season the archive arrived in may count as whole, AR_boxSeason, but its moves are known only from the arrival on)
 	const S = season - 1, part = A.on != null && A.on <= S ? 0 : 2;
-	AR_put("ar-t", S, { v: 1, s: S, part, tx: A.tx, inj: A.inj });
+	AR_put("ar-t", S, { v: 1, s: S, part: A.mid === S ? 2 : part, tx: A.tx, inj: A.inj });
 	AR_put("ar-x", S, { v: 1, s: S, part, x: A.x });
 	if (AR.gone) for (const e of A.x) AR.gone.set(e[0], AR_obj(e));
-	A.tx = []; A.inj = []; A.x = []; A.nb = A.nb || []; if (A.on == null) A.on = season; delete A.mid; if (A.first == null) A.first = S;
+	A.tx = []; A.inj = []; A.x = []; A.nb = A.nb || []; if (A.on == null) A.on = season; delete A.mid; delete A.bx; if (A.first == null) A.first = S;
 	AR_abNote(season); AR.live = null; AR.act = null; AR.careers.clear();
 });
 
@@ -315,24 +329,29 @@ on("seasonStart", (season, first) => {
    notable game (4). A kept game: [day, index, home, away, home score, away score, [home quarters], [away quarters],
    home lines, away lines, why]; a line is [pid, min, ...15 box columns], only players who played. */
 const AR_bxKey = (S, dk) => `${G.id}|${S}|${String(dk).padStart(4, "0")}`;
-function AR_boxKeep(S, nb, finals) {
-	const id = G.id, want = new Map(), add = (dk, gi, bit) => { const k = dk + ":" + gi; want.set(k, (want.get(k) || 0) | bit); };
+// Which games of the season in G.sc are kept for good: a Map "day:index" -> why (bits).
+function AR_boxWant(nb, finals) {
+	const want = new Map(), add = (dk, gi, bit) => { const k = dk + ":" + gi; want.set(k, (want.get(k) || 0) | bit); };
 	for (const g of G.log || []) if (g.d != null && g.gi != null) add(g.d, g.gi, 1);
 	if (finals) for (const dk of Object.keys(G.sc || {}).map(Number)) if (dk >= 1000) G.sc[dk].forEach((x, gi) => { if ((x[0] === finals[0] && x[1] === finals[1]) || (x[0] === finals[1] && x[1] === finals[0])) add(dk, gi, 2); });
 	for (const n of nb || []) add(n[0], n[1], 4);
-	const line = (r) => [r[17], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], r[16]];
-	const build = () => {
-		const b = []; let miss = 0;
-		for (const [k, why] of [...want].sort((x, y) => { const p = x[0].split(":"), q = y[0].split(":"); return p[0] - q[0] || p[1] - q[1]; })) {
-			const [dk, gi] = k.split(":").map(Number), day = BX.mem.get(`${id}|${S}|${String(dk).padStart(4, "0")}`), gm = day && day[gi];
-			if (!gm || !gm.b) { miss++; continue; }
-			b.push([dk, gi, gm.h, gm.a, gm.hs, gm.as, (gm.q && gm.q[0]) || [], (gm.q && gm.q[1]) || [], gm.b[0].filter((r) => r[1] > 0).map(line), gm.b[1].filter((r) => r[1] > 0).map(line), why]);
-		}
-		return { b, miss };
-	};
-	const r = build(); AR_put("ar-b", S, { v: 1, s: S, part: r.miss ? 2 : 0, n: want.size, b: r.b });
+	return want;
+}
+// Those games, from the box scores in memory: { b: the kept games, miss: how many were not there }.
+function AR_boxBuild(id, S, want) {
+	const line = (r) => [r[17], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], r[16]], b = []; let miss = 0;
+	for (const [k, why] of [...want].sort((x, y) => { const p = x[0].split(":"), q = y[0].split(":"); return p[0] - q[0] || p[1] - q[1]; })) {
+		const [dk, gi] = k.split(":").map(Number), day = BX.mem.get(`${id}|${S}|${String(dk).padStart(4, "0")}`), gm = day && day[gi];
+		if (!gm || !gm.b) { miss++; continue; }
+		b.push([dk, gi, gm.h, gm.a, gm.hs, gm.as, (gm.q && gm.q[0]) || [], (gm.q && gm.q[1]) || [], gm.b[0].filter((r) => r[1] > 0).map(line), gm.b[1].filter((r) => r[1] > 0).map(line), why]);
+	}
+	return { b, miss };
+}
+function AR_boxKeep(S, nb, finals) {
+	const id = G.id, want = AR_boxWant(nb, finals), r = AR_boxBuild(id, S, want);
+	AR_put("ar-b", S, { v: 1, s: S, part: r.miss ? 2 : 0, n: want.size, b: r.b });
 	// Games played in an earlier visit are in the box database, not in memory: read them, then write the record again.
-	if (r.miss && BX.full !== BX.pre(id, S)) BX.loadSeason().then(() => { if (!G || G.id !== id) return; const r2 = build(); if (r2.b.length > r.b.length) AR_put("ar-b", S, { v: 1, s: S, part: r2.miss ? 2 : 0, n: want.size, b: r2.b }); });
+	if (r.miss && BX.full !== BX.pre(id, S)) BX.loadSeason().then(() => { if (!G || G.id !== id) return; const r2 = AR_boxBuild(id, S, want); if (r2.b.length > r.b.length) AR_put("ar-b", S, { v: 1, s: S, part: r2.miss ? 2 : 0, n: want.size, b: r2.b }); });
 }
 
 /* ---------- reading ----------
@@ -620,15 +639,15 @@ function AR_sheet(id) {
 	if (e.aws && e.aws.length) h += `<p class="note">Awards: ${esc(Object.entries(e.aws.reduce((m, x) => { (m[x[1]] = m[x[1]] || []).push(x[0]); return m; }, {})).map(([l, ys]) => `${l} (${ys.join(", ")})`).join("; "))}</p>`;
 	if (c === undefined) return h + '<p class="note">Loading his seasons…</p>';
 	if (c) {
-		const hi = c.hi || [], hb = [[1, "points"], [2, "rebounds"], [3, "assists"], [4, "steals"], [5, "blocks"], [6, "threes"]].filter(([i]) => hi[i] && hi[i][0] > 0).map(([i, l]) => `${hi[i][0]} ${l} (${seasonName(hi[i][1])})`);
+		const hi = c.hi || [], hb = [[1, "points"], [2, "rebounds"], [3, "assists"], [4, "steals"], [5, "blocks"], [6, "threes"]].filter(([i]) => hi[i] && hi[i][0] > 0).map(([i, l]) => `${hi[i][0]} ${hi[i][0] === 1 ? l.slice(0, -1) : l} (${seasonName(hi[i][1])})`);
 		if (hb.length) h += `<p class="note">Best games: ${hb.join(", ")}.</p>`;
 		let real = []; try { real = realRows({ n: e.n, born: e.born, gen: e.gen, h: c.rs.map((r) => [r.s]) }); } catch (x) { real = []; }
-		const row = (r, po) => `<tr${r.tot === 2 ? ' class="mute"' : ""}><td>${r.tot === 2 ? "" : seasonName(r.s)}</td><td>${r.tot === 1 ? "TOT" : esc(r.ab)}</td>${po ? "" : `<td>${r.tot === 2 || r.ovr == null ? "" : r.ovr}</td>`}<td>${r.st[0]}</td><td>${pg(r.st, 1)}</td><td><b>${pg(r.st, 2)}</b></td><td>${pg(r.st, 3)}</td><td>${pg(r.st, 4)}</td><td>${pct(r.st[8], r.st[9])}</td><td>${pct(r.st[7], r.st[10])}</td></tr>`;
+		const row = (r, po) => `<tr${r.tot === 2 ? ' class="mute"' : ""}><td>${r.tot === 2 ? "" : seasonName(r.s)}</td><td>${r.tot === 1 ? "Total" : esc(r.ab)}</td>${po ? "" : `<td>${r.tot === 2 || r.ovr == null ? "" : r.ovr}</td>`}<td>${r.st[0]}</td><td>${pg(r.st, 1)}</td><td><b>${pg(r.st, 2)}</b></td><td>${pg(r.st, 3)}</td><td>${pg(r.st, 4)}</td><td>${pct(r.st[8], r.st[9])}</td><td>${pct(r.st[7], r.st[10])}</td></tr>`;
 		// newest season first; a season with several teams keeps its total first, then each team
 		const groups = (rows) => { const g = []; for (const r of rows) { if (r.tot === 2 && g.length) g[g.length - 1].push(r); else g.push([r]); } return g.reverse().flat(); };
 		if (c.rs.length || real.length) h += `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${groups(c.rs).map((r) => row(r, false)).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(realAb(x[0], x[1]))}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pct(x[9], x[10])}</td><td>${pct(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}`;
 		if (c.po.length) h += `<h2 class="d">Playoffs</h2><div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${groups(c.po).map((r) => row(r, true)).join("")}</table></div>`;
-		if (c.miss.length || (e.part === 1 && !c.rs.length && e.c && e.c[0] > 0)) h += `<p class="note">${c.rs.length ? "Some of his seasons in this league" : "His seasons in this league"} were played before it kept every player's records, so they are not shown here.${AR_keptLine() ? " " + esc(AR_keptLine()) : ""}</p>`;
+		if (c.miss.length || (e.part === 1 && (c.rs.length || (e.c && e.c[0] > 0)))) h += `<p class="note">${c.rs.length ? "Some of his seasons in this league" : "His seasons in this league"} were played before it kept every player's records, so they are not shown here.${AR_keptLine() ? " " + esc(AR_keptLine()) : ""}</p>`;
 	}
 	return h + slot("player-gone-bottom", id);
 }
@@ -649,12 +668,84 @@ addSlot("office-leagues", () => {
      the players who left: KEEP "career", the snapshots' retirement lists, G.legends.ret, G.hof.
    Every record it writes carries part: 1. It writes fixed keys from what it finds, so it can be interrupted and run
    again; G.ar.back turns 0 only when everything is written. The players who left go into one record, ar-x "old". */
-function AR_backSoon() { const id = G.id; setTimeout(() => { if (G && G.id === id && G.ar && G.ar.back && !AR.backing) { AR.backing = id; AR_backfill().catch((e) => featureFailed("archive backfill", e)).then(() => { AR.backing = null; if (G && G.id !== id && G.ar && G.ar.back) AR_backSoon(); }); } }, 60); } // (another league was opened meanwhile: its turn)
+/* The season the archive arrived in, completed from the box scores this device still has. Every game of the season
+   under way (in an offseason: of the season just ended) is in the box database with each player's line, in the order of
+   his team's rotation. From them come, exactly as the gameBox listener would have counted them: games started, best
+   games, a traded player's spell with each team, the notable games, and how many overtimes a game had.
+   Nothing is used unless every game in G.sc has its box score and each player's games add up to his season line.
+   - During a season: the working lines (p.g, p.sp, p.gp) and G.ar.nb are rebuilt, and the season counts as recorded
+     from its first game (G.ar.on). Only its transactions and injuries stay partial: G.ar.mid marks that for ar-t.
+   - In an offseason: returns what the backfill needs for that season ({ s, R, O, H, HO, nb, names, last, sp, want, kb }).
+   Returns null when there is nothing to hand over. G.ar.bx stays 1 only while another visit could still do better
+   (the box database did not open this time). */
+async function AR_boxSeason() {
+	const A = G.ar, id = G.id, S = G.season, inSeason = () => G.phase === "regular" || G.phase === "playoffs", live = inSeason();
+	const give = (again) => { if (!again) delete A.bx; return null; };
+	if (live ? A.mid !== S : A.bk !== S) return give(false);
+	try { await BX.loadSeason(); } catch (e) { return null; }
+	if (!G || G.id !== id || G.ar !== A || G.season !== S || !A.bx || live !== inSeason()) return null;
+	const pre = BX.pre(id, S), days = Object.keys(G.sc || {}).map(Number).sort((a, b) => a - b), reg = new Map(), po = new Map(), nb = [], names = new Map(), ots = [];
+	let ok = days.length > 0;
+	for (const dk of days) {
+		const sc = G.sc[dk], day = BX.mem.get(pre + String(dk).padStart(4, "0"));
+		if (!day || day.length !== sc.length) { ok = false; break; }
+		for (let gi = 0; gi < sc.length && ok; gi++) {
+			const gm = day[gi], x = sc[gi];
+			if (!gm || !gm.b || gm.h !== x[0] || gm.a !== x[1] || gm.hs !== x[2] || gm.as !== x[3]) { ok = false; break; }
+			const ot = Math.max(((gm.q && gm.q[0]) || []).length, ((gm.q && gm.q[1]) || []).length) - 4; if (ot > 0 && x.length < 5) ots.push([x, ot]);
+			for (const [tid, ln, opp, us, them, home] of [[gm.h, gm.b[0], gm.a, gm.hs, gm.as, 1], [gm.a, gm.b[1], gm.h, gm.as, gm.hs, 0]]) for (let i = 0; i < ln.length; i++) {
+				const r = ln[i], min = r[1]; if (!(min > 0)) continue;
+				const pid = r[17]; if (pid == null) { ok = false; break; }
+				names.set(pid, r[0]);
+				if (dk !== 999) {
+					// a spell: [tid, gs, ...17 totals, ...15 highs], as a closed stint in p.sp
+					const M = dk < 999 ? reg : po; let a = M.get(pid); if (!a) M.set(pid, a = []);
+					let c = a[a.length - 1]; if (!c || c[0] !== tid) a.push(c = [tid, 0, ...AR_Z(17), ...AR_hiNew(r)]); else AR_hiUp(c, 19, r);
+					if (i < 5) c[1]++; c[2]++; c[3] += min; for (let k = 2; k < 17; k++) c[2 + k] += r[k];
+				}
+				const f = AR_flags(r); if (f) nb.push([dk, gi, pid, tid, opp, home, us > them ? 1 : 0, us, them, f, min, r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], r[16]]);
+			}
+		}
+		if (!ok) break;
+	}
+	if (!ok) return give(!BX.db);
+	const gpOf = (a) => (a || []).reduce((m, c) => m + c[2], 0);
+	if (live) {
+		for (const p of G.players) if (gpOf(reg.get(p.id)) !== Math.round((p.s && p.s[0]) || 0) || gpOf(po.get(p.id)) !== Math.round((p.ps && p.ps[0]) || 0)) return give(false);
+		for (const p of G.players) {
+			delete p.g; delete p.sp; delete p.gp; const a = reg.get(p.id), b = po.get(p.id);
+			if (a) { const c = a[a.length - 1]; p.g = [c[0], c[1], ...c.slice(19)]; if (a.length > 1) p.sp = a.slice(0, -1); }
+			if (b) { const c = b[b.length - 1]; p.gp = [c[1], ...c.slice(19)]; }
+		}
+		for (const [x, ot] of ots) x[4] = ot;
+		A.nb = nb; A.on = S; delete A.bx; AR.live = null; AR.act = null; AR.careers.clear();
+		return null;
+	}
+	// an offseason: the season is over, and its retirees have left; those still here must add up to last season's line
+	for (const p of G.players) { const h = (p.h || []).find((x) => x[0] === S), want = p.ls ? p.ls[0] : h ? h[3] : 0; if (gpOf(reg.get(p.id)) !== Math.round(want || 0)) return give(false); }
+	const R = [], H = [], O = [], HO = [], last = new Map();
+	for (const [pid, a] of reg) {
+		const m = []; last.set(pid, a[a.length - 1][0]);
+		for (const c of a) { const j = m.findIndex((y) => y[0][1] === c[0]); if (j < 0) m.push([[pid, c[0], c[1], ...c.slice(2, 19)], [pid, c[0], ...c.slice(19)]]); else { const x = m.splice(j, 1)[0]; x[0][2] += c[1]; for (let k = 0; k < 17; k++) x[0][3 + k] += c[2 + k]; for (let i = 0; i < 15; i++) if (c[19 + i] > x[1][2 + i]) x[1][2 + i] = c[19 + i]; m.push(x); } } // (one row per team, the last team last, as AR_rows)
+		for (const x of m) { R.push(x[0]); H.push(x[1]); }
+	}
+	for (const [pid, a] of po) { const c = a[a.length - 1]; O.push([pid, c[0], c[1], ...c.slice(2, 19)]); HO.push([pid, c[0], ...c.slice(19)]); }
+	for (const [x, ot] of ots) x[4] = ot;
+	// (the kept box scores are picked now, while the season's games are still in G.sc, G.log and memory)
+	const f = ((G.po && G.po.done) || []).filter((x) => x.r === 4).pop(), want = AR_boxWant(nb, f ? [f.a, f.b] : null);
+	delete A.bx;
+	return { s: S, R, O, H, HO, nb, names, last, sp: AR_splits(), want: want.size, kb: AR_boxBuild(id, S, want) };
+}
+function AR_backSoon() { const id = G.id; setTimeout(() => { if (G && G.id === id && G.ar && (G.ar.back || G.ar.bx) && !AR.backing) { AR.backing = id; AR_backfill().catch((e) => featureFailed("archive backfill", e)).then(() => { AR.backing = null; if (G && G.id !== id && G.ar && (G.ar.back || G.ar.bx)) AR_backSoon(); }); } }, 60); } // (another league was opened meanwhile: its turn)
 async function AR_backfill() {
-	const id = G.id;
+	const id = G.id, A = G.ar;
+	// first the season the archive arrived in, from the box scores this device still has
+	const BS = A.bx ? await AR_boxSeason() : null;
+	if (!G || G.id !== id || G.ar !== A) return false;
+	if (!A.back) { save(); emit("archiveBack", id); keepRedraw(); return true; }
 	const [snaps, tst, careers] = await Promise.all([KEEP.list("season", id), KEEP.list("tstats", id), KEEP.list("career", id)]);
-	if (!G || G.id !== id || !G.ar || !G.ar.back) return false;
-	const A = G.ar, s0 = G.start, bk = A.bk; if (bk == null || bk < s0) { A.back = 0; return true; }
+	if (!G || G.id !== id || G.ar !== A || !A.back) return false;
+	const s0 = G.start, bk = A.bk; if (bk == null || bk < s0) { A.back = 0; return true; }
 	const snap = new Map(snaps.map((r) => [+r.key, r.value])), ts = new Map(tst.map((r) => [+r.key, r.value])), leg = G.legends || {}, real = !G.fake;
 	// team abbreviations by season, from the best source each season has
 	const abs = new Map();
@@ -692,6 +783,8 @@ async function AR_backfill() {
 		if (r[6] && (!e[11] || r[6] < e[11])) e[11] = r[6]; if (r[7] && r[7] > e[12]) { e[12] = r[7]; if (e[23]) { e[13] = +tid; e[14] = (abs.get(r[7]) || [])[+tid] || ""; } }
 		if (e[23]) { e[20][0] += (r[2] || 0) + (r[8] || 0); e[20][1] += r[3] || 0; e[20][2] += r[4] || 0; e[20][3] += r[5] || 0; } // (known only through his franchises' lists: totals are what those hold)
 	}
+	// (the season just ended, from its box scores: everyone who played and is gone retired after it; his rows are kept)
+	if (BS) for (const [pid, tid] of BS.last) { if (here.has(pid)) continue; let e = gone.get(pid); if (!e) gone.set(pid, e = [pid, BS.names.get(pid) || "", 0, "", 0, 0, 0, 1, 0, 0, 0, 0, 0, tid, (abs.get(BS.s) || [])[tid] || "", 0, 0, 0, 0, 0, [0, 0, 0, 0], BS.s, 1]); if (!e[11]) e[11] = BS.s; if (!(e[12] >= BS.s)) e[12] = BS.s; }
 	for (const e of gone.values()) { if (e.length > 23) e.length = 23; if (!e[8]) { const hf = (G.hof || []).find((x) => (x.id != null ? x.id === e[0] : x.n === e[1] && (!e[21] || x.y === e[21]))); if (hf) e[8] = hf.y; } }
 	const nameId = new Map(); for (const p of G.players) nameId.set(p.n, p.id); for (const e of gone.values()) if (!nameId.has(e[1])) nameId.set(e[1], e[0]);
 	let bytes = 0; const put = (kind, S, rec) => { bytes += AR_put(kind, S, rec, true); };
@@ -699,8 +792,10 @@ async function AR_backfill() {
 		if (!G || G.id !== id) return false;
 		const x = snap.get(S), B = at(S), a = abs.get(S), H = (G.history || []).find((r) => r.s === S), T0 = ts.get(S);
 		B.R.sort((p, q) => p[0] - q[0]); B.O.sort((p, q) => p[0] - q[0]); B.P.sort((p, q) => p[0] - q[0]);
-		put("ar-p", S, { v: 1, s: S, part: 1, R: B.R, O: B.O });
-		put("ar-q", S, { v: 1, s: S, part: 1, P: B.P, H: [], HO: [] });
+		// W: the season just ended, whole from its box scores (everyone's rows per team, games started, highs, results)
+		const W = BS && BS.s === S ? BS : null, R = W ? W.R : B.R, O = W ? W.O : B.O, Hh = W ? W.H : [], HOh = W ? W.HO : [];
+		put("ar-p", S, { v: 1, s: S, part: W ? 0 : 1, R, O });
+		put("ar-q", S, { v: 1, s: S, part: 1, P: B.P, H: Hh, HO: HOh });
 		// the season itself
 		const U = AR_Z(8).map(() => -1), T = [], hist = (t) => (t.hist || []).find((r) => r[0] === S);
 		if (x && Array.isArray(x.teams)) for (const t of x.teams) { const now = G.teams[t.tid] || {}; T.push([t.tid, t.ab, t.region, t.name, t.cid, -1, now.c1 || "", now.c2 || "", t.w, t.l, t.pf, t.pa, t.rank || 0, t.playoffs ? 1 : 0, t.reached || 0, t.titles || 0, ...U]); }
@@ -713,11 +808,13 @@ async function AR_backfill() {
 		if (x && x.awards) for (const p of G.players) for (const w of p.aws || []) if (w[0] === S && !x.awards[w[1]]) aw.push([AR_awCode(w[1]), p.id, -1]); // (All-Star and contest winners are not in the snapshot)
 		const ng = Math.max(0, ...T.map((t) => t[8] + t[9])) || 82, tg = new Map(T.map((t) => [t[0], t[8] + t[9]]));
 		let lg = null; if (T0 && Array.isArray(T0.r)) { lg = AR_Z(17); for (const r of T0.r) if (r) for (let k = 0; k < 16; k++) lg[k] += r[k] || 0; }
+		if (W) { for (const t of T) { const k = W.sp.sp[t[0]]; if (k) for (let i = 0; i < 8; i++) t[16 + i] = k[i]; if (W.sp.dv[t[0]] != null) t[5] = W.sp.dv[t[0]]; } lg = [T.reduce((m, t) => m + t[8] + t[9], 0), ...AR_Z(16)]; for (const r of R) for (let k = 1; k < 17; k++) lg[k] += r[3 + k]; }
 		const fin = po.filter((r) => r[0] === 4).pop(), champ = x && x.champ ? x.champ.tid : (T.find((t) => t[14] === 5) || [-1])[0];
 		const hp = new Map(); for (const r of po) { const lo = Math.min(r[1], r[2]), hi = Math.max(r[1], r[2]), k = lo + "_" + hi, v = hp.get(k) || [lo, hi, 0, 0]; v[2] += r[1] === lo ? r[3] : r[4]; v[3] += r[1] === lo ? r[4] : r[3]; hp.set(k, v); }
 		const u = x && x.user ? [x.user.tid, x.user.w, x.user.l] : H ? [H.ut == null ? -1 : H.ut, ...String(H.rec || "").split("–").map((v) => +v || 0).slice(0, 2)] : [-1, 0, 0];
-		if (T.length) put("ar-s", S, { v: 1, s: S, part: 1, start: G.start, fake: G.fake ? 1 : 0, ng, champ, finals: fin ? (fin[3] > fin[4] ? [fin[1], fin[2], fin[3], fin[4]] : [fin[2], fin[1], fin[4], fin[3]]) : null, T, ts: T0 && T0.r ? { r: T0.r, p: T0.p || [], part: T0.part || 0 } : null, po, aw, as: H && H.as && H.as.sc ? H.as.sc.slice(0, 2) : null, lg, hh: null, hp: [...hp.values()],
-			...AR_leaders({ R: B.R, O: B.O, H: [], HO: [] }, ng, (tid) => tg.get(tid) || ng), user: u, res: (x && x.user && x.user.res) || (H && H.res) || "", fin: (() => { const f = (x && x.user && x.user.fin) || ((G.fin && G.fin.hist) || []).find((r) => r.s === S); return f ? [f.rev, f.exp, f.tax, f.cash] : null; })(), own: x && x.owner ? [x.owner.total || 0, x.owner.fired ? 1 : 0, x.owner.yrs || 0] : null, ret: ((x && x.retired) || []).map((r) => r.id).filter((v) => v != null) });
+		if (T.length) put("ar-s", S, { v: 1, s: S, part: 1, start: G.start, fake: G.fake ? 1 : 0, ng, champ, finals: fin ? (fin[3] > fin[4] ? [fin[1], fin[2], fin[3], fin[4]] : [fin[2], fin[1], fin[4], fin[3]]) : null, T, ts: T0 && T0.r ? { r: T0.r, p: T0.p || [], part: T0.part || 0 } : null, po, aw, as: H && H.as && H.as.sc ? H.as.sc.slice(0, 2) : null, lg, hh: W ? W.sp.hh : null, hp: W ? W.sp.hp : [...hp.values()],
+			...AR_leaders({ R, O, H: Hh, HO: HOh }, ng, (tid) => tg.get(tid) || ng), user: u, res: (x && x.user && x.user.res) || (H && H.res) || "", fin: (() => { const f = (x && x.user && x.user.fin) || ((G.fin && G.fin.hist) || []).find((r) => r.s === S); return f ? [f.rev, f.exp, f.tax, f.cash] : null; })(), own: x && x.owner ? [x.owner.total || 0, x.owner.fired ? 1 : 0, x.owner.yrs || 0] : null, ret: ((x && x.retired) || []).map((r) => r.id).filter((v) => v != null) });
+		if (W) { put("ar-g", S, { v: 1, s: S, part: 0, g: W.sp.g, nb: W.nb }); put("ar-b", S, { v: 1, s: S, part: W.kb.miss ? 2 : 0, n: W.want, b: W.kb.b }); }
 		// the draft
 		const dr = x && x.draft && Array.isArray(x.draft.picks) ? x.draft : null, old = (G.drafts || []).find((r) => r.s === S);
 		if (A.d === S) { /* this draft finished after the update: its own record is whole */ }
@@ -784,7 +881,7 @@ const ARCH = {
 	season: AR_season("ar-s", "s"),       // teams, standings, splits, team stats, bracket, awards, leaders, bests
 	games: AR_season("ar-g", "g"),        // { g: flat x 6 [day, home, away, hs, as, ot], nb: notable games }
 	draft: (S) => AR_get("ar-d", S),      // { lot, picks: [n, tid, original tid, pid, ovr, pot, age, name], und }
-	moves: (S) => (G && S === G.season ? { v: 1, s: S, part: AR_partOf(S), live: true, tx: G.ar.tx, inj: G.ar.inj } : AR_get("ar-t", S)),  // { tx, inj }
+	moves: (S) => (G && S === G.season ? { v: 1, s: S, part: G.ar.mid === S ? 2 : AR_partOf(S), live: true, tx: G.ar.tx, inj: G.ar.inj } : AR_get("ar-t", S)),  // { tx, inj }
 	news: (S) => { if (G && typeof SNEWS !== "undefined" && SNEWS.id === G.id && SNEWS.s === S && S === G.season && AR_isLive(S)) return SNEWS.a.slice(); const x = AR_get("season", S); return x === undefined ? undefined : x && Array.isArray(x.news) ? x.news : null; },
 	get: AR_get, load: AR_load, all: AR_all, allLoad: AR_allLoad,
 	seasons: AR_seasons, since: AR_since, keptLine: AR_keptLine, isLive: AR_isLive,

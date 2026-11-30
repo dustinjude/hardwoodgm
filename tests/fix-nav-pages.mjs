@@ -1,7 +1,8 @@
-// nav-2 and nav-3: Office is seven pages instead of one long scroll, and every row of chips that chooses a page is one
-// row that swipes sideways and stays under the top bar. Checked at 390x844: every section and control of the old Office
-// is on exactly one page; each page is short; the pages are screen state only (nothing saved); the chip rows of League,
-// Moves and Office never wrap, are 44 px tall, fade at an edge while more is off-screen, keep the chosen chip in view,
+// nav-2 and nav-3 (Stage 26), on the Stage 28 shell: Office is seven pages instead of one long scroll, and every row of
+// chips that chooses a page is one row that swipes sideways and stays under the top bar. Checked at 390x844: every
+// section and control of the old Office is on exactly one page; each page is short; the pages are screen state only
+// (nothing saved; a reload stays on the page by its address); the chip rows of League, Players, Stats and Office never
+// wrap, are 44 px tall, fade at an edge while more is off-screen, keep the chosen chip in view,
 // remember where they were swiped to and stick under the top bar (also when the top bar grows); no page scrolls
 // sideways and nothing ends under the bottom bar; the trade screen's tool buttons share a line and its content starts
 // higher; old saves (v20, v21) open on the new navigation.
@@ -57,11 +58,16 @@ check(Object.values(pages).every((p) => p.lastBottom <= p.tabsTop), "scrolled to
 const auto = await ev(() => { const H = window.HG, out = {}; H.UI.autoN = { n: 5, i: 1, id: H.G.id, stop: false }; for (const [k] of H.MORE) { H.UI.more = k; H.render(); out[k] = document.querySelectorAll('main [data-a="autostop"]').length + (/Auto-playing season 2 of 5/.test(document.querySelector("main").innerText) ? 10 : 0); } H.UI.autoN = null; H.UI.more = "owner"; H.render(); return out; });
 check(auto.auto === 11 && auto.leagues === 11 && ["owner", "money", "settings", "career", "about"].every((k) => auto[k] === 0), "while auto-play runs, Office › Auto-play and the Leagues box say how far it is and offer Stop", JSON.stringify(auto));
 // Screen state only: nothing about the page is saved, and a reload opens Office on Owner again.
+await ev(() => { window.HG.UI.sheet = null; window.HG.render(); }); // the development report opened by itself when the season started: a reload would bring it back
 await officePage(page, "career");
 const saved = await ev(() => { const H = window.HG; H.save(true); const raw = Object.keys(localStorage).map((k) => localStorage.getItem(k)).join(""); return { more: H.UI.more, inSave: /"more":"career"|navQ|navTo|navRows/.test(raw), g: Object.keys(H.G).filter((k) => /^nav|^more$/.test(k)) }; });
 check(saved.more === "career" && !saved.inSave && !saved.g.length, "the Office page you are on is screen state: nothing about it is in the save", JSON.stringify(saved));
-await page.reload({ waitUntil: "networkidle2" }); await sleep(500); await click('[data-a="tab"][data-k="more"]');
-check((await ev(() => (document.querySelector('main > .subnav .chip[aria-pressed="true"]') || {}).innerText)) === "Owner", "after a reload Office opens on Owner");
+// A reload stays on the page (its address says which); opened afresh, with no address, Office opens on Owner again.
+await page.reload({ waitUntil: "networkidle2" }); await sleep(500);
+const reloaded = await ev(() => (document.querySelector('main > .subnav .chip[aria-pressed="true"]') || {}).innerText + " " + location.hash);
+check(reloaded === "Career #/office/career", "a reload stays on Office › Career (the address, not the save, remembers it)", reloaded);
+await page.goto(GAME.replace("/index.html", "/"), { waitUntil: "networkidle2" }); await sleep(500); await click('[data-a="tab"][data-k="more"]');
+check((await ev(() => (document.querySelector('main > .subnav .chip[aria-pressed="true"]') || {}).innerText)) === "Owner", "opened afresh, Office opens on Owner");
 // An unknown page name (a stale one) falls back to Owner.
 check((await ev(() => { const H = window.HG; H.UI.more = "nonsense"; H.render(); return H.UI.more + ":" + document.querySelectorAll("main > section").length; })).startsWith("owner:"), "an unknown page name falls back to Owner");
 
@@ -69,10 +75,10 @@ check((await ev(() => { const H = window.HG; H.UI.more = "nonsense"; H.render();
 const rowInfo = () => ev(() => { const s = document.querySelector("main > .subnav .subnav-s"), sub = s.parentElement, cs = [...s.querySelectorAll(".chip")], r = (e) => e.getBoundingClientRect(), on = s.querySelector('[aria-pressed="true"]'), top = document.querySelector(".top");
 	return { n: cs.length, tops: [...new Set(cs.map((c) => Math.round(r(c).top)))].length, minH: Math.min(...cs.map((c) => Math.round(r(c).height))), rowH: Math.round(r(sub).height), sw: s.scrollWidth, cw: s.clientWidth, x: Math.round(s.scrollLeft), l: s.classList.contains("more-l"), r: s.classList.contains("more-r"), mask: getComputedStyle(s).maskImage || getComputedStyle(s).webkitMaskImage,
 		on: on ? on.dataset.k : null, onIn: on ? r(on).left >= 0 && r(on).right <= 390 : null, stuck: Math.round(r(sub).top - r(top).bottom), pos: getComputedStyle(sub).position, y: Math.round(window.scrollY), wide: document.documentElement.scrollWidth }; });
-for (const [tab, a, lastK] of [["league", "league", "history"], ["more", "more", "about"]]) {
+for (const [tab, a, lastK, nChips] of [["league", "league", "history", 6], ["more", "more", "about", 7]]) {
 	await click(`[data-a="tab"][data-k="${tab}"]`); await ev((a) => { const c = document.querySelector(`main > .subnav .chip`); c.click(); }, a); await settle(page);
 	const r0 = await rowInfo();
-	check(r0.n === 7 && r0.tops === 1 && r0.minH >= 44 && r0.rowH <= 62 && r0.wide <= 390, `${tab}: seven page chips in ONE row (no wrap), each at least 44 px tall`, JSON.stringify({ n: r0.n, rows: r0.tops, minH: r0.minH, rowH: r0.rowH }));
+	check(r0.n === nChips && r0.tops === 1 && r0.minH >= 44 && r0.rowH <= 62 && r0.wide <= 390, `${tab}: its ${nChips} page chips in ONE row (no wrap), each at least 44 px tall`, JSON.stringify({ n: r0.n, rows: r0.tops, minH: r0.minH, rowH: r0.rowH }));
 	check(r0.sw > r0.cw + 40 && r0.x === 0 && r0.r && !r0.l && /gradient/.test(r0.mask), `${tab}: the row swipes sideways, and its right edge fades while more chips are off-screen`, JSON.stringify({ sw: r0.sw, cw: r0.cw, l: r0.l, r: r0.r, mask: r0.mask.slice(0, 40) }));
 	await click(`main > .subnav .chip[data-k="${lastK}"]`);
 	const r1 = await rowInfo();
@@ -100,12 +106,15 @@ await ev(() => { window.HG.addSlot("top-bar", () => (window.__tall ? '<div class
 const st1 = await rowInfo(), topH = await ev(() => Math.round(document.querySelector(".top").getBoundingClientRect().height));
 check(topH > 120 && Math.abs(st1.stuck) <= 1.5 && st1.y === 700, "when the top bar grows (a line under the record), the chip row sticks under the taller bar", JSON.stringify({ topH, gap: st1.stuck }));
 await ev(() => { window.__tall = false; window.HG.UI.keepScroll = false; window.HG.render(); });
-// Moves: three chips; four while re-signing (checked on an old save below). Stats: its modes and filters, one row each.
+// Players (the old Moves): three chips; four while re-signing (checked on an old save below). Stats: its own group
+// now, with a chip row of its pages; the modes and filters that were two rows of chips are the page's pickers.
 await click('[data-a="tab"][data-k="moves"]'); const mv = await rowInfo();
-check(mv.n === 3 && mv.tops === 1 && mv.minH >= 44 && !mv.l && !mv.r && mv.pos === "sticky", "Moves: its three page chips are one row; nothing fades when everything fits", JSON.stringify({ n: mv.n, rows: mv.tops, l: mv.l, r: mv.r }));
-await click('[data-a="tab"][data-k="league"]'); await click('main > .subnav .chip[data-k="leaders"]');
-const stats = await ev(() => [...document.querySelectorAll("main .chips.sw")].map((row) => { const cs = [...row.querySelectorAll(".chip")]; return { n: cs.length, rows: new Set(cs.map((c) => Math.round(c.getBoundingClientRect().top))).size, minH: Math.min(...cs.map((c) => Math.round(c.getBoundingClientRect().height))), nowrap: getComputedStyle(row).flexWrap, ox: getComputedStyle(row).overflowX }; }));
-check(stats.length === 2 && stats.every((r) => r.rows === 1 && r.minH >= 44 && r.nowrap === "nowrap" && r.ox === "auto") && stats[0].n === 4, "Stats: the mode chips and the filter chips are one swipe row each", JSON.stringify(stats));
+check(mv.n === 3 && mv.tops === 1 && mv.minH >= 44 && !mv.l && !mv.r && mv.pos === "sticky", "Players: its three page chips are one row; nothing fades when everything fits", JSON.stringify({ n: mv.n, rows: mv.tops, l: mv.l, r: mv.r }));
+await click('[data-a="tab"][data-k="stats"]'); const sv = await rowInfo();
+check(sv.n >= 2 && sv.tops === 1 && sv.minH >= 44 && sv.pos === "sticky" && sv.on === "players", "Stats: its page chips are one row under the top bar, Player stats chosen", JSON.stringify({ n: sv.n, rows: sv.tops, on: sv.on }));
+const stats = await ev(() => { const row = document.querySelector("main .pg-row").getBoundingClientRect(), pk = [...document.querySelectorAll("main .pg-row .pk")].map((p) => p.getBoundingClientRect()), sel = [...document.querySelectorAll("main .pg-row select")].map((x) => x.getBoundingClientRect());
+	return { n: pk.length, minH: Math.min(...pk.map((b) => Math.round(b.height))), tapH: Math.min(...sel.map((b) => Math.round(b.height))), right: Math.max(...pk.map((b) => Math.round(b.right))), rowH: Math.round(row.height), views: [...document.querySelectorAll('main select[data-k="v"] option')].map((o) => o.value).join(","), who: [...document.querySelectorAll('main select[data-k="w"] option')].map((o) => o.value).join(","), wide: document.documentElement.scrollWidth }; });
+check(stats.n >= 4 && stats.minH >= 44 && stats.tapH >= 44 && stats.right <= 374 && stats.rowH <= 100 && stats.views === "pg,tot,p36,adv" && /q,all,rook,watch/.test(stats.who) && stats.wide <= 390, "Stats: the views and the filters are pickers at the top of the page, 44 px tall, on two lines at most", JSON.stringify(stats));
 await click('[data-a="tab"][data-k="roster"]');
 const sortbar = await ev(() => [...document.querySelectorAll("main .sortbar")].map((s) => ({ over: s.scrollWidth > s.clientWidth + 4, r: s.classList.contains("more-r"), l: s.classList.contains("more-l") })));
 check(sortbar.length === 2 && sortbar.every((s) => s.over === s.r && !s.l) && sortbar.some((s) => s.r), "the Show and Sort rows keep swiping as before and get the same edge fade", JSON.stringify(sortbar));
@@ -113,9 +122,12 @@ check(sortbar.length === 2 && sortbar.every((s) => s.over === s.r && !s.l) && so
 const widths = await ev(() => { const H = window.HG, U = H.UI, out = []; const w = (n) => { U.sheet = null; H.render(); if (document.documentElement.scrollWidth > 390) out.push(n + " " + document.documentElement.scrollWidth); };
 	for (const t of ["home", "roster"]) { U.tab = t; w(t); }
 	for (const l of ["standings", "scores", "teams", "leaders", "awards", "playoffs", "history"]) { U.tab = "league"; U.league = l; w("league/" + l); }
+	for (const k of ["players", "ratings"]) { U.tab = "stats"; U.stats = k; w("stats/" + k); }
+	for (const g of ["div", "all"]) { H.go("league/standings", { g }); w("standings by " + g); } H.go("league/standings", { g: "conf" });
+	for (const v of ["tot", "p36", "adv"]) { H.go("stats/players", { v }); w("player stats " + v); } H.go("stats/players", { v: "pg" });
 	for (const m of ["fa", "trade", "draft"]) { U.tab = "moves"; U.moves = m; w("moves/" + m); }
 	for (const [k] of H.MORE) { U.tab = "more"; U.more = k; w("office/" + k); }
-	U.tab = "home"; U.sheet = { k: "menu" }; H.render(); const sh = document.querySelector(".sheet"); if (sh.scrollWidth > sh.clientWidth + 1) out.push("menu " + sh.scrollWidth); U.sheet = null; H.render(); return out; });
+	U.tab = "home"; H.render(); H.act("menu", {}); const sh = document.querySelector(".dw-p"); if (sh.scrollWidth > sh.clientWidth + 1 || document.documentElement.scrollWidth > 390) out.push("menu " + sh.scrollWidth); U.dw = null; H.render(); return out; });
 check(!widths.length, "no page (nor the menu) scrolls sideways at 390 px", widths.join(", "));
 
 // ---------- the trade screen starts higher ----------
@@ -162,14 +174,14 @@ async function oldSave(url, name) {
 			for (const [k] of H.MORE) { U.more = k; H.render(); out.office[k] = document.querySelectorAll("main > section").length; }
 			U.tab = "moves"; H.render(); out.moves = [...document.querySelectorAll("main > .subnav .chip")].map((c) => c.innerText.trim()); out.movesRows = new Set([...document.querySelectorAll("main > .subnav .chip")].map((c) => Math.round(c.getBoundingClientRect().top))).size;
 			const before = JSON.stringify(G);
-			H.act("menu", {}); out.rows = document.querySelectorAll(".sheet .nav-r").length; out.heads = document.querySelectorAll(".sheet .nav-h").length;
-			for (const r of H.NAV) { if (H.navWhen(r) !== true) continue; U.sheet = { k: "menu" }; H.act("nav", { k: r.id }); out.landed++; const t = r.to || {}; if (t.sec && !t.sheet && !H.navFind(t.sec)) out.bad.push(r.id); if (!document.querySelector("main")) out.bad.push(r.id + " no page"); }
-			U.sheet = null; U.tab = "home"; H.render(); out.same = JSON.stringify(G) === before;
+			H.act("menu", {}); out.pages = document.querySelectorAll(".dw .nav-r").length; out.rows = H.navRows().length; out.heads = document.querySelectorAll(".dw button.nav-h").length;
+			for (const r of H.NAV) { if (H.navWhen(r) !== true) continue; U.sheet = null; U.dw = {}; H.act("nav", { k: r.id }); out.landed++; const t = r.to || {}; if (t.sec && !t.sheet && !H.navFind(t.sec)) out.bad.push(r.id); if (!document.querySelector("main")) out.bad.push(r.id + " no page"); }
+			U.sheet = null; U.dw = null; U.tab = "home"; H.render(); out.same = JSON.stringify(G) === before;
 			return out;
 		});
 		check(r.menuBtn && r.more === undefined && r.first === "Owner" && Object.values(r.office).every((n) => n >= 1), `${name}, save ${i} (${r.phase}): opens with the Menu button, and Office on Owner with every page drawn`, JSON.stringify(r.office));
-		check(r.heads === 5 && r.rows >= 30 && r.landed >= 30 && !r.bad.length && r.same, `${name}, save ${i}: the menu lists its rows, every row that applies lands, and the save is untouched`, JSON.stringify({ rows: r.rows, landed: r.landed, bad: r.bad, same: r.same }));
-		if (r.phase === "resign") check(r.moves.length === 4 && r.moves[0] === "Re-sign" && r.movesRows === 1, `${name}, save ${i}: while re-signing, Moves has four chips in one row`, r.moves.join(" | "));
+		check(r.heads === 5 && r.pages >= 18 && r.rows >= 30 && r.landed >= 30 && !r.bad.length && r.same, `${name}, save ${i}: the menu lists its pages, every row that applies lands, and the save is untouched`, JSON.stringify({ pages: r.pages, rows: r.rows, landed: r.landed, bad: r.bad, same: r.same }));
+		if (r.phase === "resign") check(r.moves.length === 4 && r.moves[0] === "Re-sign" && r.movesRows === 1, `${name}, save ${i}: while re-signing, Players has four chips in one row`, r.moves.join(" | "));
 		await pg.close();
 	}
 	if (oerr.length) console.log("     (old version's own console: " + oerr.slice(0, 2).join(" | ") + ")");
@@ -181,14 +193,16 @@ const fz = await phonePage(browser); watchErrors(fz, errors, { prefix: "fantasy 
 await fz.goto(GAME, { waitUntil: "networkidle2" }); await fz.evaluate(() => localStorage.clear()); await fz.reload({ waitUntil: "networkidle2" }); await sleep(500);
 const fan = await fz.evaluate(() => {
 	const H = window.HG, U = H.UI; H.newGame(2026, 3, { fake: true, diff: 1, fantasy: true }); const G = H.G, out = { phase: G.phase, fantasy: !!(G.draft && G.draft.fantasy), landed: 0, bad: [] };
-	H.act("menu", {}); out.rows = document.querySelectorAll(".sheet .nav-r").length;
-	for (const r of H.NAV) { if (H.navWhen(r) !== true) continue; U.sheet = { k: "menu" }; H.act("nav", { k: r.id }); out.landed++; const t = r.to || {}; if (t.sec && !t.sheet && !H.navFind(t.sec)) out.bad.push(r.id); }
-	U.sheet = null; U.tab = "home"; H.render();
-	const room = H.NAV.find((r) => r.id === "room"); out.roomOff = H.navWhen(room); SAVE.fail = 1; out.roomOn = H.navWhen(room); H.act("menu", {}); out.roomBtn = !!document.querySelector('.sheet button.nav-r[data-k="room"]'); H.act("nav", { k: "room" }); out.roomSheet = U.sheet && U.sheet.k; out.roomText = (document.querySelector(".sheet h2") || {}).innerText; SAVE.fail = 0; U.sheet = null; H.render();
+	H.act("menu", {}); out.rows = H.navRows().length; out.pages = document.querySelectorAll(".dw .nav-r").length;
+	for (const r of H.NAV) { if (H.navWhen(r) !== true) continue; U.sheet = null; U.dw = {}; H.act("nav", { k: r.id }); out.landed++; const t = r.to || {}; if (t.sec && !t.sheet && !H.navFind(t.sec)) out.bad.push(r.id); }
+	U.sheet = null; U.dw = null; U.tab = "home"; H.render();
+	// A feature's row: found in the menu by typing its name.
+	const room = H.NAV.find((r) => r.id === "room"), typed = () => { H.act("menu", {}); const i = document.querySelector("#navq"); i.value = "make room"; i.dispatchEvent(new Event("input", { bubbles: true })); return !!document.querySelector('.dw button.nav-r[data-k="room"]'); };
+	out.roomOff = H.navWhen(room); out.roomOffBtn = typed(); U.dw = null; H.render(); SAVE.fail = 1; out.roomOn = H.navWhen(room); out.roomBtn = typed(); document.querySelector('.dw button.nav-r[data-k="room"]').click(); out.roomSheet = U.sheet && U.sheet.k; out.roomText = (document.querySelector(".sheet h2") || {}).innerText; SAVE.fail = 0; U.sheet = null; H.render();
 	return out;
 });
-check(fan.phase === "draft" && fan.fantasy && fan.rows >= 25 && fan.landed >= 25 && !fan.bad.length, "an invented league in its fantasy draft: the menu opens and every row that applies lands", JSON.stringify({ rows: fan.rows, landed: fan.landed, bad: fan.bad }));
-check(fan.roomOff === false && fan.roomOn === true && fan.roomBtn && fan.roomSheet === "room" && /Not saved/i.test(fan.roomText), "Make room so the game can save is in the menu only while saving fails, and opens that pop-up", JSON.stringify({ off: fan.roomOff, on: fan.roomOn, sheet: fan.roomSheet }));
+check(fan.phase === "draft" && fan.fantasy && fan.rows >= 25 && fan.pages >= 15 && fan.landed >= 25 && !fan.bad.length, "an invented league in its fantasy draft: the menu opens and every row that applies lands", JSON.stringify({ rows: fan.rows, landed: fan.landed, bad: fan.bad }));
+check(fan.roomOff === false && !fan.roomOffBtn && fan.roomOn === true && fan.roomBtn && fan.roomSheet === "room" && /Not saved/i.test(fan.roomText), "Make room so the game can save is found in the menu only while saving fails, and opens that pop-up", JSON.stringify({ off: fan.roomOff, on: fan.roomOn, sheet: fan.roomSheet }));
 await fz.close();
 
 console.log("     Office pages, in screens: " + tall.join(", "));

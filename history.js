@@ -273,7 +273,7 @@ function HI_legendsHtml(tid) {
 	const status = (r) => (!r.p ? "retired" : r.p.tid === tid ? "with the team now" : r.p.tid >= 0 ? "now with " + esc(team(r.p.tid).ab) : r.p.tid === -1 ? "free agent" : "");
 	const can = tid === G.userTid ? (L.ret[String(tid)] || []).filter((r) => HI_canHonor(r[0], all)) : [];
 	return `<section class="hi-leg"><h2 class="d">Franchise legends <small>since ${seasonName(G.start)}</small></h2><div class="chips">${HI_STATS.map(([l], j) => `<button class="chip" aria-pressed="${j === k}" data-a="hileg" data-k="${j}">${l}</button>`).join("")}</div>
-	<div class="list">${top.map((r, j) => `<div ${r.p ? `data-a="player" data-id="${r.id}" style="cursor:pointer"` : ""}><span>${j + 1}. <b>${esc(r.n)}</b>${hon.some((h) => h[0] === r.id) ? ' <span class="tag ok">honored</span>' : ""}<span class="sub">${yrs(r)}${status(r) ? " · " + status(r) : ""}</span></span><b class="hi-r">${r.v[i].toLocaleString()}</b></div>`).join("")}</div>
+	<div class="list">${top.map((r, j) => `<div ${PG_can(r.id) ? `data-a="player" data-id="${r.id}" style="cursor:pointer"` : ""}><span>${j + 1}. <b>${plink(r.id, r.n)}</b>${hon.some((h) => h[0] === r.id) ? ' <span class="tag ok">honored</span>' : ""}<span class="sub">${yrs(r)}${status(r) ? " · " + status(r) : ""}</span></span><b class="hi-r">${r.v[i].toLocaleString()}</b></div>`).join("")}</div>
 	<p class="note">${HI_STATS[k][0]} for this franchise, counting only seasons played in this league (this season included).${L.since ? ` Players who left before ${seasonName(L.since)} are not counted.` : ""}</p>
 	${hon.length ? `<p class="note"><b>Honored:</b> ${hon.map((h) => `${esc(h[1])} (${seasonName(h[2])})`).join(", ")}.</p>` : ""}
 	${can.length ? `<p class="note"><b>Retired greats.</b> Honor one and he is marked on this page for good.</p><div class="list">${can.map((r) => `<div><span><b>${esc(r[1])}</b><span class="sub">${yrs({ from: r[6], to: r[7] })} · ${r[3].toLocaleString()} points for the team</span></span>${HI_honorBtn(r[0], all)}</div>`).join("")}</div>` : ""}</section>`;
@@ -335,7 +335,7 @@ function HI_review(S) {
 	const d = HI_revData(S); if (!d) return `<h2 class="d">Season in review <small>${seasonName(S)}</small></h2><p class="mute">Loading…</p>`;
 	const x = d.x, cur = S === G.season && HI_off(G.phase), utid = x ? x.user.tid : G.userTid, tm = (tid) => (x && x.teams[tid]) || team(tid);
 	const mineByName = cur ? new Set(roster(G.userTid).map((p) => p.n)) : new Set(), isMine = (w) => (w.tid != null ? w.tid === utid : mineByName.has(w.n));
-	const who = (w) => `${esc(w.n)}${w.ab ? ` <span class="mute">${esc(w.ab)}</span>` : ""}${isMine(w) ? " " + HI_yours : ""}`;
+	const who = (w) => `${w.id != null ? plink(w.id, w.n) : pname(w.n)}${w.ab ? ` <span class="mute">${esc(w.ab)}</span>` : ""}${isMine(w) ? " " + HI_yours : ""}`;
 	const aw = (label, f) => (x && x.awards && x.awards[label] ? x.awards[label] : (Array.isArray(H[f]) ? H[f] : H[f] ? [H[f]] : []).map((n) => ({ n })));
 	const out = [];
 	// The champion
@@ -351,12 +351,12 @@ function HI_review(S) {
 	// Retirements: yours first
 	if (x && x.retired && x.retired.length) {
 		const rk = (r) => (r.tid === utid ? 0 : r.mine ? 1 : 2), shown = x.retired.filter((r) => r.tid === utid || r.mine || r.pts >= 10000 || r.mvp || r.hof).sort((a, b) => rk(a) - rk(b) || b.pts - a.pts).slice(0, 10), more = x.retired.length - shown.length;
-		out.push(`<section><h2 class="d hi-h3">Retiring</h2>${shown.length ? `<div class="list">${shown.map((r) => `<div><span><b>${esc(r.n)}</b>${r.tid === utid ? " " + HI_yours : r.mine ? ' <span class="tag q">you drafted him</span>' : ""}<span class="sub">age ${r.age}${r.ab ? " · " + esc(r.ab) : " · free agent"} · ${(r.pts || 0).toLocaleString()} career points${r.mvp ? ` · ${r.mvp}× MVP` : ""}${r.hof ? " · Hall of Fame" : ""}</span></span>${HI_honorBtn(r.id)}</div>`).join("")}</div>` : ""}${more > 0 ? `<p class="note">${shown.length ? `And ${more} other` : more} player${more === 1 ? "" : "s"} retired.</p>` : ""}</section>`);
+		out.push(`<section><h2 class="d hi-h3">Retiring</h2>${shown.length ? `<div class="list">${shown.map((r) => `<div><span><b>${plink(r.id, r.n)}</b>${r.tid === utid ? " " + HI_yours : r.mine ? ' <span class="tag q">you drafted him</span>' : ""}<span class="sub">age ${r.age}${r.ab ? " · " + esc(r.ab) : " · free agent"} · ${(r.pts || 0).toLocaleString()} career points${r.mvp ? ` · ${r.mvp}× MVP` : ""}${r.hof ? " · Hall of Fame" : ""}</span></span>${HI_honorBtn(r.id)}</div>`).join("")}</div>` : ""}${more > 0 ? `<p class="note">${shown.length ? `And ${more} other` : more} player${more === 1 ? "" : "s"} retired.</p>` : ""}</section>`);
 	}
 	// Contracts ending and the draft: only for the season that just ended
 	if (cur && (G.phase === "draft" || G.phase === "resign")) {
 		const ex = roster(G.userTid).filter((p) => p.exp <= S).sort((a, b) => b.ovr - a.ovr);
-		out.push(`<section><h2 class="d hi-h3">Contracts ending</h2>${ex.length ? `<div class="list">${ex.map((p) => `<div><span><b>${esc(p.n)}</b><span class="sub">${esc(p.pos)} · age ${age(p) + 1} next season · ${money(p.sal)} a year</span></span><span class="ovr">${p.ovr}</span></div>`).join("")}</div><p class="note">${G.phase === "resign" ? "Re-sign them now in Moves &gt; Re-sign." : "You can re-sign them after the draft."} Anyone you don't keep becomes a free agent.</p>` : '<p class="note">None of your contracts end this summer.</p>'}</section>`);
+		out.push(`<section><h2 class="d hi-h3">Contracts ending</h2>${ex.length ? `<div class="list">${ex.map((p) => `<div><span><b>${plink(p.id, p.n)}</b><span class="sub">${esc(p.pos)} · age ${age(p) + 1} next season · ${money(p.sal)} a year</span></span><span class="ovr">${p.ovr}</span></div>`).join("")}</div><p class="note">${G.phase === "resign" ? "Re-sign them now in Players &gt; Re-sign." : "You can re-sign them after the draft."} Anyone you don't keep becomes a free agent.</p>` : '<p class="note">None of your contracts end this summer.</p>'}</section>`);
 	}
 	if (cur) { const dl = HI_draftLine(S, x); if (dl) out.push(`<section><h2 class="d hi-h3">The draft</h2><p>${dl}</p></section>`); }
 	out.push(HI_realHtml(S));

@@ -330,7 +330,7 @@ AIF.tradefind = (key) => {
 		deals: c.deals.map((d, i) => ({ deal: i + 1, team: tFull(team(d.tid)), w: team(d.tid).w, l: team(d.tid).l, send: d.A.map(AD_pp).filter(Boolean), sendPicks: d.PA.map(AD_pkL).filter(Boolean), get: d.B.map(AD_pp).filter(Boolean), getPicks: d.PB.map(AD_pkL).filter(Boolean), pay: d.after.pay, next: d.after.next, rating: d.after.rating })),
 		earlier: AD_TF.earlier.slice(-6) };
 };
-const AD_side = (ids, ks) => [...ids.map((id) => { const p = byId(id); return p ? `${esc(p.n)} <span class="sub" style="display:inline">${esc(p.pos)} · ${p.ovr} · ${money(p.sal)} to ${p.exp}</span>` : ""; }), ...ks.map((k) => esc(AD_pkL(k)))].filter(Boolean).join(", ") || "nothing";
+const AD_side = (ids, ks) => [...ids.map((id) => { const p = byId(id); return p ? `${plink(p.id, p.n)} <span class="sub" style="display:inline">${esc(p.pos)} · ${p.ovr} · ${money(p.sal)} to ${p.exp}</span>` : ""; }), ...ks.map((k) => esc(AD_pkL(k)))].filter(Boolean).join(", ") || "nothing";
 // Claude's picks, checked: only deal numbers from the game's own list, each once, three at most.
 function AD_tfPicks(key, r) {
 	const c = AD_TFC[key], d = (r && r.data) || {}, raw = Array.isArray(d.picks) ? d.picks : [], seen = new Set(), out = [];
@@ -556,7 +556,7 @@ ACTS.adpgcoach = (d) => {
 ACTS.adpgkeep = (d) => {
 	const S = AD_PG[d.k]; if (!S || !S.st) return;
 	if (S.st.off === "star") { const why = AD_starBad(S.st.star); if (why) { toast(why + "."); return false; } }
-	team(AD_me()).st = Object.assign({}, S.st); save(); toast("Saved as your team strategy. Change it any time in Roster > Team strategy."); return false;
+	team(AD_me()).st = Object.assign({}, S.st); save(); toast("Saved as your team strategy. Change it any time in Team > Team strategy."); return false;
 };
 function AD_pgBox(n) {
 	const key = AD_pgKey(n), S = AD_PG[key], o = team(n.opp);
@@ -1111,11 +1111,11 @@ function AD_dlShow(key, r) {
 	const facts = `${AD_raceText(race)} · team rating ${ORD(rest.rank)} of ${G.teams.length} · ${days} day${days === 1 ? "" : "s"} to the ${opt("deadline") ? "deadline" : "last trading days"}${rest.avg != null ? ` · ${rest.n} games left against teams rated ${rest.avg} on average (the league average is 50)` : ""}`;
 	const moves = out.map((m, i) => {
 		const n = m.note ? `<p>${esc(m.note)}</p>` : "";
-		if (m.kind === "shop") return `<div class="adcard"><p class="adhead"><strong>Shop ${esc(m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr} · ${money(m.p.sal)} to ${m.p.exp}</span></p>${n}<button class="btn alt" data-a="addlshop" data-id="${m.p.id}">See what every team would give</button></div>`;
-		if (m.kind === "keep") return `<div class="adcard"><p class="adhead"><strong>Keep ${esc(m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr}</span></p>${n}${AD_TF.keep.has(m.p.id) ? AD_note("Marked as not for trade in Find me a trade.") : `<button class="btn alt" data-a="addlkeep" data-id="${m.p.id}">Mark him as not for trade</button>`}</div>`;
+		if (m.kind === "shop") return `<div class="adcard"><p class="adhead"><strong>Shop ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr} · ${money(m.p.sal)} to ${m.p.exp}</span></p>${n}<button class="btn alt" data-a="addlshop" data-id="${m.p.id}">See what every team would give</button></div>`;
+		if (m.kind === "keep") return `<div class="adcard"><p class="adhead"><strong>Keep ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr}</span></p>${n}${AD_TF.keep.has(m.p.id) ? AD_note("Marked as not for trade in Find me a trade.") : `<button class="btn alt" data-a="addlkeep" data-id="${m.p.id}">Mark him as not for trade</button>`}</div>`;
 		if (m.pos) return `<div class="adcard"><p class="adhead"><strong>Look for ${esc(AD_POSL.find((x) => x[0] === m.pos)[1].toLowerCase())}</strong></p>${n}<button class="btn alt" data-a="addlfind" data-k="${m.pos}" data-g="${d.stance === "sell" ? "young" : "now"}">Find me a trade for one</button></div>`;
 		const deal = AD_dlPrice(m.p), j = deal ? AD_judge(deal) : null, t = team(m.p.tid);
-		return `<div class="adcard"><p class="adhead"><strong>Get ${esc(m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr} · ${money(m.p.sal)} to ${m.p.exp} · ${esc(t.ab)} ${t.w}–${t.l}</span></p>${n}
+		return `<div class="adcard"><p class="adhead"><strong>Get ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr} · ${money(m.p.sal)} to ${m.p.exp} · ${esc(t.ab)} ${t.w}–${t.l}</span></p>${n}
 		${deal && j && j.ok ? `<p><span class="adl">The game's price</span>${AD_side(deal.A, deal.PA)}</p><p class="good"><strong>The game says: ${esc(j.msg)}</strong></p><button class="btn go" data-a="addlload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>` : `${AD_note("Nothing you have gets this done right now, by the game's numbers.")}<button class="btn alt" data-a="addltick" data-id="${m.p.id}">Open the trade screen with him picked</button>`}</div>`;
 	}).join("");
 	return `<p class="adstance"><strong>${st[0]}: ${esc(st[1])}</strong></p>${d.headline ? `<p><strong>${esc(AD_cut(d.headline, 160))}</strong></p>` : ""}${d.why ? `<p>${esc(AD_cut(d.why, 900))}</p>` : ""}
@@ -1845,8 +1845,8 @@ function AD_gmShow(key) {
 		if (!d) return aiText(r && r.text, false);
 		const cs = AD_GM.checks[key] || AD_gmChecks(key, r), look = AD_GM.look[key] || [];
 		const cards = cs.map((c, i) => {
-			if (c.kind === "player") return `<div class="adcard"><p><strong>${esc(c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${c.p.ovr}/${c.p.pot} · ${esc(c.t)}</span></p><button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button></div>`;
-			if (c.kind === "sign") return `<div class="adcard"><p><strong>Sign ${esc(c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${c.p.ovr}</span></p><p class="${c.ok ? "good" : "bad"}"><strong>The game says: ${esc(c.t)}</strong></p>${c.ok ? `<button class="btn go" data-a="sign" data-id="${c.p.id}" data-y="${c.y}">Sign him: ${c.y} yr${c.y > 1 ? "s" : ""} · ${money(c.a)}</button>` : `<button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button>`}</div>`;
+			if (c.kind === "player") return `<div class="adcard"><p><strong>${plink(c.p.id, c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${c.p.ovr}/${c.p.pot} · ${esc(c.t)}</span></p><button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button></div>`;
+			if (c.kind === "sign") return `<div class="adcard"><p><strong>Sign ${plink(c.p.id, c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${c.p.ovr}</span></p><p class="${c.ok ? "good" : "bad"}"><strong>The game says: ${esc(c.t)}</strong></p>${c.ok ? `<button class="btn go" data-a="sign" data-id="${c.p.id}" data-y="${c.y}">Sign him: ${c.y} yr${c.y > 1 ? "s" : ""} · ${money(c.a)}</button>` : `<button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button>`}</div>`;
 			if (c.bad) return `<div class="adcard">${AD_note(esc(c.t))}</div>`;
 			const t = team(c.d.tid);
 			return `<div class="adcard"><p class="adhead"><strong>Trade with the ${esc(t.region)} ${esc(t.name)}</strong></p><p><span class="adl">You send</span>${AD_side(c.d.A, c.d.PA)}</p><p><span class="adl">You get</span>${AD_side(c.d.B, c.d.PB)}</p>

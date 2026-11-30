@@ -1502,7 +1502,7 @@ function stFilmHtml(r, i) {
 ACTS.stfilmuse = (d) => {
 	const r = AI[stFilmKey(+d.i)], C = r && r.st === "done" ? stFilmCheck(r.data, +d.i) : null; if (!C || !C.plan) return;
 	const t = team(G.userTid); t.st = Object.assign({}, STRAT0, t.st || {}, C.plan); save();
-	toast("Team strategy: " + stratSummary() + ". Change it any time under Roster › Team strategy.");
+	toast("Team strategy: " + stratSummary() + ". Change it any time under Team › Team strategy.");
 };
 addSlot("box-bottom", (i, g) => {
 	if (!g || !g.b) return "";
@@ -1691,7 +1691,7 @@ addNav({ id: "hc-preview", area: "home", ord: 66, label: "Season preview", hint:
 addNav({ id: "hc-yearbook", area: "home", ord: 67, label: "This season's yearbook", hint: "The champions, the awards, the draft and your season, written up", words: "yearbook annual season story", when: () => navCard("yearbook") || "Offered when a season has ended.", to: { hc: "yearbook" } });
 addNav({ id: "hc-retiring", area: "home", ord: 68, label: "Retiring this year", hint: "The notable players leaving the game, with their career stories", words: "retire retirement career story farewell", when: () => navCard("retiring") || "Shows after a season, when a notable player retires.", to: { hc: "retiring" } });
 addNav({ id: "frstory", area: "roster", ord: 70, label: "Franchise story", hint: "Your team's history, era by era, written by Claude", words: "franchise story history eras chapters", when: () => !!stFrSection(G.userTid) || "Offered once your team has three seasons behind it.", to: { sec: ".st-fr" } });
-addNav({ id: "racecol", area: "league", ord: 44, label: "The race column", hint: "A column on the award races, every two weeks", words: "award race column mvp ladder sixth man most improved", when: () => (!off() && G.phase === "regular") || "Written during the regular season.", to: { league: "awards", sec: "h:The race column" } });
+addNav({ id: "racecol", area: "league", ord: 44, label: "The race column", hint: "A column on who leads for each award, every two weeks", words: "award race column mvp ladder sixth man most improved", when: () => (!off() && G.phase === "regular") || "Written during the regular season.", to: { league: "awards", sec: "h:The race column" } });
 addNav({ id: "serprev", area: "league", ord: 52, label: "Series previews", hint: "The game's odds for each playoff series, and a preview", words: "series preview odds playoffs", when: () => (G.phase === "playoffs" && !!G.po && G.po.series.some((x) => x.wa < (x.n || 4) && x.wb < (x.n || 4))) || "Shows while a playoff series is being played.", to: { league: "playoffs", sec: "h:Series previews" } });
 addNav({ id: "serstory", area: "league", ord: 54, label: "Your series stories", hint: "The story of each playoff series you have finished", words: "series story playoffs recap", when: () => (!!G.po && stMine().length > 0) || "Shows after you finish a playoff series.", to: { league: "playoffs", sec: "h:Your series stories" } });
 addNav({ id: "yearbooks", area: "league", ord: 66, label: "Yearbooks", hint: "Every season that has a yearbook", words: "yearbook annual past seasons", when: () => !!stYearList() || "None yet. One can be written when a season ends.", to: { league: "history", sec: "h:Yearbooks" } });

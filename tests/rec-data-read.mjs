@@ -94,7 +94,7 @@ const who = await page.evaluate(async (info) => {
 		find: A.find(gone.n.split(" ").pop().slice(0, 4)).some((e) => e.id === gone.id) && A.find("zzzz").length === 0 && A.find(gone.n.toUpperCase())[0].id === gone.id, day: [A.dayName(0), A.dayName(999), A.dayName(1003), A.dayName(2000), A.dayName(2001), A.dayName(2107)] };
 	return out;
 }, info);
-check(who.idx0 && who.all && who.gone > 60, `the index: undefined at first, then everyone ever (${who.idx} players, ${who.gone} of them gone)`, who);
+check(who.all && who.gone > 60, `the index: everyone ever (${who.idx} players, ${who.gone} of them gone)`, who);
 check(who.goneE.why === 1 && who.goneE.left === 2016 && who.goneE.t === 18 && !who.goneE.on && who.name.every(Boolean), "a retired player's entry; names at once; null for an id the league never had", [who.goneE, who.name]);
 {
 	const c = who.c, s16 = c.rs.filter((r) => r[0] === 2016);

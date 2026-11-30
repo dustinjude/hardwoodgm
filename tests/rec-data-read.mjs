@@ -86,6 +86,10 @@ const who = await page.evaluate(async (info) => {
 	// best games and leaders over every season
 	const best = A.bests(1), mine = A.bests(1, { tid: info.me }), po = A.bests(1, { po: true }); out.best = [best.length, best[0].v >= best[1].v, best[0].v >= mine[0].v, mine.every((x) => x.tid === info.me), po.length > 0, A.name(best[0].id) !== ""];
 	const ld = A.leaders(2); out.ld = ld.map((x) => [x.s, x.rows.length]);
+	// the small helpers: results as rows, notable games as objects, a move in words, finding a player who left
+	const gr = await wait(() => A.gameRows(2016)), g16 = A.games(2016), nb = A.notable(2016), tr = (await wait(() => A.moves(2016))).tx.find((x) => x[2] === 5 && x[3] === info.A), dr = A.moves(2016).tx.find((x) => x[2] === 1), sg = A.moves(2016).tx.find((x) => x[2] === 2);
+	out.help = { rows: gr.length === g16.g.length / 6 && gr[0].i === 0 && gr[1].dk === gr[0].dk && gr[1].i === 1 && A.gameRows(2016) === gr, nb: nb.length === g16.nb.length && nb[0].st.length === 15 && A.whyWords(nb[0].why).length >= 1 && A.name(nb[0].id) !== "", words: [A.txWords(tr, 2016), A.txWords(dr, 2016), A.txWords(sg, 2016)],
+		find: A.find(gone.n.split(" ").pop().slice(0, 4)).some((e) => e.id === gone.id) && A.find("zzzz").length === 0 && A.find(gone.n.toUpperCase())[0].id === gone.id, day: [A.dayName(0), A.dayName(999), A.dayName(1003), A.dayName(2000), A.dayName(2001), A.dayName(2107)] };
 	return out;
 }, info);
 check(who.idx0 && who.all && who.gone > 60, `the index: undefined at first, then everyone ever (${who.idx} players, ${who.gone} of them gone)`, who);
@@ -101,6 +105,7 @@ check(who.cg.rs.length === 1 && who.cg.rs[0][0] === 2016 && who.cg.tx.includes("
 check(who.fr.n >= 10 && who.fr.a && who.fr.a[0] === 2016 && who.fr.a[1] === 2016 && who.fr.b && who.fr.b[1] >= 2016 && who.frSum[0] === who.frSum[1], `a franchise's players all-time: ${who.fr.n}, their games add up to the season tables`, [who.fr, who.frSum]);
 check(who.h2h[0].join() === who.h2h[1].join() && who.h2h[2] >= 2 && who.vs === 29 && who.vsSum[0] === who.vsSum[1], "head-to-head equals the league's own count, by season and against every team", [who.h2h, who.vs, who.vsSum]);
 check(who.best.every(Boolean) && who.best[0] === 10 && who.ld.length === 3 && who.ld.every((x) => x[1] === 10), "best single games (league, a team, the playoffs) and each season's ten leaders", [who.best, who.ld]);
+check(who.help.rows && who.help.nb && who.help.find && /^Traded from CHI to [A-Z]{2,3}$/.test(who.help.words[0]) && /^Drafted \d+(st|nd|rd|th) by [A-Z]{2,3}$/.test(who.help.words[1]) && /^Signed with [A-Z]{2,3}: \$[\d.]+M a year for \d years?$/.test(who.help.words[2]) && who.help.day.join("|") === "Day 1|Play-in|Playoffs, day 3|After the season|Draft|Free agency, day 7", "helpers: results as rows, notable games, a move in plain words, the day in words, finding a player who left by name", who.help);
 
 // ---------- box scores of past seasons ----------
 const box = await page.evaluate(async (info) => {

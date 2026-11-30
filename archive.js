@@ -644,7 +644,7 @@ addSlot("office-leagues", () => {
      the players who left: KEEP "career", the snapshots' retirement lists, G.legends.ret, G.hof.
    Every record it writes carries part: 1. It writes fixed keys from what it finds, so it can be interrupted and run
    again; G.ar.back turns 0 only when everything is written. The players who left go into one record, ar-x "old". */
-function AR_backSoon() { const id = G.id; setTimeout(() => { if (G && G.id === id && G.ar && G.ar.back && !AR.backing) { AR.backing = id; AR_backfill().catch((e) => featureFailed("archive backfill", e)).then(() => { AR.backing = null; }); } }, 60); }
+function AR_backSoon() { const id = G.id; setTimeout(() => { if (G && G.id === id && G.ar && G.ar.back && !AR.backing) { AR.backing = id; AR_backfill().catch((e) => featureFailed("archive backfill", e)).then(() => { AR.backing = null; if (G && G.id !== id && G.ar && G.ar.back) AR_backSoon(); }); } }, 60); } // (another league was opened meanwhile: its turn)
 async function AR_backfill() {
 	const id = G.id;
 	const [snaps, tst, careers] = await Promise.all([KEEP.list("season", id), KEEP.list("tstats", id), KEEP.list("career", id)]);
@@ -731,6 +731,43 @@ async function AR_backfill() {
 	return true;
 }
 
+/* ---------- small helpers for pages ---------- */
+// A season's results as rows: [{ dk, i, h, a, hs, as, ot }]; i is the game's place in its day, as box scores count it.
+const AR_grows = new WeakMap();
+function AR_gameRows(S) {
+	const g = ARCH.games(S); if (!g) return g; let rows = AR_grows.get(g); if (rows) return rows;
+	rows = []; let last = null, i = 0; for (let k = 0; k < g.g.length; k += 6) { const dk = g.g[k]; i = dk === last ? i + 1 : 0; last = dk; rows.push({ dk, i, h: g.g[k + 1], a: g.g[k + 2], hs: g.g[k + 3], as: g.g[k + 4], ot: g.g[k + 5] }); }
+	AR_grows.set(g, rows); return rows;
+}
+// A season's notable games: [{ dk, i, id, tid, opp, home, won, us, them, why (bits, ARCH.NBW), min, st: the 15 box columns }].
+function AR_notable(S) { const g = ARCH.games(S); if (!g) return g; return (g.nb || []).map((x) => ({ dk: x[0], i: x[1], id: x[2], tid: x[3], opp: x[4], home: !!x[5], won: !!x[6], us: x[7], them: x[8], why: x[9], min: x[10], st: x.slice(11, 26) })); }
+const AR_whyWords = (f) => AR_NBW.filter(([b]) => f & b).map((x) => x[1]);
+// A move in plain words, without the player's name (S = the season of the list it came from, for team names then).
+function AR_txWords(r, S) {
+	const k = r[2], ab = (tid) => (tid >= 0 ? AR_ab(S, tid) : ""), a = r[6], b = r[7], yrs = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`, pay = () => `${money(a / 10)} a year for ${yrs(b, "year")}`;
+	if (k === 1) return `Drafted ${ORD(a)} by ${ab(r[4])}`;
+	if (k === 2) return `Signed with ${ab(r[4])}: ${pay()}`;
+	if (k === 3) return `Re-signed with ${ab(r[4])}: ${pay()}`;
+	if (k === 4) return `Extended by ${ab(r[4])}: ${money(a / 10)} a year for ${yrs(b, "more season")}`;
+	if (k === 5) return `Traded from ${ab(r[4])} to ${ab(r[5])}`;
+	if (k === 6) return `Released by ${ab(r[4])}`;
+	if (k === 7) return r[4] >= 0 ? `Retired, last with ${ab(r[4])}` : "Retired";
+	if (k === 8) return `Contract with ${ab(r[4])} ran out`;
+	if (k === 9) return "Left the league: nobody signed him";
+	if (k === 10) return `Taken from ${ab(r[4])} by ${ab(r[5])} in the expansion draft`;
+	if (k === 11) return `${ab(b)}'s ${Math.floor(a / 10)} ${a % 10 === 1 ? "first" : "second"}-round pick goes from ${ab(r[4])} to ${ab(r[5])}`;
+	if (k === 12) return `Picked ${ORD(a)} by ${ab(r[4])} in the fantasy draft`;
+	if (k === 13) return `Moved from ${ab(r[4]) || "free agency"} to ${ab(r[5])} by the commissioner`;
+	return AR_TX[k] || "";
+}
+// Players who have left, by name: every word typed must start a word of the name. undefined while the index is read.
+const AR_norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+function AR_find(q, max) {
+	const ws = AR_norm(q).split(/[\s\-.']+/).filter(Boolean); if (!ws.length) return [];
+	const gone = ARCH.gone(); if (!gone) return undefined;
+	return gone.filter((e) => { const parts = AR_norm(e.n).split(/[\s\-.']+/); return ws.every((w) => parts.some((p) => p.startsWith(w))); }).sort((a, b) => (b.c[1] || 0) - (a.c[1] || 0) || b.left - a.left).slice(0, max || 12);
+}
+
 /* ---------- ARCH: what pages call ----------
    Every getter answers at once: the value, undefined while it is being read (the screen is drawn again when it has
    arrived), or null when nothing is stored. Treat what you get as read-only. */
@@ -752,7 +789,7 @@ const ARCH = {
 	who: AR_who, name: AR_name, career: AR_career, franchise: AR_franchise, gameLog: AR_gameLog,
 	// teams and games
 	ab: AR_ab, h2h: AR_h2h, bests: AR_bests, leaders: AR_leaders2, box: AR_box, splits: () => AR_splits().sp,
-	dayName: AR_dayName, awLabel: AR_awLabel, flagsOf: AR_flags,
+	dayName: AR_dayName, awLabel: AR_awLabel, flagsOf: AR_flags, gameRows: AR_gameRows, notable: AR_notable, whyWords: AR_whyWords, txWords: AR_txWords, find: AR_find,
 	// one stat row as an object, for code that prefers names: ARCH.row(r) -> { pid, tid, gs, gp, min, pts, ... }
 	row: (r) => { const o = { pid: r[0], tid: r[1], gs: r[2] }; AR_ST.forEach((k, i) => { o[k] = r[3 + i]; }); return o; },
 	// a player's rows of one season, with the total of a traded season first: [{ tid, gs, st, tot }]

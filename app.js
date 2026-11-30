@@ -2304,7 +2304,8 @@ const KEEP = {
 	note(k) { if (!KEEP.db) KEEP.dirty.add(k); },
 	// Runs fn(store) in a transaction once the database is open; resolves with fn's request result, or fb without IndexedDB.
 	tx(mode, fn, fb) { return KEEP.open().then((ok) => new Promise((res) => { if (!ok || !KEEP.db) return res(fb); try { const t = KEEP.db.transaction("keep", mode), rq = fn(t.objectStore("keep")); t.oncomplete = () => res(rq && "result" in rq ? rq.result : fb); t.onerror = t.onabort = () => res(fb); } catch (e) { res(fb); } })); },
-	put(kind, key, value, id) { const k = KEEP.k(id, kind, key), v = KEEP.copy(value); KEEP.mem.set(k, v); KEEP.gone.delete(k); KEEP.note(k); return KEEP.tx("readwrite", (st) => st.put(v, k), undefined).then((r) => { if (r !== undefined) KEEP.settle(k, v); return true; }); },
+	// (a cold record is handed over, not copied: the archive never changes one after writing it)
+	put(kind, key, value, id) { const k = KEEP.k(id, kind, key), v = KEEP.isCold(k) ? value : KEEP.copy(value); KEEP.mem.set(k, v); KEEP.gone.delete(k); KEEP.note(k); return KEEP.tx("readwrite", (st) => st.put(v, k), undefined).then((r) => { if (r !== undefined) KEEP.settle(k, v); return true; }); },
 	get(kind, key, id) { const k = KEEP.k(id, kind, key); if (KEEP.mem.has(k)) return Promise.resolve(KEEP.copy(KEEP.mem.get(k))); return KEEP.tx("readonly", (st) => st.get(k), undefined).then((v) => { if (v === undefined) return undefined; if (!KEEP.mem.has(k)) { if (KEEP.isCold(k) && !KEEP.hot.has(KEEP.lid(id))) return v; KEEP.mem.set(k, v); } return KEEP.copy(KEEP.mem.get(k)); }); },
 	list(kind, id) {
 		const pre = KEEP.k(id, kind, "");
@@ -2513,13 +2514,21 @@ function leagueFile(all) {
 function warmKeep() {
 	KEEP.seen = Date.now(); const ls = leagues();
 	if (!KEEP.warmed) { KEEP.warmed = true; for (const l of ls) KEEP.all(l.id); }
-	for (const l of ls) { const lid = KEEP.lid(l.id); if (!KEEP.hot.has(lid) && !KEEP.heating.has(lid) && ((G && G.id === l.id) || !(l.ar > 0))) { KEEP.heating.add(lid); KEEP.full(l.id).then(() => KEEP.heating.delete(lid)); } }
+	for (const l of ls) { const lid = KEEP.lid(l.id), mine = !!G && G.id === l.id, big = mine ? (G.ar && G.ar.b) || 0 : l.ar || 0; if (!KEEP.hot.has(lid) && !KEEP.heating.has(lid) && (mine ? big <= WARM_MAX : !(big > 0))) { KEEP.heating.add(lid); KEEP.full(l.id).then(() => KEEP.heating.delete(lid)); } }
 }
+// An archive bigger than this (about 40 seasons) is not read ahead of the tap: in memory it takes several times its size.
+const WARM_MAX = 16e6;
 // True when the league has an archive that is not in memory now (its file cannot be built at once).
 const coldOut = (id) => { const l = G && G.id === id ? { ar: (G.ar && G.ar.b) || 0 } : leagues().find((x) => x.id === id); return !!(l && l.ar > 0) && !KEEP.hot.has(KEEP.lid(id)); };
 // While a Back up button is on screen the league's archive is held ready, so the tap can hand the file over at once; a
 // minute after the last one left the screen it is let go again.
-on("render", () => { setTimeout(() => { if (!G) return; if (document.querySelector('[data-a="export"]')) warmKeep(); else if (KEEP.hot.size && Date.now() - KEEP.seen > 60000 && !UI.file) KEEP.chill(); }, 0); });
+// (The read starts when the button has been there for a moment, so passing through a screen does not start it; Office >
+// Leagues and the leagues list start it at once, backupBox.)
+on("render", () => { setTimeout(() => {
+	if (!G) return; const there = () => !!document.querySelector('[data-a="export"]');
+	if (there()) { KEEP.seen = Date.now(); clearTimeout(KEEP.warmT); KEEP.warmT = setTimeout(() => { if (G && there()) warmKeep(); }, 600); }
+	else if (KEEP.hot.size && Date.now() - KEEP.seen > 60000 && !UI.file) KEEP.chill();
+}, 0); });
 function exportLeague(all, at) {
 	if (G) save();
 	if (!all && !G) return;

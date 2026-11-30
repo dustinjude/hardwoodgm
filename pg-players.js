@@ -69,7 +69,12 @@ ACTS.ppsec = (d) => {
 	const s = UI.sheet; if (!s || s.k !== "player") return false;
 	const k = PP_SECS.some((x) => x[0] === d.k) ? d.k : "ov"; if (PP_secOf(s) === k) return false;
 	const n = Object.assign({}, s); if (k === "ov") delete n.sec; else n.sec = k;
-	UI.sheet = n; render();
+	UI.sheet = n;
+	// Only the page inside the pop-up is drawn again (not the screen behind it, as a full render would): the part
+	// changes in about half the time. The address follows (PG_sync); a full render later finds the same pop-up.
+	const sh0 = $(".sheet"), old = sh0 && sh0.querySelector(":scope > .pp");
+	if (old) { const y = sh0.scrollTop; let h = ""; try { h = PP_page(n); } catch (e) { featureFailed("player page", e); h = ""; } if (h) { old.outerHTML = h; sh0.scrollTop = y; UI.shPrev = n; if (typeof swipeRows === "function") swipeRows(); PG_sync(); } else render(); } // (shPrev: what a full render's sheetNav would note, so Back from a box score opened next still finds this page)
+	else render();
 	const sh = $(".sheet"), m = sh && sh.querySelector(".pp-mark"), bar = sh && sh.querySelector(".shbar");
 	if (m) { const t0 = sh.getBoundingClientRect().top, at = m.getBoundingClientRect().top - t0 + sh.scrollTop, under = bar ? bar.getBoundingClientRect().bottom - t0 : 0; if (sh.scrollTop > at - under) sh.scrollTop = Math.max(0, at - under); }
 	return false;

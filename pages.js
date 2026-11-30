@@ -237,7 +237,17 @@ function PG_back() {
 	if (typeof history.back !== "function") return;
 	PG.wait = 1; clearTimeout(PG.waitT);
 	try { history.back(); } catch (e) { PG.wait = 0; return; }
-	PG.waitT = setTimeout(() => { if (PG.wait) { PG.wait = 0; PG_sync(); } }, 600);
+	// No answer after 0.6 s: if the browser is still on the pop-up's entry the step back has not happened yet (a busy
+	// phone), so keep waiting, up to about 4 s. Writing an entry now would let the late step back land on whatever was
+	// opened in the meantime and close it. Only when the step is done, or never comes, does the address catch up.
+	let n = 0;
+	const late = () => {
+		if (!PG.wait) return;
+		const st = history.state;
+		if (st && st.hg === 1 && st.o && ++n <= 12) { PG.waitT = setTimeout(late, 300); return; }
+		PG.wait = 0; PG_sync();
+	};
+	PG.waitT = setTimeout(late, 600);
 }
 function PG_sync() {
 	if (!PG_histOK() || PG.wait) return;

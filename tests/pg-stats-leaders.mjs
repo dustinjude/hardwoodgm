@@ -89,6 +89,10 @@ check(JSON.stringify(T[0].rows.slice(0, 10).map((r) => +last(r).replace(/,/g, ""
 await go("stats/alltime", { k: "pts-g" }); T = await tables();
 check(T[0].rows.length === 0 && /Nobody has reached the minimum yet/.test(T[0].none) && /Per game lists need 300 games/.test(await ev(() => document.querySelector("main .sp-scope").innerText)), "points a game: nobody has 300 games yet, and the page says so plainly", T[0].none);
 
+// Career percentages count shots tried: 3P% needs 750 threes taken (scaled to the season's length), and says so.
+await go("stats/alltime", { k: "tpp" }); T = await tables();
+const tpp = await ev(() => ({ scope: document.querySelector("main .sp-scope").innerText, tried: [...document.querySelectorAll("main .tb table tr + tr")].map((r) => +(r.children[2].innerText.split("–")[1] || "0").replace(/,/g, "")) }));
+check(/3P% needs 750 threes taken/.test(tpp.scope) && tpp.tried.every((n) => n >= 750), "career 3P%: a minimum of threes taken, stated in words, and every row has it", JSON.stringify(tpp));
 console.log("FAILS", JSON.stringify(fails));
 console.log("ERRORS", JSON.stringify([...errors, ...fails.map((f) => "FAIL " + f)]));
 await browser.close();

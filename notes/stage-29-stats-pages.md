@@ -192,8 +192,9 @@ before the archive.
 4. `stats/alltime` All-time leaders. Pickers: stat (`k`, `SP_AT`: games, the counts as totals, offensive rebounds,
    shots made, free throws made, turnovers, games started, the counts per game (`pts-g` …), FG%, 3P%, FT%, TS%), whose
    (`t`), phase, whole careers (`c`). Rows: every index entry with games (or, for whole careers, real games); a
-   franchise: `ARCH.franchise`. Career minimums (`SP_carGp`, `SP_carNeed`): per game 300 games × NG / 82 (50 in the
-   playoffs); FG% 1,500 made, 3P% 250, FT% 500, TS% 1,500 shots made (× NG / 82; playoffs 150, 35, 75, 150). Players
+   franchise: `ARCH.franchise`. Career minimums (`SP_carGp`, `SP_carNeed`), on what was tried: per game 300 games × NG / 82
+   (50 in the playoffs); FG% 3,000 shots taken, 3P% 750 threes taken, FT% 1,000 free throws taken, TS% 3,000 shots
+   taken (× NG / 82; playoffs 300, 80, 120, 300). A season's lists count what was made, as the archive's do. Players
    still in the league say "Now" and their team; Hall of Fame rows tinted.
 5. `stats/records` Records. Pickers: view (`v`: `game`, `season`, `career`, `team`), phase, team (`t`, "Whole
    league"). Single game: `ARCH.bests(i, { tid, po, n: 1 })` for points, rebounds, assists, steals, blocks, threes,
@@ -222,7 +223,7 @@ before the archive.
    `ARCH.ratings(S).P` (at that season's end; a rebuilt season's rows without the rating list show "–").
 8. `stats/games` Big games. Pickers: season (and `all`), kind (`k`: every big game, 50 points, triple-doubles, 20
    rebounds, 20 assists, 8 steals, 8 blocks, 10 threes: bits of `ARCH.NBW`), team. Columns: player (his team, home or
-   away, the opponent, W or L and the score), Pts, Reb, Ast, Stl, Blk, 3PM, Min, When (season and day), Why. Sorted by
+   away, the opponent), Pts, Reb, Ast, Stl, Blk, 3PM, Min, Score (W or L and the score), When (season and day), Why. Sorted by
    the kind's stat. A tap opens the box score (`spbox`).
 9. `stats/averages` League averages. No pickers. One row per season (the season under way "so far"): per team a game
    Pts, Pace (48 × (FGA + 0.44 FTA − OReb + TO) / (player minutes / 5), all teams together), FG%, 3P%, FT%, eFG%, 3PA,
@@ -257,7 +258,8 @@ change. Memory only: `SP.c` (worked-out lists, keyed by league and archived seas
 record), `SP.p` (reads in flight); all emptied when a league loads.
 
 **Reading the archive.** One season's page reads that season's record (and `ar-s` for its length on Leaders).
-`SP_over` reads every stored season of a kind once (`ARCH.load`, so the records go through the archive's own small
+`SP_over` reads every stored season of a kind once (its cache is keyed by the league, the first and last archived
+season, a backfill still running and the bytes the archive has written, so new records start the work again) (`ARCH.load`, so the records go through the archive's own small
 cache and are not held: only the result is), says Loading meanwhile and draws again when done: career bests (`ar-q`),
 Each season's leader (`ar-p`, `ar-s`), season records (`ar-p`, `ar-s`), team records (`ar-s`, `ar-g`), every big
 game (`ar-g`), League averages (`ar-s`, `ar-q`). Single-game records use `ARCH.bests` (the archive's `ar-s` list).
@@ -281,7 +283,7 @@ slowed six times; lowest / middle / highest of five, the whole screen drawn and 
   (2.05 at 320 px; Player stats 1.40 there).
 
 **Tests** (in `tests/run-all.mjs`, 139 now: the 134 before plus five).
-- `pg-stats-players` (about 40 s): the season under way (every player a row; a player moved between two teams is one
+- `pg-stats-players` (about 20 s): the season under way (every player a row; a player moved between two teams is one
   row with both teams named, his two parts add up; games started five a team a game; PER and usage against `ADV` on
   the league's own lines; best games against this season's box scores); 2016-17 from the archive (every player who
   played; 40 players' games and points against their own `p.h` rows; best games against that season's box scores; its
@@ -289,21 +291,21 @@ slowed six times; lowest / middle / highest of five, the whole screen drawn and 
   against their index entries; Still playing, Left the league; career bests from every season's highs); `o` sorts
   once; an older `w=` address; ratings of 2016-17 (every row; overall against `p.h`; no prospects); Loading after a
   reload; two lines of pickers at 390, three at most at 320.
-- `pg-stats-leaders` (about 35 s): Leaders of 2016-17 against the archive's stored leaders (points a game, totals,
+- `pg-stats-leaders` (about 15 s): Leaders of 2016-17 against the archive's stored leaders (points a game, totals,
   FG%, playoff totals), the stat rows and a tap on one, the link to the sorted table, rebounds a game this season
   against the league's lines, the page's length; Each season's leader against the stored leaders and against career
   sums made here from the raw records, who leads now and all time; All-time leaders against `p.h` + the index (25
   rows), whole careers against `p.c` + the index, Now marks and Hall of Fame tints, Hall of Fame only, no whole-career
   choice in the playoffs, one franchise against the raw records, the per-game minimum's empty list.
-- `pg-stats-records` (about 35 s): single games against every highs record and box score (whole league and one
+- `pg-stats-records` (about 15 s): single games against every highs record and box score (whole league and one
   franchise), `G.rec`, the box score of the 50-point record; seasons against raw sums; careers against `p.h` / `p.c` and
   the index; teams against every result (best record, most points, streaks); Big games against the raw notable lists
   (one season, 50 points, all seasons), the box score of one from the kept box scores, the search box, a game not kept.
-- `pg-stats-teams` (about 30 s): Team stats of 2016-17 against the standings and the players' rows summed per team,
+- `pg-stats-teams` (about 10 s): Team stats of 2016-17 against the standings and the players' rows summed per team,
   totals, advanced against this test's own possession formula, the playoff teams, this season's rows opening the full
   line; League averages against the standings, the team totals and the rosters' ages; Injuries (hurt now, this season,
   2016-17 and by team, against the raw lists); League > Teams' line of links.
-- `pg-stats-edge` (about 90 s): every page (20 views) in a brand-new league (each says plainly that nothing has been
+- `pg-stats-edge` (about 35 s): every page (20 views) in a brand-new league (each says plainly that nothing has been
   played), in the playoffs, the draft, re-signing, free agency, the next season, at 320 px, without IndexedDB, and on a
   save made on old/v20 two seasons in (kept line, a rebuilt season's team stats and averages, `G.rec`'s older marks).
 - Each of the five fails on `pg-base-1` (run against a copy of it served on the same ports: none prints `ERRORS []`).

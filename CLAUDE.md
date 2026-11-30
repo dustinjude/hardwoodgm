@@ -13,14 +13,15 @@ Dustin's personal basketball GM game: run a franchise from any NBA season 1990�
 
 - `index.html` – page shell and the base CSS.
 - `app.js` – the game (~420 KB, one file, sections marked with `/* ---------- name ---------- */`): league setup, ratings, the possession-by-possession game engine (`makeGame`), coach mode, team strategy and player styles, schedule/playoffs, draft and lottery, free agency (30 days), re-signing, trades, finances, player development, awards, history, settings, UI views (`vHome`, `vRoster`, `vLeague`, `vMoves`, `vMore` (Office, seven pages), pop-up sheets in `vSheet`), the Menu and its search (`addNav`), actions (`act`), the extension points (`ACTS`, `SHEETS`, `slot`, `on`/`emit`, `MIGRATIONS`, `addHomeCard`, `addNav`), the `KEEP` store and season snapshot, the Claude client (`AIF`, `aiFetch`, `aiBox`), `migrate()`, and `window.HG` (test hooks).
+- `archive.js` – the archive: everything the league keeps for good (every player who ever appeared, every season's tables, results, draft, transactions, notable games and kept box scores; KEEP kinds starting `ar-`) and `ARCH`, the one object pages read it through. Loaded right after `real-seasons.js`. Shapes, the read pattern and every `ARCH` call: `notes/stage-28-records-data.md`.
 - `phone.js`, `office.js`, `history.js`, `ai-stories.js`, `ai-advisors.js` (and matching `.css`) – feature files, loaded after `app.js`; they plug in through the extension points and never reach into each other (`notes/stage-19-groundwork.md` lists every slot, event and rule). `real-seasons.js` – real champions, Finals and MVPs 1990–2026, written for this project. `boot.js` – loaded last: the page listeners, the `data.json` fetch, the first load, migrate and render.
 - `sw.js`, `manifest.json`, `icons/`, `fonts/` – offline play and the Home Screen app. The service worker never caches a login page and never swaps versions in the middle of a visit (rules in `notes/stage-21-phone.md`); icons and fonts are original or openly licensed, no NBA or team logos.
 - `data.json` – per-season rosters and ratings for 1990–2026 plus draft classes. Rebuilt by `tools/build_data.py` (source files are not in this folder; see the top of that script). Don't hand-edit.
 - `hist.json` – real career stats for player pages.
-- `NOTES.md` – the build log: one line per stage. Stages 19 on have their own file in `notes/` with the exact formulas, constants, save-shape changes and measurements. **Read the relevant stage file before changing the engine, ratings, development, free agency, finances, a Claude feature, the menu or the save shape**; add to it (or add a stage file and a line in NOTES.md) when you finish a change.
+- `NOTES.md` – the build log: one line per stage. Stages 19 on have their own file in `notes/` with the exact formulas, constants, save-shape changes and measurements. **Read the relevant stage file before changing the engine, ratings, development, free agency, finances, a Claude feature, the menu, the archive or the save shape**; add to it (or add a stage file and a line in NOTES.md) when you finish a change.
 - `netlify/functions/claude/` – the one server function (see Claude features).
 - `old/v20`, `old/v21` – two earlier published versions, used by the save-compatibility tests.
-- `tests/` – headless-browser tests (Puppeteer), 121 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
+- `tests/` – headless-browser tests (Puppeteer), 126 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
 
 ## Running
 
@@ -39,6 +40,7 @@ Start the server first (`npm start` in another terminal). Tests assume port 3400
 - Season realism: `node tests/test.mjs 2016 2` (season, number of seasons). Compare league stats and leaders with real NBA numbers for that era; NOTES.md has the last measured values.
 - Coaching balance: `node tests/mc.mjs 2024 1500` (effect of each tactic, in points per game).
 - Old saves: `npm run serve:old` (serves old/v20 on 3420 and old/v21 on 3421), then `node tests/t26.mjs`, `node tests/t27.mjs` and `node tests/mig.mjs` (saves made on v20; `node tests/mig.mjs 3421` for v21).
+- The archive (`archive.js`): `node tests/rec-data-season.mjs`, `tests/rec-data-read.mjs`, `tests/rec-data-files.mjs`, and `tests/rec-data-old.mjs` and `tests/rec-data-edge.mjs` (saves from v20, v21 and from just before the archive; these two need the old versions served too: `npm run serve:all` instead of `npm start`).
 - Full regression: `npm run test:all` (starts its own servers on `PORT`, `PORT+20` and `PORT+21`, and `phone-offline` uses `PORT+7`; `JOBS=4` runs four at a time, `ONLY=t5,t28` just those, `RETRY=1` runs a failure once more, `PORT=4400` other ports; every test also reads `PORT`). About 7 minutes with `JOBS=3`. A test that taps the Menu with real taps must wait 0.4 s after each (`notes/stage-26-navigation-and-verification.md`). The Claude function on its own: `node tests/fn-claude.mjs` (no browser, no key).
 - Set `CHROME=/path/to/chrome` to use an installed Chrome instead of Puppeteer's.
 
@@ -87,8 +89,9 @@ unless the game supplies them.
 
 ## Where things stand
 
-Recent work (newest first): hot nights, so 60- and 70-point games happen at a real rate (Stage 27,
-`notes/stage-27-hot-nights.md`); the "all ideas" build, Stages 19–26: 84 reviewed items (engine realism, phone and saving,
+Recent work (newest first): the archive, so nothing the league does is deleted any more (Stage 28a,
+`notes/stage-28-records-data.md`; the pages that show it come in the stages after); hot nights, so 60- and 70-point
+games happen at a real rate (Stage 27, `notes/stage-27-hot-nights.md`); the "all ideas" build, Stages 19–26: 84 reviewed items (engine realism, phone and saving,
 front office, history, Claude stories and advisors) plus a Menu with search and Office as pages; Claude features and
 Netlify hosting (17–18); team strategy and player tendencies (16); development moved to after the offseason (15).
 Known and left as is (details at the end of `notes/stage-26-navigation-and-verification.md`): a 70-win team in about 9%

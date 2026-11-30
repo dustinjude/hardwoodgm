@@ -602,7 +602,7 @@ addPage({ id: "stats/records", nav: "records", name: "Records", ord: 30, hint: "
 	also: [["stats/alltime", "All-time leaders"], ["stats/games", "Big games"], ["stats/byyear", "Each season's leader"], ["league/history", "History"]],
 	draw: (P) => {
 		const A = SP_A(); if (!A) return SP_say("mute", "Records are kept by the archive, which this league does not have yet.");
-		const po = P.ph === "p", tm = P.t === "all" ? null : +P.t, rows = [], kept = SP_kept(), on = G.ar && G.ar.on;
+		const po = P.ph === "p", tm = P.t === "all" ? null : +P.t, rows = [], kept = SP_kept(), on = SP_get("since", () => A.since().on); // (the first season recorded whole)
 		const who = (id, tid, S, extra) => { const w = SP_who(id); return `<span class="nm">${plink(id, w ? w.n : "")}</span><span class="sub">${tid >= 0 ? tlink(tid, SP_ab(S, tid), S) : "FA"}${S ? " · " + esc(seasonName(S)) : ""}${extra || ""}</span>`; };
 		if (P.v === "game") {
 			for (const [i, label] of SP_RG) {

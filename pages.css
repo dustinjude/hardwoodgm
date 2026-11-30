@@ -12,8 +12,10 @@
 @media (max-width: 350px) { .top { gap: 7px; } .top .play { padding: 0 12px; } .top .menu, .tob { width: 46px; } .top .ph { font-size: 11.5px; } .top .ph span { white-space: normal; } .tabs button { font-size: 15.5px; letter-spacing: .02em; } }
 
 /* ---------- the drawer ---------- */
-.dw { position: fixed; inset: 0; z-index: 12; background: rgba(0, 0, 0, .5); display: flex; }
-.dw-p { width: min(88vw, 380px); height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--paper); border-right: 5px solid var(--accent); display: flex; flex-direction: column; padding: env(safe-area-inset-top) 14px calc(24px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); transition: transform .16s ease-out; }
+/* On a wide window the panel lines up with the game's own column (720 px, centred), as the bars do. Under a notch the
+   search bar's own padding keeps the box below it, also while the list is scrolled (the bar stays at the top). */
+.dw { position: fixed; inset: 0; z-index: 12; background: rgba(0, 0, 0, .5); display: flex; padding-left: max(0px, calc((100vw - 720px) / 2)); }
+.dw-p { width: min(88vw, 380px); height: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--paper); border-right: 5px solid var(--accent); display: flex; flex-direction: column; padding: 0 14px calc(24px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); transition: transform .16s ease-out; }
 .dw-p > * { flex: none; }
 @media (prefers-reduced-motion: no-preference) {
 	.dw { animation: dwfade .16s ease-out; } .dw-p { animation: dwin .16s ease-out; }
@@ -21,7 +23,7 @@
 	.dw.out { opacity: 0; transition: opacity .16s ease-out; } .dw.out .dw-p { transform: translateX(-100%); }
 	@keyframes dwin { from { transform: translateX(-60%); } } @keyframes dwfade { from { background: rgba(0, 0, 0, 0); } }
 }
-.dw .nav-top { top: 0; margin: 0 -14px 0 calc(-1 * max(14px, env(safe-area-inset-left))); padding: 8px 6px 8px max(14px, env(safe-area-inset-left)); gap: 0; }
+.dw .nav-top { top: 0; margin: 0 -14px 0 calc(-1 * max(14px, env(safe-area-inset-left))); padding: calc(8px + env(safe-area-inset-top)) 6px 8px max(14px, env(safe-area-inset-left)); gap: 0; }
 .dw .nav-top input { min-width: 0; margin-right: 4px; }
 .dw .nav-top .shb { min-width: 56px; padding: 0 8px; }
 .dw .nav-home { margin-top: 2px; }

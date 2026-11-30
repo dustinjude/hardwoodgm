@@ -33,7 +33,7 @@ const PG_GROUPS = [
 	{ k: "stats", tab: "stats", name: "Stats", f: "stats", def: "players" },
 	{ k: "office", tab: "more", name: "Office", f: "more", def: "owner" } ];
 const PAGES = [];
-const PG = { addr: null, pid: "", i: 0, over: false, wait: 0, waitT: 0, fix: false, lg: "standings", pm: "stat", y: 0, chk: false, off: false };
+const PG = { addr: null, pid: "", i: 0, over: false, wait: 0, waitT: 0, fix: false, lg: "standings", pm: "stat", y: 0, chk: false, off: false, tap: false };
 const PG_group = (k) => PG_GROUPS.find((g) => g.k === k) || null, PG_tab = (tab) => PG_GROUPS.find((g) => g.tab === tab) || null;
 const PG_page = (id) => PAGES.find((p) => p.id === id) || null;
 const PG_txt = (o, k) => { try { const v = typeof o[k] === "function" ? o[k]() : o[k]; return v == null ? "" : String(v); } catch (e) { featureFailed("page " + o.id, e); return ""; } };
@@ -160,6 +160,9 @@ function go(id, q, o) {
 	if (!(o && o.quiet)) render();
 	return true;
 }
+// A tap or a choice made on screen (boot.js's listeners call this): the action runs with PG.tap set, so the drawing it
+// asks for knows a person asked for it (render() keeps a table's search box in the keyboard only through other redraws).
+function PG_tapAct(el) { const was = PG.tap; PG.tap = true; try { act(el.dataset.a, el.dataset, el); } finally { PG.tap = was; } }
 ACTS.pg = (d) => { go(d.p, PG_qDec(d.q), { quiet: true }); };
 ACTS.pgpick = (d, el) => { PG_set(d.p, d.k, el.value); };
 ACTS.pgstep = (d) => {
@@ -169,7 +172,7 @@ ACTS.pgstep = (d) => {
 	j = pk.wrap ? (j + n) % n : Math.max(0, Math.min(n - 1, j));
 	PG_set(d.p, d.k, pk.opts[j][0]);
 };
-on("load", () => { for (const k of Object.keys(PG_Q)) delete PG_Q[k]; for (const k of Object.keys(TB_S)) { TB_S[k].page = 0; TB_S[k].q = ""; } PG_NM.key = ""; });
+on("load", () => { for (const k of Object.keys(PG_Q)) delete PG_Q[k]; for (const k of Object.keys(TB_S)) { TB_S[k].page = 0; TB_S[k].q = ""; } for (const k of Object.keys(TB_QID)) delete TB_QID[k]; PG_NM.key = ""; });
 
 /* ---------- addresses and Back (the router) ----------
    The address is the part after "#": /<group>/<key>?<pickers>, and ~<kind>:<k>=<v>,... while a pop-up is open (~menu
@@ -238,6 +241,10 @@ function PG_back() {
 }
 function PG_sync() {
 	if (!PG_histOK() || PG.wait) return;
+	// A season auto-played in one go draws the draft, re-signing, free agency and Home on its way, screens nobody sees:
+	// they get no entries (five a season would bury the page Back should return to). The drawing after it brings the
+	// address in line.
+	if (typeof AUTO !== "undefined" && AUTO.on) return;
 	if (PG.chk) { PG.chk = false; if (UI.sheet && typeof document.querySelector === "function" && !document.querySelector(".sheet")) UI.sheet = null; } // a pop-up from an address that draws nothing is not open
 	const now = PG_now(), full = now.page + now.over, has = !!now.over;
 	if (PG.bootBack) { PG.bootBack = false; return PG_back(); }
@@ -450,7 +457,8 @@ function seeAlso(page, P) {
              largest first, text A to Z). Tapping a heading sorts by it; tapping again turns it round (an arrow shows which).
      per     rows per page to start with: 10, 25, 50 or 0 for all (default 10);  pager: false = always every row, no choice
      find    (row) => the text the search box looks in (default: the first column's sv); false = no search box
-     findWord  the search box's placeholder
+     findWord  the search box's placeholder;  qid  a name shared by tables that are views of one list (Player stats per
+             game, totals, ...): what is typed in the search box of one is there in the next one drawn
      tap     (row) => { a: "player", id: 5 }: what a tap on the row does (data-a and its data)
      tint    (row) => "me" | "hof" | "": the row's tint; a one-line legend names the tints that occur
      rowCls  (row, rank) => more classes for the row;  empty: the line shown when there are no rows
@@ -458,7 +466,7 @@ function seeAlso(page, P) {
    page: with 600 rows only the visible page is built. Example:
      tbl({ id: "champs", sort: "w", cols: [{ k: "n", t: "Team", html: (r) => tlink(r.tid), sv: (r) => r.ab }, { k: "w", t: "Wins", v: (r) => r.w }],
            rows: G.teams, tap: (r) => ({ a: "viewteam", tid: r.tid }), tint: (r) => (r.tid === G.userTid ? "me" : "") }) */
-const TB = Object.create(null), TB_S = Object.create(null), TB_PER = [10, 25, 50, 0], TB_TINT = { me: "Your team", hof: "In the Hall of Fame" };
+const TB = Object.create(null), TB_S = Object.create(null), TB_QID = Object.create(null), TB_PER = [10, 25, 50, 0], TB_TINT = { me: "Your team", hof: "In the Hall of Fame" };
 const TB_can = (c) => c.sort !== false && !!(c.sv || c.v);
 const TB_bad = (v) => v == null || (typeof v === "number" && !Number.isFinite(v));
 const TB_dir = (c) => c.dir || (c.text ? 1 : -1); // which way a column sorts on its first tap
@@ -507,6 +515,9 @@ function TB_box(cfg, st) {
 }
 function tbl(cfg) {
 	TB[cfg.id] = cfg; const st = TB_state(cfg), id = esc(cfg.id);
+	// Tables that are views of one list (the same qid) share what is typed in the search box: the one drawn now takes
+	// over the words of the one drawn before it.
+	if (cfg.qid != null) { const last = TB_QID[cfg.qid], ls = last != null && last !== cfg.id ? TB_S[last] : null; if (ls && ls.q !== st.q) { st.q = ls.q; st.page = 0; } TB_QID[cfg.qid] = cfg.id; }
 	const find = cfg.find !== false ? `<input type="text" class="tb-q" id="tbq-${id}" data-tbq="${id}" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30" placeholder="${esc(cfg.findWord || "Find in this table")}" aria-label="${esc(cfg.findWord || "Find in this table")}" value="${esc(st.q)}">` : "";
 	const per = cfg.pager !== false ? `<label class="tb-per"><span>Rows</span><select data-a="tbper" data-id="${id}" aria-label="Rows on a page">${TB_PER.map((p) => `<option value="${p}"${st.per === p ? " selected" : ""}>${p || "All"}</option>`).join("")}</select></label>` : "";
 	let box; try { box = TB_box(cfg, st); } catch (e) { featureFailed("table " + cfg.id, e); box = '<p class="note">This table could not be shown.</p>'; }
@@ -581,7 +592,7 @@ addPage({ id: "stats/players", nav: "leaders", name: "Player stats", ord: 0, hin
 		const games = (r) => (past ? old.games : off() || r.tid < 0 ? NG() : team(r.tid).w + team(r.tid).l), reg = P.w === "q" && P.t === "all" && !po;
 		const rows = all.filter((r) => (past || P.t === "all" || r.tid === +P.t) && (P.w === "rook" ? r.rook : P.w === "watch" ? !!(r.p && r.p.w) : !reg || r.s[0] >= Math.max(1, .6 * games(r))));
 		const note = (reg ? "Regulars have played in 60% of their team's games. " : "") + (P.v === "adv" ? "PER rates all-round production per minute, with 15 as the league average. EWA estimates wins added over a bench-level player. USG% is the share of team plays a player uses. Rates need 8 minutes a game." : P.v === "p36" ? "What each player produces per 36 minutes on the floor. Needs 8 minutes a game." : P.v === "tot" ? "Season totals." : "TS% is true shooting; Eff adds up the box score, minus misses and turnovers.");
-		return `<section>${tbl({ id: "pstats-" + P.v, cols: PG_statCols(P.v, A), rows, sort: P.v === "adv" ? "per" : P.v === "tot" ? "tpts" : "pts", findWord: "Find a player", tap: (r) => (PG_can(r.id) ? { a: "player", id: r.id } : null), tint: (r) => (r.hof ? "hof" : r.tid === G.userTid ? "me" : ""), empty: past ? "Nobody here that season." : po ? "No playoff games have been played yet." : P.w === "watch" ? "Nobody on your watch list has played yet. Open a player and tap Watch to add him." : "No games played yet." })}<p class="note">Tap a column to sort; tap it again to turn the order round. ${note}${past && old.note ? " " + esc(old.note) : ""}</p></section>`;
+		return `<section>${tbl({ id: "pstats-" + P.v, qid: "pstats", cols: PG_statCols(P.v, A), rows, sort: P.v === "adv" ? "per" : P.v === "tot" ? "tpts" : "pts", findWord: "Find a player", tap: (r) => (PG_can(r.id) ? { a: "player", id: r.id } : null), tint: (r) => (r.hof ? "hof" : r.tid === G.userTid ? "me" : ""), empty: past ? "Nobody here that season." : po ? "No playoff games have been played yet." : P.w === "watch" ? "Nobody on your watch list has played yet. Open a player and tap Watch to add him." : "No games played yet." })}<p class="note">Tap a column to sort; tap it again to turn the order round. ${note}${past && old.note ? " " + esc(old.note) : ""}</p></section>`;
 	} });
 addNav({ id: "stats-tot", area: "stats", ord: 1, label: "Season totals", hint: "Total points, rebounds and the rest, instead of per game", words: "totals sum whole season", to: { page: "stats/players", q: { v: "tot" } } });
 addNav({ id: "stats-p36", area: "stats", ord: 2, label: "Stats per 36 minutes", words: "per 36 rate", to: { page: "stats/players", q: { v: "p36" } } });
@@ -625,15 +636,24 @@ function PG_archRows(S, po, t) {
    days only) and shown only when those scores cover every game played (a save from before scores were kept mid-season
    does not). Divisions are not stored on a team: they are read from data.json for the franchise and season. */
 const PG_DIVS = [["Atlantic", "Central", "Midwest", "Pacific"], ["Atlantic", "Central", "Southeast", "Northwest", "Pacific", "Southwest"]];
+// Which real season's table says where a team belongs: the season being played (2025-26's after 2026) while the league
+// follows real history; the league's first season when it does not (invented players, or "Follow real league history"
+// switched off: the teams stay as they were then, so their divisions do too). The rivals card (history.js, HI_div) and
+// the archive (AR_div) read divisions by the same rule. In the offseason the teams may already be next season's (a team
+// that changed conference, an expansion team): that season's table is tried too.
 function PG_divs() {
-	const S = DATA["s" + Math.max(1990, Math.min(G.season, 2026))], out = {}; if (!S) return null;
-	for (const t of G.teams) { const d = S.teams.find((x) => (x[8] || x[0]) === t.fr && x[5] === t.cid); if (!d || d[6] == null) return null; out[t.tid] = d[6]; }
-	const n = new Set(Object.values(out)).size, names = n <= 4 ? PG_DIVS[0] : PG_DIVS[1];
-	return { of: out, names, n: names.length };
+	const fixed = G.fake || !opt("timeline"), y0 = fixed ? G.start : Math.max(1990, Math.min(G.season, 2026));
+	for (const y of fixed ? [y0] : [y0, y0 + 1]) {
+		const S = DATA["s" + y], out = {}; if (!S) continue;
+		if (!G.teams.every((t) => { const d = S.teams.find((x) => (x[8] || x[0]) === t.fr && x[5] === t.cid); if (!d || d[6] == null) return false; out[t.tid] = d[6]; return true; })) continue;
+		const n = new Set(Object.values(out)).size, names = n <= 4 ? PG_DIVS[0] : PG_DIVS[1];
+		return { of: out, names, n: names.length };
+	}
+	return null;
 }
 const PG_SPL = { key: "", v: null };
 function PG_splits() {
-	const key = [G.id, G.season, G.phase, G.day, Object.keys(G.sc || {}).length].join("|"); if (PG_SPL.key === key) return PG_SPL.v;
+	const key = [G.id, G.season, G.phase, G.day, Object.keys(G.sc || {}).length, opt("timeline") ? 1 : 0].join("|"); if (PG_SPL.key === key) return PG_SPL.v;
 	const T = G.teams.map(() => ({ h: [0, 0], a: [0, 0], c: [0, 0], d: [0, 0], seq: [] })), div = PG_divs(); let games = 0;
 	for (const dk of Object.keys(G.sc || {}).map(Number).filter((d) => d < 999).sort((a, b) => a - b)) for (const g of G.sc[dk]) {
 		const h = G.teams[g[0]], a = G.teams[g[1]]; if (!h || !a) continue; games++;

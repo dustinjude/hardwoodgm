@@ -3253,7 +3253,9 @@ function render() {
 	if (UI.progPending && !UI.sheet && !autoBusy() && G && G.prog) { UI.progPending = false; UI.sheet = { k: "prog" }; }
 	emit("render"); // every full render, before the screen is drawn: a feature may open a one-time sheet here (UI.sheet)
 	const osh = $(".sheet"), ost = osh ? osh.scrollTop : 0, shk = sheetKey(UI.sheet), backY = sheetNav(ost);
-	const fq = document.activeElement, typingNav = fq && fq.id === "navq" ? [fq.selectionStart, fq.selectionEnd] : null; // the menu's search box keeps the keyboard through a redraw
+	// The menu's search box keeps the keyboard through a redraw. So does a table's (pages.js), when the redraw was not asked
+	// for by a tap (a kept piece read from storage arrives, a save's answer): typing must not be cut off by one.
+	const fq = document.activeElement, typing = fq && fq.id && (fq.id === "navq" || (fq.dataset && fq.dataset.tbq != null && !PG.tap)) ? [fq.id, fq.selectionStart, fq.selectionEnd] : null;
 	// The page (pages.js: PG_main draws a registered page, or calls vHome, vRoster, vLeague, vMoves, vMore as before).
 	const odw = $(".dw-p"), dwY = odw ? odw.scrollTop : UI.dw && UI.dw.y ? UI.dw.y : 0, y = window.scrollY, v = PG_main();
 	// Top bar: Menu on the left (the drawer slides in from there), the record and the phase, Office (one tap from every
@@ -3263,7 +3265,7 @@ function render() {
 	window.scrollTo(0, UI.keepScroll ? y : 0); UI.keepScroll = false;
 	const nsh = $(".sheet"); if (nsh && backY != null) nsh.scrollTop = backY; else if (nsh && shk && shk === UI.shk && ost) nsh.scrollTop = ost; UI.shk = shk;
 	if (UI.dw) { const ndw = $(".dw-p"); if (ndw && dwY) ndw.scrollTop = dwY; UI.dw.y = 0; PG_dwTouch(); }
-	if (typingNav) { const nq = $("#navq"); if (nq) { nq.focus(); try { nq.setSelectionRange(typingNav[0], typingNav[1]); } catch (e) { /* no caret to put back */ } } }
+	if (typing) { const nq = document.getElementById(typing[0]); if (nq) { nq.focus({ preventScroll: true }); try { nq.setSelectionRange(typing[1], typing[2]); } catch (e) { /* no caret to put back */ } } }
 	topHeight(); swipeRows(); navLand(); PG_sync();
 }
 function act(a, d, el) {

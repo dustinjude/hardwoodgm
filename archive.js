@@ -257,7 +257,7 @@ function AR_seasonRec(S, x, sp, part, live) {
 	const lg = [G.teams.reduce((a, t) => a + t.w + t.l, 0), ...AR_Z(16)]; for (const r of x.R) for (let k = 1; k < 17; k++) lg[k] += r[3 + k];
 	const champ = live ? -1 : (T.find((t) => t[14] === 5) || [-1])[0], fs = live ? null : series.filter((s) => s[0] === 4).pop(), u = team(G.userTid), ts = G.tstat && G.tstat.s === S ? { r: G.tstat.r, p: G.tstat.p, part: G.tstat.part || 0 } : null;
 	return { v: 1, s: S, part, ...(live ? { live: true } : {}), start: G.start, fake: G.fake ? 1 : 0, ng: NG(), champ, finals: fs ? (fs[3] > fs[4] ? [fs[1], fs[2], fs[3], fs[4]] : [fs[2], fs[1], fs[4], fs[3]]) : null,
-		T, ts, po: series, aw, as: H && H.as && H.as.sc ? H.as.sc.slice(0, 2) : null, lg, hh: sp.hh, hp: sp.hp, ...AR_leaders(x, NG()), user: [G.userTid, u.w, u.l], res: live ? "" : G.ures || "", ret: [] };
+		T, ts, po: series, aw, as: H && H.as && H.as.sc ? H.as.sc.slice(0, 2) : null, lg, hh: sp.hh, hp: sp.hp, ...AR_leaders(x, live ? Math.max(1, ...G.teams.map((t) => t.w + t.l)) : NG()), user: [G.userTid, u.w, u.l], res: live ? "" : G.ures || "", ret: [] };
 }
 // A season has ended (awards given, season rows written, retirees still in the league): its tables are written.
 on("seasonEnd", (S, champ, gone) => {

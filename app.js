@@ -2202,10 +2202,18 @@ const BX = {
 	db: null, opening: null, mem: new Map(), pend: new Map(), full: "", busy: null, busyPre: "",
 	pre: (id, season) => `${id}|${season}|`,
 	key: (dk) => `${G.id}|${G.season}|${String(dk).padStart(4, "0")}`,
-	open() { if (!BX.opening) BX.opening = new Promise((res) => { setTimeout(() => res(false), 2000); try { const rq = indexedDB.open("hardwoodgm", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("box"); rq.onsuccess = () => { BX.db = rq.result; res(true); }; rq.onerror = () => res(false); rq.onblocked = () => res(false); } catch (e) { res(false); } }); return BX.opening; },
+	// Callers wait at most 2 s for the database (false: carry on from memory). If it opens after that (a slow first open,
+	// or one that fell inside a long sim), later calls get it: what waited in pend is written and this season is read again.
+	open() { if (!BX.opening) BX.opening = new Promise((res) => { let late = false; setTimeout(() => { late = true; res(false); }, 2000); try { const rq = indexedDB.open("hardwoodgm", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("box"); rq.onsuccess = () => { BX.db = rq.result; res(true); if (late) { BX.opening = Promise.resolve(true); BX.full = ""; BX.flush(); } }; rq.onerror = () => res(false); rq.onblocked = () => res(false); } catch (e) { res(false); } }); return BX.opening; },
 	add(dk, g) { const k = BX.key(dk), a = BX.mem.get(k) || []; a.push(g); BX.mem.set(k, a); BX.pend.set(k, a); },
 	day: (dk) => BX.mem.get(BX.key(dk)),
-	flush() { if (!BX.pend.size) return; const items = [...BX.pend]; BX.pend.clear(); BX.open().then((ok) => { if (!ok) return; try { const st = BX.db.transaction("box", "readwrite").objectStore("box"); for (const [k, v] of items) st.put(v, k); } catch (e) { /* box scores stay in memory only */ } }); },
+	// (a day that could not be written goes back into pend: it is tried again at the next save, and prune() never lets a
+	// day that is still waiting leave memory)
+	flush() {
+		if (!BX.pend.size) return; const items = [...BX.pend]; BX.pend.clear();
+		const back = () => { for (const [k, v] of items) if (!BX.pend.has(k) && BX.mem.get(k) === v) BX.pend.set(k, v); };
+		BX.open().then((ok) => { if (!ok) return back(); try { const t = BX.db.transaction("box", "readwrite"), st = t.objectStore("box"); t.onabort = t.onerror = back; for (const [k, v] of items) st.put(v, k); } catch (e) { back(); /* box scores stay in memory only */ } });
+	},
 	loadSeason() {
 		const pre = BX.pre(G.id, G.season); if (BX.full === pre) return Promise.resolve(); if (BX.busy && BX.busyPre === pre) return BX.busy;
 		BX.busyPre = pre; BX.busy = BX.open().then((ok) => new Promise((res) => { const done = () => { BX.full = pre; BX.busy = null; res(); }; if (!ok) return done(); try { const st = BX.db.transaction("box").objectStore("box"), rg = IDBKeyRange.bound(pre, pre + "\uffff"), ks = st.getAllKeys(rg), vs = st.getAll(rg); vs.onsuccess = () => { (ks.result || []).forEach((k, i) => { if (!BX.mem.has(k)) BX.mem.set(k, vs.result[i]); }); done(); }; vs.onerror = done; } catch (e) { done(); } }));

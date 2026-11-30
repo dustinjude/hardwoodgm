@@ -95,9 +95,30 @@ const pass = await ev(() => { const H = window.HG, G = H.G, p = G.players.find((
 o = await ev(() => ({ tid: window.HG.UI.tradeTid, b: window.HG.UI.tradeB, shown: (document.querySelector("main .pg-head .pk-v") || {}).textContent, ab: window.HG.G.teams[window.HG.UI.tradeTid].ab }));
 check(o.tid === pass.tid && o.b.join() === String(pass.id) && o.shown.trim() === o.ab, "a team chosen elsewhere (Trade for him) becomes the picker's value, with him ticked", [o, pass]);
 
+// ---------- Free agents: everyone ----------
+await go("players/fa");
+const fa = await ev(() => window.HG.G.players.filter((p) => p.tid === -1).length);
+check((await foot()) === fa && fa > 10, "every free agent is in the list (it used to stop at 80), ten a page", [await foot(), fa]);
+await tblSort(page, "ask"); rows = await cells();
+const hd = await ev(() => [...document.querySelector("main .tb table").rows[0].cells].map((c) => c.innerText.replace(/[▲▼]/g, "").trim().toUpperCase())), ai = hd.indexOf("ASK"), asks = rows.map((r) => +r[ai].replace(/[$M]/g, ""));
+check(ai > 0 && asks.length === 10 && asks.every((v, i) => i === 0 || v >= asks[i - 1]), "Ask sorts cheapest first on the first tap (as the Cheapest chip did)", [hd, asks]);
+await tblSort(page, "age"); rows = await cells(); const gi = hd.indexOf("AGE"), ages = rows.map((r) => +r[gi]);
+check(gi > 0 && ages.every((v, i) => i === 0 || v >= ages[i - 1]), "Age sorts youngest first (as the Youngest chip did)", ages);
+await ev(() => document.querySelector('main [data-a="lpos"][data-l="fa"][data-k="C"]').click()); await sleep(150); await settle(page);
+check((await foot()) === (await ev(() => window.HG.G.players.filter((p) => p.tid === -1 && p.pos.includes("C")).length)), "the Show chips still filter by position");
+await ev(() => document.querySelector('main [data-a="lpos"][data-l="fa"][data-k=""]').click()); await sleep(150); await settle(page);
+await ev(() => document.querySelector('main [data-a="faonly"]').click()); await sleep(150); await settle(page);
+o = await ev(() => ({ n: document.querySelectorAll("main .tb table tr[data-a]").length, good: [...document.querySelectorAll("main .tb table tr[data-a]")].every((r) => r.querySelector(".sub.good")) }));
+check(o.good, "Only ones I can sign: every row is marked as one you can sign", o);
+await ev(() => document.querySelector('main [data-a="faonly"]').click()); await sleep(150); await settle(page);
+const someone = await ev(() => window.HG.G.players.filter((p) => p.tid === -1).sort((a, b) => a.ovr - b.ovr)[0].n);
+await tblFind(page, someone); await sleep(100); rows = await cells();
+check(rows.some((r) => r[0].includes(someone)), "the search box finds a free agent from the bottom of the list", someone);
+await tblFind(page, "");
+
 // ---------- words and width ----------
 const banned = ["Statistical Feats", "Trading Block", "Frivolities", "Progressive Leaders", "Yearly Leaders", "GM History", "Player Bios", "News Feed", "Jump To", "Dashboard", "Advanced Player Search", "Player Graphs", "Award Races"];
-for (const id of ["players/all", "players/hof", "players/watch", "players/compare", "players/trade"]) {
+for (const id of ["players/all", "players/hof", "players/watch", "players/compare", "players/trade", "players/fa"]) {
 	for (const w of [390, 320]) {
 		await page.setViewport({ width: w, height: 844, isMobile: true, hasTouch: true }); await go(id);
 		const r = await ev((banned) => ({ wide: document.documentElement.scrollWidth, win: innerWidth, bad: banned.filter((b) => document.body.innerText.toLowerCase().includes(b.toLowerCase())) }), banned);

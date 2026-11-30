@@ -507,3 +507,21 @@ function PP_tradeHead(o) {
 	return `${pickRow(me)}<p class="note pp-trec"><b>${esc(o.region)} ${esc(o.name)}</b>: ${rec}. ${tlink(o.tid, "Their roster")}</p>`;
 }
 
+/* ---------- Players > Free agents: everyone, on the kit ----------
+   The list used to stop at the first 80. Now every free agent is in one kit table (ten a page to start, 25, 50 or all;
+   search by name); its headings sort as the Sort chips did (Overall, Potential, Age: youngest first, Ask: cheapest
+   first, Points, Rebounds, Assists, and Minutes); the Show chips (positions, Only ones I can sign) filter it as before.
+   Each row reads as before: name, injury, MVP star, position, age, style, his price to you, and whether you can sign
+   him or how much room you lack. app.js's free-agent screen calls this with its own rules for can and shortBy. */
+function PP_faList(ps, can, shortBy) {
+	try {
+		const plus = off() ? 1 : 0, l = (UI.ls = UI.ls || {}), st = (l.fa = l.fa || { k: "ovr", pos: "", rev: false }), pos = st.pos || "";
+		const rows = ps.filter((p) => !pos || p.pos.includes(pos)), s = (p) => (off() && p.ls ? p.ls : p.s), pgv = (k) => (p) => (s(p)[0] ? s(p)[k] / s(p)[0] : null);
+		const show = `<div class="sortbar"><span>Show</span><button class="chip" aria-pressed="${!!UI.faOnly}" data-a="faonly" data-k="${UI.faOnly ? "" : "1"}">Only ones I can sign</button>${POSF.map(([k, t]) => `<button class="chip" aria-pressed="${pos === k}" data-a="lpos" data-l="fa" data-k="${k}">${t}</button>`).join("")}</div>`;
+		const cols = [{ k: "n", t: "Player", text: true, sv: (p) => p.n, html: (p) => { const sb = shortBy ? shortBy(p) : 0; return `<span class="nm">${plink(p.id, p.n)}${p.inj ? `<span class="tag">OUT ${p.inj}</span>` : ""}${p.aw ? ' <span class="mute">★</span>' : ""}</span><span class="sub">${esc(p.pos)} · ${age(p) + plus}${tags(p) ? " · " + tags(p) : ""} · <b style="color:var(--ink)">${money(userAsk(p))}</b> a year, ${p.askY} yr${p.askY > 1 ? "s" : ""}</span>${can(p) ? '<span class="sub good">✓ You can sign him</span>' : sb > .05 ? `<span class="sub">Needs ${money(sb)} more cap room</span>` : ""}`; } },
+			{ k: "ovr", t: "Ovr", v: (p) => p.ovr, fmt: (v) => `<b class="pp-ovr">${v}</b>`, tip: "Overall" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "Potential" }, { k: "pts", t: "Pts", v: pgv(2), dp: 1, tip: "Points a game" }, { k: "reb", t: "Reb", v: pgv(3), dp: 1, tip: "Rebounds a game" }, { k: "ast", t: "Ast", v: pgv(4), dp: 1, tip: "Assists a game" },
+			// (price and age are in each row's second line too; their columns, after the numbers, are there to sort by)
+			{ k: "ask", t: "Ask", v: (p) => userAsk(p), fmt: (v) => money(v), dir: 1, tip: "His price to you, a year" }, { k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1, tip: "Youngest first" }, { k: "min", t: "Min", v: pgv(1), dp: 1, tip: "Minutes a game" }];
+		return `${show}${tbl({ id: "pp-fa", cols, rows, sort: "ovr", findWord: "Find a free agent", tap: (p) => ({ a: "player", id: p.id }), rowCls: () => "fit", empty: UI.faOnly ? "Nobody you can sign right now." : "Nobody here." })}<p class="note">Every free agent${pos ? ` at that position` : ""}${UI.faOnly ? " you can sign" : ""}: ${PP_n(rows.length, "player")}. Tap a column to sort (Ask: cheapest first; Age: youngest first); tap it again to turn the order round. Tap a player to see his price and sign him.</p>`;
+	} catch (e) { featureFailed("free agents", e); return '<p class="note">The list could not be shown. Close and open this page again.</p>'; }
+}

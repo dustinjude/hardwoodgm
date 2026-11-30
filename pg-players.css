@@ -51,3 +51,4 @@
 .pp-hit:active { background: var(--rule); }
 /* The trade screen: the other team chosen with the kit's picker, its record and place under it. */
 .pp-trec { font-size: 13.5px; }
+.pp-ovr { font-family: var(--f-display); font-weight: 900; font-size: 20px; }

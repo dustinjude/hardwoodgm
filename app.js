@@ -2823,14 +2823,12 @@ function vMoves() {
 	if (!tabs.some((t) => t[0] === UI.moves)) UI.moves = tabs[0][0];
 	const pay = payroll(G.userTid), n = roster(G.userTid).length; let body = "";
 	if (UI.moves === "fa") {
-		const cap = opt("cap"), open = G.phase !== "resign", can = (p) => open && canSign(G.userTid, p), room = cap - committed(capYear()), shortBy = (p) => (open && n < RMAX && !capFree() && !broke() ? askFor(p, p.askY) - Math.max(0, room) : 0), FAK = ["ovr", "pot", "young", "cheap", "pts", "reb", "ast"], sorted = listSort("fa", G.players.filter((p) => p.tid === -1 && (!UI.faOnly || can(p))), FAK, "ovr"), list = sorted.slice(0, 80), fa = G.phase === "fa", short = RMIN - n;
+		const cap = opt("cap"), open = G.phase !== "resign", can = (p) => open && canSign(G.userTid, p), room = cap - committed(capYear()), shortBy = (p) => (open && n < RMAX && !capFree() && !broke() ? askFor(p, p.askY) - Math.max(0, room) : 0), pool = G.players.filter((p) => p.tid === -1 && (!UI.faOnly || can(p))), fa = G.phase === "fa", short = RMIN - n;
 		body = `${offSteps()}${slot("fa-top")}<section><h2 class="d">Free agents <small>${fa ? `day ${G.faDay || 0} of ${FA_DAYS}` : open ? "available now" : "signing opens after re-signing"}</small></h2>
 		<div class="kv"><div><b class="${room > 0 ? "good" : ""}">${room > 0 ? money(room) : "$0"}</b><span>cap room</span></div><div><b>${n} / ${RMAX}</b><span>players</span></div><div><b>${money(1.5)}</b><span>min deal</span></div></div><div class="row"><button class="btn alt" style="flex:1" data-a="cap">Your cap and contracts</button></div>
 		<p class="note">${open ? `Sign anyone whose yearly price fits in your cap room, or anyone asking ${money(1.5)} or less even over the cap. Players you can sign are marked.` : "You can look now. Signing opens once you finish re-signing your own players."}${fa ? " Each day other teams sign players, best ones first, and the rest get a little cheaper." : ""}</p>
 		${open && short > 0 ? `<p class="bad"><b>You need ${short} more player${short === 1 ? "" : "s"} before the season can start.</b></p><button class="btn alt" data-a="fillmine">Sign the best players asking the minimum</button>` : ""}
-		${listBar("fa", FAK, "ovr", `<button class="chip" aria-pressed="${!!UI.faOnly}" data-a="faonly" data-k="${UI.faOnly ? "" : "1"}">Only ones I can sign</button>`)}
-		<p class="note">${sorted.length} player${sorted.length === 1 ? "" : "s"}${sorted.length > list.length ? `, showing the first ${list.length}` : ""}. Tap a column or a Sort chip to reorder; tap it again to reverse.</p>
-		<div class="scroll"><table>${sortHdr("fa", [["Player", null], ["Ovr", "ovr"], ["Pot", "pot"], ["Min", "min"], ["Pts", "pts"], ["Reb", "reb"], ["Ast", "ast"]])}${playerRows(list, { ask: true, can, shortBy, fit: true }) || `<tr><td class="mute" colspan="7">${UI.faOnly ? "Nobody you can sign right now." : "Nobody here."}</td></tr>`}</table></div></section>`;
+		${PP_faList(pool, can, shortBy)}</section>`; // every free agent, on the kit (pg-players.js)
 	}
 	else if (UI.moves === "resign") {
 		const rs = G.resign.map(byId).filter((p) => p && p.tid === G.userTid && p.ask != null).sort((a, b) => b.ovr - a.ovr), under = roster(G.userTid).filter((p) => p.ask == null), payU = under.reduce((a, p) => a + p.sal, 0), keepAll = payU + rs.filter((p) => !mood(p).no).reduce((a, p) => a + userAsk(p), 0);

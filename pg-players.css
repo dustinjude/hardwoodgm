@@ -49,3 +49,5 @@
 .pp-hits { border-top: 1px solid var(--rule); }
 .pp-hit { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 48px; padding: 6px 2px; background: none; border: 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-align: left; }
 .pp-hit:active { background: var(--rule); }
+/* The trade screen: the other team chosen with the kit's picker, its record and place under it. */
+.pp-trec { font-size: 13.5px; }

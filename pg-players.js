@@ -486,3 +486,24 @@ addPage({ id: PP_CMPID, name: "Compare", ord: 70, hint: "Two players side by sid
 		return top + out.join("");
 	} });
 
+/* ---------- Players > Trade: the other team ----------
+   The kit's team picker (every team but yours, with arrows that go round) in the trade screen's title row, and under it
+   that team's record, its place in its conference and its last ten games; office.js's direction line follows (slot
+   trade-team). The picker's value and UI.tradeTid follow each other: a choice on the picker becomes the other team (and
+   clears what you had asked for from the old one, as the old list did); a team chosen elsewhere (Trade for him, Ask
+   about him, a deal loaded by an advisor) becomes the picker's value. app.js's tradeView calls the two functions. */
+const PP_TW = "players/tradewith";
+function PP_tradeSync() {
+	const q = PG_Q[PP_TW], v = q && q.t != null && q.t !== "" ? +q.t : null;
+	if (v != null && v !== PP.tw && G.teams[v] && v !== G.userTid) { UI.tradeTid = v; UI.tradeB = []; UI.tradePB = []; UI.block = null; }
+}
+function PP_tradeHead(o) {
+	PG_set(PP_TW, "t", o.tid); PP.tw = o.tid;
+	const me = { id: PP_TW, name: "Trade", pickers: [{ pick: "team", label: "Trade with", opts: () => G.teams.filter((t) => t.tid !== G.userTid).sort((a, b) => (a.region + a.name < b.region + b.name ? -1 : 1)).map((t) => [t.tid, `${t.region} ${t.name}`, t.ab]), def: o.tid }] };
+	const conf = standings(o.cid), place = conf.indexOf(o) + 1, games = o.w + o.l;
+	const l10 = [], sc = G.sc || {}; for (const dk of Object.keys(sc).map(Number).filter((d) => d < 999).sort((a, b) => b - a)) { for (const g of sc[dk]) if (g[0] === o.tid || g[1] === o.tid) l10.push((g[0] === o.tid ? g[2] > g[3] : g[3] > g[2]) ? 1 : 0); if (l10.length >= 10) break; }
+	const ten = l10.slice(0, 10), w10 = ten.reduce((a, x) => a + x, 0);
+	const rec = games ? `${o.w}–${o.l}${off() ? " last season" : ""}, ${ORD(place)} in the ${o.cid ? "West" : "East"}${ten.length >= 5 && !off() ? `, ${w10}–${ten.length - w10} in the last ${ten.length}` : ""}` : "no games yet this season";
+	return `${pickRow(me)}<p class="note pp-trec"><b>${esc(o.region)} ${esc(o.name)}</b>: ${rec}. ${tlink(o.tid, "Their roster")}</p>`;
+}
+

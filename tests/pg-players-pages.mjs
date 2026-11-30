@@ -82,9 +82,22 @@ await ev(() => { const s = document.querySelector('main select[data-a="pgpick"][
 o = await ev(() => ({ head: [...document.querySelectorAll("main .tb table")].pop().rows[0].cells[0].innerText, y: window.HG.PG_Q["players/compare"].y }));
 check(/^\d{4}–\d\d$/.test(o.head.trim()), "one season can be chosen instead of the career", o);
 
+// ---------- Trade: the team picker ----------
+await go("players/trade");
+o = await ev(() => { const H = window.HG, G = H.G, t = G.teams[H.UI.tradeTid]; return { pk: !!document.querySelector('main .pg-head select[data-a="pgpick"][data-k="t"]'), arrows: document.querySelectorAll('main .pg-head [data-a="pgstep"]').length, rec: (document.querySelector("main .pp-trec") || {}).textContent || "", w: t.w, l: t.l, dir: !!document.querySelector("main .of-dir"), name: t.region + " " + t.name }; });
+check(o.pk && o.arrows === 2 && o.rec.includes(`${o.w}–${o.l}`) && o.rec.includes(o.name) && /in the (East|West)/.test(o.rec) && o.dir, "the other team is the kit's picker with arrows; its record, place and direction are beside it", o);
+await ev(() => { const H = window.HG, G = H.G, them = G.players.filter((p) => p.tid === H.UI.tradeTid); H.UI.tradeB = [them[0].id]; H.render(); });
+const t0 = await ev(() => window.HG.UI.tradeTid);
+await ev(() => document.querySelector('main .pg-head [data-a="pgstep"][data-d="1"]').click()); await sleep(200); await settle(page);
+o = await ev(() => ({ tid: window.HG.UI.tradeTid, b: window.HG.UI.tradeB.length, shown: (document.querySelector("main .pg-head .pk-v") || {}).textContent, ab: window.HG.G.teams[window.HG.UI.tradeTid].ab, me: window.HG.G.userTid }));
+check(o.tid !== t0 && o.tid !== o.me && o.b === 0 && o.shown.trim() === o.ab, "the next arrow moves to another team and clears what you asked for from the old one", o);
+const pass = await ev(() => { const H = window.HG, G = H.G, p = G.players.find((x) => x.tid >= 0 && x.tid !== G.userTid && x.tid !== H.UI.tradeTid); H.UI.sheet = { k: "player", id: p.id }; H.render(); document.querySelector('.pp-btns [data-a="pptrade"]').click(); return { id: p.id, tid: p.tid }; }); await sleep(200); await settle(page);
+o = await ev(() => ({ tid: window.HG.UI.tradeTid, b: window.HG.UI.tradeB, shown: (document.querySelector("main .pg-head .pk-v") || {}).textContent, ab: window.HG.G.teams[window.HG.UI.tradeTid].ab }));
+check(o.tid === pass.tid && o.b.join() === String(pass.id) && o.shown.trim() === o.ab, "a team chosen elsewhere (Trade for him) becomes the picker's value, with him ticked", [o, pass]);
+
 // ---------- words and width ----------
 const banned = ["Statistical Feats", "Trading Block", "Frivolities", "Progressive Leaders", "Yearly Leaders", "GM History", "Player Bios", "News Feed", "Jump To", "Dashboard", "Advanced Player Search", "Player Graphs", "Award Races"];
-for (const id of ["players/all", "players/hof", "players/watch", "players/compare"]) {
+for (const id of ["players/all", "players/hof", "players/watch", "players/compare", "players/trade"]) {
 	for (const w of [390, 320]) {
 		await page.setViewport({ width: w, height: 844, isMobile: true, hasTouch: true }); await go(id);
 		const r = await ev((banned) => ({ wide: document.documentElement.scrollWidth, win: innerWidth, bad: banned.filter((b) => document.body.innerText.toLowerCase().includes(b.toLowerCase())) }), banned);

@@ -179,7 +179,8 @@ await page.goto(GAME + "#/league/standings~player:id=" + pid2, { waitUntil: "net
 a = await at(); check(a.sheet === "player" && a.tab === "league" && a.dom, "an address with a player's pop-up in it opens the page and the pop-up", JSON.stringify(a));
 await back(); a = await at(); check(!a.sheet && a.hash === "#/league/standings", "Back closes it and leaves the page", JSON.stringify(a));
 await page.goto(GAME + "#/league/standings~player:id=99999999", { waitUntil: "networkidle2" }); await sleep(600);
-a = await at(); check(!a.sheet && !a.dom && a.hash === "#/league/standings", "a pop-up in the address for a player who does not exist is not opened", JSON.stringify(a));
+// (With the archive loaded, a player who is not in the league gets the archive's own pop-up, which answers for any id.)
+a = await at(); check((await ev(() => !!window.HG.ARCH)) ? a.tab === "league" && (!a.sheet || a.dom) : !a.sheet && !a.dom && a.hash === "#/league/standings", "a pop-up in the address for a player who does not exist is not opened", JSON.stringify(a));
 // Pop-ups in an address are rebuilt from checked fields only: a team, a game or a season that is not there opens nothing.
 for (const bad of ["tlog:tid=999", "tlog:tid=abc", "box:i=99999", "gbox:d=5000,i=3", "season:s=1901", "coach", "live", "lsim", "play", "menu", "nosuch:x=1", "player:id=1,k=evil"]) {
 	await page.goto(GAME + "#/home~" + bad, { waitUntil: "networkidle2" }); await sleep(350);

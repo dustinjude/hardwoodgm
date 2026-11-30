@@ -90,8 +90,36 @@ const offs = await ev(() => { const G = window.HG.G, top = G.players.filter((p) 
 check(offs.phase === "draft" && t.names[0] === offs.top && total(t.foot) > 150 && /2015–16/.test(offs.season), "in the offseason the table shows the season just played", JSON.stringify({ offs, first: t.names[0], foot: t.foot }));
 
 // ---------- the season picker and the archive ----------
+// REAL: the archive itself (archive.js, Stage 28a) is loaded. Then its own data is used below; without it, a stand-in.
+const REAL = await ev(() => !!window.HG.ARCH);
 const one = await ev(() => { const s = document.querySelector('main .pg-row select[data-k="s"]'), arrows = [...s.closest(".pk").querySelectorAll(".pk-a")]; return { n: s.options.length, off: arrows.length === 2 && arrows.every((b) => b.disabled) }; });
-check(one.n === 1 && one.off, "without the archive the season picker lists this season only, its arrows off", JSON.stringify(one));
+check(one.n === 1 && one.off, "with no other season kept the season picker lists this season only, its arrows off", JSON.stringify(one));
+if (REAL) {
+	// On into the next season: the season just played is in the archive now.
+	await ev(() => { const H = window.HG; H.simDraft(false); H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); if (H.G.phase !== "regular") H.startSeason(); H.playDays(12); H.UI.sheet = null; H.UI.toast = ""; H.go("stats/players"); });
+	await settle(page);
+	const sp = await ev(() => { const s = document.querySelector('main .pg-row select[data-k="s"]'), arrows = [...s.closest(".pk").querySelectorAll(".pk-a")]; return { opts: [...s.options].map((o) => o.text).join(","), prev: arrows[0].disabled, next: arrows[1].disabled, v: s.value }; });
+	check(sp.opts === "2015–16,2016–17" && sp.v === "2017" && !sp.prev && sp.next, "with the archive the season picker lists every season it has, oldest first", JSON.stringify(sp));
+	await click('main .pg-row .pk-a[data-k="s"][data-d="-1"]'); await pickSet(page, "w", "all");
+	await page.waitForFunction(() => !!document.querySelector("main .tb table tr + tr"), { timeout: 8000 }).catch(() => {}); await settle(page);
+	t = await table();
+	const real = await ev(async () => { const H = window.HG, T = await H.ARCH.load("ar-p", 2016).catch(() => null) || H.ARCH.players(2016), by = new Map(); for (const r of (T && T.R) || []) { const x = by.get(r[0]) || [0, 0]; x[0] += r[3]; x[1] += r[5]; by.set(r[0], x); } const all = [...by].filter(([, x]) => x[0] > 0), gone = (H.ARCH.gone() || []).filter((g) => by.has(g.id) && by.get(g.id)[0] > 0).sort((a, b) => (b.c[1] || 0) - (a.c[1] || 0))[0]; return { n: all.length, po: !!(T && T.O && T.O.length), gone: gone ? { id: gone.id, n: gone.n, hof: !!gone.hof } : null, hash: location.hash }; });
+	check(real.hash === "#/stats/players?s=2016&w=all" && real.n > 300 && total(t.foot) === real.n && t.n === 10, "the arrow goes to the season before; its rows come from the archive (everyone who played that season)", JSON.stringify({ foot: t.foot, n: real.n, hash: real.hash }));
+	check(real.po && (await ev(() => [...document.querySelector('main .pg-row select[data-k="ph"]').options].map((o) => o.value).join(","))) === "r,p", "the playoffs choice is there for a past season that had them");
+	check(!!real.gone, "somebody who played that season has left the league since", JSON.stringify(real.gone));
+	if (real.gone) {
+		await tblFind(page, real.gone.n); t = await table(); const i = t.names.indexOf(real.gone.n);
+		check(i >= 0 && t.ids[i] === real.gone.id && (!real.gone.hof || /\bhof\b/.test(t.cls[i])), "a player who has left is in that season's table, his row a tap (tinted when he is in the Hall of Fame)", JSON.stringify({ names: t.names, cls: t.cls }));
+		await ev((id) => document.querySelector(`main .tb table tr[data-id="${id}"]`).click(), real.gone.id); await settle(page); await sleep(300);
+		const gs = await ev(() => ({ k: window.HG.UI.sheet && window.HG.UI.sheet.k, text: (document.querySelector(".sheet") || { innerText: "" }).innerText.replace(/\s+/g, " ").slice(0, 120) }));
+		check(gs.k === "player" && gs.text.toUpperCase().includes(real.gone.n.toUpperCase()), "a tap on him opens his page (the archive's)", JSON.stringify(gs));
+		await ev(() => history.back()); await sleep(300); await tblFind(page, "");
+		await ev((n) => { window.HG.go("home"); window.HG.act("menu", {}); const q = document.querySelector("#navq"); q.value = n.split(" ").pop(); q.dispatchEvent(new Event("input", { bubbles: true })); }, real.gone.n);
+		const former = await ev((id) => { const h = [...document.querySelectorAll(".dw .nav-h")].map((x) => x.innerText.split("\n")[0].trim().toUpperCase()), r = document.querySelector(`.dw .nav-r[data-a="player"][data-id="${id}"]`); return { heads: h, row: r ? r.innerText.replace(/\s+/g, " ") : "" }; }, real.gone.id);
+		check(former.heads.includes("FORMER PLAYERS") && former.row.includes(real.gone.n) && /2015–16/.test(former.row), "the menu's search finds players who have left the league, with their years", JSON.stringify(former));
+	}
+	await ev(() => { window.HG.UI.dw = null; for (const k of Object.keys(window.HG.PG_Q)) delete window.HG.PG_Q[k]; window.HG.go("stats/players"); }); await settle(page);
+} else {
 // A stand-in for the archive (Stage 28a's ARCH): two older seasons; one is still being read on the first ask.
 await ev(() => {
 	const H = window.HG, G = H.G, mine = G.userTid, st = (gp, pts) => [gp, gp * 30, pts, gp * 5, gp * 4, gp, gp, gp * 2, pts / 2.5, pts / 1.2, gp * 5, pts / 5, pts / 4, gp, gp * 2, gp * 2, gp * 3].map(Math.round);
@@ -132,6 +160,7 @@ const former = await ev(() => { const h = [...document.querySelectorAll(".dw .na
 check(former.heads.includes("FORMER PLAYERS") && /Old Legend/.test(former.row) && /2004–05 to 2014–15/.test(former.row) && /Hall of Fame/.test(former.row), "the menu's search finds players who have left the league, with their years", JSON.stringify(former));
 await ev(() => { delete window.ARCH; window.HG.UI.dw = null; for (const k of Object.keys(window.HG.PG_Q)) delete window.HG.PG_Q[k]; window.HG.go("stats/players"); }); await settle(page);
 check((await ev(() => document.querySelector('main .pg-row select[data-k="s"]').options.length)) === 1 && (await table()).n === 10, "without the archive again: this season only, as before");
+}
 
 // ---------- Stats > Player ratings ----------
 await click('main > .subnav [data-a="stats"][data-k="ratings"]'); t = await table();

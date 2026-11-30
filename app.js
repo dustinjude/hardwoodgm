@@ -457,9 +457,12 @@ const DRIFT = 1.3, BAND = .0054, PF = .04;
 // A real team's possessions per game against the league average (1000), as a pace setting from -1 (slow) to 1 (fast).
 const paceV = (x) => (x ? clamp((x - 1000) / 60, -1, 1) : 0);
 const eraOf = () => { const y = Math.min(G.season, 2026), d = y - 1990; return { pace: (PACE[y] || 98) * 1.025, tov: clamp(.17 - .001 * d, .13, .17), orb: clamp(.305 - .0022 * d, .245, .32), foul: clamp(.137 - .0009 * d, .1, .14), blk: .16 + .0012 * d }; };
+/* How unevenly steals and blocks are shared out among the players on the floor (the power their rating is raised to).
+   Knobs, so a harness can change them. */
+const SPREAD = { stl: .9, blk: 1.35 };
 function prof(p) {
 	const r = p.r, pts = Math.max(2, (r[0] - 25) / 2.45), t36 = Math.max(.02, (r[1] - 25) / 19), ast = Math.max(.3, (r[2] - 25) / 6.3), p2 = clamp(.36 + (r[7] - 25) / 330, .34, .68), p3 = clamp(.2 + (r[8] - 25) / 330, .18, .48);
-	return { p, p2, p3, pf: clamp(.45 + (r[9] - 25) / 160, .4, .95), w3: Math.pow(t36 / p3, 1.1), w2: Math.pow(Math.max(.6, pts - 3 * t36 - (r.length >= 17 ? Math.max(0, (r[15] - 25) / 6) * clamp(.45 + (r[9] - 25) / 160, .4, .95) : 0)) / (2 * p2), 1.12), wfd: Math.pow(Math.max(.4, r.length >= 17 ? (r[15] - 25) / 6 : pts / 5), 1.1), wa: Math.pow(ast, 1.4), wo: Math.pow(Math.max(.2, (r[11] - 25) / 14), 1.15), wd: Math.pow(Math.max(.5, (r[12] - 25) / 6.2), 1.2), ws: Math.pow(Math.max(.2, (r[14] - 25) / 30), 1.1), wb: Math.pow(Math.max(.05, (r[13] - 25) / 20), 1.35), wt: (pts / 2 + ast * 1.5 + 2) * clamp(.22 - (r[10] - 25) / 500, .05, .25), wf: p.pos.includes("C") ? 1.4 : 1, uf: r.length >= 17 ? clamp(1 + (r[16] - 54) / 22, .45, 2.2) : 1 };
+	return { p, p2, p3, pf: clamp(.45 + (r[9] - 25) / 160, .4, .95), w3: Math.pow(t36 / p3, 1.1), w2: Math.pow(Math.max(.6, pts - 3 * t36 - (r.length >= 17 ? Math.max(0, (r[15] - 25) / 6) * clamp(.45 + (r[9] - 25) / 160, .4, .95) : 0)) / (2 * p2), 1.12), wfd: Math.pow(Math.max(.4, r.length >= 17 ? (r[15] - 25) / 6 : pts / 5), 1.1), wa: Math.pow(ast, 1.4), wo: Math.pow(Math.max(.2, (r[11] - 25) / 14), 1.15), wd: Math.pow(Math.max(.5, (r[12] - 25) / 6.2), 1.2), ws: Math.pow(Math.max(.2, (r[14] - 25) / 30), SPREAD.stl), wb: Math.pow(Math.max(.05, (r[13] - 25) / 20), SPREAD.blk), wt: (pts / 2 + ast * 1.5 + 2) * clamp(.22 - (r[10] - 25) / 500, .05, .25), wf: p.pos.includes("C") ? 1.4 : 1, uf: r.length >= 17 ? clamp(1 + (r[16] - 54) / 22, .45, 2.2) : 1 };
 }
 function dayCtx() {
 	const m = rosterMap(), rots = G.teams.map((t) => rotation(m[t.tid], t.tid)); for (const rt of rots) for (const x of rt) x.f = prof(x.p);
@@ -475,13 +478,28 @@ function dayCtx() {
    most are a few extra points, a few are historic. For that game he takes more of his team's twos (weight
    x (1 + e)^use) and some more threes (^use3), draws more fouls (^ft), makes a little more (x (1 + eff * e), at most
    effMax) and plays longer (x (1 + min * e), at most minMax minutes). It is applied after the team's efficiency is
-   solved, so a hot scorer lifts his team that night; the league's scoring level is unchanged (G.cal). Two random
-   numbers a player a game, watched or not. Knobs, so a harness can change them; p = 0 switches it off.
+   solved, so a hot scorer lifts his team that night; the league's scoring level is unchanged (G.cal).
+   Passing and rebounding swing from night to night too (matchups, how a game goes): each player's share of his team's
+   assists is multiplied by a random factor around 1 (log-normal, spread `ast`), his share of rebounds by another
+   (spread `reb`); the team's totals do not change. That is what gives 15-assist and 20-rebound nights and enough
+   triple-doubles. The same random numbers are drawn whether a game is watched or not. Knobs, so a harness can change
+   them; p = 0 switches hot nights off, ast = 0 and reb = 0 the swings.
    Measured numbers and the real ones they were set against: notes/stage-27-hot-nights.md. */
-const HOT = { p: .09, mean: .35, max: 1.2, use: .8, use3: .3, ft: 1.3, eff: .18, effMax: 1.25, min: .12, minMax: 45 };
+const HOT = { p: .1, mean: .36, max: 1.2, use: .8, use3: .3, ft: 1.3, eff: .18, effMax: 1.25, min: .12, minMax: 45, ast: .4, reb: .2 };
+/* Small habits of real games that plain coin flips miss (measured numbers: notes/stage-27-hot-nights.md):
+   - a player in foul trouble plays carefully: with 4 fouls he is picked for the next one `f4` times as often, with 5,
+     `f5` (the team's fouls are the same; they land on others), so far fewer players foul out;
+   - a shooter who has already put up `t3at` threes is passed over for the next one more and more often (chance
+     `t3k` for each three from there on, at most `t3max`): nobody takes 30 threes, the team takes as many as before;
+   - in the last minute a team down 3 shoots the three to tie (`late3` of its shots), and a team down 1 or 2 goes for
+     two (its threes x `late2`): more games reach overtime.
+   Knobs, so a harness can change them; f4 = f5 = 1, t3k = 0 and late3 = 0 switch each one off. */
+const CARE = { f4: .6, f5: .3, t3at: 11, t3k: .15, t3max: .8, late3: .85, late2: .35 };
 function hotNights(T) {
 	for (const t of T) for (const x of t.pl) {
 		const u = Math.random(), r = Math.random(); x.hot = 0;
+		if (HOT.ast) x.wa *= Math.exp(HOT.ast * gauss() - HOT.ast * HOT.ast / 2);
+		if (HOT.reb) { const f = Math.exp(HOT.reb * gauss() - HOT.reb * HOT.reb / 2); x.wo *= f; x.wd *= f; }
 		if (u >= HOT.p * clamp(x.uf, .6, 1.6)) continue;
 		const e = Math.min(HOT.max, -HOT.mean * Math.log(1 - r)), k = Math.pow(1 + e, HOT.use), fe = Math.min(HOT.effMax, 1 + HOT.eff * e);
 		x.hot = e; x.w2 *= k; x.w3 *= Math.pow(1 + e, HOT.use3); x.wfd *= Math.pow(1 + e, HOT.ft); x.p2 *= fe; x.p3 *= fe; x.tgt = Math.max(x.tgt, Math.min(HOT.minMax, x.tgt * (1 + HOT.min * e)));
@@ -551,12 +569,13 @@ function makeGame(h, a, ctx, userSide, opts) {
 	};
 	// Fouling on purpose: late and behind, to stop the clock; otherwise to send a poor free-throw shooter to the line.
 	const foulOn = (o, d) => {
-		const late = lateLeft() <= 2 && d.pts < o.pts, x = late ? pickBy(o.on, "wt") : o.on.reduce((m, y) => (y.pf < m.pf ? y : m), o.on[0]), z = pickBy(d.on, "wf");
+		const late = lateLeft() <= 2 && d.pts < o.pts, x = late ? pickBy(o.on, "wt") : o.on.reduce((m, y) => (y.pf < m.pf ? y : m), o.on[0]), z = fouler(d.on);
 		if (!late) { x.hk = slice; x.hkN = (x.hkN || 0) + 1; }
 		z.L[13]++; let m = 0; for (let k = 0; k < 2; k++) if (Math.random() < x.pf) m++; x.L[10] += 2; x.L[9] += m; if (m) score(o, d, x, m);
 		if (rec) say(o, m, `${short(z)} fouls ${short(x)} on purpose. ${short(x)} makes ${m} of 2`);
 		if (m < 2 && Math.random() < .5) { const y = Math.random() < .13 ? pickBy(o.on, "wo") : pickBy(d.on, "wd"); y.L[1]++; if (o.on.includes(y)) y.L[11]++; }
 	};
+	const fouler = (arr) => pickW(arr, (y) => y.wf * (y.L[13] >= 5 ? CARE.f5 : y.L[13] === 4 ? CARE.f4 : 1));
 	const possession = (o, d) => {
 		let tov = o.tov, q3 = o.q3, f2 = 1, f3 = 1, foulP = E.foul * o.ff, nsf = .092, stlP = o.stlP, blkP = o.blkP, lamX = 1, star = null;
 		if (CO) { for (const t of [d, o]) if (t.wantTO) { t.wantTO = false; timeout(t); } if (d.c.def === "foul" || d.lateFoul) return foulOn(o, d); }
@@ -571,16 +590,17 @@ function makeGame(h, a, ctx, userSide, opts) {
 			else if (dc.def === "pack") { q3 = Math.min(.72, q3 * 1.25 + .02); f2 *= .97; f3 *= clamp(1.02 + 2 * (o.p3a / LG.p3 - 1), .97, 1.1); }
 			if (CO) lamX *= 1 + K_MARGIN * DRIFT * (o.dl - d.dl) / (2 * gp) / (.85 * base) + (o.run >= 8 ? .025 : 0);
 		}
+		if (CARE.late3 && lateLeft() === 1 && slice >= 47) { const df = o.pts - d.pts; if (df === -3) q3 = Math.max(q3, CARE.late3); else if (df === -2 || df === -1) q3 *= CARE.late2; }
 		// Late in a close game the ball goes to the players who look for their own shot.
 		const clutch = slice >= 45 && lateLeft() <= 3 && Math.abs(o.pts - d.pts) <= 6;
 		if (Math.random() < tov) { const x = star && Math.random() < .3 ? star : pickBy(o.on, "wt"); x.L[12]++; if (Math.random() < stlP) { const z = pickBy(d.on, "ws"); z.L[3]++; if (rec) say(d, 0, `${short(z)} steals it from ${short(x)}`); } else { const w = rnd(0, PBP.tov.length - 1); if (rec) say(o, 0, `${short(x)} ${PBP.tov[w]}`); } return; }
-		if (Math.random() < nsf) { const z = pickBy(d.on, "wf"); z.L[13]++; if (rec) say(d, 0, `Foul on ${short(z)}`); }
+		if (Math.random() < nsf) { const z = fouler(d.on); z.L[13]++; if (rec) say(d, 0, `Foul on ${short(z)}`); }
 		const lam = o.lam * lamX * clamp(1 - BAND * (o.pts - d.pts), .8, 1.2);
 		for (let c = 0; c < 5; c++) {
-			if (Math.random() < foulP) { const x = star && Math.random() < .45 ? star : pickBy(o.on, "wfd"), z = pickBy(d.on, "wf"); let m = 0; z.L[13]++; for (let k = 0; k < 2; k++) if (Math.random() < x.pf) m++; x.L[10] += 2; x.L[9] += m; if (m) score(o, d, x, m); { const w = rnd(0, PBP.fd.length - 1); if (rec) say(o, m, `${short(x)} ${PBP.fd[w]} ${short(z)} and makes ${m} of 2`); } if (m < 2 && Math.random() < .5) { const y = Math.random() < .13 ? pickBy(o.on, "wo") : pickBy(d.on, "wd"); y.L[1]++; if (o.on.includes(y)) y.L[11]++; } return; }
-			const three = Math.random() < q3, x = star ? pickStar(o.on, three ? "w3" : "w2", star) : clutch ? pickW(o.on, (y) => (three ? y.w3 : y.w2) * y.uf * y.uf) : pickBy(o.on, three ? "w3" : "w2"); x.L[7]++; if (three) x.L[8]++;
+			if (Math.random() < foulP) { const x = star && Math.random() < .45 ? star : pickBy(o.on, "wfd"), z = fouler(d.on); let m = 0; z.L[13]++; for (let k = 0; k < 2; k++) if (Math.random() < x.pf) m++; x.L[10] += 2; x.L[9] += m; if (m) score(o, d, x, m); { const w = rnd(0, PBP.fd.length - 1); if (rec) say(o, m, `${short(x)} ${PBP.fd[w]} ${short(z)} and makes ${m} of 2`); } if (m < 2 && Math.random() < .5) { const y = Math.random() < .13 ? pickBy(o.on, "wo") : pickBy(d.on, "wd"); y.L[1]++; if (o.on.includes(y)) y.L[11]++; } return; }
+			const three = Math.random() < q3; let x = star ? pickStar(o.on, three ? "w3" : "w2", star) : clutch ? pickW(o.on, (y) => (three ? y.w3 : y.w2) * y.uf * y.uf) : pickBy(o.on, three ? "w3" : "w2"); if (three && x.L[8] >= CARE.t3at && Math.random() < Math.min(CARE.t3max, CARE.t3k * (x.L[8] - CARE.t3at + 1))) x = pickBy(o.on, "w3", x); x.L[7]++; if (three) x.L[8]++;
 			if (Math.random() < clamp((three ? x.p3 * f3 : x.p2 * f2) * (x === star ? .975 : 1) * lam, .05, .95)) {
-				x.L[6]++; if (three) x.L[5]++; score(o, d, x, three ? 3 : 2); const y = Math.random() < (three ? .74 : .57) ? pickBy(o.on, "wa", x) : null; if (y) y.L[2]++; let and1 = ""; if (!three && Math.random() < .065) { const z = pickBy(d.on, "wf"); z.L[13]++; x.L[10]++; and1 = " and is fouled. He misses the free throw"; if (Math.random() < x.pf) { x.L[9]++; score(o, d, x, 1); and1 = " and is fouled. He makes the free throw"; } }
+				x.L[6]++; if (three) x.L[5]++; score(o, d, x, three ? 3 : 2); const y = Math.random() < (three ? .74 : .57) ? pickBy(o.on, "wa", x) : null; if (y) y.L[2]++; let and1 = ""; if (!three && Math.random() < .065) { const z = fouler(d.on); z.L[13]++; x.L[10]++; and1 = " and is fouled. He misses the free throw"; if (Math.random() < x.pf) { x.L[9]++; score(o, d, x, 1); and1 = " and is fouled. He makes the free throw"; } }
 				const w = rnd(0, (three ? PBP.three : PBP.two).length - 1); if (rec) say(o, three ? 3 : 2, `${short(x)} ${(three ? PBP.three : PBP.two)[w]}${y ? ` (assist ${short(y)})` : ""}${and1}`); return;
 			}
 			const b = !three && Math.random() < blkP ? pickBy(d.on, "wb") : null; if (b) b.L[4]++;

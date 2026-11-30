@@ -71,3 +71,68 @@ highest points was like 62. In the past few years there's been several 70+ games
 - **Left open:** nothing tells the player that someone is hot during a watched or coached game (a play-by-play line or
   a mark in the coach box would be the place). A 100-point game is not impossible, only very unlikely (none in about
   190 measured seasons at the final values; the highest was 89).
+
+## Stage 27b: the other single-game habits (same day, after hot nights went live)
+
+Dustin: "Any other stat logic that's fast to fix too while we're at it." A count of single-game feats over 16 modern
+seasons against real seasons of the 2020s showed four things clearly off and cheap to fix. All four only move numbers
+between players or between kinds of shot; team and league totals stay where the era puts them.
+
+- **Passing and rebounding swing from night to night** (`HOT.ast` .4, `HOT.reb` .2, in `hotNights`): every player's
+  `wa` is multiplied by `exp(ast * z - ast^2 / 2)` and his `wo` and `wd` by one such factor with `reb` (z a standard
+  normal draw; the factor averages 1). Before, a 9-assist passer's games spread by about 2.9 assists; real ones by
+  about 4. 0 switches a swing off.
+- **Foul trouble** (`CARE.f4` .6, `CARE.f5` .3, `fouler()` in `makeGame`): the defender charged with a foul is picked by
+  `wf` times .6 when he has 4 fouls and .3 when he has 5. All four places a defender is charged use it (called foul,
+  shooting foul, and-one, fouling on purpose).
+- **Three-point volume** (`CARE.t3at` 11, `t3k` .15, `t3max` .8): when the shooter picked for a three has already
+  tried 11 or more, he is passed over for another shooter with chance `min(.8, .15 * (tried - 10))`. This replaces
+  nothing in Stage 27; `HOT.use3` stays.
+- **The last minute** (`CARE.late3` .85, `late2` .35): in the last minute of regulation or of an overtime, a team down
+  exactly 3 takes at least 85% of its shots as threes, and a team down 1 or 2 takes its threes .35 times as often.
+  A tighter last minute for both teams (efficiency x .85 or .75 when within 3) was tried and did nothing for overtime;
+  it is not in the code.
+- **Steals are shared a little more evenly** (`SPREAD.stl` 1.1 -> .9, the power in `prof`'s `ws`; `SPREAD.blk` stays
+  1.35): the top ten in steals averaged 2.3 to 2.4 a game against about 1.95 in real 2015-16, and 8-steal games came
+  four times too often. A lower power for blocks (1.2) was tried: it cut 6-block games below the real rate, so blocks
+  are as they were.
+- `HOT.p` .09 -> .1 and `HOT.mean` .35 -> .36: the three-point limit takes a few big nights away from pure shooters;
+  this puts the Stage 27 rates back.
+
+- **Measured**, per season, 16 to 20 auto-played seasons from 2024 (two leagues), before and after; the real column is
+  from memory of 2022-24 seasons and is the size of the target, not a count:
+
+  | | before | now | real |
+  |---|---|---|---|
+  | overtime games | 36 (2.9%) | 51 (4.2%) | about 75 (6%) |
+  | triple-doubles | 47 to 59 | about 80 | about 120 |
+  | 20-rebound games | 30 | 53 | about 50 to 70 |
+  | 25-rebound games | 1.6 | 5 | about 3 to 5 |
+  | 15-assist games | 15 to 20 | 39 | about 80 |
+  | 20-assist games | 0 to 0.5 | 1 | about 5 |
+  | 6-steal games | 43 | 37 | about 25 to 30 |
+  | 8-steal games | 3.9 | 2.2 | about 1 |
+  | 6-block games | 30 | 31 | about 40 |
+  | 8-three games | 124 to 152 | 93 | about 80 to 100 |
+  | 10-three games | 24 to 32 | 8.5 | about 12 to 15 |
+  | 12-three games | 4.4 to 6.3 | 0.35 | 1 or 2 |
+  | most threes tried in a game | 31 to 32 | 22 | 24 (the record) |
+  | players fouled out | 930 | 381 | about 300 to 350 |
+
+  Six seasons from 1996: triple-doubles 19 -> 25, foul-outs 1,038 -> 451, overtime 34 -> 50, 8-steal games 8.8 -> 6.
+  Six from 2010: overtime 53, foul-outs 385, 15-assist games 35.
+  - Big scoring games with everything in (60 seasons, 6 leagues from 2024): 40+ 148, 50+ 19.7, 60+ 2.67, 70+ 0.40 a
+    season; highest 81, 80, 77, 77.
+  - `tests/test.mjs 2016 2`: 102.8 and 105.5 points a game, FG% 45.1 and 45.7, 3P% 34.4 and 34.9, team steals 8.3 and
+    8.4, blocks 5.4 and 5.1, fouls 21.3 and 21.2 (all as before); the top ten in steals 2.2 (before 2.3 to 2.4), in
+    assists 8.7 and 8.4, in rebounds 12.5.
+  - `tests/mc.mjs 2024 1500` (points a game against the default plan): threes -0.80, inside -0.15, star -0.24, press
+    -0.06, pack -0.36, fast +0.65, slow -0.04; all inside the spread of the Stage 27 runs above.
+- **Still off, and not quick:** overtime is two thirds of the real rate; triple-doubles and 15-assist games are still
+  short because the best passers average about 9 assists here against 10 to 11 in real life; games with 20 free throws
+  tried (8 a season against perhaps 40); the leaders' minutes (the top ten average 38.6 against about 37).
+- **Tests:** `tests/engine-hot.mjs` also checks the swings (average 1, the two spreads, one factor for both boards),
+  that everything off equals the profile, and over its three seasons: 125 to 260 overtime games, 600 to 1,700 players
+  fouled out, at most 10 games of 12 threes, 80 to 330 games of 15 assists, 115 to 330 of 20 rebounds, nobody over 27
+  threes tried.
+

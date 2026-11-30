@@ -2303,7 +2303,8 @@ const KEEP = {
 		if (KEEP.db) return;
 		if (!KEEP.down) KEEP.down = Date.now();
 		KEEP.opening = Promise.resolve(false); if (KEEP.res) { KEEP.res(false); KEEP.res = null; }
-		if (KEEP.timer || typeof indexedDB === "undefined" || !indexedDB) return;
+		let idb = null; try { idb = typeof indexedDB === "undefined" ? null : indexedDB; } catch (e) { idb = null; } // (a browser that blocks site data throws on the very name)
+		if (KEEP.timer || !idb) return;
 		const tick = () => { KEEP.timer = 0; if (KEEP.db) return; if (KEEP.stuck() && !KEEP.told) { KEEP.told = true; emit("keepStuck"); } KEEP.wait = Math.min(30000, (KEEP.wait || 1000) * 2); KEEP.timer = setTimeout(tick, KEEP.wait); KEEP.req(); };
 		KEEP.wait = Math.min(30000, (KEEP.wait || 1000) * 2); KEEP.timer = setTimeout(tick, KEEP.wait);
 	},

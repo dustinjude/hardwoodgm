@@ -3164,8 +3164,8 @@ document.addEventListener("click", (e) => {
 	// other things at that spot (a picker, a row that opens a team), and a second quick tap would set those off.
 	if (t.closest('[data-a="menu"], [data-a="pg"]') || (t.closest(".dw") && !t.closest("#navq, [data-a=navclear], [data-a=dwfold]"))) NAVQUIET = Date.now() + NAV_QUIET_MS;
 }, true);
-// A picker (a select) opens on the touch itself, before any click: during the quiet time the touch is refused as well.
-for (const ev of ["touchend", "mousedown"]) document.addEventListener(ev, (e) => { if (e.isTrusted && e.cancelable && Date.now() < NAVQUIET) e.preventDefault(); }, { capture: true, passive: false });
+// A picker (a select) opens on the touch itself, before any click: during the quiet time a touch on one is refused too.
+for (const ev of ["touchend", "mousedown"]) document.addEventListener(ev, (e) => { if (e.isTrusted && e.cancelable && Date.now() < NAVQUIET && e.target && e.target.closest && e.target.closest("select")) e.preventDefault(); }, { capture: true, passive: false });
 // A jump stops landing again as soon as the player touches the screen.
 for (const ev of ["touchstart", "pointerdown", "wheel", "click"]) document.addEventListener(ev, () => { UI.navTo = null; }, { capture: true, passive: true });
 

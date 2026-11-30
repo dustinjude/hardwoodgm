@@ -76,6 +76,7 @@ function PG_norm() {
 // What goes inside <main>: render() calls this.
 function PG_main() {
 	PG.y = typeof window.scrollY === "number" ? window.scrollY : 0; // where the page being left was scrolled to
+	PG.draw = (PG.draw || 0) + 1;
 	PG_norm();
 	const pg = PG_here();
 	if (pg && pg.draw) return PG_frame(pg);
@@ -98,9 +99,10 @@ ACTS.rpage = (d) => { if (UI.rpage !== d.k) UI.keepScroll = false; UI.rpage = d.
    reads them as P in draw(P): P.t team id (or "all"), P.s season, P.ph "r" or "p", P.v view, P.g grouping, plus its
    own keys. A value that is not among the picker's choices right now falls back to the picker's default. */
 const PG_Q = Object.create(null);
+// The seasons a page can show: the one being played, and every season the archive (Stage 28a, ARCH) has kept.
 function PG_seasons() {
-	const out = new Set();
-	try { if (typeof ARCH !== "undefined" && ARCH) { const a = typeof ARCH.seasons === "function" ? ARCH.seasons() : ARCH.seasons; for (const s of a || []) if (Number.isFinite(+s)) out.add(+s); } } catch (e) { /* the archive is not there or not ready: the current season only */ }
+	const A = PG_arch(), out = new Set();
+	try { if (A && typeof A.seasons === "function") for (const x of A.seasons() || []) { const s = +(x && typeof x === "object" ? x.s : x); if (Number.isFinite(s)) out.add(s); } } catch (e) { /* not ready: the current season only */ }
 	if (G) out.add(G.season);
 	return [...out].sort((a, b) => a - b);
 }
@@ -344,20 +346,29 @@ function PG_dwTouch() {
    plink(id, name): a player's name that opens his page (any player ever, once the archive answers for those who have
    left). tlink(tid, text, season): a team's short name that opens that team. pglink(page, text, params): a link to a
    page. All return HTML and escape the text themselves. With no id they return the plain escaped text. */
-function plink(id, name, cls) { return id == null || id === "" || !Number.isFinite(+id) ? esc(name == null ? "" : name) : `<button class="lk${cls ? " " + cls : ""}" data-a="player" data-id="${+id}">${esc(name == null ? "" : name)}</button>`; }
-function tlink(tid, text, season) { const t = G && G.teams[tid]; if (!t) return esc(text == null ? "" : text); return `<button class="lk" data-a="viewteam" data-tid="${t.tid}"${season != null ? ` data-s="${+season}"` : ""}>${esc(text == null ? t.ab : text)}</button>`; }
+function plink(id, name, cls) { return !PG_can(id) ? esc(name == null ? "" : name) : `<button class="lk${cls ? " " + cls : ""}" data-a="player" data-id="${+id}">${esc(name == null ? "" : name)}</button>`; }
+function tlink(tid, text, season) { const t = G && tid != null && tid !== "" ? G.teams[tid] : null; if (!t) return esc(text == null ? "" : text); return `<button class="lk" data-a="viewteam" data-tid="${t.tid}"${season != null ? ` data-s="${+season}"` : ""}>${esc(text == null ? t.ab : text)}</button>`; }
+// A team's badge and short name as one link (a bracket, a list of teams).
+function tbadge(tid, size) { const t = G && G.teams[tid]; return t ? `<button class="lk team" data-a="viewteam" data-tid="${t.tid}">${badge(t, size || 22)}<span>${esc(t.ab)}</span></button>` : ""; }
+// The team that has this short name now (history rows keep the short name a team had then; a team that has moved since
+// is not found, and its name stays plain text).
+function PG_tid(ab) { if (!G || ab == null) return null; const t = G.teams.find((x) => x.ab === ab); return t ? t.tid : null; }
+// Can this player's page be opened: he is in the league, or the archive knows him.
+function PG_can(id) { if (id == null || id === "" || !Number.isFinite(+id) || !G) return false; try { PG_names(); return PG_NM.ids.has(+id) || PG_archHas(+id); } catch (e) { return false; } }
 function pglink(id, text, q) { const pg = PG_page(id); return pg ? `<button class="lk" data-a="pg" data-p="${esc(id)}"${q ? ` data-q="${esc(PG_qEnc(q))}"` : ""}>${esc(text == null ? PG_txt(pg, "name") : text)}</button>` : esc(text == null ? "" : text); }
 // Names that are only text in the league's records (history rows, the Hall of Fame, records, news): the id of the
 // player with exactly that name, when one and only one is known. Players in the league first; with the archive, also
 // everyone who has left.
-const PG_NM = { key: "", map: null, max: 1 };
+const PG_NM = { key: "", map: null, ids: null, max: 1, at: -1 };
 function PG_names() {
-	const key = G.id + "|" + G.season + "|" + G.phase + "|" + G.players.length + "|" + PG_archN();
+	if (PG_NM.at === PG.draw && PG_NM.map && PG_NM.key) return PG_NM.map; // asked many times in one drawing: looked at once
+	const gone = PG_gone(), key = G.id + "|" + G.season + "|" + G.phase + "|" + G.players.length + "|" + gone.length; PG_NM.at = PG.draw;
 	if (PG_NM.key === key && PG_NM.map) return PG_NM.map;
 	const m = new Map(), put = (n, id) => { if (!n) return; m.set(n, m.has(n) && m.get(n) !== id ? null : id); }; let max = 1;
-	for (const p of G.players) { put(p.n, p.id); const w = p.n.split(" ").length; if (w > max) max = w; }
-	for (const x of PG_archIndex()) { if (x && x.n != null && x.id != null && !m.has(x.n)) { m.set(x.n, x.id); const w = String(x.n).split(" ").length; if (w > max) max = w; } }
-	PG_NM.key = key; PG_NM.map = m; PG_NM.max = Math.min(max, 5); return m;
+	const ids = new Set(); for (const p of G.players) { ids.add(p.id); put(p.n, p.id); const w = p.n.split(" ").length; if (w > max) max = w; }
+	const old = new Map(); for (const x of gone) if (x && x.n != null && x.id != null && !m.has(x.n)) old.set(x.n, old.has(x.n) ? null : x.id); // two former players of one name: neither is linked by name
+	for (const [n, id] of old) { m.set(n, id); const w = String(n).split(" ").length; if (w > max) max = w; }
+	PG_NM.key = key; PG_NM.map = m; PG_NM.ids = ids; PG_NM.max = Math.min(max, 5); return m;
 }
 function PG_pid(name) { try { const id = PG_names().get(String(name)); return id == null ? null : id; } catch (e) { return null; } }
 // A name as a link when the league knows whose it is, else as plain text.
@@ -378,11 +389,14 @@ function PG_linkText(text) {
 	}
 	return out.join(" ");
 }
-// The archive's list of everyone who ever played (Stage 28a), when it is there: [{ id, n, ... }].
-function PG_archIndex() {
-	try { if (typeof ARCH === "undefined" || !ARCH) return []; const a = typeof ARCH.index === "function" ? ARCH.index() : ARCH.index; return Array.isArray(a) ? a : a && typeof a.values === "function" ? [...a.values()] : []; } catch (e) { return []; }
-}
-function PG_archN() { try { return PG_archIndex().length; } catch (e) { return 0; } }
+// The archive (Stage 28a, archive.js), when it is loaded. Every use is guarded: without it the shell shows the season
+// being played and the players in the league, and nothing else changes. What is called: ARCH.seasons() -> [{ s }],
+// ARCH.gone() -> everyone who has left [{ id, n, first, last, hof, c: [games, points, ...] }] (undefined while it is
+// read; the archive draws the screen again when it has arrived), ARCH.who(id) -> one player ever, ARCH.players(S) ->
+// { R, O, part } with rows [pid, tid, gs, ...17 stats], ARCH.ab(S, tid), ARCH.keptLine().
+const PG_arch = () => (typeof ARCH !== "undefined" && ARCH ? ARCH : null);
+function PG_gone() { const A = PG_arch(); try { const g = A && typeof A.gone === "function" ? A.gone() : null; return Array.isArray(g) ? g : []; } catch (e) { return []; } }
+function PG_archHas(id) { const A = PG_arch(); try { return !!(A && typeof A.who === "function" && A.who(id)); } catch (e) { return false; } }
 
 /* ---------- the top of a page: its name, its pickers, its see-also line ----------
    pickRow(page) draws the page's name and, on the same line, its pickers: native selects (the phone's own wheel),
@@ -426,6 +440,8 @@ function seeAlso(page, P) {
                dp    decimals for a number;  fmt (value, row) => HTML instead
                html  (row, rank) => the cell's HTML (the first column: a name with a link); then sv (row) => what to sort by
                tip   what the heading means (the heading's title);  cls a class for the column's cells;  sort: false = not sortable
+               text  true for a column of words: its first tap sorts A to Z;  dir  1 or -1: the first tap's direction, when
+                     the usual one (numbers largest first) is wrong for it (a place in the standings: 1st on top)
      rows    any array; the kit never changes it
      sort    the key of the column to start sorted by;  dir  1 smallest first, -1 largest first (default: numbers
              largest first, text A to Z). Tapping a heading sorts by it; tapping again turns it round (an arrow shows which).
@@ -442,10 +458,11 @@ function seeAlso(page, P) {
 const TB = Object.create(null), TB_S = Object.create(null), TB_PER = [10, 25, 50, 0], TB_TINT = { me: "Your team", hof: "In the Hall of Fame" };
 const TB_can = (c) => c.sort !== false && !!(c.sv || c.v);
 const TB_bad = (v) => v == null || (typeof v === "number" && !Number.isFinite(v));
+const TB_dir = (c) => c.dir || (c.text ? 1 : -1); // which way a column sorts on its first tap
 function TB_state(cfg) {
 	let st = TB_S[cfg.id];
 	if (!st) { const per = PG_ls().per[cfg.id]; st = TB_S[cfg.id] = { k: null, dir: 0, page: 0, per: TB_PER.includes(per) ? per : TB_PER.includes(cfg.per) ? cfg.per : 10, q: "" }; }
-	if (!cfg.cols.some((c) => c.k === st.k && TB_can(c))) { const d = cfg.cols.find((c) => c.k === cfg.sort && TB_can(c)); st.k = d ? d.k : null; st.dir = d ? cfg.dir || (d.text ? 1 : -1) : 0; }
+	if (!cfg.cols.some((c) => c.k === st.k && TB_can(c))) { const d = cfg.cols.find((c) => c.k === cfg.sort && TB_can(c)); st.k = d ? d.k : null; st.dir = d ? cfg.dir || TB_dir(d) : 0; }
 	return st;
 }
 // The rows in the chosen order, each with its place in that order, then only those the search box asks for.
@@ -483,7 +500,7 @@ function TB_box(cfg, st) {
 	const tints = cfg.tint ? [...new Set((cfg.rows || []).map((r) => cfg.tint(r)).filter((t) => TB_TINT[t]))] : [];
 	const leg = tints.length ? `<p class="note tb-leg">${tints.map((t) => `<span class="tb-key ${t}"></span> ${TB_TINT[t]}`).join(" &nbsp; ")}</p>` : "";
 	const none = `<p class="mute tb-none">${esc(n || !st.q ? cfg.empty || "Nothing to show yet." : `Nothing here matches “${st.q}”.`)}</p>`;
-	return `${n ? `<div class="scroll"><table class="tb-t">${head}${body}</table></div>` : none}${n && (pages > 1 || !all) ? `<div class="tb-foot"><span class="tb-n">${from + 1}–${Math.min(n, from + per)} of ${n}</span>${pager}</div>` : ""}${n ? leg : ""}`;
+	return `${n ? `<div class="scroll"><table class="tb-t">${head}${body}</table></div>` : none}${n && cfg.pager !== false ? `<div class="tb-foot"><span class="tb-n">${from + 1}–${Math.min(n, from + per)} of ${n}</span>${pager}</div>` : ""}${n ? leg : ""}`;
 }
 function tbl(cfg) {
 	TB[cfg.id] = cfg; const st = TB_state(cfg), id = esc(cfg.id);
@@ -503,7 +520,7 @@ function TB_paint(id, top) {
 	// A new page starts at the table's top when that has scrolled away under the bars.
 	if (top) { const bar = $(".top"), sub = $("main > .subnav"), lim = (bar ? bar.offsetHeight : 0) + (sub ? sub.offsetHeight : 0) + 8, y = el.parentNode.getBoundingClientRect().top; if (y < lim) window.scrollBy(0, y - lim); }
 }
-ACTS.tbsort = (d) => { const cfg = TB[d.id], st = TB_S[d.id], c = cfg && st && cfg.cols.find((x) => x.k === d.k); if (!c) return false; if (st.k === c.k) st.dir = -st.dir || -1; else { st.k = c.k; st.dir = c.text ? 1 : -1; } st.page = 0; TB_paint(d.id); return false; };
+ACTS.tbsort = (d) => { const cfg = TB[d.id], st = TB_S[d.id], c = cfg && st && cfg.cols.find((x) => x.k === d.k); if (!c) return false; if (st.k === c.k) st.dir = -st.dir || -1; else { st.k = c.k; st.dir = TB_dir(c); } st.page = 0; TB_paint(d.id); return false; };
 ACTS.tbpage = (d) => { const st = TB_S[d.id]; if (!st) return false; st.page = Math.max(0, +d.k || 0); TB_paint(d.id, true); return false; };
 ACTS.tbper = (d, el) => { const st = TB_S[d.id], v = +el.value; if (!st || !TB_PER.includes(v)) return false; st.per = v; st.page = 0; PG_ls().per[d.id] = v; PG_lsSave(); TB_paint(d.id); return false; };
 // Typing in a table's search box filters its rows at once; the box keeps the keyboard because only the table is drawn again.
@@ -526,10 +543,15 @@ for (const [id, name, ord, more] of [
    The current season comes straight from the league (p.s, or p.ls in the offseason; p.ps for the playoffs). Other
    seasons come from the archive when it is there (PG_archSeason); until then the season picker lists only this one. */
 const PG_VIEWS = [["pg", "Per game"], ["tot", "Totals"], ["p36", "Per 36 minutes"], ["adv", "Advanced"]];
-const PG_hasPO = () => G.players.some((p) => p.ps && p.ps[0] > 0);
+// Are there playoff numbers for the season the page is on (this season: from the league; another: from the archive)?
+function PG_hasPO() {
+	const s = +((PG_Q["stats/players"] || {}).s || G.season);
+	if (s === G.season || !PG_seasons().includes(s)) return G.players.some((p) => p.ps && p.ps[0] > 0);
+	try { const A = PG_arch(), T = A && typeof A.players === "function" ? A.players(s) : null; return !!(T && T.O && T.O.length); } catch (e) { return false; }
+}
 function PG_statCols(v, A) {
 	const per = (i) => (s) => s[i] / s[0], q8 = (s, x) => (s[1] >= 8 * s[0] ? x : null), c = (k, t, f, dp, tip) => ({ k, t, v: (r) => f(r.s), dp, tip });
-	const name = { k: "name", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${n}. ${plink(r.id, r.n)}</span><span class="sub">${r.tid >= 0 ? tlink(r.tid) : esc(r.ab)} · ${esc(r.pos)}</span>` };
+	const name = { k: "name", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${n}. ${plink(r.id, r.n)}</span><span class="sub">${r.tid >= 0 ? tlink(r.tid, r.ab, r.sea) : esc(r.ab)}${r.pos ? " · " + esc(r.pos) : ""}</span>` };
 	const gp = c("gp", "GP", (s) => s[0], 0, "Games played"), min = c("min", "Min", per(1), 1, "Minutes a game");
 	if (v === "tot") return [name, gp, c("tmin", "Min", (s) => Math.round(s[1]), 0, "Minutes"), c("tpts", "Pts", (s) => s[2], 0, "Points"), c("treb", "Reb", (s) => s[3], 0, "Rebounds"), c("torb", "OReb", (s) => s[13], 0, "Offensive rebounds"), c("tast", "Ast", (s) => s[4], 0, "Assists"), c("tstl", "Stl", (s) => s[5], 0, "Steals"), c("tblk", "Blk", (s) => s[6], 0, "Blocks"),
 		c("tfgm", "FGM", (s) => s[8], 0, "Shots made"), c("tfga", "FGA", (s) => s[9], 0, "Shots taken"), c("ttpm", "3PM", (s) => s[7], 0, "Threes made"), c("ttpa", "3PA", (s) => s[10], 0, "Threes taken"), c("tftm", "FTM", (s) => s[11], 0, "Free throws made"), c("tfta", "FTA", (s) => s[12], 0, "Free throws taken"), c("ttov", "TO", (s) => s[14], 0, "Turnovers"), c("tpf", "PF", (s) => s[15], 0, "Fouls"), c("tpm", "+/−", (s) => s[16], 0, "Team's points margin while he played")];
@@ -542,27 +564,28 @@ function PG_statCols(v, A) {
 // This season's rows: everyone with a game, [{ id, n, pos, tid, ab, s, p }].
 function PG_statRows(po) {
 	const st = (p) => (po ? p.ps : off() && p.ls ? p.ls : p.s), out = [];
-	for (const p of G.players) { const s = st(p); if (p.tid < -1 || !s || !(s[0] > 0)) continue; out.push({ id: p.id, n: p.n, pos: p.pos, tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "FA", s, p }); }
+	for (const p of G.players) { const s = st(p); if (p.tid < -1 || !s || !(s[0] > 0)) continue; out.push({ id: p.id, n: p.n, pos: p.pos, tid: p.tid, ab: p.tid >= 0 ? team(p.tid).ab : "FA", s, p, rook: p.dy === G.season - 1 }); }
 	return out;
 }
 addPage({ id: "stats/players", nav: "leaders", name: "Player stats", ord: 0, hint: "Every player's numbers: tap a column to sort", words: "stats leaders points rebounds assists scoring per game totals",
 	pickers: () => ["season", { pick: "team", all: "All teams", arrows: false }, { pick: "phase", opts: PG_hasPO() ? [["r", "Regular season"], ["p", "Playoffs"]] : [["r", "Regular season"]] }, { pick: "view", opts: PG_VIEWS, def: "pg" },
 		{ k: "w", label: "Which players", opts: [["q", "Regulars"], ["all", "Everyone"], ["rook", "Rookies"], ["watch", "Watch list"]], def: "q" }],
-	also: [["stats/ratings", "Player ratings"], ["league/standings", "Standings"], ["league/teams", "Team stats"], ["league/awards", "Award races"]],
+	also: [["stats/ratings", "Player ratings"], ["league/standings", "Standings"], ["league/teams", "Team stats"], ["league/awards"]],
 	draw: (P) => {
-		if (+P.s !== G.season) return PG_archSeason(P);
-		const po = P.ph === "p", all = PG_statRows(po), A = P.v === "adv" ? advCtx(G.players.map((p) => (po ? p.ps || Z() : off() && p.ls ? p.ls : p.s))) : null;
-		const games = (r) => (off() || r.tid < 0 ? NG() : team(r.tid).w + team(r.tid).l), reg = P.w === "q" && P.t === "all" && !po;
-		const rows = all.filter((r) => (P.t === "all" || r.tid === +P.t) && (P.w === "rook" ? r.p.dy === G.season - 1 : P.w === "watch" ? !!r.p.w : !reg || r.s[0] >= Math.max(1, .6 * games(r))));
+		const past = +P.s !== G.season, po = P.ph === "p", old = past ? PG_archRows(+P.s, po, P.t) : null;
+		if (past && !old.rows) return `<section><p class="${old.wait ? "note" : "mute"}">${old.wait ? "Loading…" : `Nothing is kept for ${esc(seasonName(+P.s))}.`}</p></section>`;
+		const all = past ? old.rows : PG_statRows(po), A = P.v === "adv" ? advCtx(past ? old.all : G.players.map((p) => (po ? p.ps || Z() : off() && p.ls ? p.ls : p.s))) : null;
+		const games = (r) => (past ? old.games : off() || r.tid < 0 ? NG() : team(r.tid).w + team(r.tid).l), reg = P.w === "q" && P.t === "all" && !po;
+		const rows = all.filter((r) => (past || P.t === "all" || r.tid === +P.t) && (P.w === "rook" ? r.rook : P.w === "watch" ? !!(r.p && r.p.w) : !reg || r.s[0] >= Math.max(1, .6 * games(r))));
 		const note = (reg ? "Regulars have played in 60% of their team's games. " : "") + (P.v === "adv" ? "PER rates all-round production per minute, with 15 as the league average. EWA estimates wins added over a bench-level player. USG% is the share of team plays a player uses. Rates need 8 minutes a game." : P.v === "p36" ? "What each player produces per 36 minutes on the floor. Needs 8 minutes a game." : P.v === "tot" ? "Season totals." : "TS% is true shooting; Eff adds up the box score, minus misses and turnovers.");
-		return `<section>${tbl({ id: "pstats-" + P.v, cols: PG_statCols(P.v, A), rows, sort: P.v === "adv" ? "per" : P.v === "tot" ? "tpts" : "pts", findWord: "Find a player", tap: (r) => ({ a: "player", id: r.id }), tint: (r) => (r.tid === G.userTid ? "me" : ""), empty: po ? "No playoff games have been played yet." : P.w === "watch" ? "Nobody on your watch list has played yet. Open a player and tap Watch to add him." : "No games played yet." })}<p class="note">Tap a column to sort; tap it again to turn the order round. ${note}</p></section>`;
+		return `<section>${tbl({ id: "pstats-" + P.v, cols: PG_statCols(P.v, A), rows, sort: P.v === "adv" ? "per" : P.v === "tot" ? "tpts" : "pts", findWord: "Find a player", tap: (r) => (PG_can(r.id) ? { a: "player", id: r.id } : null), tint: (r) => (r.hof ? "hof" : r.tid === G.userTid ? "me" : ""), empty: past ? "Nobody here that season." : po ? "No playoff games have been played yet." : P.w === "watch" ? "Nobody on your watch list has played yet. Open a player and tap Watch to add him." : "No games played yet." })}<p class="note">Tap a column to sort; tap it again to turn the order round. ${note}${past && old.note ? " " + esc(old.note) : ""}</p></section>`;
 	} });
 addNav({ id: "stats-tot", area: "stats", ord: 1, label: "Season totals", hint: "Total points, rebounds and the rest, instead of per game", words: "totals sum whole season", to: { page: "stats/players", q: { v: "tot" } } });
 addNav({ id: "stats-p36", area: "stats", ord: 2, label: "Stats per 36 minutes", words: "per 36 rate", to: { page: "stats/players", q: { v: "p36" } } });
 addNav({ id: "stats-adv", area: "stats", ord: 3, label: "Advanced stats", hint: "PER, true shooting, usage and more", words: "per ewa ts efg usg advanced efficiency", to: { page: "stats/players", q: { v: "adv" } } });
 const PG_RAT = [["cre", "Cre", 0, "Shot creation"], ["ins", "Ins", 7, "Inside scoring"], ["tp", "3pt", 8, "Three-point shot"], ["ft", "FT", 9, "Free throws"], ["pas", "Pas", 2, "Passing"], ["hnd", "Hnd", 10, "Ball security"], ["orb", "OReb", 11, "Offensive rebounding"], ["drb", "DReb", 12, "Defensive rebounding"], ["def", "Def", 4, "Defense"], ["rim", "Rim", 13, "Rim protection"], ["stl", "Stl", 14, "Steals"], ["sta", "Sta", 5, "Stamina"]];
 addPage({ id: "stats/ratings", nav: "stats-rat", name: "Player ratings", ord: 10, hint: "Every player's ratings; type a name to find him", words: "overall potential ovr pot ratings skills find player search",
-	pickers: () => [{ pick: "team", all: "All teams", arrows: false }, { k: "w", label: "Which players", opts: [["team", "On a team"], ["fa", "Free agents"], ["pro", "Draft prospects"], ["rook", "Rookies"], ["watch", "Watch list"], ["any", "Everyone"]], def: "team" }],
+	pickers: () => [{ pick: "team", all: "All teams", arrows: false }, { k: "w", label: "Which players", opts: [["any", "Everyone"], ["team", "On a team"], ["fa", "Free agents"], ["pro", "Draft prospects"], ["rook", "Rookies"], ["watch", "Watch list"]], def: "any" }],
 	also: [["stats/players", "Player stats"], ["players/fa", "Free agents"], ["players/draft"]],
 	draw: (P) => {
 		const plus = off() ? 1 : 0, rows = G.players.filter((p) => p.tid >= -2 && (P.t === "all" || p.tid === +P.t) && (P.w === "fa" ? p.tid === -1 : P.w === "pro" ? p.tid === -2 : P.w === "rook" ? p.tid >= 0 && p.dy === G.season - 1 : P.w === "watch" ? !!p.w : P.w === "any" ? true : p.tid >= 0));
@@ -570,8 +593,28 @@ addPage({ id: "stats/ratings", nav: "stats-rat", name: "Player ratings", ord: 10
 			{ k: "ovr", t: "Ovr", v: (p) => p.ovr, tip: "Overall" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "Potential" }, { k: "age", t: "Age", v: (p) => age(p) + plus }, ...PG_RAT.map(([k, t, i, tip]) => ({ k, t, v: (p) => p.r[i], tip }))];
 		return `<section>${tbl({ id: "pratings", cols, rows, sort: "ovr", findWord: "Find a player by name", tap: (p) => ({ a: "player", id: p.id }), tint: (p) => (p.tid === G.userTid ? "me" : ""), empty: P.w === "watch" ? "Your watch list is empty. Open a player and tap Watch to add him." : "Nobody here." })}<p class="note">Tap a column to sort. ${PG_RAT.map((x) => x[3].toLowerCase()).join(", ")}.</p></section>`;
 	} });
-// A season that is not the one being played: its player table from the archive (Stage 28a), when the archive has one.
-function PG_archSeason(P) { return `<section><p class="mute">The numbers of ${esc(seasonName(+P.s))} are not on this page yet.</p></section>`; }
+// A season that is not the one being played: its rows from the archive, in the shape of PG_statRows. A player traded
+// that season has one row for each team in the archive: with every team shown he is one row, his season's total, under
+// the last team he played for; with one team chosen, his row for that team. { rows, all (every line, for the advanced
+// numbers), games, note } or { wait } while it is read, { } when nothing is kept.
+function PG_archRows(S, po, t) {
+	const A = PG_arch(); if (!A || typeof A.players !== "function") return {};
+	let T; try { T = A.players(S); } catch (e) { featureFailed("archive players " + S, e); return {}; }
+	if (T === undefined) return { wait: true }; if (!T) return {};
+	const src = (po ? T.O : T.R) || [], who = (id) => { try { return (typeof A.who === "function" && A.who(id)) || null; } catch (e) { return null; } }, ab = (tid) => { try { return tid >= 0 && typeof A.ab === "function" ? A.ab(S, tid) : ""; } catch (e) { return ""; } };
+	const by = new Map(); for (const r of src) { if (!by.has(r[0])) by.set(r[0], []); by.get(r[0]).push(r); }
+	const rows = [], all = []; let games = 0;
+	for (const [pid, rs] of by) {
+		const tot = Array(17).fill(0); for (const r of rs) for (let k = 0; k < 17; k++) tot[k] += r[3 + k] || 0;
+		all.push(tot); if (tot[0] > games) games = tot[0];
+		const mine = t === "all" ? rs[rs.length - 1] : rs.find((r) => r[1] === +t); if (!mine) continue;
+		const s = t === "all" ? tot : mine.slice(3, 20); if (!(s[0] > 0)) continue;
+		const w = who(pid), tid = mine[1];
+		rows.push({ id: pid, n: w ? w.n : "Player " + pid, pos: w ? w.pos || "" : "", tid, sea: S, ab: ab(tid) || "–", s, p: byId(pid) || null, hof: !!(w && w.hof), rook: !!(w && w.first === S && w.dy === S - 1) });
+	}
+	let note = ""; try { if (T.part && typeof A.keptLine === "function") note = A.keptLine() || ""; } catch (e) { note = ""; }
+	return { rows, all, games: Math.min(games, NG()), note };
+}
 
 /* ---------- League > Standings ----------
    By conference (with the playoff line, as before), by division or the whole league in one table. Home, road and
@@ -604,7 +647,7 @@ addPage({ id: "league/standings", nav: "standings", name: "Standings", ord: 0, h
 	draw: (P) => {
 		const S = PG_splits(), div = P.g === "div" ? PG_divs() : null, rec = (x) => ({ v: (r) => (x(r)[0] + x(r)[1] ? x(r)[0] / (x(r)[0] + x(r)[1]) : null), fmt: (v, r) => `${x(r)[0]}–${x(r)[1]}` });
 		const groups = P.g === "all" ? [["", standings()]] : div ? div.names.map((nm, i) => [nm + " division", standings().filter((t) => div.of[t.tid] === i)]) : [0, 1].map((cid) => [cid ? "Western conference" : "Eastern conference", standings(cid)]);
-		const cols = [{ k: "team", t: "Team", sv: (r) => r.rank, html: (r) => `<span class="team"><span class="tb-rk">${r.rank}</span>${badge(r.t, 22)}<span>${esc(r.t.ab)}</span></span>` }, { k: "w", t: "W", v: (r) => r.t.w }, { k: "l", t: "L", v: (r) => r.t.l }, { k: "pct", t: "Pct", v: (r) => pct(r.t), fmt: (v) => (v >= 1 ? "1.000" : v.toFixed(3).slice(1)) }, { k: "gb", t: "GB", v: (r) => r.gb, fmt: (v) => (v ? f1(v) : "–"), tip: "Games behind the leader" },
+		const cols = [{ k: "team", t: "Team", dir: 1, sv: (r) => r.rank, html: (r) => `<span class="team"><span class="tb-rk">${r.rank}</span>${badge(r.t, 22)}<span>${esc(r.t.ab)}</span></span>` }, { k: "w", t: "W", v: (r) => r.t.w }, { k: "l", t: "L", v: (r) => r.t.l }, { k: "pct", t: "Pct", v: (r) => pct(r.t), fmt: (v) => (v >= 1 ? "1.000" : v.toFixed(3).slice(1)) }, { k: "gb", t: "GB", v: (r) => r.gb, fmt: (v) => (v ? f1(v) : "–"), tip: "Games behind the leader" },
 			...(S ? [Object.assign({ k: "home", t: "Home", tip: "Record at home" }, rec((r) => S[r.t.tid].h)), Object.assign({ k: "road", t: "Road", tip: "Record away" }, rec((r) => S[r.t.tid].a)), Object.assign({ k: "conf", t: "Conf", tip: "Record against its own conference" }, rec((r) => S[r.t.tid].c)), ...(div ? [Object.assign({ k: "div", t: "Div", tip: "Record against its own division" }, rec((r) => S[r.t.tid].d))] : [])] : []),
 			{ k: "pf", t: "Pts", v: (r) => (r.g ? r.t.pf / r.g : null), dp: 1, tip: "Points scored a game" }, { k: "pa", t: "Opp", v: (r) => (r.g ? r.t.pa / r.g : null), dp: 1, tip: "Points allowed a game" }, { k: "diff", t: "Diff", v: (r) => (r.g ? (r.t.pf - r.t.pa) / r.g : null), fmt: (v) => (v >= 0 ? "+" : "") + f1(v), tip: "Average margin" },
 			...(S ? [{ k: "l10", t: "L10", v: (r) => { const q = S[r.t.tid].seq.slice(-10); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : null; }, fmt: (v, r) => { const q = S[r.t.tid].seq.slice(-10), w = q.reduce((a, b) => a + b, 0); return `${w}–${q.length - w}`; }, tip: "Last ten games" },
@@ -619,4 +662,4 @@ addPage({ id: "league/standings", nav: "standings", name: "Standings", ord: 0, h
 		return `${tables}<p class="note ph-key"><span class="ph-k1"></span> ${c.pi ? `The top ${c.top} in each conference go to the playoffs. <span class="ph-k2"></span> 7th to 10th play in for the last two places.` : `The top ${c.top} in each conference go to the playoffs.`}${P.g === "conf" ? "" : " The lines show in the view by conference."}</p>${slot("standings-bottom")}${slot("league-bottom", "standings")}`;
 	} });
 
-Object.assign(window.HG, { PAGES, PG_GROUPS, PG_rowPage, addPage, go, tbl, tblState, pickRow, seeAlso, plink, tlink, pglink, pname, pnames, PG, PG_Q, PG_here, PG_now, PG_sync, PG_params, PG_chips, PG_names, PG_linkText, TB, TB_S });
+Object.assign(window.HG, { PAGES, PG_GROUPS, PG_rowPage, addPage, go, tbl, tblState, pickRow, seeAlso, plink, tlink, tbadge, pglink, pname, pnames, PG_can, PG, PG_Q, PG_here, PG_now, PG_sync, PG_params, PG_chips, PG_names, PG_linkText, TB, TB_S });

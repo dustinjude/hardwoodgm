@@ -24,9 +24,9 @@ const po = await txt("main section");
 check(/The top 8 teams in each conference qualify/.test(po) && /From 2020-21 on, seeds seven to ten play in first/.test(po) && !/\$\{|opt\(/.test(po), "League > Playoffs reads as a sentence, not code", po);
 
 // ---------- H9: fields at 16px (no zoom on iPhone), chips and sort headers a fingertip tall ----------
-await click('[data-a="league"][data-k="leaders"]'); await click('[data-a="pmode"][data-k="rat"]');
-const sizes = await ev(() => { const fs = (e) => (e ? parseFloat(getComputedStyle(e).fontSize) : 0), h = (sel) => Math.min(...[...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect().height)); return { search: fs(document.querySelector("#psearch")), chip: h("main .chip"), thb: h("main .thb") }; });
-check(sizes.search >= 16, "the player search box has 16px text", JSON.stringify(sizes));
+await click('[data-a="tab"][data-k="stats"]'); await click('main > .subnav [data-a="stats"][data-k="ratings"]');
+const sizes = await ev(() => { const fs = (e) => (e ? parseFloat(getComputedStyle(e).fontSize) : 0), h = (sel) => Math.min(...[...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect().height)); return { search: fs(document.querySelector("main .tb-q")), pick: Math.min(...[...document.querySelectorAll("main .pk select, main .tb-per select")].map(fs)), chip: h("main .chip"), thb: h("main .thb") }; });
+check(sizes.search >= 16 && sizes.pick >= 16, "the player search box and the pickers have 16px text (no zoom on an iPhone)", JSON.stringify(sizes));
 check(sizes.chip >= 44 && sizes.thb >= 44, "chips and tappable column headers are at least 44px tall", JSON.stringify(sizes));
 await click('[data-a="tab"][data-k="moves"]'); await click('[data-a="moves"][data-k="trade"]');
 const sel = await ev(() => [...document.querySelectorAll("select")].map((e) => parseFloat(getComputedStyle(e).fontSize)));

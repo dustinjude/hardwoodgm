@@ -192,7 +192,10 @@ function PG_shDec(str) {
 	const i = str.indexOf(":"), k = i < 0 ? str : str.slice(0, i); if (!k || k === "menu") return null;
 	const own = Object.prototype.hasOwnProperty.call(PG_SH_OK, k); if (!own && !(SHEETS[k] && SHEETS[k].addr)) return null;
 	const s = { k }; for (const kv of (i < 0 ? "" : str.slice(i + 1)).split(",")) { const j = kv.indexOf("="), key = j > 0 ? kv.slice(0, j) : "", v = kv.slice(j + 1); if (/^[a-z][\w]{0,11}$/i.test(key) && key !== "k" && /^[\w.\-]{1,24}$/.test(v)) s[key] = /^-?\d{1,9}$/.test(v) ? +v : v; }
-	try { return own ? PG_SH_OK[k](s) : s; } catch (e) { return null; }
+	// A built-in pop-up is rebuilt from its checked fields; a feature that draws it may name a few more short fields to
+	// keep (SHEETS[k].keep, for example the player page's section, ["sec"]): they come back as they were written, already
+	// checked above as short words or numbers, so the drawing must treat a value it does not know as its default.
+	try { const r = own ? PG_SH_OK[k](s) : s; if (r && own && SHEETS[k] && Array.isArray(SHEETS[k].keep)) for (const f of SHEETS[k].keep) if (f !== "k" && s[f] != null) r[f] = s[f]; return r; } catch (e) { return null; }
 }
 // What the address should be for the screen as it is.
 function PG_now() {

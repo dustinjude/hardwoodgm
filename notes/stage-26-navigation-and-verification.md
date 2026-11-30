@@ -6,6 +6,8 @@ Code for part 1: app.js section `/* ---------- navigation ---------- */` (just a
 
 ### Part 1: navigation
 
+Since Stage 28 (`notes/stage-28-records-shell.md`) the menu is a drawer that lists pages only (features are found by typing), the bottom bar is Home, Team, League, Players, Stats with Office in the top bar, the Stats chip of League is its own group, and every page has an address. The row registry (`addNav`), the search rules, the quiet time and the swipe rows below are unchanged; where this part says the menu is a full-height pop-up with every row under five headings, read the Stage 28 notes.
+
 - **nav-1 The Menu button and sheet.**
   - Button `.top .menu` (`data-a="menu"`, three bars over the word Menu, 50 x 48 px) in the top bar between the record and Play, and `.shb-menu` in every pop-up's bar except `menu`, `coach`, `live` and modal sheets. `ACTS.menu` sets `UI.navQ = ""` and `UI.sheet = { k: "menu" }` (`SHEETS.menu.full = true`). `menuShut()` refuses while there is no league, `G.fired`, a game is coached or watched (`coach`, `live`), or a modal sheet is up (the long sim).
   - The sheet: a search box (`#navq`) with Clear (`.nav-top`, sticky under the sheet's bar, so it stays put while the list scrolls), then `#navlist`: the five areas as headings in bottom-bar order (`NAV_AREAS`: home, roster, league, moves, more = Office), each with its rows. A row is a button at least 48 px tall: name, one short line under it, "You are here" next to the name of the page on screen (`navHere`, `aria-current="page"`). Page rows (`.nav-r.pg`) are bold; feature rows lighter and indented.

@@ -180,6 +180,15 @@ a = await at(); check(a.sheet === "player" && a.tab === "league" && a.dom, "an a
 await back(); a = await at(); check(!a.sheet && a.hash === "#/league/standings", "Back closes it and leaves the page", JSON.stringify(a));
 await page.goto(GAME + "#/league/standings~player:id=99999999", { waitUntil: "networkidle2" }); await sleep(600);
 a = await at(); check(!a.sheet && !a.dom && a.hash === "#/league/standings", "a pop-up in the address for a player who does not exist is not opened", JSON.stringify(a));
+// Pop-ups in an address are rebuilt from checked fields only: a team, a game or a season that is not there opens nothing.
+for (const bad of ["tlog:tid=999", "tlog:tid=abc", "box:i=99999", "gbox:d=5000,i=3", "season:s=1901", "coach", "live", "lsim", "play", "menu", "nosuch:x=1", "player:id=1,k=evil"]) {
+	await page.goto(GAME + "#/home~" + bad, { waitUntil: "networkidle2" }); await sleep(350);
+	const r = await ev(() => ({ sheet: window.HG.UI.sheet, dom: !!document.querySelector(".sheet, .dw"), hash: location.hash, main: document.querySelector("main").innerText.length }));
+	const ok = bad.startsWith("player") ? (!r.sheet || (r.sheet.k === "player" && r.sheet.id === 1 && Object.keys(r.sheet).length === 2)) : !r.sheet && !r.dom && r.hash === "#/home";
+	check(ok && r.main > 100, `an address with "~${bad}" opens nothing it should not, and the page draws`, JSON.stringify(r));
+}
+await page.goto(GAME + "#/league/history~season:s=" + (await ev(() => (window.HG.G.history[0] || {}).s || 0)), { waitUntil: "networkidle2" }); await sleep(350);
+check((await ev(() => !window.HG.G.history.length || (window.HG.UI.sheet && window.HG.UI.sheet.k === "season" && !!document.querySelector(".sheet")))), "a past season that is there opens");
 // no league again: the start screen, whatever the address says
 await ev(() => { window.HG.act("leagues", {}); }); await settle(page);
 a = await ev(() => ({ hash: location.hash, g: !!window.HG.G }));

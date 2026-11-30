@@ -14,13 +14,14 @@ Dustin's personal basketball GM game: run a franchise from any NBA season 1990�
 - `index.html` – page shell and the base CSS.
 - `app.js` – the game (~420 KB, one file, sections marked with `/* ---------- name ---------- */`): league setup, ratings, the possession-by-possession game engine (`makeGame`), coach mode, team strategy and player styles, schedule/playoffs, draft and lottery, free agency (30 days), re-signing, trades, finances, player development, awards, history, settings, UI views (`vHome`, `vRoster`, `vLeague`, `vMoves`, `vMore` (Office, seven pages), pop-up sheets in `vSheet`), the Menu and its search (`addNav`), actions (`act`), the extension points (`ACTS`, `SHEETS`, `slot`, `on`/`emit`, `MIGRATIONS`, `addHomeCard`, `addNav`), the `KEEP` store and season snapshot, the Claude client (`AIF`, `aiFetch`, `aiBox`), `migrate()`, and `window.HG` (test hooks).
 - `phone.js`, `office.js`, `history.js`, `ai-stories.js`, `ai-advisors.js` (and matching `.css`) – feature files, loaded after `app.js`; they plug in through the extension points and never reach into each other (`notes/stage-19-groundwork.md` lists every slot, event and rule). `real-seasons.js` – real champions, Finals and MVPs 1990–2026, written for this project. `boot.js` – loaded last: the page listeners, the `data.json` fetch, the first load, migrate and render.
+- `pages.js`, `pages.css` – the shell (Stage 28b), loaded right after `app.js`: the page registry (`PAGES`, `addPage`; every screen has an address after `#`, so Back, the phone's back swipe and reload work), `go()`, the router (`PG_sync`, `PG_pop`), the drawer menu, the picker row and see-also line at the top of a page (`pickRow`, `seeAlso`), the table kit (`tbl`: sort, pages, search, sticky first column, tints), the link helpers (`plink`, `tlink`, `pglink`, `pname`), and the pages drawn on them (Stats › Player stats and Player ratings, League › Standings). Private names start `PG_` and `TB_`. Every function, with an example, and every rule of the router: `notes/stage-28-records-shell.md`.
 - `sw.js`, `manifest.json`, `icons/`, `fonts/` – offline play and the Home Screen app. The service worker never caches a login page and never swaps versions in the middle of a visit (rules in `notes/stage-21-phone.md`); icons and fonts are original or openly licensed, no NBA or team logos.
 - `data.json` – per-season rosters and ratings for 1990–2026 plus draft classes. Rebuilt by `tools/build_data.py` (source files are not in this folder; see the top of that script). Don't hand-edit.
 - `hist.json` – real career stats for player pages.
 - `NOTES.md` – the build log: one line per stage. Stages 19 on have their own file in `notes/` with the exact formulas, constants, save-shape changes and measurements. **Read the relevant stage file before changing the engine, ratings, development, free agency, finances, a Claude feature, the menu or the save shape**; add to it (or add a stage file and a line in NOTES.md) when you finish a change.
 - `netlify/functions/claude/` – the one server function (see Claude features).
 - `old/v20`, `old/v21` – two earlier published versions, used by the save-compatibility tests.
-- `tests/` – headless-browser tests (Puppeteer), 121 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
+- `tests/` – headless-browser tests (Puppeteer), 127 in `tests/run-all.mjs`; shared helpers in `tests/lib.mjs`. `tests/jsc/` runs the engine with nothing installed on a Mac. `tests/stale/` holds three tests that no longer match the game; ignore them.
 
 ## Running
 
@@ -40,9 +41,10 @@ Start the server first (`npm start` in another terminal). Tests assume port 3400
 - Coaching balance: `node tests/mc.mjs 2024 1500` (effect of each tactic, in points per game).
 - Old saves: `npm run serve:old` (serves old/v20 on 3420 and old/v21 on 3421), then `node tests/t26.mjs`, `node tests/t27.mjs` and `node tests/mig.mjs` (saves made on v20; `node tests/mig.mjs 3421` for v21).
 - Full regression: `npm run test:all` (starts its own servers on `PORT`, `PORT+20` and `PORT+21`, and `phone-offline` uses `PORT+7`; `JOBS=4` runs four at a time, `ONLY=t5,t28` just those, `RETRY=1` runs a failure once more, `PORT=4400` other ports; every test also reads `PORT`). About 7 minutes with `JOBS=3`. A test that taps the Menu with real taps must wait 0.4 s after each (`notes/stage-26-navigation-and-verification.md`). The Claude function on its own: `node tests/fn-claude.mjs` (no browser, no key).
+- The shell (`pages.js`): `node tests/rec-shell-router.mjs` (addresses, Back, reload), `rec-shell-table.mjs` (the table kit, with timings), `rec-shell-pages.mjs` (Player stats, Standings, a page added with `addPage`), `rec-shell-links.mjs`, `rec-shell-bars.mjs`, and `rec-shell-oldsave.mjs` (rebuilds the version before the shell from git history and serves it on `PORT+5`). In a test, go to any page with `window.HG.go("league/standings", { g: "all" })` or `location.hash = "#/league/standings?g=all"`; `tests/lib.mjs` has `menuGo`, `pickSet`, `tblSort` and `tblFind`.
 - Set `CHROME=/path/to/chrome` to use an installed Chrome instead of Puppeteer's.
 
-Before calling a change done: run the tests that touch it, run a multi-season `test.mjs` if the engine, ratings or development changed (and `tests/office-age.mjs` if the aging table changed), and check the screens you changed at phone size. A new page, sheet or feature needs a Menu row (`addNav`); `tests/fix-nav-menu.mjs` fails without one.
+Before calling a change done: run the tests that touch it, run a multi-season `test.mjs` if the engine, ratings or development changed (and `tests/office-age.mjs` if the aging table changed), and check the screens you changed at phone size. A new page is added with `addPage` (it gets its address, its chip and its Menu row from that one call) and its tables are drawn with `tbl`; a new sheet or feature needs a Menu row (`addNav`); `tests/fix-nav-menu.mjs` fails without one.
 
 ## Publishing
 
@@ -92,5 +94,10 @@ Recent work (newest first): hot nights, so 60- and 70-point games happen at a re
 front office, history, Claude stories and advisors) plus a Menu with search and Office as pages; Claude features and
 Netlify hosting (17–18); team strategy and player tendencies (16); development moved to after the offseason (15).
 Known and left as is (details at the end of `notes/stage-26-navigation-and-verification.md`): a 70-win team in about 9%
-of seasons against about 5% in real life; the top 100 players about a point strong; the phone's back swipe does
-nothing; real seasons before 1990 are named by the team's 1990 name.
+of seasons against about 5% in real life; the top 100 players about a point strong; real seasons before 1990 are
+named by the team's 1990 name.
+
+Stage 28b (`notes/stage-28-records-shell.md`): the shell. One drawer menu lists every page under Home, Team, League,
+Players, Stats and Office (features are found by typing); the bottom bar is the first five and Office sits in the top
+bar; every page has an address, so Back and the back swipe work and a reload stays put; pages are registered with
+`addPage` and their tables drawn with `tbl`. Stages 29 to 32 build the history and stats pages on it.

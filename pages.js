@@ -176,17 +176,20 @@ on("load", () => { for (const k of Object.keys(PG_Q)) delete PG_Q[k]; for (const
    for the drawer). Browser history holds one entry for each page visited and at most ONE more on top while anything is
    open over the page. PG_sync() runs after every drawing and brings the address and that top entry in line with the
    screen; PG_pop() answers Back, Forward, the back swipe and an address typed or set by code. */
-const PG_SH_OK = { player: 1, season: 1, tlog: 1, sched: 1, cap: 1, strat: 1, prog: 1, settings: 1, box: 1, gbox: 1 }; // pop-ups a reload may bring back
+// Pop-ups a reload (or an address) may bring back, each with the fields it is rebuilt from and nothing else. A feature's
+// pop-up joins them with SHEETS[k].addr = true: it must draw from its own short fields alone.
+const PG_SH_OK = { player: (s) => (Number.isInteger(s.id) ? { k: "player", id: s.id } : null), season: (s) => (Number.isInteger(s.s) && G.history.some((y) => y.s === s.s) ? { k: "season", s: s.s } : null),
+	tlog: (s) => (Number.isInteger(s.tid) && G.teams[s.tid] ? { k: "tlog", tid: s.tid, id: s.tid } : null), sched: () => ({ k: "sched" }), cap: () => ({ k: "cap" }), strat: () => ({ k: "strat" }), settings: () => ({ k: "settings" }), prog: () => (G.prog ? { k: "prog" } : null),
+	box: (s) => (Number.isInteger(s.i) && G.log[s.i] && G.log[s.i].b ? { k: "box", i: s.i } : null), gbox: (s) => (Number.isInteger(s.d) && Number.isInteger(s.i) && ((G.sc || {})[s.d] || [])[s.i] ? { k: "gbox", d: s.d, i: s.i, id: s.d + "-" + s.i } : null) };
 function PG_shEnc(s) {
 	const kv = []; for (const k of Object.keys(s)) { if (k === "k") continue; const v = s[k]; if ((typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && /^[\w.\-]{1,24}$/.test(v))) kv.push(k + "=" + v); }
 	return String(s.k).replace(/[^\w\-]/g, "") + (kv.length ? ":" + kv.join(",") : "");
 }
 function PG_shDec(str) {
 	const i = str.indexOf(":"), k = i < 0 ? str : str.slice(0, i); if (!k || k === "menu") return null;
-	if (!(PG_SH_OK[k] || (SHEETS[k] && SHEETS[k].addr))) return null;
-	const s = { k }; for (const kv of (i < 0 ? "" : str.slice(i + 1)).split(",")) { const j = kv.indexOf("="); if (j > 0) { const v = kv.slice(j + 1); s[kv.slice(0, j)] = /^-?\d+$/.test(v) ? +v : v; } }
-	if (k === "player" && !Number.isFinite(s.id)) return null;
-	return s;
+	const own = Object.prototype.hasOwnProperty.call(PG_SH_OK, k); if (!own && !(SHEETS[k] && SHEETS[k].addr)) return null;
+	const s = { k }; for (const kv of (i < 0 ? "" : str.slice(i + 1)).split(",")) { const j = kv.indexOf("="), key = j > 0 ? kv.slice(0, j) : "", v = kv.slice(j + 1); if (/^[a-z][\w]{0,11}$/i.test(key) && key !== "k" && /^[\w.\-]{1,24}$/.test(v)) s[key] = /^-?\d{1,9}$/.test(v) ? +v : v; }
+	try { return own ? PG_SH_OK[k](s) : s; } catch (e) { return null; }
 }
 // What the address should be for the screen as it is.
 function PG_now() {

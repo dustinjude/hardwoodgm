@@ -1355,7 +1355,7 @@ function draftView() {
 	<button class="btn alt" data-a="simdraft" data-k="">${myIdx.length ? "Finish the draft (scouts pick for you)" : "Finish the draft"}</button>
 	<p class="note"><button class="linkbtn" data-a="drhelp">${UI.drHelp ? "Hide how the draft works" : "How the draft works"}</button></p>${UI.drHelp ? `<p class="note">${esc(help)}</p>` : ""}</section>`;
 	const bf = UI.dBoard || "next", items = d.order.map((t, i) => ({ i, t })), shown = bf === "mine" ? items.filter((x) => x.t === G.userTid) : bf === "done" ? items.filter((x) => made.has(x.i + 1)).reverse() : items.slice(d.i, d.i + 12);
-	const board = `<section><h2 class="d">Draft board</h2><div class="chips">${[["next", "Coming up"], ["mine", "Your picks"], ["done", "Picks made"]].map(([k, l]) => `<button class="chip" aria-pressed="${bf === k}" data-a="dboard" data-k="${k}">${l}</button>`).join("")}</div><div class="list">${shown.map((x) => { const m = made.get(x.i + 1); return `<div class="${x.t === G.userTid ? "me" : ""}"><span><b>#${x.i + 1}</b> ${tname(team(x.t))}${via(x.i)}<span class="sub">${m ? `took ${pname(m.name)} (${m.ovr}/${m.pot})` : x.i === d.i ? "on the clock" : "still to come"}</span></span><span class="mute">${d.fantasy ? "round " + (Math.floor(x.i / G.teams.length) + 1) : x.i < d.n ? "round 1" : "round 2"}</span></div>`; }).join("") || '<div class="mute">Nothing here.</div>'}</div></section>`;
+	const board = `<section><h2 class="d">Draft board</h2><div class="chips">${[["next", "Coming up"], ["mine", "Your picks"], ["done", "Picks made"]].map(([k, l]) => `<button class="chip" aria-pressed="${bf === k}" data-a="dboard" data-k="${k}">${l}</button>`).join("")}</div><div class="list">${shown.map((x) => { const m = made.get(x.i + 1); return `<div class="${x.t === G.userTid ? "me" : ""}"><span><b>#${x.i + 1}</b> ${tname(team(x.t))}${via(x.i)}<span class="sub">${m ? `took ${m.id != null ? plink(m.id, m.name) : pname(m.name)} (${m.ovr}/${m.pot})` : x.i === d.i ? "on the clock" : "still to come"}</span></span><span class="mute">${d.fantasy ? "round " + (Math.floor(x.i / G.teams.length) + 1) : x.i < d.n ? "round 1" : "round 2"}</span></div>`; }).join("") || '<div class="mute">Nothing here.</div>'}</div></section>`;
 	return `${d.fantasy ? "" : offSteps()}${status}<section><h2 class="d">Prospects <small>${P.n} left</small></h2>${prospectTable("draft", prospects())}</section>${board}`;
 }
 // The top of a prospect's page: scouts' rank, projection, standout skills and the draft button.
@@ -2931,8 +2931,8 @@ function vSheet() {
 		${glHtml(p)}
 		${p.c[0] ? `<p class="note">Career: ${p.c[0].toLocaleString()} games, ${p.c[1].toLocaleString()} points (${f1(p.c[1] / p.c[0])} a game), ${f1(p.c[2] / p.c[0])} rebounds, ${f1(p.c[3] / p.c[0])} assists.</p>` : ""}
 		${ovrLine(p, real)}
-		${(p.h && p.h.length) || real.length ? `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${(p.h || []).slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${tlink(PG_tid(x[1]), x[1], x[0])}</td><td>${x[2]}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[11], x[12])}</td><td>${pc(x[10], x[13])}</td></tr>`).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(realAb(x[0], x[1]))}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[9], x[10])}</td><td>${pc(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}` : ""}
-		${p.hp && p.hp.length ? `<h2 class="d">Playoffs</h2><div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${p.hp.slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${tlink(PG_tid(x[1]), x[1], x[0])}</td><td>${x[2]}</td><td>${f1(x[3] / x[2])}</td><td><b>${f1(x[4] / x[2])}</b></td><td>${f1(x[5] / x[2])}</td><td>${f1(x[6] / x[2])}</td><td>${pc(x[10], x[11])}</td><td>${pc(x[9], x[12])}</td></tr>`).join("")}</table></div>` : ""}
+		${(p.h && p.h.length) || real.length ? `<div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>Ovr</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${(p.h || []).slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[11], x[12])}</td><td>${pc(x[10], x[13])}</td></tr>`).join("")}${real.slice().reverse().map((x) => `<tr><td class="mute">${seasonName(x[0])}</td><td>${esc(realAb(x[0], x[1]))}</td><td>${x[2] || "–"}</td><td>${x[3]}</td><td>${f1(x[4] / x[3])}</td><td><b>${f1(x[5] / x[3])}</b></td><td>${f1(x[6] / x[3])}</td><td>${f1(x[7] / x[3])}</td><td>${pc(x[9], x[10])}</td><td>${pc(x[8], x[11])}</td></tr>`).join("")}</table></div>${real.length ? `<p class="note">Seasons before ${seasonName(G.start)} are his real ones.</p>` : ""}` : ""}
+		${p.hp && p.hp.length ? `<h2 class="d">Playoffs</h2><div class="scroll"><table><tr><th>Season</th><th>Tm</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th></tr>${p.hp.slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${esc(x[1])}</td><td>${x[2]}</td><td>${f1(x[3] / x[2])}</td><td><b>${f1(x[4] / x[2])}</b></td><td>${f1(x[5] / x[2])}</td><td>${f1(x[6] / x[2])}</td><td>${pc(x[10], x[11])}</td><td>${pc(x[9], x[12])}</td></tr>`).join("")}</table></div>` : ""}
 		${slot("player-bottom", p)}`;
 	} else if (s.k === "box") {
 		const g = G.log[s.i]; if (!g || !g.b) return "";
@@ -3324,14 +3324,9 @@ function act(a, d, el) {
 	else if (a === "setreset") { G.set = {}; if (G.phase === "regular" && G.day === 0 && G.ng !== 82) makeSchedule(); UI.keepScroll = true; save(); }
 	else if (a === "watch") { const p = byId(+d.id); p.w = p.w ? 0 : 1; save(); }
 	else if (a === "cmp") { const id = +d.id; if (UI.cmp === id) UI.cmp = null; else { UI.cmp = id; UI.sheet = null; render(); return toast("Now open another player to see them side by side."); } }
-	else if (a === "pfilter") UI.pf = d.k;
 	else if (a === "nfilter") UI.nf = d.k;
 	else if (a === "faonly") UI.faOnly = !!d.k;
 	else if (a === "fillmine") fillMine();
-	else if (a === "pmode") UI.pmode = d.k;
-	else if (a === "psearch") UI.pq = (el.value || "").slice(0, 30);
-	else if (a === "psearchclear") UI.pq = "";
-	else if (a === "rsort") UI.rsort = +d.k;
 	else if (a === "teamedit") { const t = team(G.userTid), v = (el.value || "").trim(); if (d.k === "ab") { if (/^[A-Za-z]{2,4}$/.test(v)) t.ab = v.toUpperCase(); } else if (d.k === "c1" || d.k === "c2") { if (/^#[0-9a-f]{6}$/i.test(v)) t[d.k] = v; } else if (v && v.length <= 24) t[d.k] = v; t.custom = true; G.godUsed = true; save(); }
 	else if (a === "switchteam") { const tid = +el.value; if (tid !== G.userTid && team(tid)) { G.godUsed = true; takeJob(tid); } }
 	else if (a === "setdiff") { G.diff = +d.k; save(); }
@@ -3372,7 +3367,6 @@ function act(a, d, el) {
 	else if (a === "blockpick" || a === "offer") { const o = a === "offer" ? G.offers.splice(+d.i, 1)[0] : UI.block[+d.i]; if (o) { UI.tradeTid = o.tid; UI.tradeA = o.A.slice(); UI.tradePA = o.PA.slice(); UI.tradeB = o.B.slice(); UI.tradePB = o.PB.slice(); UI.block = null; UI.tab = "moves"; UI.moves = "trade"; UI.keepScroll = false; } }
 	else if (a === "takejob") takeJob(+d.tid);
 	else if (a === "autoplay") { UI.sheet = null; return autoPlay(+d.k); }
-	else if (a === "psort") { if (UI.pmode === "adv" || UI.pmode === "p36") UI["ps" + UI.pmode] = +d.k; else UI.psort = +d.k; }
 	else if (a === "finishresign") return finishResign();
 	else if (a === "draft") { const p = byId(+d.id), n = G.draft.i + 1; draftPick(p); if (!G.auto) G.order.push(+d.id); UI.sheet = null; save(); return toast(`You drafted ${p.n} with pick #${n}: ${money(p.sal)} a year through ${seasonName(p.exp)}.`); }
 	else if (a === "autopick") { UI.sheet = null; const n = G.draft.i + 1; aiPick(); const x = G.draft ? G.draft.log.find((y) => y.n === n) : null; save(); if (x) return toast(`You drafted ${x.name} with pick #${n}.`); }

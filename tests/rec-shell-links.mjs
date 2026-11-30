@@ -2,7 +2,7 @@
 // game knows who is meant. Checked: the helpers (plink, tlink, tbadge, pglink, pname, pnames) escape what they are given
 // and return plain text when there is nobody to open; names in the news, the past-season pop-up, History (champion,
 // MVP), Records, Career points, the All-Stars, the draft's picks made, box scores, the playoff bracket, a player's own
-// page (his team, the teams of his career rows), the season review; a name of someone who has left is plain text (no
+// page (his team), the season review; a name of someone who has left is plain text (no
 // dead tap) until the archive can open him, and a link then (a stand-in archive here); the words on screen are the same
 // as before; every link on a dozen screens does something when tapped; a link looks like the text around it.
 import { GAME, launch, phonePage, watchErrors, settle, sleep } from "./lib.mjs";
@@ -97,9 +97,9 @@ check(hof && hof[0] === "Old Legend" && hof[1] === 900001, "the Hall of Fame: a 
 await ev(() => { const H = window.HG; H.G.players.push(window.__gone); H.G.hof.shift(); delete window.ARCH; H.render(); });
 check((await ev(() => { const s = [...document.querySelectorAll("main section")].find((x) => /^Hall of Fame/i.test((x.querySelector("h2") || {}).innerText || "")); return s ? s.querySelectorAll(".lk").length : 0; })) === 0, "without the archive a retired name is plain text");
 
-// ---------- a player's page: his team, the teams of his career ----------
-const vet = await ev(() => { const H = window.HG, G = H.G, p = G.players.filter((x) => x.tid >= 0 && x.tid !== G.userTid && (x.h || []).length >= 1).sort((a, b) => b.ovr - a.ovr)[0]; H.go("home"); H.UI.sheet = { k: "player", id: p.id }; H.render(); const h = document.querySelector('.sheet h2 .lk[data-a="viewteam"]'), rows = [...document.querySelectorAll(".sheet table tr td:nth-child(2) .lk[data-a='viewteam']")]; return { id: p.id, tid: p.tid, head: h ? [h.innerText.toUpperCase(), +h.dataset.tid] : null, region: G.teams[p.tid].region.toUpperCase(), career: rows.length, h: (p.h || []).length, season: rows[0] ? +rows[0].dataset.s : 0 }; });
-check(vet.head && vet.head[1] === vet.tid && vet.head[0] === vet.region && vet.career >= 1 && vet.season >= 2021, "a player's page: his team is a link, and so is the team of each season of his career (with that season)", JSON.stringify(vet));
+// ---------- a player's page: his team ----------
+const vet = await ev(() => { const H = window.HG, G = H.G, p = G.players.filter((x) => x.tid >= 0 && x.tid !== G.userTid && (x.h || []).length >= 1).sort((a, b) => b.ovr - a.ovr)[0]; H.go("home"); H.UI.sheet = { k: "player", id: p.id }; H.render(); const h = document.querySelector('.sheet h2 .lk[data-a="viewteam"]'); return { id: p.id, tid: p.tid, head: h ? [h.innerText.toUpperCase(), +h.dataset.tid] : null, region: G.teams[p.tid].region.toUpperCase() }; });
+check(vet.head && vet.head[1] === vet.tid && vet.head[0] === vet.region, "a player's page: his team is a link", JSON.stringify(vet));
 await click('.sheet h2 .lk[data-a="viewteam"]');
 check((await ev(() => window.HG.UI.viewTid + ":" + window.HG.UI.tab + ":" + !!window.HG.UI.sheet + ":" + location.hash)) === `${vet.tid}:roster:false:#/team/roster?t=${vet.tid}`, "a tap on it closes his page and opens that team");
 

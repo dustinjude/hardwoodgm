@@ -132,7 +132,9 @@ const PG_qEnc = (q) => Object.keys(q || {}).filter((k) => q[k] != null && q[k] !
 function PG_qDec(s) { const q = {}; for (const kv of String(s || "").split("&")) { if (!kv) continue; const i = kv.indexOf("="); try { q[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = i < 0 ? "" : decodeURIComponent(kv.slice(i + 1)); } catch (e) { /* a broken escape: skip it */ } } return q; }
 // The part of a page's address after "?": the pickers that are not on their default; another team's roster.
 function PG_query(pg) {
-	if (pg.id === "team/roster") return UI.viewTid != null ? "t=" + UI.viewTid : "";
+	// The built-in roster had no pickers: its address carried only another team. Once a page draws it (the Team pages,
+	// Stage 32, give it a team and a season), its pickers write the address like any other page's.
+	if (pg.id === "team/roster" && !pg.draw) return UI.viewTid != null ? "t=" + UI.viewTid : "";
 	if (!pg.draw) return "";
 	let picks; try { picks = PG_picks(pg); } catch (e) { return ""; }
 	const P = PG_params(pg, picks), q = {}; for (const pk of picks) if (String(P[pk.k]) !== String(pk.def)) q[pk.k] = P[pk.k];

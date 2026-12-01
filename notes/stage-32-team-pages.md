@@ -145,7 +145,8 @@ UI fields win (so `UI.viewTid = 5; render()` still shows team 5). It then writes
 the chips keep team and season. An address without `s` (or `t`) means the default. The Team tab, `viewteam` without
 `data-s`, the menu's team search (`navteam`), a Team menu row without a page (`navGo`) and Team stats' "Their team
 page" (`hitsteam`) set `UI.teamS = null`; `viewteam` with `data-s` sets that season (every `tlink(tid, ab, S)`).
-`go("team/x")` without `s` keeps the season last chosen, like every other page's pickers.
+`go("team/x")` without `s` keeps the season last chosen while the player stays on the Team pages; from any other page it
+opens the season under way (re-check: leaving the Team pages forgets the page and season, see Re-check).
 
 **Pages, as built** (addresses as in ADDRESSES; chips Roster, Games, History, Players, Records, Picks, Moves, Money;
 every name `plink`, every team `tlink` with the season; "Loading…" while a record is read; `ARCH.keptLine()` where
@@ -162,11 +163,12 @@ records start late; no button that acts on today's league for a past season or a
    of the team (his part with it) plus anyone on its roster at the end (`ar-q` P) who did not play; "left during the
    season" (played here, ended elsewhere), "joined during the season" (played here last, and for another team before),
    "did not play". Columns Player (position, age, salary and contract end then), Ovr, Pot (end of season), GP, Min, Pts,
-   Reb, Ast a game; sorted by minutes in all; Hall of Fame tinted. A link to Player stats of that team and season.
+   Reb, Ast a game; the list starts with the most minutes in all (re-check: Min then sorts by the minutes a game it shows,
+   those who did not play last); Hall of Fame tinted. A link to Player stats of that team and season.
 2. `team/games` Games. Pickers `t`, `s`, `w` (Every game, Regular season, Playoffs when it has some, Still to play while
    games remain). Rows (`TP_games`, cached per team, season and day): this season from `G.sc` (played) and `G.sched`
    from `G.day` (to play: the opponent's record, slot `opp-tag`); another season from `ARCH.gameRows(S)`. Columns Game
-   (number in the regular season, Play-in, Playoffs n; the day), Opponent (vs / at, `tlink` with the season), Result
+   (number in the regular season, Play-in, "Round r, game g" in the playoffs (re-check); the day), Opponent (vs / at, `tlink` with the season), Result
    (W or L, the score, OT / 2OT, › when the box score opens), Record (after the game; in the playoffs the series score).
    A tap opens `box` (your game with its box in the save), `gbox` (this season) or Stage 29's `spbox` (another season)
    when kept: every game of this season and the one before (the box database), else the games in that season's `ar-b`.
@@ -196,7 +198,8 @@ records start late; no button that acts on today's league for a past season or a
    pick number and whose it was, the player as a link, his age and rating at the draft) and what each became from
    `ARCH.index()`: seasons in the league (first to last), games and points a game (`t`), best overall (`peak`), where he
    is now (on the team, with another team, else `PP_status`). Search; Hall of Fame tinted.
-7. `team/moves` Moves. Pickers `t`, `s`, `k` (Every move, Trades, Signings and releases, The draft). `ARCH.moves(S).tx`
+7. `team/moves` Moves. Pickers `t`, `s` (re-check: from the season before the team's first, so an expansion team's
+   expansion draft and first draft are there; When says "Expansion draft"), `k` (Every move, Trades, Signings and releases, The draft). `ARCH.moves(S).tx`
    rows naming the team (`tid`, `tid2`, or a pick's original team), told from its side (`TP_txWords`: Drafted 5th;
    Signed / Re-signed / Extended with the money; Traded to X / Came in a trade from X; Released; Retired; His contract ran
    out; the expansion draft; a pick that goes to X / that it gets; the commissioner), "part of a trade" when the row is
@@ -336,3 +339,121 @@ archive`) served on a scratch port instead.
 - `CLAUDE.md` (a file bullet, the test count 144 → 150: add the other builder's, a Testing bullet, a paragraph at the
   end), `NOTES.md` (one line), `notes/stage-19-groundwork.md` (the slot `team-history` in the slot list),
   `notes/stage-28-records-shell.md` (the kit section).
+
+### Re-check (an independent second pass over the finished Team pages)
+
+Done by a fresh reader who trusted nothing in the builder's report: the diff from `pg-base-2` read whole, these notes
+read, every page tried in the running game. Fixed in `95f9302` (the code) and `fb07814` (the test), then these notes.
+Nothing stored changed: no save-shape change, no `MIGRATIONS` step, no archive or kit change.
+
+**Leagues used.** A 2016 Warriors league auto-played fourteen seasons (2029-30, day 31), a 1990 Bulls league sixteen
+seasons (2005-06, day 41: two expansions on the way, Vancouver moved to Memphis, Charlotte joining in 2004-05), a 2016
+league thirty seasons (2045-46, day 42) for timings, an invented-players league on a 50-game schedule, a brand-new 2024
+league stepped through every phase, and saves made on old/v20, old/v21 and the tag's code (`pg-base-2`) in the regular
+season, the playoffs, the draft, re-signing and free agency, each upgraded in place (the same address, so the box
+database and the keep store came along).
+
+**Numbers recounted by another route** (all equal unless said):
+- Roster, a past season: every row's games and minutes, points, rebounds and assists a game recounted from the season's
+  box scores (every game of last season is still in the box database): 1990 league 2004-05 for three teams, a traded
+  pair among them (marked "left" on one team and "joined" on the other), and the Warriors' 2028-29; Ovr from raw `ar-q`.
+- Games: nine team-seasons per league (this season's, five back, the first): the rows against raw `ar-g`, the record
+  after game 82 against `t.hist`, the line's home and road records against the season record's own split records, the
+  last game of every series against the bracket (`ar-s` `po`), overtime games, which rows open a box score against
+  `ar-b` (two seasons back and older) and that one opens with the same score.
+- History, every team of both leagues (60 teams): each season's W, L and how far it went against `t.hist`, the place
+  against `ar-s`, the top scorer recounted from raw `ar-p` by the stated rule (60% of the team's games, most points a
+  game), and the figures against `t.hist` (seasons, record, playoff trips), `t.titles` and history.js's own list of
+  series (`G.poHist`).
+- Players (franchise), three teams each, regular season and playoffs, a game and totals: games and points recounted from
+  every raw `ar-p` record plus this season's own lines; "Now" against `G.players`. The Seasons column counts seasons with
+  the team in the regular season or the playoffs (a player hurt all season who played only in the playoffs adds one):
+  the tip and the note under the table now say so.
+- Records: the best game for points and rebounds of three teams against each season's per-team bests (`ar-s` `tb`) and
+  this season's highs (`p.g`); Stats > Records' own code, as the builder said.
+- Moves: six team-seasons with trades, every row against raw `ar-t`; the trade's words from both sides.
+- Phases: Roster's summary and Money's figures in the regular season, the playoffs, the draft, re-signing, free agency and
+  the next opening day. In the offseason the two pages' payrolls differ on purpose (the roster's is the season just played,
+  as the old roster line was; Money's is next season's signed money, labelled with that season).
+- Every sortable column of every Team table, both ways: the order follows the values shown and blanks stay last; one
+  column did not (see 5).
+- Export of a league with three seasons, a second league opened and deleted, the file imported into a browser that never
+  saw it: seven Team pages draw the same words before and after.
+
+**Found and fixed.**
+1. *A team link in a story landed on an old page.* After Back from a past season's Team page (or with a story pop-up over
+   one), a team's name in a story (`stteam`, ai-stories.js) opened that team on the Team page and season last seen there:
+   Moves of 1992-93 instead of its roster now. `TP_sync` now forgets the Team page, the season and the pickers' team and
+   season whenever the page on screen is not a Team page (Back to a Team page still brings its own from the address),
+   and `ACTS.stteam` resets `UI.teamS` and `UI.rpage` as `hitsteam` and `navteam` do.
+2. *An expansion team's first moves could not be seen.* Its expansion draft, first draft and first signings are moves of
+   the season before its first (a season's moves run to the eve of the next opening day), which its Moves season picker
+   did not offer. Moves now offers that season too, and its expansion-draft rows say "Expansion draft" in When (the
+   archive's day for them read "Playoffs, day 24").
+3. *Games' choices for the wrong season.* "Which games" was worked out for the season last chosen even when the team had
+   not played it and the page showed the season under way: "Still to play" went missing. It now follows the season shown
+   (`TP_shownS`).
+4. *Playoff games all read "Playoffs 1, 2, 3...", again for each series.* Now "Round 2, game 3" (the team's nth series,
+   the game of that series).
+5. *A past roster sorted by minutes put those who did not play first* (smallest first), and Min sorted by total minutes
+   while showing minutes a game. The list still starts with the most minutes in all; tapping Min sorts by what it shows,
+   blanks last both ways.
+6. *Words broken inside a word.* History's figures read "SEASO / NS" at 390 px (and "PLAYOF / FS" at 320); each figure
+   is now as wide as its words. At 320 px a long team name over the roster was cut ("GOLDEN STATE WAR…"); the season line
+   now drops under it (17 px more, only when needed).
+7. *Small words.* "Gets OKC's 2016 first-round pick from OKC" names the team once; Money's tip "Under the cap today's cap"
+   reads "Room under today's cap"; Draft picks' Seasons tip says it counts from his first season to his last.
+
+**Checked and found right.** Every picker, both arrows at both ends (season arrows stop, team arrows wrap), chips keep
+team and season, Back after picker changes and between pages, reload on all eight pages with team, season and their own
+pickers, a past season's opponent link opens that team in that season, the season riding on a Stats team link, Back to
+my team, Trade with them, every see-also and in-page link (each lands on its page with the team and season), the drawer
+(Team lists its eight pages; typing schedule, game log, transactions, payroll, picks, franchise, contracts finds them),
+dark mode and 320 px on every page (nothing wider than the screen, no small taps outside tables and lines of text), an
+invented league on a 50-game schedule (rows, records and the 60% rule follow 50), a brand-new league and every phase,
+old saves (v20, v21, the tag) in five phases each (no page fails, "Kept from" said where records start late), no
+IndexedDB (the builder's tests), words (none of the ruled-out labels; plain headings with tips and lines under the
+tables). The builder's six tests each fail on the tag's code (`pg-team-history` by stopping at its first check); the six
+older tests the builder changed keep what they protect (read line by line: each now opens Team > History where the
+legends, playoff history and story moved, or counts the new chip row).
+
+**The new test, `tests/pg-team-recheck.mjs`** (about 30 s, last in `LIST`; 151 tests now): points 1 to 7 above on a 1990
+Timberwolves league in 1995-96. Against the builder's last commit (`9ee19fb`) nine of its fifteen checks fail; against
+the tag it stops at its first. `pg-team-edge` and `pg-team-games` now read a playoff game as "Round r, game g".
+
+**Measured again** (2016 league thirty seasons on, 2045-46 day 42, processor slowed six times, from the call to the next
+painted frame, lowest / middle / highest of seven, each page drawn from Home; two runs, the other builder's tests on the
+same processors): Roster yours 71-76 / 77-82 / 82-105 ms, another team 74-87 / 81-142 / 120-154 (the 142 of the first run
+did not come back in the second), ten seasons back 65-67 / 69-96 / 79-123; Games this season 38-43 / 57-82 / 67-87, ten
+back 42-51 / 54-88 / 82-93; History 66-86 / 108 / 159-166; Players 71-82 / 82-91 / 115-155; Records single games 51-58 /
+53-72 / 87-113, seasons 53-57 / 60-63 (the first visit 634-764, the season records worked out once); Draft picks 60-63 /
+70-74 / 86-103; Moves 53 / 59 / 98-99; Money 54-106 / 72-127 / 88-133 (127 in the first run, 72 in the second); Home 44-47 /
+50-57 / 53-88. A tap on a heading and a page turn: Games 15-23 / 19-33 and 3-30 / 16-33, History 27-31 / 38-44 and 27-31 /
+34-43, Players 34-50 / 39-67 and 25-31 / 36-40, Picks made 17-27 / 28-30 and 26-28 / 29, Moves 15 / 16-20 and 4-12 / 14-15.
+Where the time goes (the parts alone, slowed six times): the History table's code 26 ms, of it history.js's cards (legends,
+playoff history, story) 21; Money's code 4.5; the roster's summary 2.5 and `vRoster` 7 to 9; the rest of each page is the
+browser laying it out. So History stays at the line (about 100 to 110 middle) as the builder said; everything else is
+under 100 in the middle on a quiet machine.
+
+**Test runs of this pass** (`CHROME=… PORT=4500 JOBS=2 RETRY=1 node tests/run-all.mjs`, the League builder's tests on the
+same four processors): 151 of 151 in 15.5 minutes on `fb07814`, no second tries. Then `ONLY=mig,t26,t27`: 3 of 3. Before
+that, on the fixes: the six Team tests, `rec-shell-router`, `rec-shell-bars`, `history-legends`, `history-playoffs`,
+`stories-franchise`, `stories-preseason`, `stories-yearbook` and `t28`: 14 of 14. The engine was not touched, so
+`tests/test.mjs` was not run again. The pictures for Dustin were taken again on the final code (`8-moves-of-a-past-season`
+replaces `8-moves-of-last-season`: the season with the most moves of the team in the last six).
+
+**Still open, for the merge or later.**
+- History draws in about 100 to 110 ms slowed six times (its cards under the table are history.js's).
+- A trade's rows are listed one by one, not grouped into one deal (as the builder said).
+- In the offseason the roster page shows the roster being built for next season under last season's name and record (as
+  the old roster screen did); the roster as it ended the season just played is only reachable once the next one starts.
+- A player traded away and back in one season shows "joined during the season" with the team he started with (the archive
+  adds up his two spells there, so the order is gone).
+- Draft picks' Seasons is the span from his first season to his last, not a count of seasons played.
+- Stats > Team stats rows of a past season open the team without its season (pg-stats.js; as the builder said).
+- Not seen on a real iPhone or in Safari.
+
+**For the merge, on top of the builder's list.** `ai-stories.js` line 171 (`ACTS.stteam`: two more fields reset; the
+League builder does not touch it); `tests/run-all.mjs` (one more name at the end of `LIST`); `CLAUDE.md` (the count 151 and
+one test named in the Team pages' Testing line); `NOTES.md` (the Stage 32 line). Everything else is inside `pg-team.js`,
+`pg-team.css` and `tests/pg-team-*`.

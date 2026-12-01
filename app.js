@@ -460,7 +460,12 @@ const eraOf = () => { const y = Math.min(G.season, 2026), d = y - 1990; return {
 /* How unevenly steals and blocks are shared out among the players on the floor (the power their rating is raised to).
    Knobs, so a harness can change them. */
 const SPREAD = { stl: .9, blk: 1.35 };
-const PASS = { pow: 1.4 };
+/* Who gets the assist on a made shot: the other four on the floor, each weighted by his passing (assists per 36 minutes,
+   from his rating) raised to PASS.pow. At 1.4 (until Stage 33) the ball was shared too evenly: the league's best passer
+   averaged 8 to 10 assists and one to three players reached 8 a game, against 11 to 12 and about seven in real seasons.
+   At 1.8 a team's lead creator takes more of his team's assists and the others fewer; how many shots are assisted, so a
+   team's assists and everything else, is unchanged. A knob, so a harness can change it. */
+const PASS = { pow: 1.8 };
 function prof(p) {
 	const r = p.r, pts = Math.max(2, (r[0] - 25) / 2.45), t36 = Math.max(.02, (r[1] - 25) / 19), ast = Math.max(.3, (r[2] - 25) / 6.3), p2 = clamp(.36 + (r[7] - 25) / 330, .34, .68), p3 = clamp(.2 + (r[8] - 25) / 330, .18, .48);
 	return { p, p2, p3, pf: clamp(.45 + (r[9] - 25) / 160, .4, .95), w3: Math.pow(t36 / p3, 1.1), w2: Math.pow(Math.max(.6, pts - 3 * t36 - (r.length >= 17 ? Math.max(0, (r[15] - 25) / 6) * clamp(.45 + (r[9] - 25) / 160, .4, .95) : 0)) / (2 * p2), 1.12), wfd: Math.pow(Math.max(.4, r.length >= 17 ? (r[15] - 25) / 6 : pts / 5), 1.1), wa: Math.pow(ast, PASS.pow), wo: Math.pow(Math.max(.2, (r[11] - 25) / 14), 1.15), wd: Math.pow(Math.max(.5, (r[12] - 25) / 6.2), 1.2), ws: Math.pow(Math.max(.2, (r[14] - 25) / 30), SPREAD.stl), wb: Math.pow(Math.max(.05, (r[13] - 25) / 20), SPREAD.blk), wt: (pts / 2 + ast * 1.5 + 2) * clamp(.22 - (r[10] - 25) / 500, .05, .25), wf: p.pos.includes("C") ? 1.4 : 1, uf: r.length >= 17 ? clamp(1 + (r[16] - 54) / 22, .45, 2.2) : 1 };

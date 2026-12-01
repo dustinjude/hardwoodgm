@@ -460,9 +460,10 @@ const eraOf = () => { const y = Math.min(G.season, 2026), d = y - 1990; return {
 /* How unevenly steals and blocks are shared out among the players on the floor (the power their rating is raised to).
    Knobs, so a harness can change them. */
 const SPREAD = { stl: .9, blk: 1.35 };
+const PASS = { pow: 1.4 };
 function prof(p) {
 	const r = p.r, pts = Math.max(2, (r[0] - 25) / 2.45), t36 = Math.max(.02, (r[1] - 25) / 19), ast = Math.max(.3, (r[2] - 25) / 6.3), p2 = clamp(.36 + (r[7] - 25) / 330, .34, .68), p3 = clamp(.2 + (r[8] - 25) / 330, .18, .48);
-	return { p, p2, p3, pf: clamp(.45 + (r[9] - 25) / 160, .4, .95), w3: Math.pow(t36 / p3, 1.1), w2: Math.pow(Math.max(.6, pts - 3 * t36 - (r.length >= 17 ? Math.max(0, (r[15] - 25) / 6) * clamp(.45 + (r[9] - 25) / 160, .4, .95) : 0)) / (2 * p2), 1.12), wfd: Math.pow(Math.max(.4, r.length >= 17 ? (r[15] - 25) / 6 : pts / 5), 1.1), wa: Math.pow(ast, 1.4), wo: Math.pow(Math.max(.2, (r[11] - 25) / 14), 1.15), wd: Math.pow(Math.max(.5, (r[12] - 25) / 6.2), 1.2), ws: Math.pow(Math.max(.2, (r[14] - 25) / 30), SPREAD.stl), wb: Math.pow(Math.max(.05, (r[13] - 25) / 20), SPREAD.blk), wt: (pts / 2 + ast * 1.5 + 2) * clamp(.22 - (r[10] - 25) / 500, .05, .25), wf: p.pos.includes("C") ? 1.4 : 1, uf: r.length >= 17 ? clamp(1 + (r[16] - 54) / 22, .45, 2.2) : 1 };
+	return { p, p2, p3, pf: clamp(.45 + (r[9] - 25) / 160, .4, .95), w3: Math.pow(t36 / p3, 1.1), w2: Math.pow(Math.max(.6, pts - 3 * t36 - (r.length >= 17 ? Math.max(0, (r[15] - 25) / 6) * clamp(.45 + (r[9] - 25) / 160, .4, .95) : 0)) / (2 * p2), 1.12), wfd: Math.pow(Math.max(.4, r.length >= 17 ? (r[15] - 25) / 6 : pts / 5), 1.1), wa: Math.pow(ast, PASS.pow), wo: Math.pow(Math.max(.2, (r[11] - 25) / 14), 1.15), wd: Math.pow(Math.max(.5, (r[12] - 25) / 6.2), 1.2), ws: Math.pow(Math.max(.2, (r[14] - 25) / 30), SPREAD.stl), wb: Math.pow(Math.max(.05, (r[13] - 25) / 20), SPREAD.blk), wt: (pts / 2 + ast * 1.5 + 2) * clamp(.22 - (r[10] - 25) / 500, .05, .25), wf: p.pos.includes("C") ? 1.4 : 1, uf: r.length >= 17 ? clamp(1 + (r[16] - 54) / 22, .45, 2.2) : 1 };
 }
 function dayCtx() {
 	const m = rosterMap(), rots = G.teams.map((t) => rotation(m[t.tid], t.tid)); for (const rt of rots) for (const x of rt) x.f = prof(x.p);
@@ -1037,10 +1038,26 @@ function endSeason(champ) {
 /* Retirement, decided after the Finals at the game's age (season minus birth year, so a year older than in most of the
    season). Good players keep playing while they are good: the chance climbs with age from 34, is much lower for players
    rated 78+ (85+ rarely go before 38-40), and a player still under contract usually plays it out. Unsigned free agents
-   go a little sooner, and anyone rated under 60 who is unsigned or 34+ is done. */
+   go a little sooner, and anyone rated under 60 who is unsigned or 34+ is done. Nobody under POOL.age (32) retires for
+   want of a team: he waits as a free agent, and if the pool has no room for him at the next season's start he is
+   written down as having left the league unsigned, which is not a retirement.
+   The pool of free agents a season starts with: the POOL.n best, and after them up to POOL.young more who are under
+   POOL.age, best first with half of a young player's room to grow counted (they are the real players and old draft
+   picks who come back when a roster needs a body, before a new filler is invented). */
+const POOL = { n: 60, young: 30, age: 32 };
+// A season's list of retirements as kept before Stage 33 (snapshots, KEEP "season") without the young unsigned players
+// it used to count: { age, tid } rows.
+const retiredOnly = (rows) => (rows || []).filter((r) => !(r && r.tid === -1 && r.age > 0 && r.age < POOL.age));
+function poolKeep() {
+	const fa = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr), keep = new Set(fa.slice(0, POOL.n).map((p) => p.id));
+	const w = (p) => p.ovr + (age(p) <= 25 ? .5 * Math.max(0, p.pot - p.ovr) : 0);
+	for (const p of fa.slice(POOL.n).filter((p) => age(p) < POOL.age).sort((a, b) => w(b) - w(a) || a.id - b.id).slice(0, POOL.young)) keep.add(p.id);
+	return keep;
+}
 const RET_AGE = [.05, .1, .17, .26, .37, .5, .63, .75, .85, .92];
 function retireChance(p, a, S) {
 	const o = p.ovr, fa = p.tid === -1;
+	if (fa && a < POOL.age) return 0; // young and unsigned is not retired: he stays a free agent, or leaves unsigned (startSeason)
 	if (o < 60 && (fa || a >= 34)) return 1;
 	if (a < 34) return 0; if (a >= 45) return 1;
 	const k = (o >= 85 ? .3 : o >= 78 ? .55 : o >= 70 ? .85 : o >= 66 ? 1.1 : 1.3) * (p.exp > S || (p.ext && p.ext.exp > S) ? .35 : fa ? 1.4 : 1); // an in-season extension (p.ext) counts as a contract
@@ -1577,7 +1594,7 @@ function startSeason() {
 	const bad = rosterProblem(); if (bad) return toast(bad);
 	aiFreeAgency(); fillRosters(false); for (let i = 0; i < 3; i++) if (Math.random() < .5) aiTrade();
 	if (G.devSkip) delete G.devSkip; else develop(); G.season++; delete G.faDay; for (const p of G.players) delete p.prevTid;
-	const fa = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr); const keep = new Set(fa.slice(0, 60).map((p) => p.id));
+	const keep = poolKeep();
 	emit("drop", G.players.filter((p) => p.tid < 0 && !keep.has(p.id)), "unsigned"); // they leave the league: told first, so nobody is deleted unrecorded
 	G.players = G.players.filter((p) => p.tid >= 0 || keep.has(p.id));
 	G.phase = "regular";

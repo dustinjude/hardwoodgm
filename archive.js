@@ -171,7 +171,28 @@ function AR_entry(p, why, S) {
 		aws.length ? aws : 0, h.length ? [p.cgs || 0, ...AR_sum(h, 3)] : 0, hp.length ? [p.cgp || 0, ...AR_sum(hp, 2)] : 0, (p.c || [0, 0, 0, 0]).slice(0, 4), S];
 }
 // The entry as pages get it.
-const AR_obj = (e) => ({ id: e[0], n: e[1], born: e[2], pos: e[3], hgt: e[4], dy: e[5], slot: e[6], why: e[7], hof: e[8], mvp: e[9], peak: e[10], first: e[11], last: e[12], tid: e[13], ab: e[14], gen: !!e[15], dp: e[16] || null,
+/* Unsigned is not retired (Stage 33). Until then a free agent rated under 60 whom nobody signed was written down as
+   retired at any age (Yang Hansen at 21), and nobody under 34 could retire any other way. So an entry that says
+   "retired" for a player younger than AR_YOUNG when he left reads as "left the league unsigned" wherever it is read
+   (the stored record is not rewritten); entries without a birth year stay as they are. A stored season's list of
+   retirements and its "retired" transactions are corrected the same way the first time they are read after the index
+   of players is in memory (AR_unret); the lists still in the save are corrected by a MIGRATIONS step. */
+const AR_YOUNG = 32;
+const AR_why = (e) => (e[7] === 1 && e[2] > 0 && e[21] > 0 && e[21] - e[2] < AR_YOUNG ? 2 : e[7]);
+function AR_unret(rec) {
+	if (!rec || rec.unret || rec.live || !(Array.isArray(rec.ret) || Array.isArray(rec.tx))) return rec;
+	const gone = AR_goneMap(); if (!gone) return rec;
+	const left = (id) => { const e = AR_who(id); return !!e && !e.on && e.why === 2; };
+	if (Array.isArray(rec.ret)) rec.ret = rec.ret.filter((id) => !left(id));
+	if (Array.isArray(rec.tx)) for (const r of rec.tx) if (r[2] === 7 && !(r[4] >= 0) && left(r[3])) r[2] = 9;
+	rec.unret = 1; return rec;
+}
+MIGRATIONS.push((g) => {
+	const A = g && g.ar; if (!A || !Array.isArray(A.x) || !Array.isArray(A.tx)) return; const left = new Set();
+	for (const e of A.x) if (Array.isArray(e) && AR_why(e) !== e[7]) { e[7] = 2; left.add(e[0]); }
+	if (left.size) for (const r of A.tx) if (Array.isArray(r) && r[2] === 7 && !(r[4] >= 0) && left.has(r[3])) r[2] = 9;
+});
+const AR_obj = (e) => ({ id: e[0], n: e[1], born: e[2], pos: e[3], hgt: e[4], dy: e[5], slot: e[6], why: AR_why(e), hof: e[8], mvp: e[9], peak: e[10], first: e[11], last: e[12], tid: e[13], ab: e[14], gen: !!e[15], dp: e[16] || null,
 	aws: (e[17] || []).map((x) => [x[0], AR_awLabel(x[1])]), t: e[18] || null, o: e[19] || null, c: e[20] || [0, 0, 0, 0], left: e[21] || 0, on: false, part: e[22] || 0 });
 // The same for a player who is in the league now: totals count the season under way.
 function AR_liveObj(p) {
@@ -848,10 +869,10 @@ const ARCH = {
 	// the season's tables (S = 2016 for 2015-16; the season under way is answered from the league itself)
 	players: AR_season("ar-p", "p"),      // { s, part, live?, R, O }: rows [pid, tid, gs, ...17 stats]
 	ratings: AR_season("ar-q", "q"),      // { s, part, P: [pid, tid, age, ovr, pot, sal x 10, exp, ...17 ratings], H, HO: [pid, tid, ...15 highs] }
-	season: AR_season("ar-s", "s"),       // teams, standings, splits, team stats, bracket, awards, leaders, bests
+	season: (S) => AR_unret(AR_season("ar-s", "s")(S)),       // teams, standings, splits, team stats, bracket, awards, leaders, bests
 	games: AR_season("ar-g", "g"),        // { g: flat x 6 [day, home, away, hs, as, ot], nb: notable games }
 	draft: (S) => AR_get("ar-d", S),      // { lot, picks: [n, tid, original tid, pid, ovr, pot, age, name], und }
-	moves: (S) => (G && S === G.season ? { v: 1, s: S, part: G.ar.mid === S ? 2 : AR_partOf(S), live: true, tx: G.ar.tx, inj: G.ar.inj } : AR_get("ar-t", S)),  // { tx, inj }
+	moves: (S) => (G && S === G.season ? { v: 1, s: S, part: G.ar.mid === S ? 2 : AR_partOf(S), live: true, tx: G.ar.tx, inj: G.ar.inj } : AR_unret(AR_get("ar-t", S))),  // { tx, inj }
 	news: (S) => { if (G && typeof SNEWS !== "undefined" && SNEWS.id === G.id && SNEWS.s === S && S === G.season && AR_isLive(S)) return SNEWS.a.slice(); const x = AR_get("season", S); return x === undefined ? undefined : x && Array.isArray(x.news) ? x.news : null; },
 	get: AR_get, load: AR_load, all: AR_all, allLoad: AR_allLoad,
 	seasons: AR_seasons, since: AR_since, keptLine: AR_keptLine, isLive: AR_isLive,

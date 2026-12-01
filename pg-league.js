@@ -446,7 +446,7 @@ function LP_powerBody(S) {
 }
 const LP_powerPage = { name: "Power rankings", hint: "Every team ranked on how it plays, any season", words: "power rankings other teams rosters payroll best worst",
 	pickers: () => [LP_sPick()],
-	also: (P) => [["league/standings", "Standings", { s: P.s }], ["league/money", "League money"], ["league/h2h", "Head-to-head", { s: P.s }], ["stats/teams", "Team stats", { s: P.s }]],
+	also: (P) => [["league/standings", "Standings", { s: P.s }], ["league/money", "League money"], ["league/h2h", "Head-to-head", { s: P.s }], ["stats/teams", "Team stats", { s: P.s }], ["stats/injuries", "Injuries", { s: P.s }]], // (Injuries: Stage 33a re-check, one line of links under the table, not two)
 	draw: (P) => LP_powerBody(+P.s) + slot("league-bottom", "power") };
 // League › Teams of before is the same page under its old address (no menu row), so old links, addresses and
 // UI.league = "teams" keep working; while it is the page on screen its chip stands in the place of Rankings.

@@ -64,6 +64,12 @@ await page.setViewport({ width: 320, height: 640, deviceScaleFactor: 1, isMobile
 const narrow = {}; for (const id of ["stats/players", "league/standings", "players/fa", "team/players"]) { await go(id); narrow[id] = await ev(() => ({ wide: document.documentElement.scrollWidth > innerWidth + 1, th: Math.round((document.querySelector("main .tb th") || document.body).getBoundingClientRect().height) })); }
 check(Object.values(narrow).every((x) => !x.wide && x.th <= 46), "at 320 px no page is wider than the screen and the headings stay on one line", narrow);
 
+// (re-check) With See also under the table, Power rankings had two lines of links one under the other, Team stats in both.
+const two = []; for (const id of await ev(() => window.HG.PAGES.map((p) => p.id))) { await ev((id) => window.HG.go(id), id); await settle(page); const r = await ev(() => { const ls = [...document.querySelectorAll("main .pg-also")], names = ls.flatMap((l) => [...l.querySelectorAll(".lk")].map((b) => b.innerText.trim())); return { n: ls.length, twice: names.filter((x, i) => names.indexOf(x) !== i) }; }); if (r.n > 1 || r.twice.length) two.push([id, r]); }
+check(!two.length, "no page has two lines of links, or the same link twice", two);
+await ev(() => window.HG.go("league/power")); await settle(page);
+const pw = await ev(() => [...document.querySelectorAll("main .pg-also .lk")].map((b) => b.dataset.p));
+check(pw.includes("stats/teams") && pw.includes("stats/injuries"), "Power rankings still links to Team stats and Injuries", pw);
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));
 await browser.close();
 process.exit(fails.length ? 1 : 0);

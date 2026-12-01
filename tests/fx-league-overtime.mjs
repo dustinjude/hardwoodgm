@@ -20,7 +20,7 @@ try {
 	else {
 		console.log(`     ${r.now.g} games: overtime ${r.now.ot.toFixed(2)}%, two overtimes ${r.now.ot2.toFixed(2)}%, decided by three or fewer ${r.now.m3.toFixed(1)}%, home wins ${r.now.home.toFixed(1)}%, ${r.now.ppg.toFixed(1)} points`);
 		console.log(`     switched off, ${r.old.g} games: overtime ${r.old.ot.toFixed(2)}%, decided by three or fewer ${r.old.m3.toFixed(1)}%, home wins ${r.old.home.toFixed(1)}%, ${r.old.ppg.toFixed(1)} points`);
-		check(r.k === .3 && r.now.ot >= 4.9 && r.now.ot <= 7.4, `overtime in 4.9% to 7.4% of games (${r.now.ot.toFixed(2)}%; before about 3.9%, real about 6%)`);
+		check(r.k === .25 && r.now.ot >= 4.9 && r.now.ot <= 7.4, `overtime in 4.9% to 7.4% of games (${r.now.ot.toFixed(2)}%; before about 3.9%, real about 6%)`);
 		check(r.now.ot2 < 2, "a second overtime in under 2% of games");
 		check(Math.abs(r.now.ppg - r.old.ppg) < 1 && Math.abs(r.now.home - r.old.home) < 3.5, "scoring and the home team's share of wins are where they were");
 		check(r.old.ot < 4.9, `with CARE.close = 0 overtime is back under 4.9% (${r.old.ot.toFixed(2)}%)`);

@@ -541,7 +541,7 @@ const HOT = { p: .1, mean: .36, max: 1.2, use: .8, use3: .3, ft: 1.3, eff: .18, 
      more easily and a team ahead by that little `close` less (the leader runs clock and guards the three, the trailer
      gets the looks it needs): games finish closer, and about 6% reach overtime as in the real league (3.9% without).
    Knobs, so a harness can change them; f4 = f5 = 1, t3k = 0, late3 = 0 and close = 0 switch each one off. */
-const CARE = { f4: .6, f5: .3, t3at: 11, t3k: .15, t3max: .8, late3: .85, late2: .35, close: .3, closeN: 4 };
+const CARE = { f4: .6, f5: .3, t3at: 11, t3k: .15, t3max: .8, late3: .85, late2: .35, close: .25, closeN: 4 };
 function hotNights(T) {
 	for (const t of T) for (const x of t.pl) {
 		const u = Math.random(), r = Math.random(); x.hot = 0;

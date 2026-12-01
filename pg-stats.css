@@ -1,0 +1,26 @@
+/* The Stats pages (Stage 29, pg-stats.js). Built on the shell's kit (pages.css) and the game's own tokens, so they
+   follow the team's colour and light and dark mode. Loaded right after pages.css. */
+
+/* A column of names that is not the first: names read from the left, like the first column. */
+.tb-t td.sp-l, .tb-t th.sp-l { text-align: left; }
+.tb-t td.sp-l .nm { max-width: 40vw; }
+/* The stat whose top ten is shown, in the list of every stat's leader. */
+.tb-t tr.sp-on td { font-weight: 700; }
+.tb-t tr.sp-on td:first-child { box-shadow: inset 5px 0 0 var(--accent-text), inset -1px 0 0 var(--rule); padding-left: 22px; }
+/* A section heading with its context on the right ("2025–26, a game"). */
+.sp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sp-h small { text-align: right; }
+.sp-more { margin: 2px 0 0; }
+.sp-more .lk { display: inline-block; padding: 12px 0; }
+.sp-scope { margin: -2px 0 2px; }
+/* Leaders now and all time, above the season-by-season table. */
+.sp-lead > div > b { text-align: right; }
+.sp-v { font-variant-numeric: tabular-nums; }
+/* A team's rank under a number in the team stats table: 1 is the best. */
+.sp-rk { display: block; font-size: 10.5px; line-height: 1; color: var(--mute); font-weight: 400; }
+/* A record's holder and the box score of the game. */
+.sp-box { min-height: 44px; padding: 0 10px; }
+/* Why a game is one of the big games: small words under the numbers. */
+.sp-why { white-space: normal; min-width: 9em; font-size: 12.5px; text-align: left; }
+/* A record's name may take two lines rather than be cut ("Rebounds a game, a season"). */
+.tb-t .nm.sp-w { white-space: normal; overflow: visible; min-width: 8.5em; max-width: 42vw; line-height: 1.25; }

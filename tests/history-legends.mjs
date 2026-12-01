@@ -3,6 +3,7 @@
 // legends (G.legends) keep the totals of players who retire or go unsigned; Honor him marks a retired great of your
 // franchise; a save from old/v20 gets G.legends from MIGRATIONS and keeps working.
 // Screenshots: set SHOTS=<folder> to save the 390x844 views.
+// (Since Stage 32 the legends are on Team > History, which the team-page checks open: UI.rpage = "history".)
 import { GAME, OLD20, launch, phonePage, watchErrors, sleep } from "./lib.mjs";
 
 const browser = await launch(), page = await phonePage(browser), errors = [], fails = [];
@@ -45,7 +46,7 @@ const rv = await ev(() => { const H = window.HG, s = document.querySelector(".sh
 check(rv.k === "review" && rv.btn.includes("Michael Jordan"), "the review offers Honor him for him", JSON.stringify(rv));
 if (rv.btn.length) { await ev(() => { const s = document.querySelector(".sheet"), b = s.querySelector('[data-a="hihonor"]'); s.scrollTop = b.closest("div").offsetTop - 200; }); await shot("review-honor"); }
 // ---------- Honor him, from the team page ----------
-await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.viewTid = null; H.render(); });
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.rpage = "history"; H.UI.viewTid = null; H.render(); });
 const can = await ev(() => [...document.querySelectorAll('.hi-leg [data-a="hihonor"]')].map((b) => b.closest("div").querySelector("b").textContent));
 check(can.includes("Michael Jordan"), "team page: a retired great can be honored", JSON.stringify(can));
 if (can.length) { await ev(() => { const b = document.querySelector('.hi-leg [data-a="hihonor"]'); window.scrollTo(0, b.getBoundingClientRect().top + window.scrollY - 400); }); await shot("team-honor"); }
@@ -108,12 +109,12 @@ await old.close();
 check(sv.phase === "draft" && !sv.hasLeg, "old/v20 save made in the offseason, without legends");
 await ev((s) => { localStorage.clear(); localStorage.setItem("hardwoodgm1", s); }, sv.s);
 await page.reload({ waitUntil: "networkidle2" }); await sleep(800);
-const ol = await ev(() => { const H = window.HG, G = H.G; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.viewTid = null; H.render(); const sec = document.querySelector(".hi-leg"); const ab = G.teams[G.userTid].ab, top = G.players.map((p) => [p.n, ((p.h || []).find((x) => x[0] === 2004 && x[1] === ab) || [])[5] || 0]).sort((a, b) => b[1] - a[1])[0]; return { L: G.legends, first: sec ? sec.querySelector(".list > div b").textContent : null, top, note: sec ? sec.innerText : "" }; });
+const ol = await ev(() => { const H = window.HG, G = H.G; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.rpage = "history"; H.UI.viewTid = null; H.render(); const sec = document.querySelector(".hi-leg"); const ab = G.teams[G.userTid].ab, top = G.players.map((p) => [p.n, ((p.h || []).find((x) => x[0] === 2004 && x[1] === ab) || [])[5] || 0]).sort((a, b) => b[1] - a[1])[0]; return { L: G.legends, first: sec ? sec.querySelector(".list > div b").textContent : null, top, note: sec ? sec.innerText : "" }; });
 check(ol.L && ol.L.since === 2005 && typeof ol.L.ret === "object" && typeof ol.L.hon === "object", "old save: G.legends from MIGRATIONS, counting from 2004-05's departures", JSON.stringify(ol.L));
 check(ol.first === ol.top[0] && /Players who left before 2004–05 are not counted/.test(ol.note), "old save: team page legends from players' season rows", `${ol.first} / ${ol.top[0]}`);
 const ag = await ev(() => { const H = window.HG; H.UI.sheet = null; H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); H.playDays(10); H.save(); return H.G.season; });
 await page.reload({ waitUntil: "networkidle2" }); await sleep(600);
-const ol2 = await ev(() => { const H = window.HG, G = H.G; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.viewTid = null; H.render(); const b = document.querySelector(".hi-leg .list > div b"); return { since: G.legends.since, ab: Object.keys(G.legends.ab), top: b ? b.textContent : null }; });
+const ol2 = await ev(() => { const H = window.HG, G = H.G; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.rpage = "history"; H.UI.viewTid = null; H.render(); const b = document.querySelector(".hi-leg .list > div b"); return { since: G.legends.since, ab: Object.keys(G.legends.ab), top: b ? b.textContent : null }; });
 check(ag === 2005 && ol2.since === 2005 && !ol2.ab.includes("2004") && ol2.top, "old save: plays on, and the migration is idempotent after a reload", JSON.stringify(ol2));
 
 console.log("FAILS", JSON.stringify(fails));

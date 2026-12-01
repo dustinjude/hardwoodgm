@@ -168,7 +168,7 @@ function stLinker(key, extra) {
 		return out + esc(s.slice(last));
 	};
 }
-ACTS.stteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; };
+ACTS.stteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.teamS = null; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; }; // the team's roster now (Team pages, Stage 32)
 
 // Watch a reply until it ends and call done(r) once if it finished. (A reply restarted with the box's own Try again is
 // covered by the ai-actions slot, which also calls done when a finished reply is drawn.)
@@ -1184,8 +1184,7 @@ function stFrSection(tid) {
 	} else body = `<button class="btn" data-a="stfr" data-tid="${tid}">Tell the franchise story</button><p class="note">Sends this franchise's seasons, its best players, awards and draft picks to Claude, which writes its story era by era, one chapter at a time${!G.fake && G.start > 1990 ? ", starting with the real years before your league" : ""}. It is kept on this phone.</p>`;
 	return `<section class="st-fr"><h2 class="d">Franchise story</h2>${title}${body}</section>`;
 }
-addSlot("roster-mine", (tid) => stFrSection(tid));
-addSlot("roster-team", (tid) => stFrSection(tid));
+addSlot("team-history", (tid) => stFrSection(tid)); // Team > History (pg-team.js), where a franchise's past now is
 ST_INFO.franchise = (key) => { const m = /^franchise:([^:]+):(b?)(\d{4})-(\d{4})$/.exec(key), t = m && stFrTeam(m[1]); return t ? { title: `${stFull(t.tid)}: ${stFrHead(t, { from: +m[3], to: +m[4], before: !!m[2] })}` } : {}; };
 
 /* ---------- radio call of the finish (C16) ----------
@@ -1690,7 +1689,7 @@ addNav({ id: "hc-series", area: "home", ord: 64, label: "Your playoff series", h
 addNav({ id: "hc-preview", area: "home", ord: 66, label: "Season preview", hint: "Claude previews every team before the season", words: "preseason preview outlook predictions", when: () => navCard("preview") || "Shows in the first two weeks of a season.", to: { hc: "preview" } });
 addNav({ id: "hc-yearbook", area: "home", ord: 67, label: "This season's yearbook", hint: "The champions, the awards, the draft and your season, written up", words: "yearbook annual season story", when: () => navCard("yearbook") || "Offered when a season has ended.", to: { hc: "yearbook" } });
 addNav({ id: "hc-retiring", area: "home", ord: 68, label: "Retiring this year", hint: "The notable players leaving the game, with their career stories", words: "retire retirement career story farewell", when: () => navCard("retiring") || "Shows after a season, when a notable player retires.", to: { hc: "retiring" } });
-addNav({ id: "frstory", area: "roster", ord: 70, label: "Franchise story", hint: "Your team's history, era by era, written by Claude", words: "franchise story history eras chapters", when: () => !!stFrSection(G.userTid) || "Offered once your team has three seasons behind it.", to: { sec: ".st-fr" } });
+addNav({ id: "frstory", area: "roster", ord: 70, label: "Franchise story", hint: "Your team's history, era by era, written by Claude", words: "franchise story history eras chapters", when: () => !!stFrSection(G.userTid) || "Offered once your team has three seasons behind it.", to: { page: "team/history", sec: ".st-fr" } });
 addNav({ id: "racecol", area: "league", ord: 44, label: "The race column", hint: "A column on who leads for each award, every two weeks", words: "award race column mvp ladder sixth man most improved", when: () => (!off() && G.phase === "regular") || "Written during the regular season.", to: { league: "awards", sec: "h:The race column" } });
 addNav({ id: "serprev", area: "league", ord: 52, label: "Series previews", hint: "The game's odds for each playoff series, and a preview", words: "series preview odds playoffs", when: () => (G.phase === "playoffs" && !!G.po && G.po.series.some((x) => x.wa < (x.n || 4) && x.wb < (x.n || 4))) || "Shows while a playoff series is being played.", to: { league: "playoffs", sec: "h:Series previews" } });
 addNav({ id: "serstory", area: "league", ord: 54, label: "Your series stories", hint: "The story of each playoff series you have finished", words: "series story playoffs recap", when: () => (!!G.po && stMine().length > 0) || "Shows after you finish a playoff series.", to: { league: "playoffs", sec: "h:Your series stories" } });

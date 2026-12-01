@@ -71,8 +71,12 @@ const fresh = async (url, prefix, before) => { const ctx = await browser.createB
 		// every row of the season against the count: no player has two rows for one team
 		const seen = new Set(); for (const x of P.R) { const k = x[0] + ":" + x[1], c = cnt.get(k); if (seen.has(k)) bad.push("two rows for " + k); seen.add(k); if (!c || c.gp !== x[3] || c.gs !== x[2] || c.pts !== x[5]) bad.push("row " + k); }
 		for (const k of cnt.keys()) if (k !== "n" && !seen.has(k)) bad.push("no row for " + k);
-		const html = HG.slot("player-gone", X.id), mine = cnt.get(X.id + ":" + me), theirs = cnt.get(X.id + ":" + other);
-		return { away, back, me, other, live, rows: rows.map((x) => [x[1], x[2], x[3], x[5]]), hs: hs.map((x) => [x[1], x[3]]), mine, theirs, bad: bad.slice(0, 6), nrows: P.R.length, total: /<td>Total<\/td>/.test(html), tot: /TOT/.test(html), one: /\b1 (points|rebounds|assists|steals|blocks|threes)\b/.test(html), tids: [...html.matchAll(/<td>([A-Z]{2,3})<\/td>/g)].map((m) => m[1]).slice(0, 2), abs: [A.ab(S, other), A.ab(S, me)] };
+		// (Stage 30: the archive's plain sheet became the player's page; his seasons are its Stats part, his best games
+		// are on Overview.)
+		HG.UI.sheet = { k: "player", id: X.id }; HG.render(); const ov = document.querySelector(".sheet").innerHTML;
+		HG.UI.sheet = { k: "player", id: X.id, sec: "st" }; HG.render(); const html = document.querySelector(".sheet").innerHTML, trs = [...document.querySelectorAll(".sheet .pp-body table tr")], ti = trs.findIndex((r) => r.cells[1] && r.cells[1].textContent === "Total"); HG.UI.sheet = null;
+		const mine = cnt.get(X.id + ":" + me), theirs = cnt.get(X.id + ":" + other);
+		return { away, back, me, other, live, rows: rows.map((x) => [x[1], x[2], x[3], x[5]]), hs: hs.map((x) => [x[1], x[3]]), mine, theirs, bad: bad.slice(0, 6), nrows: P.R.length, total: /<td>Total<\/td>/.test(html), tot: /TOT/.test(html), one: /(?:^|[^\d.,])1 (points|rebounds|assists|steals|blocks|threes)\b/.test(ov + html), tids: ti < 0 ? [] : trs.slice(ti + 1, ti + 3).filter((r) => r.classList.contains("pp-part")).map((r) => r.cells[1].textContent.trim()), abs: [A.ab(S, other), A.ab(S, me)] };
 	});
 	check(r.away && r.back, "a player is traded away on day 10 and comes back on day 19", r);
 	check(r.rows.length === 2 && r.rows[0][0] === r.other && r.rows[1][0] === r.me, "his season has one row per team, the team he ended with last", r.rows);

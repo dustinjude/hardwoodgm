@@ -45,11 +45,11 @@ const menu = await ev(() => {
 	return { k: window.HG.UI.dw ? "menu" : "", full: Math.round(box.height) === window.innerHeight && box.left === 0 && box.width >= 300 && box.width < 390, heads: [...document.querySelectorAll(".dw .nav-h")].map((h) => h.innerText.trim().split("\n")[0].toUpperCase()), headBtns: [...document.querySelectorAll(".dw .nav-h")].every((h) => h.tagName === "BUTTON" && h.getBoundingClientRect().height >= 44), first: (rows[0] || { dataset: {} }).dataset.k, search: !!document.querySelector(".dw #navq"), placeholder: document.querySelector("#navq").placeholder,
 		n: rows.length, small: rows.filter((r) => r.getBoundingClientRect().height < 44).map((r) => r.innerText.slice(0, 30)), wide: rows.filter((r) => r.getBoundingClientRect().right > 390 || r.scrollWidth > r.clientWidth + 1).length,
 		deadTaps: rows.filter((r) => r.tagName === "BUTTON" && !r.dataset.a).length, offButtons: rows.filter((r) => r.classList.contains("off") && r.tagName === "BUTTON").length,
-		nohint: rows.filter((r) => r.classList.contains("off") && !r.querySelector(".sub")).length, here: [...document.querySelectorAll('.dw .nav-r[aria-current="page"]')].map((r) => r.dataset.k), close: !!document.querySelector('.dw [data-a="dwclose"].dw-x'), back: !!document.querySelector('.dw [data-a="shback"]'), feat: rows.filter((r) => !r.classList.contains("pg")).length };
+		nohint: rows.filter((r) => r.classList.contains("off") && !r.querySelector(".sub")).length, here: [...document.querySelectorAll('.dw .nav-r[aria-current="page"]')].map((r) => r.dataset.k), close: !!document.querySelector('.dw [data-a="dwclose"].dw-x'), back: !!document.querySelector('.dw [data-a="shback"]'), feat: rows.filter((r) => !r.classList.contains("pg")).length, pages: window.HG.PAGES.length };
 });
 check(menu.k === "menu" && menu.full && menu.search && /page.*player.*team/i.test(menu.placeholder), "the Menu button opens a full-height drawer from the left with a search box on top", JSON.stringify({ k: menu.k, full: menu.full, ph: menu.placeholder }));
 check(menu.first === "home" && JSON.stringify(menu.heads) === JSON.stringify(["TEAM", "LEAGUE", "PLAYERS", "STATS", "OFFICE"]) && menu.headBtns, "Home on top, then the groups in the bottom bar's order with Office last; each heading is a button", menu.first + " | " + menu.heads.join(" | "));
-check(menu.n >= 20 && menu.n <= 40 && !menu.feat && !menu.small.length && !menu.wide, "the list holds pages only (features are found by typing); every row is a tap target of at least 44 px and fits the width", `${menu.n} rows, ${menu.feat} not pages, small ${JSON.stringify(menu.small)}, too wide ${menu.wide}`);
+check(menu.n >= 20 && menu.n <= menu.pages && !menu.feat && !menu.small.length && !menu.wide, "the list holds pages only (features are found by typing); every row is a tap target of at least 44 px and fits the width", `${menu.n} rows of ${menu.pages} pages, ${menu.feat} not pages, small ${JSON.stringify(menu.small)}, too wide ${menu.wide}`);
 check(!menu.deadTaps && !menu.offButtons && !menu.nohint, "a row that does not apply now is not a button and says why; no button is a dead tap", JSON.stringify({ dead: menu.deadTaps, offButtons: menu.offButtons, nohint: menu.nohint }));
 check(menu.here.length === 1 && menu.here[0] === "home" && menu.close && !menu.back, "the page you are on is marked, and the menu has Close", JSON.stringify(menu.here));
 // A group folds when its heading is tapped, and stays folded the next time the menu opens (this device remembers).
@@ -72,7 +72,7 @@ const need = await ev(async () => {
 	H.go("stats/players"); out.modes = [...document.querySelectorAll('main select[data-a="pgpick"][data-k="v"] option')].map((c) => [c.value, c.innerText.trim()]);
 	return out;
 });
-check(JSON.stringify(need.tabs) === JSON.stringify(["home", "roster", "league", "moves", "stats"]) && need.chips.length >= 18 && need.modes.length === 4, "found the five tabs of the bottom bar, the page chips of League, Players, Stats and Office, and the four views of Player stats", `${need.tabs.join(" ")}; ${need.chips.length} chips, ${need.modes.length} views`);
+check(JSON.stringify(need.tabs) === JSON.stringify(["home", "roster", "league", "moves", "stats"]) && need.chips.length >= 18 && need.modes.length === 5, "found the five tabs of the bottom bar, the page chips of League, Players, Stats and Office, and the five views of Player stats (best games since Stage 29)", `${need.tabs.join(" ")}; ${need.chips.length} chips, ${need.modes.length} views`);
 // The row of a page: the page registry says which page a tab and chip are; the row is the one that stands for it.
 const rowFor = (tab, key, val, extra = {}) => ev((tab, key, val, extra) => {
 	const H = window.HG, pg = H.PAGES.find((p) => (H.PG_GROUPS.find((g) => g.k === p.group) || {}).tab === tab && (key ? p.key === val : true));
@@ -258,7 +258,7 @@ await ev(() => { document.querySelector(".dw-p").scrollTop = 300; document.query
 check((await ev(() => Math.round(document.querySelector(".dw-p").scrollTop))) === 0, "Clear starts the full list at its top too");
 await type(who.team.q);
 await click(`.dw .nav-r[data-a="navteam"][data-tid="${who.team.tid}"]`);
-const tv = await ev(() => ({ tab: window.HG.UI.tab, view: window.HG.UI.viewTid, sheet: !!document.querySelector(".sheet, .dw:not(.out)"), h2: document.querySelector("main h2").innerText, bar: document.querySelector('.tabs button[aria-current="true"]').dataset.k }));
+const tv = await ev(() => ({ tab: window.HG.UI.tab, view: window.HG.UI.viewTid, sheet: !!document.querySelector(".sheet, .dw:not(.out)"), h2: (document.querySelector("main .tp-tn") || document.querySelector("main h2")).innerText, bar: document.querySelector('.tabs button[aria-current="true"]').dataset.k })); // (Stage 32: the team's name heads the roster's summary)
 check(tv.tab === "roster" && tv.view === who.team.tid && !tv.sheet && tv.bar === "roster" && tv.h2.toUpperCase().includes(who.team.name.toUpperCase()), "tapping a found team shows its roster, menu closed", JSON.stringify(tv));
 await click('.top [data-a="menu"]');
 const fresh = await ev(() => ({ q: document.querySelector("#navq").value, heads: document.querySelectorAll(".dw button.nav-h").length }));

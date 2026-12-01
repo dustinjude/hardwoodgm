@@ -75,7 +75,7 @@ check((await ev(() => { const H = window.HG; H.UI.more = "nonsense"; H.render();
 const rowInfo = () => ev(() => { const s = document.querySelector("main > .subnav .subnav-s"), sub = s.parentElement, cs = [...s.querySelectorAll(".chip")], r = (e) => e.getBoundingClientRect(), on = s.querySelector('[aria-pressed="true"]'), top = document.querySelector(".top");
 	return { n: cs.length, tops: [...new Set(cs.map((c) => Math.round(r(c).top)))].length, minH: Math.min(...cs.map((c) => Math.round(r(c).height))), rowH: Math.round(r(sub).height), sw: s.scrollWidth, cw: s.clientWidth, x: Math.round(s.scrollLeft), l: s.classList.contains("more-l"), r: s.classList.contains("more-r"), mask: getComputedStyle(s).maskImage || getComputedStyle(s).webkitMaskImage,
 		on: on ? on.dataset.k : null, onIn: on ? r(on).left >= 0 && r(on).right <= 390 : null, stuck: Math.round(r(sub).top - r(top).bottom), pos: getComputedStyle(sub).position, y: Math.round(window.scrollY), wide: document.documentElement.scrollWidth }; });
-for (const [tab, a, lastK, nChips] of [["league", "league", "history", 6], ["more", "more", "about", 7]]) {
+for (const [tab, a, lastK, nChips] of [["league", "league", "history", 8], ["more", "more", "about", 7]]) { // (League: eight chips since Stage 31)
 	await click(`[data-a="tab"][data-k="${tab}"]`); await ev((a) => { const c = document.querySelector(`main > .subnav .chip`); c.click(); }, a); await settle(page);
 	const r0 = await rowInfo();
 	check(r0.n === nChips && r0.tops === 1 && r0.minH >= 44 && r0.rowH <= 62 && r0.wide <= 390, `${tab}: its ${nChips} page chips in ONE row (no wrap), each at least 44 px tall`, JSON.stringify({ n: r0.n, rows: r0.tops, minH: r0.minH, rowH: r0.rowH }));
@@ -106,22 +106,26 @@ await ev(() => { window.HG.addSlot("top-bar", () => (window.__tall ? '<div class
 const st1 = await rowInfo(), topH = await ev(() => Math.round(document.querySelector(".top").getBoundingClientRect().height));
 check(topH > 120 && Math.abs(st1.stuck) <= 1.5 && st1.y === 700, "when the top bar grows (a line under the record), the chip row sticks under the taller bar", JSON.stringify({ topH, gap: st1.stuck }));
 await ev(() => { window.__tall = false; window.HG.UI.keepScroll = false; window.HG.render(); });
-// Players (the old Moves): three chips; four while re-signing (checked on an old save below). Stats: its own group
+// Players (the old Moves): seven chips; eight while re-signing (checked on an old save below). Stats: its own group
 // now, with a chip row of its pages; the modes and filters that were two rows of chips are the page's pickers.
 await click('[data-a="tab"][data-k="moves"]'); const mv = await rowInfo();
-check(mv.n === 3 && mv.tops === 1 && mv.minH >= 44 && !mv.l && !mv.r && mv.pos === "sticky", "Players: its three page chips are one row; nothing fades when everything fits", JSON.stringify({ n: mv.n, rows: mv.tops, l: mv.l, r: mv.r }));
+// (Stage 30 added All players, Hall of Fame, Watch list and Compare: seven chips now, more than fit at 390 px, so the
+// row swipes and fades at its right edge as League's does.)
+check(mv.n === 7 && mv.tops === 1 && mv.minH >= 44 && !mv.l && mv.r && mv.pos === "sticky", "Players: its seven page chips are one row that swipes, its right edge fading while more are off-screen", JSON.stringify({ n: mv.n, rows: mv.tops, l: mv.l, r: mv.r }));
 await click('[data-a="tab"][data-k="stats"]'); const sv = await rowInfo();
 check(sv.n >= 2 && sv.tops === 1 && sv.minH >= 44 && sv.pos === "sticky" && sv.on === "players", "Stats: its page chips are one row under the top bar, Player stats chosen", JSON.stringify({ n: sv.n, rows: sv.tops, on: sv.on }));
 const stats = await ev(() => { const row = document.querySelector("main .pg-row").getBoundingClientRect(), pk = [...document.querySelectorAll("main .pg-row .pk")].map((p) => p.getBoundingClientRect()), sel = [...document.querySelectorAll("main .pg-row select")].map((x) => x.getBoundingClientRect());
-	return { n: pk.length, minH: Math.min(...pk.map((b) => Math.round(b.height))), tapH: Math.min(...sel.map((b) => Math.round(b.height))), right: Math.max(...pk.map((b) => Math.round(b.right))), rowH: Math.round(row.height), views: [...document.querySelectorAll('main select[data-k="v"] option')].map((o) => o.value).join(","), who: [...document.querySelectorAll('main select[data-k="w"] option')].map((o) => o.value).join(","), wide: document.documentElement.scrollWidth }; });
-check(stats.n >= 4 && stats.minH >= 44 && stats.tapH >= 44 && stats.right <= 374 && stats.rowH <= 100 && stats.views === "pg,tot,p36,adv" && /q,all,rook,watch/.test(stats.who) && stats.wide <= 390, "Stats: the views and the filters are pickers at the top of the page, 44 px tall, on two lines at most", JSON.stringify(stats));
+	return { n: pk.length, minH: Math.min(...pk.map((b) => Math.round(b.height))), tapH: Math.min(...sel.map((b) => Math.round(b.height))), right: Math.max(...pk.map((b) => Math.round(b.right))), rowH: Math.round(row.height), views: [...document.querySelectorAll('main select[data-k="v"] option')].map((o) => o.value).join(","), who: [...document.querySelectorAll('main select[data-k="t"] option')].map((o) => o.value).join(","), wide: document.documentElement.scrollWidth }; });
+// (Stage 29: one picker says whose numbers: a group of players or a team; a fifth view, best games)
+check(stats.n >= 3 && stats.minH >= 44 && stats.tapH >= 44 && stats.right <= 374 && stats.rowH <= 100 && stats.views === "pg,tot,p36,adv,best" && /^q,all,rook,watch,\d/.test(stats.who) && stats.wide <= 390, "Stats: the views and the filters are pickers at the top of the page, 44 px tall, on two lines at most", JSON.stringify(stats));
 await click('[data-a="tab"][data-k="roster"]');
 const sortbar = await ev(() => [...document.querySelectorAll("main .sortbar")].map((s) => ({ over: s.scrollWidth > s.clientWidth + 4, r: s.classList.contains("more-r"), l: s.classList.contains("more-l") })));
-check(sortbar.length === 2 && sortbar.every((s) => s.over === s.r && !s.l) && sortbar.some((s) => s.r), "the Show and Sort rows keep swiping as before and get the same edge fade", JSON.stringify(sortbar));
+// (Stage 32: on the roster the Show and Sort chips share one row, so the first player sits higher; it swipes the same way.)
+check(sortbar.length === 1 && sortbar.every((s) => s.over === s.r && !s.l) && sortbar.some((s) => s.r), "the Show and Sort chips keep swiping as before and get the same edge fade", JSON.stringify(sortbar));
 // No page scrolls sideways.
 const widths = await ev(() => { const H = window.HG, U = H.UI, out = []; const w = (n) => { U.sheet = null; H.render(); if (document.documentElement.scrollWidth > 390) out.push(n + " " + document.documentElement.scrollWidth); };
 	for (const t of ["home", "roster"]) { U.tab = t; w(t); }
-	for (const l of ["standings", "scores", "teams", "leaders", "awards", "playoffs", "history"]) { U.tab = "league"; U.league = l; w("league/" + l); }
+	for (const l of ["standings", "scores", "teams", "leaders", "awards", "playoffs", "history", "power", "moves", "seasons", "awardlist", "drafts", "news", "h2h", "money"]) { U.tab = "league"; U.league = l; w("league/" + l); }
 	for (const k of ["players", "ratings"]) { U.tab = "stats"; U.stats = k; w("stats/" + k); }
 	for (const g of ["div", "all"]) { H.go("league/standings", { g }); w("standings by " + g); } H.go("league/standings", { g: "conf" });
 	for (const v of ["tot", "p36", "adv"]) { H.go("stats/players", { v }); w("player stats " + v); } H.go("stats/players", { v: "pg" });
@@ -181,7 +185,7 @@ async function oldSave(url, name) {
 		});
 		check(r.menuBtn && r.more === undefined && r.first === "Owner" && Object.values(r.office).every((n) => n >= 1), `${name}, save ${i} (${r.phase}): opens with the Menu button, and Office on Owner with every page drawn`, JSON.stringify(r.office));
 		check(r.heads === 5 && r.pages >= 18 && r.rows >= 30 && r.landed >= 30 && !r.bad.length && r.same, `${name}, save ${i}: the menu lists its pages, every row that applies lands, and the save is untouched`, JSON.stringify({ pages: r.pages, rows: r.rows, landed: r.landed, bad: r.bad, same: r.same }));
-		if (r.phase === "resign") check(r.moves.length === 4 && r.moves[0] === "Re-sign" && r.movesRows === 1, `${name}, save ${i}: while re-signing, Players has four chips in one row`, r.moves.join(" | "));
+		if (r.phase === "resign") check(r.moves.length === 8 && r.moves[0] === "Re-sign" && r.movesRows === 1, `${name}, save ${i}: while re-signing, Players has eight chips (Re-sign first) in one row`, r.moves.join(" | ")); // (four before Stage 30's pages)
 		await pg.close();
 	}
 	if (oerr.length) console.log("     (old version's own console: " + oerr.slice(0, 2).join(" | ") + ")");

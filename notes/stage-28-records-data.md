@@ -338,6 +338,10 @@ for (const r of (ARCH.moves(S) || { tx: [] }).tx) html += `${esc(ARCH.name(r[3])
 
 ### The plain sheet for a player who has left
 
+(Stage 30 replaced this sheet: `pg-players.js` now draws one page for every player, those who left included, and
+`AR_sheet`, `AR_ht` and the slot `player-gone` are gone; `AR_leftWords` stays, used there. See
+`notes/stage-30-player-pages.md`. What follows is the sheet as Stage 28a built it.)
+
 `addSlot("player-gone", AR_sheet)`. Name and why he left ("Retired after 2015–16", "Out of the league since 2031",
 "Not drafted in 2031"), position, birth year, height, entry year, draft ("drafted 5th by CHI in 2028" or "pick 3 in
 real life"), age at retirement, last team, MVPs, Hall of Fame class, the career line (with "In this league: …" when he

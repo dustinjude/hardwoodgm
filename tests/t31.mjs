@@ -50,6 +50,8 @@ check(JSON.stringify(await ev(() => window.HG.MORE.map((m) => m[0]))) === JSON.s
 await show("play sheet", () => { const H = window.HG; H.UI.tab = "home"; H.UI.sheet = { k: "play" }; H.render(); });
 await show("cap sheet", () => { const H = window.HG; H.UI.sheet = { k: "cap" }; H.render(); });
 await show("player + compare", () => { const H = window.HG, ps = H.G.players.filter((p) => p.tid === H.G.userTid); H.UI.cmp = ps[1].id; H.UI.sheet = { k: "player", id: ps[0].id }; H.render(); });
+// (Stage 30: the player's page is in parts; Real life, slot player-bottom, sits under his seasons, in Stats.)
+await show("player stats", () => { const H = window.HG, ps = H.G.players.filter((p) => p.tid === H.G.userTid); H.UI.sheet = { k: "player", id: ps[0].id, sec: "st" }; H.render(); });
 await ev(() => { window.HG.UI.cmp = null; window.HG.UI.sheet = null; });
 
 // ---------- hooks over a short sim ----------

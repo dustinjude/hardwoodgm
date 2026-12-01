@@ -30,14 +30,15 @@ await settle(page);
 await click('[data-a="tab"][data-k="stats"]');
 let head = await ev(() => ({ hash: location.hash, name: document.querySelector("main .pg-name").innerText, chips: [...document.querySelectorAll("main > .subnav .chip")].map((c) => c.innerText.trim()), picks: [...document.querySelectorAll("main .pg-row select")].map((s) => s.dataset.k + "=" + s.value), shown: [...document.querySelectorAll("main .pg-row .pk-v")].map((v) => v.innerText.trim()), also: [...document.querySelectorAll("main .pg-also .lk")].map((b) => b.innerText.trim()), bar: document.querySelector('.tabs button[aria-current="true"]').innerText.trim() }));
 check(head.hash === "#/stats/players" && /player stats/i.test(head.name) && head.chips[0] === "Player stats" && head.chips.includes("Player ratings") && /stats/i.test(head.bar), "the Stats tab of the bottom bar opens Player stats, with the group's pages as chips", JSON.stringify(head));
-check(JSON.stringify(head.picks) === JSON.stringify(["s=2016", "t=all", "v=pg", "w=q"]) && JSON.stringify(head.shown) === JSON.stringify(["2015–16", "All teams", "Per game", "Regulars"]), "its pickers: season, team, which numbers, which players (regular season or playoffs appears once there are playoff numbers)", JSON.stringify(head.picks) + " " + JSON.stringify(head.shown));
+// (Stage 29: one picker says whose numbers, a group of players or one team, so the pickers stay on two lines)
+check(JSON.stringify(head.picks) === JSON.stringify(["s=2016", "t=q", "v=pg"]) && JSON.stringify(head.shown) === JSON.stringify(["2015–16", "Regulars", "Per game"]), "its pickers: season, whose numbers (a group of players or a team), which numbers (regular season or playoffs appears once there are playoff numbers)", JSON.stringify(head.picks) + " " + JSON.stringify(head.shown));
 check(head.also.includes("Player ratings") && head.also.includes("Standings") && head.also.length >= 3, "a see-also line links to the related pages", head.also.join(" | "));
 let t = await table();
 const league = await ev(() => { const G = window.HG.G, ps = G.players.filter((p) => p.tid >= -1 && p.s[0] > 0), reg = ps.filter((p) => p.tid >= 0 && p.s[0] >= Math.max(1, .6 * (G.teams[p.tid].w + G.teams[p.tid].l))), top = reg.slice().sort((a, b) => b.s[2] / b.s[0] - a.s[2] / a.s[0])[0], low = reg.slice().sort((a, b) => a.s[2] / a.s[0] - b.s[2] / b.s[0])[0]; return { all: ps.length, reg: reg.length, top: top.n, topPts: (top.s[2] / top.s[0]).toFixed(1), low: low.n, mine: ps.filter((p) => p.tid === G.userTid).length, me: G.userTid, rook: ps.filter((p) => p.dy === G.season - 1).length }; });
 check(t.n === 10 && total(t.foot) === league.reg && league.reg > 150 && t.names[0] === league.top && t.cells[0][2] === league.topPts && /PTS ▼/.test(t.heads.join(" ")), "regulars (60% of their team's games), per game, top scorer first: every one of them is in the table, ten to a page", JSON.stringify({ foot: t.foot, reg: league.reg, first: t.names[0], want: league.top }));
-await pickSet(page, "w", "all"); t = await table();
-check(total(t.foot) === league.all && league.all > league.reg && (await ev(() => location.hash)) === "#/stats/players?w=all", "Everyone: every player with a game this season (the old table stopped at 40)", `${t.foot}; league ${league.all}`);
-await pickSet(page, "w", "q");
+await pickSet(page, "t", "all"); t = await table();
+check(total(t.foot) === league.all && league.all > league.reg && (await ev(() => location.hash)) === "#/stats/players?t=all", "Everyone: every player with a game this season (the old table stopped at 40)", `${t.foot}; league ${league.all}`);
+await pickSet(page, "t", "q");
 await tblSort(page, "pts"); t = await table();
 check(t.names[0] === league.low && /PTS ▲/.test(t.heads.join(" ")), "a second tap on Pts turns it round: the lowest scorer first", t.names[0] + " / " + league.low);
 await tblSort(page, "pts");
@@ -55,13 +56,13 @@ await pickSet(page, "t", league.me); t = await table();
 check(total(t.foot) === league.mine && t.cls.every((c) => /\bme\b/.test(c)) && t.subs.every((s) => /^GSW/.test(s)) && (await ev(() => document.querySelector('main .pg-row select[data-k="t"]').closest(".pk").querySelector(".pk-v").innerText.trim())) === "GSW", "the team picker: your team only (everyone on it with a game, your rows tinted), and the picker shows its short name", t.foot + " " + league.mine);
 const legend = await ev(() => (document.querySelector("main .tb-leg") || {}).innerText || "");
 check(/Your team/.test(legend), "a legend says what the tint means", legend);
-await pickSet(page, "t", "all"); await pickSet(page, "w", "rook"); t = await table();
+await pickSet(page, "t", "rook"); t = await table();
 check(total(t.foot) === league.rook && league.rook > 5, "Rookies: this season's first-year players", `${t.foot}; league ${league.rook}`);
-await pickSet(page, "w", "watch"); t = await table();
+await pickSet(page, "t", "watch"); t = await table();
 check(t.n === 0 && /watch list/i.test(t.none), "an empty watch list says how to add someone", t.none);
 const wid = await ev(() => { const G = window.HG.G, p = G.players.filter((x) => x.tid >= 0 && x.s[0] > 3 && x.tid !== G.userTid)[7]; p.w = 1; window.HG.render(); return p.id; });
 t = await table(); check(t.n === 1 && t.ids[0] === wid, "a watched player is on it");
-await ev((id) => { window.HG.G.players.find((p) => p.id === id).w = 0; }, wid); await pickSet(page, "w", "q");
+await ev((id) => { window.HG.G.players.find((p) => p.id === id).w = 0; }, wid); await pickSet(page, "t", "q");
 // The search box; a tap on a name, on a team's short name, on a row.
 await tblFind(page, "curry"); t = await table();
 check(t.n >= 1 && t.names.every((n) => /curry/i.test(n)), "the search box finds a player by name", t.names.join(", "));
@@ -92,19 +93,20 @@ check(offs.phase === "draft" && t.names[0] === offs.top && total(t.foot) > 150 &
 // ---------- the season picker and the archive ----------
 // REAL: the archive itself (archive.js, Stage 28a) is loaded. Then its own data is used below; without it, a stand-in.
 const REAL = await ev(() => !!window.HG.ARCH);
-const one = await ev(() => { const s = document.querySelector('main .pg-row select[data-k="s"]'), arrows = [...s.closest(".pk").querySelectorAll(".pk-a")]; return { n: s.options.length, off: arrows.length === 2 && arrows.every((b) => b.disabled) }; });
-check(one.n === 1 && one.off, "with no other season kept the season picker lists this season only, its arrows off", JSON.stringify(one));
+const one = await ev(() => { const s = document.querySelector('main .pg-row select[data-k="s"]'), arrows = [...s.closest(".pk").querySelectorAll(".pk-a")]; return { n: s.options.length, prevOff: arrows.length === 2 && arrows[0].disabled, nextOff: arrows.length === 2 && arrows[1].disabled, last: s.options[s.options.length - 1].value }; });
+// (Stage 29: "Whole careers" follows the newest season)
+check(one.n === 2 && one.prevOff && !one.nextOff && one.last === "car", "with no other season kept the season picker lists this season and whole careers, the arrow before it off", JSON.stringify(one));
 if (REAL) {
 	// On into the next season: the season just played is in the archive now.
 	await ev(() => { const H = window.HG; H.simDraft(false); H.finishResign(); H.fillMine(); { const G = H.G, ps = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => a.ovr - b.ovr); while (ps.length > 15) { const p = ps.shift(); p.tid = -1; G.order = G.order.filter((id) => id !== p.id); } } H.faAdvance(30); if (H.G.phase !== "regular") H.startSeason(); H.playDays(12); H.UI.sheet = null; H.UI.toast = ""; H.go("stats/players"); });
 	await settle(page);
 	const sp = await ev(() => { const s = document.querySelector('main .pg-row select[data-k="s"]'), arrows = [...s.closest(".pk").querySelectorAll(".pk-a")]; return { opts: [...s.options].map((o) => o.text).join(","), prev: arrows[0].disabled, next: arrows[1].disabled, v: s.value }; });
-	check(sp.opts === "2015–16,2016–17" && sp.v === "2017" && !sp.prev && sp.next, "with the archive the season picker lists every season it has, oldest first", JSON.stringify(sp));
-	await click('main .pg-row .pk-a[data-k="s"][data-d="-1"]'); await pickSet(page, "w", "all");
+	check(sp.opts === "2015–16,2016–17,Whole careers" && sp.v === "2017" && !sp.prev && !sp.next, "with the archive the season picker lists every season it has, oldest first, then whole careers", JSON.stringify(sp));
+	await click('main .pg-row .pk-a[data-k="s"][data-d="-1"]'); await pickSet(page, "t", "all");
 	await page.waitForFunction(() => !!document.querySelector("main .tb table tr + tr"), { timeout: 8000 }).catch(() => {}); await settle(page);
 	t = await table();
 	const real = await ev(async () => { const H = window.HG, T = await H.ARCH.load("ar-p", 2016).catch(() => null) || H.ARCH.players(2016), by = new Map(); for (const r of (T && T.R) || []) { const x = by.get(r[0]) || [0, 0]; x[0] += r[3]; x[1] += r[5]; by.set(r[0], x); } const all = [...by].filter(([, x]) => x[0] > 0), gone = (H.ARCH.gone() || []).filter((g) => by.has(g.id) && by.get(g.id)[0] > 0).sort((a, b) => (b.c[1] || 0) - (a.c[1] || 0))[0]; return { n: all.length, po: !!(T && T.O && T.O.length), gone: gone ? { id: gone.id, n: gone.n, hof: !!gone.hof } : null, hash: location.hash }; });
-	check(real.hash === "#/stats/players?s=2016&w=all" && real.n > 300 && total(t.foot) === real.n && t.n === 10, "the arrow goes to the season before; its rows come from the archive (everyone who played that season)", JSON.stringify({ foot: t.foot, n: real.n, hash: real.hash }));
+	check(real.hash === "#/stats/players?s=2016&t=all" && real.n > 300 && total(t.foot) === real.n && t.n === 10, "the arrow goes to the season before; its rows come from the archive (everyone who played that season)", JSON.stringify({ foot: t.foot, n: real.n, hash: real.hash }));
 	check(real.po && (await ev(() => [...document.querySelector('main .pg-row select[data-k="ph"]').options].map((o) => o.value).join(","))) === "r,p", "the playoffs choice is there for a past season that had them");
 	check(!!real.gone, "somebody who played that season has left the league since", JSON.stringify(real.gone));
 	if (real.gone) {
@@ -221,7 +223,7 @@ await ev(() => { const H = window.HG; H.newGame(2016, 9); H.playDays(6); H.UI.sh
 await settle(page);
 const demo = await ev(() => ({ hash: location.hash, text: document.querySelector("#demo").innerText, chips: [...document.querySelectorAll("main > .subnav .chip")].map((c) => c.innerText.trim()), on: (document.querySelector('main > .subnav .chip[aria-pressed="true"]') || {}).innerText, name: document.querySelector("main .pg-name").innerText, picks: [...document.querySelectorAll("main .pg-row select")].map((s) => s.dataset.k + "=" + s.value).join(" "), labels: [...document.querySelectorAll("main .pg-row select")].map((s) => s.getAttribute("aria-label")).join("|"), arrows: [...document.querySelectorAll("main .pg-row .pk-a")].map((b) => b.getAttribute("aria-label") + (b.disabled ? " (off)" : "")), also: [...document.querySelectorAll("main .pg-also .lk")].map((b) => b.innerText.trim()), me: window.HG.G.userTid, bar: document.querySelector('.tabs button[aria-current="true"]').dataset.k }));
 check(demo.hash === "#/league/zzdemo" && demo.text === `team ${demo.me} season 2016 view a extra 2` && /demo page/i.test(demo.name) && demo.on === "Demo" && demo.bar === "league", "one addPage call: the page draws with its picker values, under its group's tab, with a chip of its own", JSON.stringify(demo));
-check(demo.chips.join("|") === "Standings|Scores|Teams|Awards|Playoffs|History|Demo|Closed page" && !demo.chips.includes("Left out"), "its chip joins the group's row in order; a page that rules itself out has none", demo.chips.join("|"));
+check(demo.chips.join("|") === "Standings|Scores|Playoffs|Awards|Rankings|Moves|Seasons|History|Demo|Closed page" && !demo.chips.includes("Left out"), "its chip joins the group's row in order; a page that rules itself out has none", demo.chips.join("|"));
 check(demo.picks === `t=${demo.me} s=2016 v=a x=2` && demo.labels === "Team|Season|Which numbers|Extra" && JSON.stringify(demo.arrows) === JSON.stringify(["Previous team", "Next team", "Previous season (off)", "Next season (off)"]), "its pickers: team (arrows that go round), season (arrows off at the ends), a view and one of its own, each named for a screen reader", JSON.stringify({ picks: demo.picks, arrows: demo.arrows }));
 check(JSON.stringify(demo.also) === JSON.stringify(["Standings", "This team's roster", "Player stats"]), "its see-also links, named by the page when no words are given; a link to a page that does not exist is left out", demo.also.join(" | "));
 const order = await ev(() => [...document.querySelector('main .pg-row select[data-k="t"]').options].map((o) => o.text));

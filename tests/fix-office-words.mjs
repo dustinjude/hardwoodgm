@@ -46,15 +46,15 @@ const hist = await ev(() => {
 	while (mine().length > 15) { const p = mine()[0]; p.tid = -1; setAsk(p); } while (mine().length < 13) { const p = fas.shift(); p.tid = G.userTid; p.sal = 1; p.exp = G.season + 1; delete p.ask; delete p.askY; }
 	H.startSeason(); H.playDays(999); H.playPlayoffs("all"); H.UI.sheet = null;
 	const old = { ...G.history[1] }; delete old.uab; G.history.push({ ...old, s: 2014 });
-	H.UI.tab = "league"; H.UI.league = "history"; H.render();
-	const cells = [...document.querySelectorAll('tr[data-a="hist"]')].map((tr) => [tr.dataset.s, tr.children[2].innerText]);
+	H.go("league/seasons", { s: "all" }); // (Stage 31: History's season table is League › Seasons; its You column is the sixth)
+	const cells = [...document.querySelectorAll('main tr[data-a="pg"][data-p="league/seasons"]')].map((tr) => [tr.dataset.q.slice(2), tr.children[5].innerText.replace(/\s+/g, " ").trim()]);
 	G.history.pop(); return { cells, rows: G.history.map((h) => [h.s, h.uab, h.rec, h.res]) };
 });
 console.log("history:", JSON.stringify(hist));
 const cell = (s) => (hist.cells.find((c) => c[0] === String(s)) || [])[1] || "";
 const row = (s) => hist.rows.find((r) => r[0] === s) || [];
-check(cell(2017) === `BOS · ${row(2017)[2]} · ${row(2017)[3]}` && cell(2016) === `LAL · ${row(2016)[2]} · ${row(2016)[3]}`, "the You column names the team you ran: BOS this season, LAL the one before", JSON.stringify([cell(2017), cell(2016)]));
-check(/^\d+–\d+ · /.test(cell(2014)), "a row from before teams were kept shows the record alone", cell(2014));
+check(cell(2017) === `BOS ${row(2017)[2]} ${row(2017)[3]}` && cell(2016) === `LAL ${row(2016)[2]} ${row(2016)[3]}`, "the You column names the team you ran: BOS this season, LAL the one before", JSON.stringify([cell(2017), cell(2016)]));
+check(/^\d+–\d+ /.test(cell(2014)), "a row from before teams were kept shows the record alone", cell(2014));
 
 // ---------- trade summary: a hard-cap limit you can really take back, and no "$0M" (office-8) ----------
 const tw = await ev(() => {

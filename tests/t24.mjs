@@ -35,9 +35,10 @@ await tap('[data-a="simdraft"][data-k=""]'); console.log("after draft:", await p
 // ---- free agents: sorts and filters
 await page.evaluate(() => { const HG = window.HG; if (HG.G.phase === "resign") HG.finishResign(); HG.UI.tab = "moves"; HG.UI.moves = "fa"; HG.UI.sheet = null; HG.render(); });
 console.log("FA default:", await rows(3));
-for (const k of ["pot", "young", "cheap", "pts", "reb", "ast"]) { await tap(`[data-a="lsort"][data-l="fa"][data-k="${k}"]`); console.log("FA", k, ":", await rows(2)); }
-await tap('[data-a="lsort"][data-l="fa"][data-k="ast"]'); console.log("FA ast reversed:", await rows(2));
-await tap('thead [data-a="lsort"], main table th [data-a="lsort"][data-k="ovr"]'); console.log("header ovr:", await rows(2), "| header text:", await page.evaluate(() => [...document.querySelectorAll("main table th")].map((t) => t.innerText).join(" ")));
+// (Stage 30: the free-agent list is on the kit; its headings sort as the Sort chips did: young = Age, cheap = Ask.)
+for (const [k, h] of [["pot", "pot"], ["young", "age"], ["cheap", "ask"], ["pts", "pts"], ["reb", "reb"], ["ast", "ast"]]) { await tap(`main [data-a="tbsort"][data-id="pp-fa"][data-k="${h}"]`); console.log("FA", k, ":", await rows(2)); }
+await tap('main [data-a="tbsort"][data-id="pp-fa"][data-k="ast"]'); console.log("FA ast reversed:", await rows(2));
+await tap('main [data-a="tbsort"][data-id="pp-fa"][data-k="ovr"]'); console.log("header ovr:", await rows(2), "| header text:", await page.evaluate(() => [...document.querySelectorAll("main table th")].map((t) => t.innerText).join(" ")));
 await tap('[data-a="lpos"][data-l="fa"][data-k="G"]'); console.log("guards:", await page.evaluate(() => [...document.querySelectorAll("main table tr[data-a='player'] .sub")].slice(0, 6).map((s) => s.innerText.split(" · ")[0]).join(",")));
 await tap('[data-a="faonly"]'); console.log("can sign guards:", await page.evaluate(() => document.querySelectorAll("main table tr[data-a='player']").length), await page.evaluate(() => [...document.querySelectorAll("main p.note")].map((p) => p.innerText).find((t) => /player/.test(t) && /Tap a column/.test(t))));
 await page.screenshot({ path: "tests/shots/t24-fa.png" });

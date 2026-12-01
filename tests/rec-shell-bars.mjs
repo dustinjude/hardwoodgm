@@ -73,12 +73,14 @@ else {
 }
 await cdp.detach();
 
-// ---------- a group with one page; a second page added by a feature ----------
+// ---------- the Team group's pages; one more added by a feature ----------
+// (Stage 32 gave Team its eight pages: the chip row has been there since; a page a feature adds joins it.)
 await click('.tabs [data-a="tab"][data-k="roster"]');
-check((await ev(() => !document.querySelector("main > .subnav") && /Golden State Warriors/i.test(document.querySelector("main h2").innerText))), "Team has one page today (the roster): no chip row above it");
-await ev(() => { const H = window.HG; H.addPage({ id: "team/zzmoney", name: "Team money (test)", chip: "Money", ord: 10, pickers: ["team"], draw: (P) => `<section id="tm">money of team ${P.t}</section>` }); H.render(); }); await settle(page);
+const team8 = await ev(() => [...document.querySelectorAll("main > .subnav .chip")].map((c) => c.innerText.trim() + (c.getAttribute("aria-pressed") === "true" ? "*" : "")));
+check(JSON.stringify(team8) === '["Roster*","Games","History","Players","Records","Picks","Moves","Money"]' && (await ev(() => /Golden State Warriors/i.test(document.querySelector("main .tp-tn").innerText))), "Team opens on the roster, with a chip row of its eight pages", JSON.stringify(team8));
+await ev(() => { const H = window.HG; H.addPage({ id: "team/zzmoney", name: "Team money (test)", chip: "Cash", ord: 10, pickers: ["team"], draw: (P) => `<section id="tm">money of team ${P.t}</section>` }); H.render(); }); await settle(page);
 const two = await ev(() => ({ chips: [...document.querySelectorAll("main > .subnav .chip")].map((c) => c.innerText.trim() + (c.getAttribute("aria-pressed") === "true" ? "*" : "")), roster: /Golden State Warriors/i.test(document.querySelector("main").innerText) }));
-check(JSON.stringify(two.chips) === '["Roster*","Money"]' && two.roster, "a second Team page added by a feature gives the group its chip row, on the roster too", JSON.stringify(two));
+check(JSON.stringify(two.chips) === '["Roster*","Games","Cash","History","Players","Records","Picks","Moves","Money"]' && two.roster, "a Team page added by a feature joins the chip row in its place, on the roster too", JSON.stringify(two));
 await click('main > .subnav [data-a="rpage"][data-k="zzmoney"]');
 check((await ev(() => location.hash + "|" + (document.querySelector("#tm") || {}).innerText + "|" + document.querySelector('.tabs button[aria-current="true"]').dataset.k)) === `#/team/zzmoney|money of team ${await ev(() => window.HG.G.userTid)}|roster`, "its chip opens it, under the Team tab");
 await click('.tabs [data-a="tab"][data-k="home"]'); await click('.tabs [data-a="tab"][data-k="roster"]');
@@ -95,15 +97,17 @@ const step = async (name, wantChips, wantOn) => {
 	check(top.play === "NEXT" && JSON.stringify(x.chips) === JSON.stringify(wantChips), `${name}: Play says Next, and one tap on Players shows ${wantChips.join(", ")}`, JSON.stringify({ play: top.play, chips: x.chips }));
 	return x;
 };
-let st = await step("the draft", ["Draft", "Free agents", "Trade"]);
+// (Stage 30: the Players group also has All players, Hall of Fame, Watch list and Compare, after the built-in pages.)
+const PP4 = ["All players", "Hall of Fame", "Watch list", "Compare"];
+let st = await step("the draft", ["Draft", "Free agents", "Trade", ...PP4]);
 check(st.phase === "draft" && st.on === "Draft" && st.steps && st.stepsTop < 844 && /draft/i.test(st.now) && st.hash === "#/players/draft", "in the draft the Draft page comes first and is the one shown, with the offseason steps on the first screen", JSON.stringify(st));
 await ev(() => { const H = window.HG; H.simDraft(false); H.UI.sheet = null; H.UI.toast = ""; H.render(); }); await settle(page);
-st = await step("re-signing", ["Re-sign", "Free agents", "Trade", "Scouting"]);
+st = await step("re-signing", ["Re-sign", "Free agents", "Trade", "Scouting", ...PP4]);
 await click('main > .subnav [data-a="moves"][data-k="resign"]');
 const rs = await ev(() => ({ steps: !!document.querySelector("main .steps"), now: (document.querySelector("main .steps .now") || {}).innerText || "", hash: location.hash, done: !!document.querySelector('main [data-a="finishresign"]') }));
 check(st.phase === "resign" && rs.steps && /re-sign/i.test(rs.now) && rs.hash === "#/players/resign" && rs.done, "while re-signing the Re-sign page is the first chip, with the steps and the button that moves on", JSON.stringify({ st, rs }));
 await ev(() => { const H = window.HG; H.finishResign(); H.UI.sheet = null; H.UI.toast = ""; H.render(); }); await settle(page);
-st = await step("free agency", ["Free agents", "Trade", "Scouting"]);
+st = await step("free agency", ["Free agents", "Trade", "Scouting", ...PP4]);
 check(st.phase === "fa" && st.on === "Free agents" && st.steps && /free agen/i.test(st.now) && st.hash === "#/players/fa", "in free agency the Free agents page is shown, with the steps", JSON.stringify(st));
 b = await bars();
 check(!b.phCut && b.phParts && b.phLines <= 2 && b.order && b.wide <= 390, "the long phase line of free agency (the day and the cap room) fits the top bar at 390 px, on two lines at most", JSON.stringify({ lines: b.phLines, who: b.who, topH: b.topH }));

@@ -222,3 +222,17 @@ Done by a fresh reader who trusted nothing in the builder's report: the diff fro
 Found on the merged code when `stories-draft` failed once in a full run under load (a pop-up vanished between two lines of the test) and passed ten times alone. Cause: closing a pop-up calls `history.back()` (`PG_back`) and waits for the browser's answer; after 0.6 s it stopped waiting and wrote the address again. If the answer came later than that (a busy phone, three test browsers on four processors), a pop-up opened in the meantime had by then got its own history entry, and the late step back landed on that entry and closed it. Shown by making `history.back` answer 0.9 s late: the second pop-up closed by itself every time.
 
 Fix (`PG_back` in pages.js): when the 0.6 s are up and `history.state` still carries the pop-up's mark (`o: 1`), the step back has not happened yet, so the shell keeps waiting (a look every 0.3 s, twelve more times: about 4.2 s in all) and writes nothing; a pop-up opened meanwhile simply gets its entry when the answer arrives. Only when the browser is off that entry, or the 4.2 s are over (a refused call, as Safari does after 100 history calls in 30 s), does the address catch up as before. Test: `tests/rec-shell-lateback.mjs` (answers on time, 0.9 s and 2.5 s late, and never; it fails on the code before the fix at the 0.9 s step). With it `run-all` has 134 tests. The full run on the merged code before this fix: 133 of 133 in 8.6 minutes (`JOBS=3 RETRY=1`), `stories-draft` on its second try.
+
+### Kit changes made by Stage 30 (Players; `notes/stage-30-player-pages.md`)
+
+- **A built-in pop-up keeps the fields its drawing names** (`PG_shDec`). A pop-up of `PG_SH_OK` is rebuilt from an
+  address with its own checked fields only, as before; when a feature draws it and sets `SHEETS[k].keep` to a list of
+  field names, those fields come back too, as they were written (short words or numbers, already checked by
+  `PG_shDec`). The drawing must treat a value it does not know as its default. Used by the player's page:
+  `SHEETS.player.keep = ["sec"]`, so `#/home~player:id=412,sec=st` reopens his page on Stats after a reload. `k` can
+  never be overwritten, and other fields in the address are still dropped. Test: `tests/pg-players-kit.mjs` part 1.
+- **A hidden picker** (`pickRow`). A picker with `hide: true` is not drawn; its value still lives in `PG_Q`, is checked
+  against its choices by `PG_params` and rides in the address like any other (`#/players/compare?a=12&b=345`). For a
+  page that chooses a value in its own way (Compare finds each player by typing a name). Example:
+  `pickers: [{ k: "a", hide: true, opts: () => [["", "Nobody"], [12, "Player 12"]], def: "" }]`. Test:
+  `tests/pg-players-kit.mjs` part 2.

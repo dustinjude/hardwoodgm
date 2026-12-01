@@ -59,7 +59,7 @@ await click('.shbar [data-a="shback"]');
 const back = await ev(() => ({ k: window.HG.UI.sheet.k, y: document.querySelector(".sheet").scrollTop, back: !!document.querySelector('.shbar [data-a="shback"]') }));
 check(back.k === "box" && back.y === 260 && !back.back && (await txt(".sheet h2")) === boxTitle, "Back returns to the same box score at the same place", JSON.stringify(back));
 // Two levels: box > player > results > box of another game > Back > Back > Back.
-await click('.sheet tr[data-a="player"]', 0); await click('.sheet [data-a="gbox"]', 0);
+await click('.sheet tr[data-a="player"]', 0); await click('.sheet .pp-secs [data-k="gm"]'); await click('.sheet [data-a="gbox"]', 0); // (Stage 30: his games are the Games part of his page)
 const depth = await ev(() => window.HG.UI.shStack.length);
 await click('.shbar [data-a="shback"]'); const k1 = await ev(() => window.HG.UI.sheet.k); await click('.shbar [data-a="shback"]'); const k2 = await ev(() => window.HG.UI.sheet.k);
 check(depth === 2 && k1 === "player" && k2 === "box", "Back walks back through each pop-up in turn", `${depth} deep, then ${k1}, ${k2}`);

@@ -72,7 +72,7 @@ if (!r2.won) {
 // Labels: the game log and Home call it a play-in game; the gameEnd events were "playin" on day 999.
 // (the player whose game log is read is the one with the most minutes in the play-in game: the best player may have
 // been hurt for it)
-await page.evaluate(() => { const HG = window.HG, G = HG.G, g = G.log.find((x) => x.d === 999), r = g.b[0].filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1])[0]; HG.UI.sheet = { k: "player", id: r[17] }; HG.render(); });
+await page.evaluate(() => { const HG = window.HG, G = HG.G, g = G.log.find((x) => x.d === 999), r = g.b[0].filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1])[0]; HG.UI.sheet = { k: "player", id: r[17], sec: "gm" }; HG.render(); }); // (Stage 30: the game log is the Games part of his page)
 await sleep(500);
 const r4 = await page.evaluate(() => {
 	const HG = window.HG, G = HG.G; HG.render(); const pl = (document.querySelector(".sheet") || {}).innerText || "";

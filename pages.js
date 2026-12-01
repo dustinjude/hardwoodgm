@@ -192,7 +192,10 @@ function PG_shDec(str) {
 	const i = str.indexOf(":"), k = i < 0 ? str : str.slice(0, i); if (!k || k === "menu") return null;
 	const own = Object.prototype.hasOwnProperty.call(PG_SH_OK, k); if (!own && !(SHEETS[k] && SHEETS[k].addr)) return null;
 	const s = { k }; for (const kv of (i < 0 ? "" : str.slice(i + 1)).split(",")) { const j = kv.indexOf("="), key = j > 0 ? kv.slice(0, j) : "", v = kv.slice(j + 1); if (/^[a-z][\w]{0,11}$/i.test(key) && key !== "k" && /^[\w.\-]{1,24}$/.test(v)) s[key] = /^-?\d{1,9}$/.test(v) ? +v : v; }
-	try { return own ? PG_SH_OK[k](s) : s; } catch (e) { return null; }
+	// A built-in pop-up is rebuilt from its checked fields; a feature that draws it may name a few more short fields to
+	// keep (SHEETS[k].keep, for example the player page's section, ["sec"]): they come back as they were written, already
+	// checked above as short words or numbers, so the drawing must treat a value it does not know as its default.
+	try { const r = own ? PG_SH_OK[k](s) : s; if (r && own && SHEETS[k] && Array.isArray(SHEETS[k].keep)) for (const f of SHEETS[k].keep) if (f !== "k" && s[f] != null) r[f] = s[f]; return r; } catch (e) { return null; }
 }
 // What the address should be for the screen as it is.
 function PG_now() {
@@ -440,7 +443,9 @@ function pickRow(page, P) {
 		const arrow = (d, ch, w) => `<button class="pk-a" data-a="pgstep" data-p="${id}" data-k="${esc(pk.k)}" data-d="${d}" aria-label="${w} ${esc(low)}"${n < 2 || (!pk.wrap && (d < 0 ? i <= 0 : i >= n - 1)) ? " disabled" : ""}>${ch}</button>`;
 		return `<span class="pk pk-arr">${arrow(-1, "‹", "Previous")}${sel}${arrow(1, "›", "Next")}</span>`;
 	};
-	return `<div class="pg-head" data-pg="${id}"><div class="pg-row"><h2 class="d pg-name">${esc(PG_txt(pg, "name"))}</h2>${picks.filter((pk) => pk.opts.length > 1 || pk.k === "s").map(one).join("")}</div>${seeAlso(pg, P)}</div>`;
+	// (A picker with hide: true is not drawn: the page chooses its value in its own way, and the picker only carries
+	// it, checked against its choices, in the address and in PG_Q. Compare's two players are such pickers.)
+	return `<div class="pg-head" data-pg="${id}"><div class="pg-row"><h2 class="d pg-name">${esc(PG_txt(pg, "name"))}</h2>${picks.filter((pk) => !pk.hide && (pk.opts.length > 1 || pk.k === "s")).map(one).join("")}</div>${seeAlso(pg, P)}</div>`;
 }
 function seeAlso(page, P) {
 	const pg = typeof page === "string" ? PG_page(page) : page; if (!pg) return "";

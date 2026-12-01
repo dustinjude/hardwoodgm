@@ -198,7 +198,8 @@ before the archive.
    still in the league say "Now" and their team; Hall of Fame rows tinted.
 5. `stats/records` Records. Pickers: view (`v`: `game`, `season`, `career`, `team`), phase, team (`t`, "Whole
    league"). Single game: `ARCH.bests(i, { tid, po, n: 1 })` for points, rebounds, assists, steals, blocks, threes,
-   offensive rebounds, shots made, free throws made, minutes; the box score button when the game is in that season's
+   offensive rebounds, shots made, free throws made, minutes (one franchise in the playoffs: `SP_teamPoBest(tid)`, every
+   season's `ar-q` `HO` rows, each player's best playoff game with each team; see the re-check); the box score button when the game is in that season's
    notable list (`SP_findGame`); a mark of `G.rec` from before the full records (its season before `ARCH.since().on`)
    that beats every archived game is shown as its own row ("…, before the full records", "any game"). A season
    (`SP_srWork`, finished seasons): totals and averages of points, rebounds, assists, steals, blocks, threes, FG%, 3P%,
@@ -322,9 +323,7 @@ slowed six times; lowest / middle / highest of five, the whole screen drawn and 
 
 **Known limits.**
 - PER, EWA, usage and the shares are season numbers only (no true career value without each season's league totals).
-- A team's playoff single-game records count only games among the league's five best of those playoffs (`ARCH.bests`
-  reads the season record's lists); a franchise's regular-season ones are every team's best per stat and season, so
-  complete.
+- (Fixed by the re-check: a team's playoff single-game records now come from every player's best playoff game with it.)
 - Big games and records link a box score only for games in a season's notable list; a team-level record (most points)
   has no box score link.
 - Team streaks are counted inside one regular season.
@@ -362,3 +361,138 @@ was not touched (no `tests/test.mjs` run needed: only pages, a menu row and the 
   `rec-shell-pages`, `rec-shell-links`, `rec-shell-recheck`, `rec-shell-router`, `fix-nav-pages`, `fix-nav-menu`.
 - `CLAUDE.md`: a file bullet, the test count (139 here: add the other builder's), a Testing bullet, a paragraph at the
   end. `NOTES.md`: one line at the end.
+
+### Re-check (an independent second pass over the finished Stats pages)
+
+Done by a fresh reader who trusted nothing in the builder's report: the diff from `pg-base-1` was read whole (the code,
+the notes, every changed test line by line), then every page was tried on the running game and every number counted
+again by a route the page does not take. What was found is fixed in `a3dcbec`, `ef2775e`, `3b57b8d` and the notes
+commit after them. Nothing in the save or the archive changed; no `MIGRATIONS` step, no `kit:` or `archive:` commit.
+
+**What was tried.** Leagues auto-played for this pass: from 1990 (the Bulls, fourteen seasons, 2003-04 with a 66-game
+1998-99 in it) and from 2005 (twelve seasons, a 66-game 2009-10), plus the builder's 30-season league for timings.
+- *Truth, counted another way*, in the regular season, in the playoffs and in the draft just after the season was
+  stored, on both leagues: every row of Player stats (totals, per game, per 36, advanced, best games; regular season and
+  playoffs) against every box score of the season summed here, straight from the box database; a traded player's
+  teams in order and each part (gp, points, starts, best game with that team); regulars; Leaders (13 stats, per game
+  and totals, both phases, the season under way and the last one) against qualified lists made here from the box
+  scores with the stated minimums, and against the archive's stored leaders; Each season's leader (10 stat and view
+  choices, both phases, every season) against the raw `ar-p` records summed here, the career leader after each
+  season by cumulative sums; All-time leaders (11 stats, both phases, 25 places each) against every raw `ar-p` record
+  plus the season under way, the whole-career points list against `p.c` and the raw departure records; one
+  franchise's careers and its all-time list; career best games against every raw `ar-q` high plus this season's box
+  scores; the Still playing / Left the league / Hall of Fame filters and tints against the index; Records (single
+  game for the league and two franchises, both phases, against the raw `ar-q` highs; season records against the raw
+  `ar-p`; team records against every raw result and standing; titles; the box score link opens a game where he has
+  that many); Team stats of the last season and the season under way (per game, totals, opponents, advanced with this
+  pass's own possession formula) against the box scores; a middle season against its standings; Player ratings of
+  three past seasons against raw `ar-q`; Big games (all seven kinds) against a scan of every box line with the rule,
+  all seasons against every raw notable list; League averages (every season's age, the last season and the season
+  under way against the box scores); Injuries against the raw `ar-t` and the rosters. All agree but for what is listed
+  below.
+- *Every column of every page sorted both ways* (1,006 sorts): numbers in order, blanks last both ways.
+- *Every page, every picker's first, second, middle and last two choices and both arrows at both ends* (about 150
+  drawings a state) in: mid-season, the end of the regular season, the playoffs, the draft, re-signing, free agency,
+  opening day and day 1; a new 2026 league at day 0 and a new 1990 league; an invented-players league; no IndexedDB;
+  320 px in dark mode; saves made on the tag's code on the same site (regular season, playoffs, draft, re-signing, free
+  agency; each played on into the next season and walked again); saves made on old/v20 (draft, regular season) and
+  old/v21 (playoffs, free agency, re-signing). No page threw, printed "undefined" or "NaN", stayed on Loading, scrolled
+  sideways, had a picker row of more than two lines (three at 320 px) or a tap target under 44 px; the older leagues
+  say from when their records are whole.
+- Every see-also link (and Back to the same address), the first name and team link of each page (and Back), a reload
+  on each page with pickers set, the box score pop-up (reload keeps it, a name in it opens the player, Back, Back), a
+  box score that was not kept, the menu's Stats group (all ten pages) and its search with 23 words a person might type.
+- Double taps with a finger on every tap of the Stats pages' own (see 7 below); three quick taps on the season arrow.
+- Export, delete and import of the 2005 league into a fresh browser: six pages identical before and after.
+- The five new tests run against the tag's code (served on 4300 with its own old versions): each fails. The changed
+  older tests: what each protected is kept (see the builder's list; the one number that moved is `fix-nav-pages`'
+  picker count, 4 to 3, because team and "which players" are one picker now).
+- Words: no label the spec rules out on any page, chip, picker, heading or menu row (Big games keeps "feats" among its
+  hidden search words only, so a person typing it finds the page); every column has its words in a tip and the line
+  under the table.
+
+**What was found and fixed.**
+1. *A franchise's playoff single-game records were wrong or empty.* With one team chosen and the playoffs, Records read
+   `ARCH.bests`, which keeps only the five best games of the whole league in each playoffs: 8 of 10 records of one
+   team showed "Nobody yet" although it had played playoff games, and a team's mark could be lower than its real best.
+   Now `SP_teamPoBest(tid)` takes every season's `ar-q` `HO` rows (each player's best playoff game with each team, so
+   complete), worked out once with Loading, plus the season under way. The page no longer says only the five best
+   count. (The whole league's playoff records and every regular-season record were right: the league's best game of a
+   season is always in its top five, and `tb` holds every team's best of each season.)
+2. *"-1.0" for numbers that do not exist.* A player with 8 minutes a game but no shot showed TS% and eFG% of -1.0
+   (and TOV% could): app.js's formulas give -1 back for "none", and the -1 sorted as a value. Now "–", last either way.
+   (The shell's first Player stats had this too.)
+3. *A box score of a past season named the teams as they are now*: a 2007-08 SuperSonics home game read "Thunder" and
+   "at Oklahoma City". It now uses `teamThen` for the season (name, place, colours).
+4. *Regulars of a past season* used today's games-per-team setting as the season's length: after a change to 50
+   games, 2008-09's regulars needed 30 games instead of 49. Now the season's own length (`SP_ng`).
+5. *Big games sorted by When* were out of order: the key was season × 100000 + day × 10 + game, and a day has up to
+   fifteen games (game 14 of day 0 came after game 0 of day 1); a long playoff could also run into the next season.
+   Now season × 1,000,000 + day × 100 + game.
+6. *Whole-career lists* held players with none of that stat (0 points) at the bottom; now only those with some.
+7. *A double tap on a row of "Every stat's leader"* opened a player: the first tap chose the stat and moved the page to
+   its top ten, under the finger, and the second tap landed on a player of the new list. Taps are now ignored for
+   0.4 s after that jump (the shell's quiet time).
+8. *Memory over a long visit.* Every career, career best games, the all-time lists and big games of all seasons are
+   worked out again each day played (their cache keys carry the day), and each day's lists were kept beside the older
+   ones: visiting those pages daily added about 1 MB a day (from 28 to 52 MB in 24 days, measured with the garbage
+   collector run). Now the newest of each kind replaces the one before (`SP_keep`): 28 to 29 MB, seven lists.
+9. *Search*: "rookies" found only the draft; Player stats has a Rookies choice, so it is found now.
+
+**The new test, `tests/pg-stats-recheck.mjs`** (about 40 s, last in `LIST`, 140 tests): a 2008 Seattle league two
+seasons on (the team is Oklahoma City by then); each point above, counted another way (every playoff team's records
+against its players' best playoff games with it from the raw records, 200 records; the blanks and their sort; a kept
+2007-08 home game; 2008-09's regulars with a 50-game schedule set; time order of every big game and the sort key at a
+day of eleven games and across seasons; whole-career assists; a double tap with a finger and a normal tap after it;
+the search; five days of visits keeping the same number of lists). Against `88c1b23` (the builder's last commit),
+served from a copy, all fifteen checks after the setup fail; on the final code all pass.
+
+**Measured again** (headless Chrome, 390x844, the builder's 30-season league, 2045-46 day 40; processor slowed six
+times; from the call or tap to the next painted frame; lowest / middle / highest of five; the load average was 0.6
+when it started, the other pair's tests began during it).
+- Going to a page from Home (its data read before): Player stats 69 / 76 / 120 ms, a past season 73 / 78 / 97, whole
+  careers 74 / 84 / 156, career best games 67 / 85 / 109, Leaders 60 / 70 / 95, Team stats 71 / 73 / 89, a past season
+  71 / 90 / 172, ratings 69 / 73 / 117, All-time 19 / 63 / 104, whole careers 53 / 70 / 112, Each season's leader 59 /
+  64 / 71, Records 34 to 77, Big games of all seasons (5,074) 67 / 92 / 128, League averages 54 / 68 / 89, Injuries
+  58 / 62 / 87. The same page drawn again in place: middles 53 to 87 ms.
+- Sort: middles 24 to 54 ms (highest 103 on Team stats). Page turn: middles 24 to 61 (Big games of all seasons 61,
+  highest 106).
+- The season arrow on Player stats (the season's record read from the database, then drawn): 131 / 147 / 223 ms.
+- First visit after a reload, slowed six times (first frame, then the whole page once Loading is gone): every career
+  268 / 333 ms, career best games 80 / 489, All-time 260 / 325, Each season's leader 56 / 755, Records single games
+  45 / 235, seasons 55 / 601, teams 41 / 342, Big games of all seasons 127 / 315, League averages 39 / 260. These are
+  less than the builder's estimate of about a second.
+- So the middles meet the brief (a page under 100 ms, a sort or page turn under 60) but for Big games of all seasons'
+  page turn (61); single runs go over on a busy machine.
+
+**Checked and left as it is.**
+- Player ratings of the season just played, in the offseason, show today's ratings with ages a year on (as the game
+  does everywhere in the offseason); the archive's record of that season (age at its end) is shown from the next season
+  on. The page says "Ratings as they were at the end of …" only for earlier seasons.
+- The phase picker's closed words are "Season" and "Playoffs" (the wheel says "Regular season"): short enough for three
+  pickers a line; it reads well next to "Playoffs", less so on its own.
+- Team stats show ten teams a page like every table (the old table showed all 30); the rank under each number says
+  where a team stands without turning pages, and "All" is one tap.
+- Career per-game and percentage minimums scale with today's games-per-team setting (`NG()`), as written in the notes.
+- A single-game record's box score shows only when the game is in that season's notable list (a minutes record often
+  is not, though your own games are kept): the builder's known limit stands.
+- Not seen on a real iPhone or in Safari.
+
+**Test runs of this pass.** Full regression on `3b57b8d` (the final code; only these notes after it),
+`CHROME=… PORT=4300 JOBS=2 RETRY=1 node tests/run-all.mjs` with the other pair's tests on the same four processors:
+140 of 140 in 14.8 minutes; `fix-office-roster` passed on its second try (its first: "your roster is over 15 after
+your first pick", on Stage 26's list of checks that depend on a random league; nothing in it touches the Stats pages)
+and then alone at once. `ONLY=fix-office-roster,mig,t26,t27`: 4 of 4. Before it, on the fixed code: the builder's five
+Stats tests, `history-teamstats` and the new test pass alone. The engine was not touched (no `tests/test.mjs` run
+needed).
+
+**For the merge, on top of the builder's list.** This pass changed only `pg-stats.js`, `tests/pg-stats-recheck.mjs`,
+one name at the end of `LIST` in `tests/run-all.mjs` (after the builder's five), `CLAUDE.md` (the test count, 140 here:
+add the other builder's; one sentence in the Stats testing bullet) and these notes. New private names: `SP_keep`,
+`SP.k`, `SP_teamPoBest`. A slip to own up to: one scratch test server of this pass was started without `PORT` and
+listened on 3400, 3420 and 3421 for about a minute before it was stopped by its own process id.
+
+**Pictures for Dustin** (390 px wide at 2x, retaken on the final code, a 1990 league fourteen seasons on, the Bulls in
+2003-04): `1-player-stats`, `2-leaders`, `3-all-time-points-whole-careers`, `4-each-seasons-leader`,
+`5-records-single-games`, `6-team-stats-advanced`, `7-big-games-all-seasons` (50-point games), `8-box-score-of-a-big-game`
+(Karl Malone's 67), `9-league-averages`, `10-careers-best-games-dark`.

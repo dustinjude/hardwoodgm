@@ -1,14 +1,13 @@
 // Stage 33 (B2): a trade market between computer teams. Until this stage they made one to five trades a season with
-// each other, and some seasons none. Now a market runs every day before the deadline, when the draft ends and before
-// opening day (aiMarket): buyers take veterans from teams building for later (aiTrade, widened), and any two teams
+// each other, and some seasons none. The buyer and seller deals of before stay as they were (aiTrade); new is a market
+// of swaps that runs every day before the deadline, when the draft ends and before opening day (aiMarket): two teams
 // swap players when each is deep where the other is thin (aiSwapOnce).
-// Checked: (1) swaps only, forced on one day: every deal is fair to both sides by their own valuations, keeps the cap
-// and roster rules, never moves one of a team's two best players, a player moves once, a team makes at most four
-// deals, your own team is never in one; (2) buyer and seller deals only: the buyer is chasing a title or in the upper
-// middle, the seller is building for later, the player is a veteran; (3) two auto-played seasons from 2026: 12 to 40
-// trades a season, most of the in-season ones in the three weeks before the deadline and none after it, several
-// around the draft, few stars moved, every roster 13 to 15 at opening day; (4) the cost of a day's market; (5) with
-// MKT.on off the old market is back. It fails on the game before (no market).
+// Checked: (1) swaps forced on one day: every deal is fair to both sides by their own valuations, the two players are
+// within three points of each other, the cap and roster rules hold, none of a team's two best players moves, a player
+// moves once, a team makes at most four deals, your own team is never in one; (2) two auto-played seasons from 2026:
+// 12 to 40 trades a season, most of the in-season ones in the three weeks before the deadline and none after it,
+// several around the draft, few stars moved, no rookie traded in the summer he was drafted, every roster 13 to 15 at
+// opening day; (3) the cost of a try; (4) with MKT.on off the old market is back. It fails on the game before.
 import { GAME, launch, phonePage, watchErrors, sleep } from "./lib.mjs";
 const errors = [], fails = [];
 const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${what}${extra ? ": " + extra : ""}`); if (!ok) fails.push(what); };
@@ -22,7 +21,7 @@ try {
 	else {
 		// ---------- 1 and 2: the deals themselves ----------
 		const d = await page.evaluate(() => {
-			const H = window.HG, out = { swaps: [], buys: [] };
+			const H = window.HG, out = { swaps: [] };
 			const fresh = () => { H.UI.season = 2026; H.newGame(2026, H.DATA.s2026.teams.findIndex((t) => t[0] === "LAL")); MKT.on = false; H.playDays(30, true); MKT.on = true; H.UI.sheet = null; return H.G; };
 			const watch = (into) => H.on("trade", (x) => {
 				const G = H.G, by = (id) => G.players.find((p) => p.id === id), toA = x.toA.map(by), toB = x.toB.map(by), dirs = teamDirs();
@@ -30,19 +29,18 @@ try {
 				const was = (tid, gone, came) => [...G.players.filter((p) => p.tid === tid && !came.includes(p)), ...gone].sort((p, q) => q.ovr - p.ovr);
 				const wa = was(x.a, toB, toA), wb = was(x.b, toA, toB), sal = (l) => l.reduce((s, p) => s + p.sal, 0), n = (tid) => G.players.filter((p) => p.tid === tid).length;
 				const capBad = (tid, o, i) => payroll(tid) > opt("cap") && i > o * 1.25 + .1;
-				into.push({ user: x.user || x.a === G.userTid || x.b === G.userTid, a: x.a, b: x.b, da: dirs[x.a].d, db: dirs[x.b].d, ra: dirs[x.a].rank, ids: [...x.toA, ...x.toB], ovr: [...toA, ...toB].map((p) => p.ovr), age: toA.map((p) => G.season - p.born),
+				into.push({ user: x.user || x.a === G.userTid || x.b === G.userTid, a: x.a, b: x.b, da: dirs[x.a].d, db: dirs[x.b].d, ra: dirs[x.a].rank, ids: [...x.toA, ...x.toB], ovr: [...toA, ...toB].map((p) => p.ovr), main: [toA[0].ovr, toB[0].ovr],
 					fairA: val(x.a, toA, x.picksToA) / Math.max(.01, val(x.a, toB, x.picksToB)), fairB: val(x.b, toB, x.picksToB) / Math.max(.01, val(x.b, toA, x.picksToA)),
 					core: toB.some((p) => wa.indexOf(p) < 2) || toA.some((p) => wb.indexOf(p) < 2), cap: capBad(x.a, sal(toB), sal(toA)) || capBad(x.b, sal(toA), sal(toB)), over: n(x.a) > 15 || n(x.b) > 15, picks: x.picksToA.length + x.picksToB.length, np: [toA.length, toB.length] });
 			});
-			let G = fresh(), off = watch(out.swaps); MKT.buy = 0; out.made = aiMarket(200); off();
+			let G = fresh(), off = watch(out.swaps); out.made = aiMarket(200); off();
 			out.sizes = G.teams.map((t) => G.players.filter((p) => p.tid === t.tid).length); out.news = G.news.filter((n) => /^Trade: the /.test(n.t)).slice(0, 3).map((n) => n.t);
-			G = fresh(); off = watch(out.buys); MKT.buy = 1; out.made2 = aiMarket(60); off(); MKT.buy = .3;
-			// (4) the cost of the market: 300 ordinary tries on a fresh league
+			// (3) the cost of the market: 300 tries on a fresh league
 			G = fresh(); const t0 = performance.now(); for (let i = 0; i < 300; i++) aiMarket(1); out.ms = (performance.now() - t0) / 300;
 			return out;
 		});
 		const per = (l) => { const m = new Map(); for (const x of l) for (const t of [x.a, x.b]) m.set(t, (m.get(t) || 0) + 1); return Math.max(0, ...m.values()); }, dup = (l) => { const ids = l.flatMap((x) => x.ids); return ids.length - new Set(ids).size; };
-		console.log(`     200 tries at swaps on one day: ${d.swaps.length} deals; e.g. ${d.news[0] || ""}`);
+		console.log(`     200 tries on one day: ${d.swaps.length} deals; e.g. ${d.news[0] || ""}`);
 		check(d.swaps.length >= 8 && d.made === d.swaps.length, "teams that fit each other swap players", `${d.swaps.length}`);
 		check(d.swaps.every((x) => !x.user), "your own team is never in a computer teams' deal");
 		check(d.swaps.every((x) => x.fairA >= .9 - 1e-6 && x.fairB >= .9 - 1e-6), "each side gets at least 90% of what it gives up, by its own valuation", JSON.stringify(d.swaps.filter((x) => x.fairA < .9 || x.fairB < .9).slice(0, 2)));
@@ -50,9 +48,7 @@ try {
 		check(d.swaps.every((x) => !x.cap && !x.over) && d.sizes.every((n) => n >= 13 && n <= 15), "the cap rule and the roster limit hold, and every roster is 13 to 15 afterwards");
 		check(dup(d.swaps) === 0 && per(d.swaps) <= 4, `a player is traded once and a team makes at most four deals (most: ${per(d.swaps)})`);
 		check(d.swaps.filter((x) => x.ovr.some((o) => o >= 90)).length <= 2, "stars rated 90+ rarely move", JSON.stringify(d.swaps.filter((x) => x.ovr.some((o) => o >= 90)).map((x) => x.ovr)));
-		console.log(`     60 tries at buyer and seller deals: ${d.buys.length} deals`);
-		check(d.buys.length >= 2 && d.buys.every((x) => (x.da === "win" || (x.da === "mid" && x.ra <= 17)) && x.db === "build" && x.np[0] === 1 && x.age[0] >= 27 && x.ovr[0] >= 72 && !x.user), "buyers are chasing a title or in the upper middle, sellers are building for later, and the player is a veteran of 27 or more rated 72+", JSON.stringify(d.buys.slice(0, 3).map((x) => [x.da, x.db, x.age[0], x.ovr[0]])));
-		check(dup(d.buys) === 0 && per(d.buys) <= 4, "the same limits hold for them");
+		check(d.swaps.every((x) => Math.abs(x.main[0] - x.main[1]) <= 3), "the two players swapped are within three points of each other in overall", JSON.stringify(d.swaps.filter((x) => Math.abs(x.main[0] - x.main[1]) > 3).slice(0, 3).map((x) => x.main)));
 		console.log(`     one try of the market costs ${d.ms.toFixed(2)} ms`);
 		check(d.ms < 5, "a try of the market costs a few milliseconds at most");
 

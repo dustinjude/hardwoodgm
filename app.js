@@ -1818,61 +1818,58 @@ function tradeView() {
 // young players and a first-round pick. Each side judges the deal its own way (assetFor / pickFor): the seller wants
 // at least 85% of what it thinks the veteran is worth, and the buyer will not pay more than 1.6 times what he is worth
 // to it.
-function aiTrade(st) { for (let i = 0; i < 8; i++) if (aiTradeOnce(st)) return true; return false; }
-// st (from the market, below) widens it: buyers are also teams in the middle of the pack, the veteran may be any of
-// the seller's four best aged 27+ and rated 72+ who would make the buyer's top six, a team without its next
-// first-round pick may pay with the one after or with second-round picks, and the market's limits apply (MKT).
-function aiTradeOnce(st) {
-	const dirs = teamDirs(), ok = (t) => !st || (st.n.get(t.tid) || 0) < MKT.max, ais = G.teams.filter((t) => t.tid !== G.userTid && ok(t)), buy = ais.filter((t) => dirs[t.tid] && (dirs[t.tid].d === "win" || (st && dirs[t.tid].d === "mid" && dirs[t.tid].rank <= G.teams.length * .55))), sell = ais.filter((t) => dirs[t.tid] && dirs[t.tid].d === "build" && (!st || (st.sold.get(t.tid) || 0) < MKT.sell));
+function aiTrade() { for (let i = 0; i < 8; i++) if (aiTradeOnce()) return; }
+function aiTradeOnce() {
+	const dirs = teamDirs(), ais = G.teams.filter((t) => t.tid !== G.userTid), buy = ais.filter((t) => dirs[t.tid] && dirs[t.tid].d === "win"), sell = ais.filter((t) => dirs[t.tid] && dirs[t.tid].d === "build");
 	if (!buy.length || !sell.length) return; const A = buy[rnd(0, buy.length - 1)], B = sell[rnd(0, sell.length - 1)];
-	let vets = roster(B.tid).filter((p) => age(p) + (off() ? 1 : 0) >= 27 && p.ovr >= (st ? 72 : 74)).sort((a, b) => b.ovr - a.ovr);
-	if (st) { const sixth = (roster(A.tid).map((p) => p.ovr).sort((a, b) => b - a)[5] || 0); vets = vets.slice(0, 4).filter((p) => mktFree(p, st) && p.ovr > sixth); }
-	const target = vets[rnd(0, Math.min(st ? 3 : 1, vets.length - 1))]; if (!target) return;
+	const vets = roster(B.tid).filter((p) => age(p) + (off() ? 1 : 0) >= 27 && p.ovr >= 74).sort((a, b) => b.ovr - a.ovr), target = vets[rnd(0, Math.min(1, vets.length - 1))]; if (!target) return;
 	const tvB = assetFor(target, B.tid), tvA = assetFor(target, A.tid); if (tvB < 3) return;
-	const pool = roster(A.tid).sort((a, b) => b.ovr - a.ovr).slice(3).filter((p) => !st || mktFree(p, st)), y = G.season + (off() ? 1 : 0), first = (yy) => G.picks.find((k) => k.t === A.tid && k.r === 1 && k.y === yy);
-	const pick = first(y) || (st ? first(y + 1) : null), seconds = st && !pick ? G.picks.filter((k) => k.t === A.tid && k.r === 2 && k.y >= y && pickOpen(k)).slice(0, 2) : [], pks = pick ? [pick] : seconds;
-	const give = []; let gv = pks.reduce((t, k) => t + pickFor(k, B.tid), 0), ga = pks.reduce((t, k) => t + pickFor(k, A.tid), 0);
+	const pool = roster(A.tid).sort((a, b) => b.ovr - a.ovr).slice(3), pick = G.picks.find((k) => k.t === A.tid && k.r === 1 && k.y === G.season + (off() ? 1 : 0));
+	const give = []; let gv = pick ? pickFor(pick, B.tid) : 0, ga = pick ? pickFor(pick, A.tid) : 0;
 	for (const p of pool.filter((x) => age(x) <= 25).sort((a, b) => assetFor(b, B.tid) - assetFor(a, B.tid))) { if (gv >= tvB * .9) break; give.push(p); gv += assetFor(p, B.tid); ga += assetFor(p, A.tid); }
 	if (gv < tvB * .85 || ga > tvA * 1.6) return;
 	let out = give.reduce((s, p) => s + p.sal, 0); const fill = pool.filter((p) => !give.includes(p)).sort((a, b) => asset(a) - asset(b));
-	const pay = st ? tradePay : payroll, over = () => pay(A.tid) - out + target.sal > opt("cap") && target.sal > out * 1.25 + .1;
+	const over = () => payroll(A.tid) - out + target.sal > opt("cap") && target.sal > out * 1.25 + .1;
 	while (over() && fill.length) { const f = fill.shift(); give.push(f); out += f.sal; }
 	const nA = roster(A.tid).length, nB = roster(B.tid).length;
-	if (over() || (pay(B.tid) - target.sal + out > opt("cap") && out > target.sal * 1.25 + .1) || rosterOver(nA, nA + 1 - give.length) || rosterOver(nB, nB - 1 + give.length)) return;
-	const label = [...give.map((p) => p.n), ...pks.map(pkLabel)].filter(Boolean).join(", ");
-	target.tid = A.tid; give.forEach((p) => { p.tid = B.tid; }); pks.forEach((k) => { k.t = B.tid; }); syncDraft();
-	news(`Trade: the ${A.name} get ${target.n} from the ${B.name} for ${label}.`); emit("trade", { user: false, a: A.tid, b: B.tid, toA: [target.id], toB: give.map((p) => p.id), picksToA: [], picksToB: pks.slice() }); if (!MKT.noFill) fillRosters(false);
-	if (st) { mktNote(st, [A.tid, B.tid], [target, ...give]); st.sold.set(B.tid, (st.sold.get(B.tid) || 0) + 1); }
-	return true;
+	if (over() || (payroll(B.tid) - target.sal + out > opt("cap") && out > target.sal * 1.25 + .1) || rosterOver(nA, nA + 1 - give.length) || rosterOver(nB, nB - 1 + give.length)) return;
+	const label = [...give.map((p) => p.n), pick ? pkLabel(pick) : ""].filter(Boolean).join(", ");
+	target.tid = A.tid; give.forEach((p) => { p.tid = B.tid; }); if (pick) pick.t = B.tid; syncDraft();
+	news(`Trade: the ${A.name} get ${target.n} from the ${B.name} for ${label}.`); emit("trade", { user: false, a: A.tid, b: B.tid, toA: [target.id], toB: give.map((p) => p.id), picksToA: [], picksToB: pick ? [pick] : [] }); fillRosters(false); return true;
 }
 /* ---------- the trade market between computer teams (Stage 33) ----------
-   Until this stage computer teams made one to five trades a season with each other (a 30% try once a week, three 50%
-   tries in the summer), and some seasons none. Now a market runs every day before the deadline, at the end of the
-   draft and before opening day: aiMarket(n) makes about n tries (a fraction is a chance), and a try is one of two deals.
-   - A buyer and a seller (aiTrade, widened as described above): a team chasing a title, or one in the upper middle,
-     takes a veteran from a team building for later, for young players and picks. MKT.buy of the tries.
-   - A swap that fits both teams (aiSwapOnce): two teams of any kind swap one player each, when each is deep where
-     the other is thin. Positions are three groups: guards, wings, big men (posKey: PG and SG; SF; PF and C), with 2, 1
-     and 2 starters. A team can spare a starter or first reserve of a group (rated MKT.spare or more, never one of its
-     two best players) when the group stays within MKT.deep of him without him, and needs a player who would start
-     for it, MKT.gap or more above its last starter there; the other team takes back a player who would at least be
-     its first reserve in his group. One team is drawn and every other team tried until a pair fits, the most evenly
-     valued pairs first. Each side must value what it gets (assetFor, by its own direction) at MKT.min or more of
-     what it gives; the side that comes out ahead settles the difference with a reserve of 25 or younger from
-     outside its top eight or a first-round pick of the next two drafts (when either is worth about the difference),
-     and up to two second-round picks. Salaries and rosters follow the trade screen's rules.
-   Limits, for every deal the market makes: a team makes at most MKT.max deals a season and sells at most MKT.sell
-   veterans; a player is traded at most once a season; a player rated MKT.starAt or more moves only on a MKT.star
-   chance; nobody whose contract has just run out, and no rookie in the summer he was drafted. The season's deals are counted from the archive's list of
-   transactions (G.ar.tx), so nothing new is saved.
+   Until this stage computer teams made one to five trades a season with each other (aiTrade above: a 30% try once a
+   week, a few more in deadline week, three 50% tries in the summer), and some seasons none. Those stay as they are: a
+   team chasing a title buys a veteran from a team building for later. What is new is a market of swaps that runs every
+   day before the deadline, at the end of the draft and before opening day: aiMarket(n) makes about n tries (a fraction
+   is a chance), and each try draws one team and looks for a swap that fits it (aiSwapOnce).
+   A swap: two teams of any kind trade one player each, when each is deep where the other is thin. Positions are three
+   groups: guards, wings, big men (posKey: PG and SG; SF; PF and C), with 2, 1 and 2 starters. A team can spare a
+   starter or first reserve of a group (rated MKT.spare or more, never one of its two best players) when the group
+   stays within MKT.deep of him without him, and needs a player who would start for it, MKT.gap or more above its last
+   starter there; the other team takes back a player who would at least be its first reserve in his group, and the
+   two are within MKT.even points of each other in overall, and the team that stands higher (teamDirs' rank) never
+   gets the better of the two by more than MKT.up: a swap changes what a team is, not how good it is, and talent does
+   not drift toward the top.
+   Every other team is tried until a pair fits, the most evenly valued pairs first. Each side must value what it gets
+   (assetFor, by its own direction) at MKT.min or more of what it gives; the side that comes out ahead settles the
+   difference with a reserve of 25 or younger from outside its top eight or a first-round pick of the next two drafts
+   (when either is worth about the difference), and up to two second-round picks. Salaries and rosters follow the
+   trade screen's rules.
+   Limits: a team makes at most MKT.max deals a season; a player is traded at most once a season; a player rated
+   MKT.starAt or more moves only on a MKT.star chance; nobody whose contract has just run out, and no rookie in the
+   summer he was drafted. Your own team is never in these deals. The season's deals are counted from the archive's
+   list of transactions (G.ar.tx), so nothing new is saved.
    How often (MKT.day): `early` tries a day until three weeks before the deadline, `mid` until one week before, `late`
-   in deadline week and `last` on its final two days; MKT.draft tries when the draft ends and MKT.summer before opening
-   day (after the three 50% tries of before). About 22 trades a season; measured numbers in
-   notes/stage-33-review-league.md. MKT.on = false gives the old market (a 30% try once a week). */
-const MKT = { on: true, day: { early: .08, mid: .35, late: 1.2, last: 2.5 }, draft: 7, summer: 5, buy: .3, max: 4, sell: 2, starAt: 90, star: .12, min: .9, spare: 66, gap: 2, deep: 6, slots: [2, 1, 2], noFill: false };
+   in deadline week and `last` on its final two days; MKT.draft tries when the draft ends and MKT.summer before
+   opening day. About 23 trades a season in all. Why swaps only: buyer and seller deals at the market's pace widened
+   the standings (from 1996, the spread of wins went from 12.0 to 13.9 with nothing but such deals, and 70-win teams
+   came more often); swaps of players within three points of each other leave it where it was. Measured numbers:
+   notes/stage-33-review-league.md. MKT.on = false switches the market off. */
+const MKT = { on: true, day: { early: .08, mid: .35, late: 1.2, last: 2.4 }, draft: 7, summer: 5, max: 4, starAt: 90, star: .12, min: .9, spare: 66, gap: 2, deep: 6, even: 3, up: 1, slots: [2, 1, 2], noFill: false };
 // This season's deals so far: who was traded, how many deals each team has made, how many veterans each has sold.
 function mktState() {
-	const st = { ids: new Set(), n: new Map(), sold: new Map() }, seen = new Set();
+	const st = { ids: new Set(), n: new Map() }, seen = new Set();
 	for (const r of (G.ar && G.ar.tx) || []) { if (r[2] !== 5 && r[2] !== 11) continue; if (r[2] === 5) st.ids.add(r[3]); const g = (r[8] || r[0]) + ":" ; for (const t of [r[4], r[5]]) if (t >= 0 && !seen.has(g + t)) { seen.add(g + t); st.n.set(t, (st.n.get(t) || 0) + 1); } }
 	return st;
 }
@@ -1895,9 +1892,10 @@ function aiSwapTry(st, A, B, no) {
 	const needs = (t, g, p) => { const last = t.g[g][S[g] - 1]; return !last || last.ovr <= p.ovr - MKT.gap; }, takes = (t, g, p) => { const res = t.g[g][S[g]]; return !res || res.ovr <= p.ovr; };
 	const cap = (tid, o, i) => !capFree() && tradePay(tid) - o + i > opt("cap") && i > (hardCap() ? o + .05 : o * 1.25 + .1);
 	const sum = (ks, tid) => ks.reduce((t, k) => t + pickFor(k, tid), 0), val = (ps, tid) => ps.reduce((t, p) => t + assetFor(p, tid), 0);
-	// Every pair that fits, the most even first.
-	const pairs = [];
-	for (let hs = 0; hs < 3; hs++) for (const Y of spare(tb, hs)) { if (!needs(ta, hs, Y)) continue; for (let gs = 0; gs < 3; gs++) { if (gs === hs) continue; for (const X of spare(ta, gs)) if (takes(tb, gs, X)) pairs.push([X, Y]); } }
+	// Every pair that fits, the most even first. (up: 1 when A stands higher than B, -1 when lower: the team that
+	// stands higher never gets the better player by more than MKT.up.)
+	const dirs = teamDirs(), ra = (dirs[A.tid] || {}).rank || 0, rb = (dirs[B.tid] || {}).rank || 0, up = ra < rb ? 1 : ra > rb ? -1 : 0, pairs = [];
+	for (let hs = 0; hs < 3; hs++) for (const Y of spare(tb, hs)) { if (!needs(ta, hs, Y)) continue; for (let gs = 0; gs < 3; gs++) { if (gs === hs) continue; for (const X of spare(ta, gs)) if (takes(tb, gs, X) && Math.abs(X.ovr - Y.ovr) <= MKT.even && (Y.ovr - X.ovr) * up <= MKT.up) pairs.push([X, Y]); } }
 	if (!pairs.length) { no("fit"); return false; }
 	const even = ([X, Y]) => { const a = asset(X), b = asset(Y); return Math.abs(a - b) / Math.max(1, a + b); };
 	for (const [X, Y] of pairs.map((p) => [even(p), p]).sort((x, y) => x[0] - y[0]).slice(0, 4).map((x) => x[1])) {
@@ -1932,12 +1930,12 @@ function aiSwapTry(st, A, B, no) {
 function aiMarket(n, noFill) {
 	if (!G || tradeShut() || !(n > 0)) return 0; let k = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0), made = 0; if (!k) return 0;
 	const st = mktState(); MKT.noFill = !!noFill;
-	try { while (k-- > 0) { let ok = false; if (Math.random() < MKT.buy) { ok = aiTrade(st); st.sides = null; } else for (let i = 0; i < 3 && !ok; i++) ok = !!aiSwapOnce(st); if (ok) made++; } } finally { MKT.noFill = false; }
+	try { while (k-- > 0) { let ok = false; for (let i = 0; i < 3 && !ok; i++) ok = !!aiSwapOnce(st); if (ok) made++; } } finally { MKT.noFill = false; }
 	return made;
 }
 // One day of the regular season before the deadline.
 function aiMarketDay() {
-	if (!MKT.on) { if (G.day % 7 === 3 && Math.random() < .3) aiTrade(); return; }
+	if (G.day % 7 === 3 && Math.random() < .3) aiTrade(); if (!MKT.on) return;
 	const t = DL() - G.day, d = MKT.day; aiMarket(t > 21 ? d.early : t > 7 ? d.mid : t > 2 ? d.late : d.last);
 }
 

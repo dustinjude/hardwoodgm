@@ -113,8 +113,10 @@ page for a team in a season), `TP_season(tid, S)` (a team's season in one object
 Commits on `pg/team`, cut from the tag `pg-base-2`: `9f23638` (the design above), `f4ed38c` (the `kit:` change and its
 test), `00d1025` (the eight pages, the roster's new top, the moves of history.js's cards, the first four tests and the
 older tests led to where things now are), `fb51932` (tests for picks, moves, money and every state), `c817e51` (Home's
-line), `31e7564` (History's top scorer from the season record), `b3ceafa`, and the notes commit. The pages were built
-together rather than one commit each; every page has its checks in the tests listed below.
+line), `31e7564` (History's top scorer from the season record), `b3ceafa`, `4beb129` (these notes), `0864dc4` (the
+summary's figures in words under the roster), `03561d5`, `b294e89`, `1ce2d2d`, `7c15583` (History's record figure had run
+into the next one; summary labels wrap at 320 px), and the last notes commit. The pages were built together rather than
+one commit each; every page has its checks in the tests listed below.
 
 **Decisions that differ from the design, and why.**
 - *Season pickers only where a season means something*: Roster, Games and Moves. History, Players, Records, Draft picks
@@ -288,6 +290,12 @@ box score).
   eight chips from the start; a feature's page joins them in its place, its chip opens it, the Team tab opens the roster
   again), `fix-nav-pages` (the roster's Show and Sort chips are one swipe row), `fix-nav-menu` (a found team's name is
   read from the roster's summary, the first h2 being the page's own unseen name).
+
+**Test runs.** Full regression on `7c15583` (`CHROME=… PORT=4500 JOBS=2 RETRY=1 node tests/run-all.mjs`, the League
+builder's tests on the same four processors): 150 of 150 in 16.6 minutes, no second tries. Then `ONLY=mig,t26,t27`: 3 of 3;
+`tests/mig.mjs 4521` (saves made on old/v21): no errors, "40 pages of 100 rows" in each save; `node tests/test.mjs 2016 2`:
+102.7 and 105.7 points a game, no errors, save 370,645 bytes (the engine was not touched). The six new tests run against a
+copy of `pg-base-2`: each fails (see Tests).
 
 **Known limits.**
 - History draws in about 100 ms slowed six times (the target's edge); its sort about 45 to 80.

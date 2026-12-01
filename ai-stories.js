@@ -168,7 +168,7 @@ function stLinker(key, extra) {
 		return out + esc(s.slice(last));
 	};
 }
-ACTS.stteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; };
+ACTS.stteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.teamS = null; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; }; // the team's roster now (Team pages, Stage 32)
 
 // Watch a reply until it ends and call done(r) once if it finished. (A reply restarted with the box's own Try again is
 // covered by the ai-actions slot, which also calls done when a finished reply is drawn.)

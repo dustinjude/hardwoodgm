@@ -3,14 +3,17 @@
 
 /* The summary at the top of the roster: the team's name on one line, then ten small figures in two rows of five. */
 .tp-top { margin-bottom: 10px; }
-.tp-tn { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.tp-tn { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 10px; min-width: 0; } /* a long name keeps whole: the season drops under it (320 px) */
 .tp-tn b { font-family: var(--f-display); font-weight: 900; font-size: 21px; line-height: 1.15; text-transform: uppercase; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tp-tn span { font-size: 12px; color: var(--mute); white-space: nowrap; }
 .tp-sum { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--rule-strong); margin-top: 6px; }
 .tp-sum.tp-s8, .tp-sum.tp-s7 { grid-template-columns: repeat(4, 1fr); }
 .tp-sum.tp-s6 { grid-template-columns: repeat(3, 1fr); }
-/* History's figures: the record of every season (434–386) needs more room than a count. */
-.tp-hist .tp-sum { grid-template-columns: .8fr 1.9fr 1fr 1fr .8fr; }
+/* History's figures: the record of every season (434–386) needs more room than a count, and a one-word label must never
+   break inside the word (SEASO / NS): each figure as wide as its words, sharing the line. */
+.tp-hist .tp-sum { display: flex; flex-wrap: wrap; }
+.tp-hist .tp-sum > div { flex: 1 1 auto; padding-right: 8px; }
+.tp-hist .tp-sum span { overflow-wrap: normal; }
 .tp-sum > div { padding: 6px 2px 5px 0; border-bottom: 1px solid var(--rule); min-width: 0; }
 .tp-sum b { display: block; font-family: var(--f-display); font-weight: 900; font-size: clamp(15px, 4.6vw, 19px); line-height: 1.05; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tp-sum span { display: block; font-size: 10.5px; line-height: 1.25; text-transform: uppercase; letter-spacing: .05em; color: var(--mute); overflow-wrap: anywhere; } /* a label that does not fit (320 px) takes two lines rather than being cut */

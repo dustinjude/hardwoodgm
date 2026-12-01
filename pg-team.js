@@ -17,8 +17,17 @@ function TP_get(where, f, dflt) { try { return f(); } catch (e) { featureFailed(
 const TP_pages = () => PAGES.filter((p) => p.group === "team" && p.draw).map((p) => p.id);
 function TP_sync() {
 	if (!G) return;
+	const here = PG_here();
+	// Off the Team pages (Back to Home, any other page): the Team tab, a story's team link (stteam) or any other old way
+	// in must land on a team's roster as it is now, not on the page and season last seen there (a Back to that page
+	// brings them from its address).
+	if (!here || here.group !== "team") {
+		UI.teamS = null; UI.rpage = "roster"; TP.wt = TP.ws = undefined;
+		for (const id of TP_pages()) if (PG_Q[id]) { delete PG_Q[id].t; delete PG_Q[id].s; }
+		return;
+	}
 	const ut = UI.viewTid == null || !G.teams[+UI.viewTid] ? G.userTid : +UI.viewTid, us = UI.teamS == null ? G.season : +UI.teamS;
-	const here = PG_here(), q = here && here.group === "team" && here.draw ? PG_Q[here.id] || {} : null;
+	const q = here.draw ? PG_Q[here.id] || {} : null;
 	// What the page on screen holds now, against what was written into it last time: a difference was made by a picker,
 	// an address or go(). An address that names no season (or team) means the default.
 	const moved = (v, w) => (v !== undefined ? String(v) !== String(w) : w !== undefined);
@@ -39,9 +48,13 @@ function TP_teamOpts(S0) {
 	if (typeof SP_teamOpts === "function") { const o = TP_get("team names", () => SP_teamOpts(S)); if (o && o.length) return o; }
 	return G.teams.map((t) => [t.tid, `${t.region} ${t.name}`, t.ab]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
 }
-// The season picker: the seasons this league has kept (and the one under way), from the team's first.
-function TP_seasonOpts() { const f = TP_first(TP_team()); const ss = PG_seasons().filter((s) => s >= f); return (ss.length ? ss : [G.season]).map((s) => [s, seasonName(s)]); }
-const TP_PT = { pick: "team", opts: () => TP_teamOpts() }, TP_PS = { pick: "season", opts: TP_seasonOpts };
+// The season picker: the seasons this league has kept (and the one under way), from the team's first. back = 1 (Moves)
+// also offers the season before it: an expansion team's expansion draft, first draft and first signings are that
+// season's moves (a season's moves run to the eve of the next opening day).
+function TP_seasonOpts(back) { const f = TP_first(TP_team()) - (back || 0); const ss = PG_seasons().filter((s) => s >= f); return (ss.length ? ss : [G.season]).map((s) => [s, seasonName(s)]); }
+// The season a page will show: the one chosen when its picker offers it, else the season under way (as PG_params does).
+const TP_shownS = (back) => { const s = TP.ws == null ? G.season : +TP.ws; return TP_seasonOpts(back).some((o) => +o[0] === s) ? s : G.season; };
+const TP_PT = { pick: "team", opts: () => TP_teamOpts() }, TP_PS = { pick: "season", opts: () => TP_seasonOpts(0) };
 // The team picker of a page about every season (History, Players, Records, Picks, Money): the teams as they are now.
 const TP_PT0 = { pick: "team", opts: () => TP_teamOpts(G.season) };
 // A team's short name in season S (the archive knows what it was called then).
@@ -128,10 +141,13 @@ function TP_rosterPast(tid, S) {
 	const per = (i) => (r) => (r.s && r.s[0] ? r.s[i] / r.s[0] : null);
 	const cols = [{ k: "n", t: "Player", text: true, sv: (r) => r.n, html: (r) => `<span class="nm">${plink(r.id, r.n)}</span><span class="sub">${[esc(r.pos), r.age ? r.age : "", r.sal >= 0 ? money(r.sal) + (r.exp ? " to " + r.exp : "") : "", r.note].filter(Boolean).join(" · ")}</span>` },
 		{ k: "ovr", t: "Ovr", v: (r) => r.ovr, tip: "Overall rating at the season's end" }, { k: "pot", t: "Pot", v: (r) => r.pot, tip: "Potential at the season's end" }, { k: "gp", t: "GP", v: (r) => (r.s ? r.s[0] : 0), tip: "Games played for this team" },
-		{ k: "min", t: "Min", v: per(1), dp: 1, sv: (r) => (r.s ? r.s[1] : 0), tip: "Minutes a game (the list starts with whoever played the most minutes in all)" }, { k: "pts", t: "Pts", v: per(2), dp: 1, tip: "Points a game" }, { k: "reb", t: "Reb", v: per(3), dp: 1, tip: "Rebounds a game" }, { k: "ast", t: "Ast", v: per(4), dp: 1, tip: "Assists a game" }];
-	const t = tbl({ id: "tp-ros-past", cols, rows: D.rows, sort: "min", pager: false, find: false, tint: (r) => (r.hof ? "hof" : ""), empty: "Nobody played for this team that season." });
+		{ k: "min", t: "Min", v: per(1), dp: 1, tip: "Minutes a game for this team" }, { k: "pts", t: "Pts", v: per(2), dp: 1, tip: "Points a game" }, { k: "reb", t: "Reb", v: per(3), dp: 1, tip: "Rebounds a game" }, { k: "ast", t: "Ast", v: per(4), dp: 1, tip: "Assists a game" }];
+	// It starts with whoever played the most minutes for the team in all (the rotation first, those who did not play last);
+	// a heading sorts by what its column shows.
+	const byMin = D.rows.slice().sort((a, b) => (b.s ? b.s[1] : -1) - (a.s ? a.s[1] : -1) || (b.s ? b.s[0] : 0) - (a.s ? a.s[0] : 0));
+	const t = tbl({ id: "tp-ros-past", cols, rows: byMin, sort: null, pager: false, find: false, tint: (r) => (r.hof ? "hof" : ""), empty: "Nobody played for this team that season." });
 	const kept = D.part ? TP_kept() : "";
-	return `${head}<section>${t}<p class="note">Everyone who played for the team that season: a player traded during it shows only his games here. Ovr and Pot are his ratings at the season's end; a dash where they were not kept.${kept ? " " + esc(kept) : ""}</p><p class="note">${pglink("stats/players", "Every number of these players", { t: tid, s: S, ph: "r" })}</p></section>${TP_key(true)}`;
+	return `${head}<section>${t}<p class="note">Everyone who played for the team that season, starting with whoever played the most minutes for it: a player traded during it shows only his games here. Ovr and Pot are his ratings at the season's end; a dash where they were not kept.${kept ? " " + esc(kept) : ""}</p><p class="note">${pglink("stats/players", "Every number of these players", { t: tid, s: S, ph: "r" })}</p></section>${TP_key(true)}`;
 }
 // The figures at the top in words (a phone shows no tips): under the roster, where its other notes are.
 const TP_key = (past) => `<section><p class="note"><b>At the top:</b> Behind is games behind the conference's leader; Margin, the points a game the team wins or loses by${past ? "; Played, the players who played for it that season" : "; Rating, from 1 to 99, is how the power rankings rate the team (50 is average)"}.</p></section>`;
@@ -171,13 +187,13 @@ function TP_games(tid, S) {
 	if (live) { for (const dk of Object.keys(G.sc || {}).map(Number).sort((a, b) => a - b)) (G.sc[dk] || []).forEach((g, i) => src.push({ dk, i, h: g[0], a: g[1], hs: g[2], as: g[3], ot: g[4] || 0 })); }
 	else { if (!A) return { none: true }; const g = TP_get("results " + S, () => A.gameRows(S)); if (g === undefined) return { wait: true }; if (!g) return { none: true }; src = g; }
 	const kept = live ? "all" : TP_keptSet(S); if (kept === undefined) return { wait: true };
-	const rows = []; let w = 0, l = 0, n = 0; const ser = new Map();
+	const rows = []; let w = 0, l = 0, n = 0; const ser = new Map(), rds = new Map(); // series by opponent; its round (the team's 1st, 2nd... series)
 	for (const g of src) {
 		if (g.h !== tid && g.a !== tid) continue;
 		const home = g.h === tid, us = home ? g.hs : g.as, them = home ? g.as : g.hs, o = home ? g.a : g.h, po = g.dk >= 1000, pin = g.dk === 999, win = us > them;
 		const r = { dk: g.dk, i: g.i, home, o, us, them, ot: g.ot || 0, po, pin, fut: false };
 		if (!po && !pin) { n++; r.n = n; if (win) w++; else l++; r.rec = `${w}–${l}`; }
-		else if (po) { const x = ser.get(o) || [0, 0]; x[win ? 0 : 1]++; ser.set(o, x); r.ser = `${x[0]}–${x[1]}`; r.gn = x[0] + x[1]; }
+		else if (po) { if (!rds.has(o)) rds.set(o, rds.size + 1); const x = ser.get(o) || [0, 0]; x[win ? 0 : 1]++; ser.set(o, x); r.ser = `${x[0]}–${x[1]}`; r.gn = x[0] + x[1]; r.rd = rds.get(o); }
 		if (live && tid === G.userTid) { const j = G.log.findIndex((e) => e.d === g.dk && e.gi === g.i && e.b); if (j >= 0) r.box = { a: "box", i: j }; }
 		if (!r.box && (kept === "all" || (kept && kept.has(g.dk + "|" + g.i)))) r.box = live ? { a: "gbox", d: g.dk, i: g.i } : { a: "spbox", s: S, d: g.dk, i: g.i };
 		rows.push(r);
@@ -197,7 +213,7 @@ function TP_gamesDraw(P) {
 	const ots = pl.filter((r) => r.ot), otw = ots.filter((r) => r.us > r.them).length, pos = D.rows.filter((r) => r.po), pw = pos.filter((r) => r.us > r.them).length;
 	const head = pl.length ? `<p class="note tp-lines"><b>${hw + aw}–${hl + al}</b> in the regular season${D.live && D.rows.some((r) => r.fut) ? " so far" : ""}: ${hw}–${hl} at home, ${aw}–${al} away${ots.length ? `, ${otw}–${ots.length - otw} in overtime` : ""}; ${l10}–${last10.length - l10} in the last ${last10.length}, ${pl[pl.length - 1].us > pl[pl.length - 1].them ? "won" : "lost"} the last ${strk}.${pos.length ? ` Playoffs: ${pw}–${pos.length - pw} in games.` : ""}</p>` : "";
 	const cols = [
-		{ k: "n", t: "Game", dir: 1, sv: (r) => r.k, html: (r) => `<span class="nm">${r.pin ? "Play-in" : r.po ? `Playoffs ${r.gn}` : r.n}</span><span class="sub">${esc(r.fut ? "Day " + (r.dk + 1) : dn(r.dk))}</span>`, tip: "The game's number in the regular season, and its day" },
+		{ k: "n", t: "Game", dir: 1, sv: (r) => r.k, html: (r) => `<span class="nm">${r.pin ? "Play-in" : r.po ? `Round ${r.rd}, game ${r.gn}` : r.n}</span><span class="sub">${esc(r.fut ? "Day " + (r.dk + 1) : dn(r.dk))}</span>`, tip: "The game's number in the regular season (in the playoffs: the round and the game of that series), and its day" },
 		{ k: "o", t: "Opponent", text: true, cls: "tp-l", sv: (r) => TP_ab(S, r.o), html: (r) => `${r.home ? "vs" : "at"} ${tlink(r.o, TP_ab(S, r.o), S)}${D.live ? slot("opp-tag", tid, r.o) : ""}`, tip: "vs: at home; at: away" },
 		{ k: "res", t: "Result", sv: (r) => (r.fut ? null : r.us - r.them), html: (r) => (r.fut ? `<span class="mute">${(() => { const t = team(r.o); return t ? `${t.w}–${t.l}` : ""; })()}</span>` : `<b class="${r.us > r.them ? "good" : "bad"}">${r.us > r.them ? "W" : "L"}</b> ${r.us}–${r.them}${TP_otW(r.ot)}${r.box ? ' <span class="mute">›</span>' : ""}`), tip: "Won or lost, the score (overtimes after it); a game still to play shows the opponent's record" },
 		{ k: "rec", t: "Record", sort: false, html: (r) => (r.fut ? "–" : r.po ? `<span class="sub">series</span> ${r.ser}` : r.pin ? "–" : r.rec), tip: "The record after the game; in the playoffs, the series" }];
@@ -215,7 +231,7 @@ function TP_gamesDraw(P) {
 }
 addPage({ id: "team/games", name: "Games", ord: 10, hint: "A team's schedule and results, any season; tap a game for its box score", words: "schedule results game log calendar fixtures scores box score games played still to play",
 	pickers: () => {
-		const D = TP_games(TP_team(), TP.ws == null ? G.season : TP.ws), rows = D.rows || [];
+		const D = TP_games(TP_team(), TP_shownS(0)), rows = D.rows || []; // (the choices of the season the page shows)
 		return [TP_PT, TP_PS, { k: "w", label: "Which games", opts: [["all", "Every game"], ["r", "Regular season", "Season"], ...(rows.some((r) => r.po) ? [["p", "Playoffs"]] : []), ...(rows.some((r) => r.fut) ? [["next", "Still to play", "To play"]] : [])], def: "all" }];
 	},
 	also: (P) => [["league/h2h", "Head-to-head"], ["stats/teams", "Team stats"], ["league/scores", "Every score"]],
@@ -308,12 +324,12 @@ function TP_playersDraw(P) {
 	if (D.none) return TP_say("mute", "The franchise's players are kept by the archive, which this league does not have yet.");
 	const yrs = (r) => (r.from === r.to ? seasonName(r.from) : `${r.from - 1}–${String(r.to).slice(-2)}`);
 	const name = { k: "name", t: "Player", text: true, sv: (r) => r.n, html: (r) => `<span class="nm">${plink(r.id, r.n)}${r.now ? '<span class="tp-tag">Now</span>' : ""}</span><span class="sub">${esc(yrs(r))}${r.pos ? " · " + esc(r.pos) : ""}</span>` };
-	const ns = { k: "ns", t: "Seasons", v: (r) => r.ns, tip: "Seasons he played for this team" };
+	const ns = { k: "ns", t: "Seasons", v: (r) => r.ns, tip: "Seasons he played for this team, in the regular season or the playoffs" };
 	const sc = typeof SP_statCols === "function" ? TP_get("columns", () => SP_statCols(P.v, null, true), []).slice(1).filter((c) => !["ts", "eff", "pm", "tpm2"].includes(c.k)) : [];
 	const cols = [name, ns, ...sc];
 	const t = tbl({ id: "tp-pl-" + P.v, qid: "tp-pl", cols, rows: D.rows, sort: P.v === "tot" ? "tpts" : "gp", find: (r) => r.n, findWord: "Find a player", tint: (r) => (r.hof ? "hof" : ""), empty: po ? "Nobody has played a playoff game for this team in this league yet." : "Nobody has played for this team in this league yet." });
 	const kept = TP_kept();
-	return `<section>${t}<p class="note">His numbers for this team only, in this league (real seasons before it are not counted). Now: on the team today. ${P.v === "tot" ? "Totals." : "A game: FG% needs 3 shots a game, 3P% one three, FT% 1.5 free throws."}${kept ? " " + esc(kept) : ""}</p></section>`;
+	return `<section>${t}<p class="note">His numbers for this team only, in this league (real seasons before it are not counted). Seasons: every season he played for the team, in the regular season or the playoffs. Now: on the team today. ${P.v === "tot" ? "Totals." : "A game: FG% needs 3 shots a game, 3P% one three, FT% 1.5 free throws."}${kept ? " " + esc(kept) : ""}</p></section>`;
 }
 addPage({ id: "team/players", name: "Players", chip: "Players", ord: 30, hint: "Everyone who ever played for a franchise, with his numbers there", words: "franchise players all time everyone who played for the team career with team",
 	pickers: () => [TP_PT0, { pick: "phase", opts: [["r", "Regular season", "Season"], ["p", "Playoffs"]] }, { pick: "view", opts: [["pg", "A game"], ["tot", "Totals"]], def: "pg" }],
@@ -355,7 +371,7 @@ function TP_picksDraw(P) {
 			const e = (r) => (r.pid && ix ? ix.get(r.pid) || null : null), st = (r) => { const x = e(r); if (!x) return r.pid ? "" : "–"; if (x.on) { const p = byId(r.pid); return p && p.tid === tid ? "On the team" : p && p.tid >= 0 ? "With " + team(p.tid).ab : typeof PP_status === "function" ? PP_status(x) : "Playing"; } return typeof PP_status === "function" ? PP_status(x) : x.hof ? "Hall of Fame" : "Gone"; };
 			const pc = [{ k: "S", t: "Draft", dir: -1, v: (r) => r.S * 1000 + (1000 - r.no), fmt: (v, r) => `<span class="nm">${r.S}</span><span class="sub">pick ${r.no}${r.from !== tid ? ` · ${esc(TP_ab(r.S, r.from))}'s` : ""}</span>` },
 				{ k: "n", t: "Player", text: true, cls: "tp-l", sv: (r) => r.name || "", html: (r) => `<span class="nm">${r.pid ? plink(r.pid, (e(r) || {}).n || r.name) : esc(r.name || "–")}</span><span class="sub">${[r.age ? "age " + r.age : "", r.ovr >= 0 && r.ovr != null ? `${r.ovr} at the draft` : ""].filter(Boolean).join(" · ")}</span>` },
-				{ k: "ss", t: "Seasons", v: (r) => { const x = e(r); return x && x.first ? Math.max(0, (x.on ? G.season : x.last) - x.first + 1) : null; }, tip: "Seasons he played in this league" },
+				{ k: "ss", t: "Seasons", v: (r) => { const x = e(r); return x && x.first ? Math.max(0, (x.on ? G.season : x.last) - x.first + 1) : null; }, tip: "Seasons in this league, from his first to his last (or this one)" },
 				{ k: "gp", t: "GP", v: (r) => { const x = e(r); return x && x.t ? x.t[1] : null; }, tip: "Games in this league, any team" },
 				{ k: "pts", t: "Pts", v: (r) => { const x = e(r); return x && x.t && x.t[1] ? x.t[3] / x.t[1] : null; }, dp: 1, tip: "Points a game in this league" },
 				{ k: "best", t: "Best", v: (r) => { const x = e(r); return x ? x.peak || null : null; }, tip: "His best overall rating in a season" },
@@ -388,7 +404,7 @@ function TP_txWords(r, tid, S) {
 	if (k === 8) return "His contract ran out";
 	if (k === 9) return "Left the league: nobody signed him";
 	if (k === 10) return r[4] === tid ? `Taken by ${tl(r[5])} in the expansion draft` : `Taken from ${tl(r[4])} in the expansion draft`;
-	if (k === 11) { const y = Math.floor(a / 10), rd = a % 10 === 1 ? "first" : "second", whose = b === tid ? "Their own" : `${tl(b)}'s`; return r[4] === tid ? `${whose} ${y} ${rd}-round pick goes to ${tl(r[5])}` : `Gets ${b === tid ? "back its own" : tl(b) + "'s"} ${y} ${rd}-round pick from ${tl(r[4])}`; }
+	if (k === 11) { const y = Math.floor(a / 10), rd = a % 10 === 1 ? "first" : "second", whose = b === tid ? "Their own" : `${tl(b)}'s`; return r[4] === tid ? `${whose} ${y} ${rd}-round pick goes to ${tl(r[5])}` : `Gets ${b === tid ? "back its own" : tl(b) + "'s"} ${y} ${rd}-round pick${b === r[4] ? "" : ` from ${tl(r[4])}`}`; }
 	if (k === 12) return `Picked ${ORD(a)} in the fantasy draft`;
 	if (k === 13) return r[4] === tid ? `Moved to ${tl(r[5])} by the commissioner` : `Moved here from ${tl(r[4])} by the commissioner`;
 	return "";
@@ -406,14 +422,14 @@ function TP_movesDraw(P) {
 		rows.push({ r, n: r[3] ? (w ? w.n : "Player " + r[3]) : "" });
 	}
 	const dn = (d) => TP_get("day", () => A.dayName(d), "");
-	const cols = [{ k: "d", t: "When", dir: 1, v: (x) => x.r[0], fmt: (v, x) => `<span class="nm">${esc(dn(x.r[1]))}</span>`, tip: "When it happened" },
+	const cols = [{ k: "d", t: "When", dir: 1, v: (x) => x.r[0], fmt: (v, x) => `<span class="nm">${esc(x.r[2] === 10 ? "Expansion draft" : dn(x.r[1]))}</span>`, tip: "When it happened" },
 		{ k: "n", t: "Move", text: true, cls: "tp-w", sv: (x) => x.n, html: (x) => `${x.r[3] ? `<span class="nm">${plink(x.r[3], x.n)}</span>` : '<span class="nm mute">A draft pick</span>'}<span class="sub tp-wh">${TP_txWords(x.r, tid, S)}${x.r[8] ? " (part of a trade)" : ""}</span>`, tip: "Who, and what happened" }];
 	const t = tbl({ id: "tp-moves", cols, rows, sort: "d", dir: 1, find: (x) => x.n, findWord: "Find a player", empty: M.live ? "No moves yet this season." : "No moves of this kind that season." });
 	const kept = M.part === 2 ? ` In ${seasonName(S)} moves were kept only from when the full records began.` : M.part === 1 ? " Moves from before the full records are not kept." : "";
 	return `<section>${t}<p class="note">A season's moves run from its opening day to the next one: the draft and the summer's signings count with the season before them.${esc(kept)}</p></section>`;
 }
 addPage({ id: "team/moves", name: "Moves", ord: 60, hint: "A team's trades, signings, releases and draft picks, any season", words: "transactions moves trades signings releases waived contracts extensions log",
-	pickers: () => [TP_PT, TP_PS, { k: "k", label: "Which moves", opts: [["all", "Every move", "All"], ["trade", "Trades"], ["sign", "Signings and releases", "Signings"], ["draft", "The draft"]], def: "all" }],
+	pickers: () => [TP_PT, { pick: "season", opts: () => TP_seasonOpts(1) }, { k: "k", label: "Which moves", opts: [["all", "Every move", "All"], ["trade", "Trades"], ["sign", "Signings and releases", "Signings"], ["draft", "The draft"]], def: "all" }],
 	also: (P) => [["league/moves", "Every team's moves"], ["stats/injuries", "Injuries", { s: P.s, t: P.t }], ["team/picks", "Draft picks"]],
 	draw: TP_movesDraw });
 
@@ -430,7 +446,7 @@ function TP_moneyDraw(P) {
 	const cols = [{ k: "n", t: "Player", text: true, sv: (p) => p.n, html: (p) => `<span class="nm">${plink(p.id, p.n)}</span><span class="sub">${esc(p.pos)} · ${p.ovr} · ends ${esc(seasonName(ends(p)))}${p.ext ? " (extended)" : ""}</span>` },
 		...years.map((y) => ({ k: "y" + y, t: seasonName(y).replace(/^\d\d/, ""), v: (p) => salIn(p, y) || null, fmt: (v) => money(v), tip: `Salary in ${seasonName(y)}` }))];
 	const sumRows = years.map((y) => ({ y, c: committed(y, tid), d: deadFor(y, tid), n: ps.filter((p) => salIn(p, y) > 0).length }));
-	const scol = [{ k: "y", t: "Season", dir: 1, v: (x) => x.y, fmt: (v) => esc(seasonName(v)) }, { k: "c", t: "Signed", v: (x) => x.c, fmt: (v) => money(v), tip: "Salaries already signed for that season" }, { k: "n", t: "Players", v: (x) => x.n, tip: "Players under contract" }, { k: "d", t: "Released", v: (x) => x.d || null, fmt: (v) => money(v), tip: "Owed to released players (when the league has that rule)" }, { k: "r", t: "Room", v: (x) => cap - x.c, fmt: (v) => `<span class="${v < 0 ? "bad" : ""}">${money(v)}</span>`, tip: "Under the cap today's cap" }];
+	const scol = [{ k: "y", t: "Season", dir: 1, v: (x) => x.y, fmt: (v) => esc(seasonName(v)) }, { k: "c", t: "Signed", v: (x) => x.c, fmt: (v) => money(v), tip: "Salaries already signed for that season" }, { k: "n", t: "Players", v: (x) => x.n, tip: "Players under contract" }, { k: "d", t: "Released", v: (x) => x.d || null, fmt: (v) => money(v), tip: "Owed to released players (when the league has that rule)" }, { k: "r", t: "Room", v: (x) => cap - x.c, fmt: (v) => `<span class="${v < 0 ? "bad" : ""}">${money(v)}</span>`, tip: "Room under today's cap" }];
 	const t1 = tbl({ id: "tp-money", cols, rows: ps.filter((p) => years.some((y) => salIn(p, y) > 0)), sort: "y" + cy, pager: false, find: false, tap: (p) => ({ a: "player", id: p.id }), empty: "Nobody is under contract." });
 	const t2 = tbl({ id: "tp-money-ahead", cols: scol, rows: sumRows, sort: "y", dir: 1, pager: false, find: false });
 	// Past seasons.

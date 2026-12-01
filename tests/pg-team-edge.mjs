@@ -50,7 +50,7 @@ r = await walk(page); report("the regular season", r);
 r = await walk(page, { s: 2027 }); report("the regular season, the season before", r);
 await page.evaluate(() => { const H = window.HG; H.playDays(999, true); H.UI.sheet = null; for (let k = 0; k < 6; k++) { H.playPlayoffs("day"); H.UI.sheet = null; } });
 r = await walk(page); report("in the playoffs", r);
-check(/Playoffs \d/.test(textOf(r, "team/games", { t: 5, w: "p" })) || /No games of this kind/.test(textOf(r, "team/games", { t: 5, w: "p" })), "in the playoffs, a team's playoff games (or a plain line when it has none)");
+check(/Round \d, game \d/.test(textOf(r, "team/games", { t: 5, w: "p" })) || /No games of this kind/.test(textOf(r, "team/games", { t: 5, w: "p" })), "in the playoffs, a team's playoff games (or a plain line when it has none)");
 await page.evaluate(() => { const H = window.HG; H.playPlayoffs("all"); H.UI.sheet = null; });
 r = await walk(page); report("in the draft", r);
 await page.evaluate(() => { const H = window.HG; H.simDraft(false); H.UI.sheet = null; });

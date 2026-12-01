@@ -63,7 +63,7 @@ bad = raw.out.filter((g, k) => { const r = R[k]; return !r || r.opp !== g.o || r
 check(!bad.length, "each game: opponent (a link to that team in that season), home or away, result, score and overtimes", bad.slice(0, 2));
 const reg = R.filter((r) => /^\d/.test(r.game) && r.rec !== "–");
 check(reg.length === 82 && reg[81].rec === `${raw.w}–${raw.l}`, "after the 82nd game the record equals that season's standings", [reg.length, reg[reg.length - 1].rec, raw.w, raw.l]);
-const po = R.filter((r) => /^Playoffs/.test(r.game));
+const po = R.filter((r) => /^Round \d, game \d/.test(r.game)); // (a playoff game: its round and its game in the series)
 check(po.length === raw.out.filter((g) => g.dk >= 1000).length && po.every((r) => /series \d–\d/.test(r.rec)), "the playoff games, each with the series score after it", po.slice(0, 2));
 check(R.every((r) => r.a === "spbox"), "last season: every game opens its box score (they are all still on the device)", R.filter((r) => r.a !== "spbox").slice(0, 2));
 await ev(() => { document.querySelector('main .tb table tr[data-a="spbox"]').click(); }); await sleep(400); await settle(page);

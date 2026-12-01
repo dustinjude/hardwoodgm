@@ -479,8 +479,8 @@ const paceV = (x) => (x ? clamp((x - 1000) / 60, -1, 1) : 0);
    threes they take for that pace (t) and how well they score per possession (e), each a fraction added to the real
    level: 0.03 is 3% more. Each has a trend that carries over (ERA.keep of last year's step plus a random one of size
    sd), a small pull back toward the real level (ERA.back) and a limit it never passes: pace within 8%, threes within
-   18%, scoring per possession within 3%. Over ten seasons that is typically 3% in pace, 7% in threes and 4 points a
-   game. Seasons that follow real history are never touched, and the setting "League trends" switches it off (the
+   18%, scoring per possession within 3%. After ten seasons that is on average 2% in pace, 5% in threes and 1% in
+   scoring per possession (one league in ten: 4.5%, 11%, 2.5%). Seasons that follow real history are never touched, and the setting "League trends" switches it off (the
    targets are then the last real season's again, and the trend waits where it is).
    G.era = { p, t, e, mp, mt, me, s }: the three levels, their trends, and the season they are for. It is made when the
    first free season starts (eraStep, from startSeason); a save without it plays at the real level. */

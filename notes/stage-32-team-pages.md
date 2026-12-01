@@ -229,8 +229,8 @@ box score).
 
 **Measured** (headless Chrome at 390x844; the other builder's tests were running on the same four processors).
 - The first player row of your roster (2016 Warriors, ten seasons auto-played, 30 days into 2025-26): 638 px before (656
-  in another league of the walk), 579 px now, with the Team chip row (59 px) and the pickers added above it; 699 → 686 px
-  at 320 px (the pickers take two lines there). The roster page was 4.69 screens long and is 2.50 (the legends, playoff
+  in another league of the walk), 579 px now, with the Team chip row (59 px) and the pickers added above it; 699 → 698 px
+  at 320 px (the pickers take two lines there, and a summary label that does not fit takes two rather than being cut). The roster page was 4.69 screens long and is 2.50 (the legends, playoff
   history, story and franchise history table are on History); at 320 px 5.41 → 2.88.
 - Page lengths at 390 px, in screens (a 2016 league ten seasons on, 2025-26 day 31): Roster this season 2.6, a past season
   1.8, Games 1.3, History 3.5 (its table 1.3; the legends, playoff history and story cards under it the rest), Players 1.4,

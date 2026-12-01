@@ -9,9 +9,11 @@
 .tp-sum { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--rule-strong); margin-top: 6px; }
 .tp-sum.tp-s8, .tp-sum.tp-s7 { grid-template-columns: repeat(4, 1fr); }
 .tp-sum.tp-s6 { grid-template-columns: repeat(3, 1fr); }
+/* History's figures: the record of every season (434–386) needs more room than a count. */
+.tp-hist .tp-sum { grid-template-columns: .8fr 1.9fr 1fr 1fr .8fr; }
 .tp-sum > div { padding: 6px 2px 5px 0; border-bottom: 1px solid var(--rule); min-width: 0; }
 .tp-sum b { display: block; font-family: var(--f-display); font-weight: 900; font-size: clamp(15px, 4.6vw, 19px); line-height: 1.05; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tp-sum span { display: block; font-size: 10.5px; line-height: 1.3; text-transform: uppercase; letter-spacing: .05em; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-sum span { display: block; font-size: 10.5px; line-height: 1.25; text-transform: uppercase; letter-spacing: .05em; color: var(--mute); overflow-wrap: anywhere; } /* a label that does not fit (320 px) takes two lines rather than being cut */
 .tp-sum .good b { color: var(--good, inherit); }
 .tp-sum .bad b { color: var(--bad, inherit); }
 .tp-res { margin: 6px 0 0; }

@@ -336,7 +336,7 @@ function pkProj(k) {
 function addClass() {
 	if (G.players.some((p) => p.tid === -2)) return; const cls = G.fake ? null : DATA["c" + G.season];
 	if (cls) { const ps = cls.map((c) => mkP(c[0], -2, c[2], c[3], c.slice(4), c[1])); G.players.push(...ps); estClass(ps, G.season); }
-	else for (let i = 0; i < 75; i++) { const a = clamp(20 + Math.floor(Math.abs(gauss()) * 1.6 + i / 22), 20, 26), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84), p = genPlayer(o, clamp(o + rnd(4, 20) - Math.max(0, a - 21) * 2, o, 97), a, -2, i + 1, true); potCap(p, G.season); G.players.push(p); }
+	else for (let i = 0; i < 75; i++) { const a = clamp(20 + Math.floor(Math.abs(gauss()) * 1.6 + i / 22), 20, 26), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84), p = genPlayer(o, clamp(o + rnd(4, 20) - Math.max(0, a - 21) * 2, o, 97), a, -2, i + 1, true); if (GEN.like) genShape(p); potCap(p, G.season); G.players.push(p); }
 }
 /* ---------- prospects without real stats ----------
    Some real prospects come with one shared set of skills in data.json (the whole 2026 class, and a few players in earlier
@@ -365,7 +365,7 @@ function estPool() {
 		if (!/^c\d{4}$/.test(k)) continue; const rows = DATA[k], n = new Map(), sig = (c) => c.slice(5, 20).join(",");
 		for (const c of rows) n.set(sig(c), (n.get(sig(c)) || 0) + 1);
 		// Rim share 0 marks a player without real NBA stats (his skills are stand-ins too); leave those out.
-		for (const c of rows) { const b = DATA.players[c[0]]; if (b && c.length >= 21 && c[10] > 0 && n.get(sig(c)) < EST_SAME && sig(c) !== EST_T) EPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: c[2], r: c.slice(4, 21) }); }
+		for (const c of rows) { const b = DATA.players[c[0]]; if (b && c.length >= 21 && c[10] > 0 && n.get(sig(c)) < EST_SAME && sig(c) !== EST_T) EPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: c[2], r: c.slice(4, 21), y: +k.slice(1) }); }
 	}
 	return EPOOL;
 }
@@ -380,6 +380,21 @@ function estShape(p) {
 	const d = near[Math.floor(R() * near.length)], avg = (k) => near.reduce((s, x) => s + x.r[k], 0) / near.length, oo = .6 * d.o + .4 * near.reduce((s, x) => s + x.o, 0) / near.length;
 	const r = d.r.map((v, k) => { const x = .6 * v + .4 * avg(k); return k === 6 || k >= 15 ? Math.round(x) : clamp(Math.round(x + (p.ovr - oo) * .5 + (R() - .5) * 6), 25, 99); });
 	r[0] = p.r[0]; r[16] = p.r[16]; p.r = r; p.est = 1;
+}
+/* An invented prospect gets the skills of one real prospect (Stage 33): same position, about his overall, from the
+   real draft classes of the ten years up to the league's season (2025 at the latest), with that player's own mix of
+   strengths: a center who passes, a guard who rebounds, a scorer who looks for his shot. The skills that follow the
+   overall (SKC) are moved along the real curve for the difference in overall, the others half a point a point, and
+   all get a little noise. Until then every invented prospect was built from his overall and his position alone
+   (genPlayer), so a class had no passing big men, no rebounding guards and nobody who scored much more than his
+   rating said: with development in proportion, ten invented classes later the league had half its triple-doubles and
+   25-point scorers. GEN.like = false gives the old prospects. */
+const GEN = { like: true, span: 10, n: 6 };
+function genShape(p) {
+	const g = posKey(p.pos, p.hgt), y1 = clamp(G.season, 2005 + GEN.span - 1, 2025), cv = SKC.on ? skillCurve() : null;
+	let pool = estPool().filter((x) => x.g === g && x.y > y1 - GEN.span && x.y <= y1); if (pool.length < GEN.n) pool = estPool().filter((x) => x.g === g); if (!pool.length) return;
+	const near = pool.map((x) => [Math.abs(x.o - p.ovr) + Math.random() * 2, x]).sort((u, v) => u[0] - v[0]).slice(0, GEN.n), d = near[rnd(0, near.length - 1)][1];
+	p.r = d.r.map((v, k) => (k === 6 ? v : clamp(Math.round((cv && SKC.k.includes(k) ? cv.at(k, p.ovr) + (v - cv.at(k, d.o)) * clamp(cv.sd(k, p.ovr) / cv.sd(k, d.o), .7, 1.5) : k >= 15 ? v : v + (p.ovr - d.o) * .5) + (Math.random() - .5) * 6), 25, k === 5 ? 97 : 99)));
 }
 // potCap(p, season): his first development is after the season following `season` (age season - born + 1), as for a
 // prospect in that season's class; a player already in the league develops after this season, so he takes season - 1.
@@ -1548,6 +1563,35 @@ function aiRounds() {
 // The yearly change before the league rebalance, by age in the season just played: [up to age, range while below his
 // potential (lo, hi), range otherwise (lo, hi)]. sd = chance of a sudden decline from 31; top = the rank pull at the top.
 const AGE = { c: [[21, 0, 8, -1, 4], [24, -2, 6, -3, 3], [27, -3, 4, -4, 3], [30, -4, 3, -4, 3], [33, -5, 2, -5, 2], [36, -5, 2, -5, 2], [99, -7, 1, -7, 1]], sd: .05, top: .75 };
+/* How a player's skills follow his overall as he grows or fades (Stage 33). Real players' ratings come from what they
+   did on the floor, so in every real season the best players are also the big scorers, the ones their teams play
+   through, the ones who live at the line and who play the most minutes: scoring averages about 57 at a 67 overall, 63
+   at 77, 75 at 87 and 93 at 97, and the spread around those averages widens toward the top. Until this stage a player's
+   skills grew in proportion to his overall, so a role player who became a 95 kept a role player's mix (scoring 71,
+   minutes like a sixth man), and after ten seasons the league's best averaged 20 points: 25-point scorers, big games
+   and triple-doubles all thinned out as real players aged out.
+   Now eight skills (SKC.k: scoring, three-point volume, passing, rebounding, stamina, both boards, getting to the line
+   and plays used) keep the player's own standing on the real curve: skillCurve() gives, for each skill, the average
+   at(k, overall) and the spread sd(k, overall) among real rostered players of the seasons around the league's first (SKC.w
+   seasons each side, 1990 to 2026; an invented league uses the last real ones), and a player whose overall goes from
+   o0 to o1 gets  at(o1) + (his skill - at(o0)) x sd(o1) / sd(o0)  (the ratio kept within .7 to 1.5 a year). A scorer
+   stays a scorer and a passer a passer at every level; a star's game arrives with his rating. The league-wide spread
+   of each skill is then held where it was at the league's start, as before (G.dist). SKC.on = false gives the old rule.
+   Nothing is stored: the curve is worked out from data.json, once per visit and league start. */
+const SKC = { on: true, k: [0, 1, 2, 3, 5, 11, 12, 15, 16], w: 3, bins: [[40, 54], [55, 64], [65, 69], [70, 74], [75, 79], [80, 84], [85, 89], [90, 94], [95, 99]], c: new Map() };
+function skillCurve() {
+	const y0 = G.fake || !DATA["s" + G.start] ? 2026 - SKC.w : clamp(G.start, 1990, 2026), key = y0; if (SKC.c.has(key)) return SKC.c.get(key);
+	const rows = []; for (let y = Math.max(1990, y0 - SKC.w); y <= Math.min(2026, y0 + SKC.w); y++) for (const r of (DATA["s" + y] || { rows: [] }).rows) if (r[1] >= 0 && r.length >= 25) rows.push([r[2], r.slice(4, 11).concat(r.slice(15, 23), r.slice(23, 25))]);
+	const T = { x: [], m: {}, s: {} }; for (const k of SKC.k) { T.m[k] = []; T.s[k] = []; }
+	for (const [lo, hi] of SKC.bins) {
+		const xs = rows.filter((x) => x[0] >= lo && x[0] <= hi); if (xs.length < 8) continue;
+		T.x.push(xs.reduce((a, x) => a + x[0], 0) / xs.length);
+		for (const k of SKC.k) { const m = xs.reduce((a, x) => a + x[1][k], 0) / xs.length; T.m[k].push(m); T.s[k].push(Math.max(2, Math.sqrt(xs.reduce((a, x) => a + (x[1][k] - m) ** 2, 0) / xs.length))); }
+	}
+	const ip = (ys, o) => { const x = T.x, n = x.length; if (!n) return null; if (o <= x[0]) return ys[0]; if (o >= x[n - 1]) return ys[n - 1] + (n > 1 ? (ys[n - 1] - ys[n - 2]) / (x[n - 1] - x[n - 2]) * (o - x[n - 1]) : 0); let i = 1; while (x[i] < o) i++; return ys[i - 1] + (ys[i] - ys[i - 1]) * (o - x[i - 1]) / (x[i] - x[i - 1]); };
+	const cv = T.x.length >= 4 ? { at: (k, o) => ip(T.m[k], o), sd: (k, o) => Math.max(2, ip(T.s[k], Math.min(o, T.x[T.x.length - 1]))), T } : null;
+	SKC.c.set(key, cv); return cv;
+}
 function develop() {
 	const S = G.season, fresh = (p) => p.fresh === S;
 	const before = new Map(G.players.filter((p) => p.tid >= -1 && !fresh(p)).map((p) => [p.id, [p.ovr, p.pot, p.r.slice(), age(p) + 1]]));
@@ -1576,10 +1620,13 @@ function develop() {
 	for (const p of G.players) {
 		if (p.o0 == null) continue;
 		const a = age(p), k = clamp((p.ovr - 40) / Math.max(5, p.o0 - 40), .7, 1.4), r = p.r, up = (x, w) => clamp(Math.round(25 + (x - 25) * (1 + (k - 1) * w)), 25, 99);
+		// The skills that make a star what he is move along the real players' curve (SKC, below); the rest in proportion.
+		const cv = SKC.on ? skillCurve() : null, fo = (i, w) => (cv ? clamp(Math.round(cv.at(i, p.ovr) + (r[i] - cv.at(i, p.o0)) * clamp(cv.sd(i, p.ovr) / cv.sd(i, p.o0), .7, 1.5)), 25, 99) : up(r[i], w));
 		p.pot = a >= 27 ? p.ovr : Math.max(p.pot, p.ovr);
-		r[0] = up(r[0], 1); r[1] = clamp(up(r[1], .5) + (a < 27 && Math.random() < .4 ? 1 : 0), 25, 99); r[2] = up(r[2], 1); r[3] = up(r[3], 1); r[4] = clamp(r[4] + Math.round((p.ovr - p.o0) * .6), 25, 99); r[5] = clamp(r[5] + (a <= 23 ? rnd(0, 3) : a >= 32 ? rnd(-4, -1) : rnd(-1, 1)), 25, 97);
-		if (r.length >= 15) { const d2 = Math.round((p.ovr - p.o0) * .5), c2 = (x) => clamp(x, 25, 99); r[7] = up(r[7], .3); r[8] = c2(r[8] + (a < 27 ? rnd(0, 2) : a > 32 ? rnd(-2, 0) : rnd(-1, 1))); r[9] = c2(r[9] + rnd(-1, 1) + (a < 25 ? 1 : 0)); r[10] = c2(r[10] + (a < 26 ? rnd(0, 2) : rnd(-1, 1))); r[11] = up(r[11], 1); r[12] = up(r[12], 1); r[13] = c2(r[13] + d2); r[14] = c2(r[14] + d2 - (a > 31 ? 1 : 0)); }
-		if (r.length >= 17) { r[15] = up(r[15], .5); r[16] = up(r[16], .8); }
+		r[0] = fo(0, 1); r[1] = clamp(fo(1, .5) + (a < 27 && Math.random() < .4 ? 1 : 0), 25, 99); r[2] = fo(2, 1); r[3] = fo(3, 1); r[4] = clamp(r[4] + Math.round((p.ovr - p.o0) * .6), 25, 99);
+		r[5] = cv ? clamp(fo(5, 0) + (a <= 23 ? rnd(0, 1) : a >= 32 ? rnd(-2, 0) : rnd(-1, 1)), 25, 97) : clamp(r[5] + (a <= 23 ? rnd(0, 3) : a >= 32 ? rnd(-4, -1) : rnd(-1, 1)), 25, 97);
+		if (r.length >= 15) { const d2 = Math.round((p.ovr - p.o0) * .5), c2 = (x) => clamp(x, 25, 99); r[7] = up(r[7], .3); r[8] = c2(r[8] + (a < 27 ? rnd(0, 2) : a > 32 ? rnd(-2, 0) : rnd(-1, 1))); r[9] = c2(r[9] + rnd(-1, 1) + (a < 25 ? 1 : 0)); r[10] = c2(r[10] + (a < 26 ? rnd(0, 2) : rnd(-1, 1))); r[11] = fo(11, 1); r[12] = fo(12, 1); r[13] = c2(r[13] + d2); r[14] = c2(r[14] + d2 - (a > 31 ? 1 : 0)); }
+		if (r.length >= 17) { r[15] = fo(15, .5); r[16] = fo(16, .8); }
 		delete p.o0;
 	}
 	if (G.dist) for (let k = 0; k < 17; k++) {

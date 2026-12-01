@@ -73,12 +73,14 @@ else {
 }
 await cdp.detach();
 
-// ---------- a group with one page; a second page added by a feature ----------
+// ---------- the Team group's pages; one more added by a feature ----------
+// (Stage 32 gave Team its eight pages: the chip row has been there since; a page a feature adds joins it.)
 await click('.tabs [data-a="tab"][data-k="roster"]');
-check((await ev(() => !document.querySelector("main > .subnav") && /Golden State Warriors/i.test(document.querySelector("main h2").innerText))), "Team has one page today (the roster): no chip row above it");
-await ev(() => { const H = window.HG; H.addPage({ id: "team/zzmoney", name: "Team money (test)", chip: "Money", ord: 10, pickers: ["team"], draw: (P) => `<section id="tm">money of team ${P.t}</section>` }); H.render(); }); await settle(page);
+const team8 = await ev(() => [...document.querySelectorAll("main > .subnav .chip")].map((c) => c.innerText.trim() + (c.getAttribute("aria-pressed") === "true" ? "*" : "")));
+check(JSON.stringify(team8) === '["Roster*","Games","History","Players","Records","Picks","Moves","Money"]' && (await ev(() => /Golden State Warriors/i.test(document.querySelector("main .tp-tn").innerText))), "Team opens on the roster, with a chip row of its eight pages", JSON.stringify(team8));
+await ev(() => { const H = window.HG; H.addPage({ id: "team/zzmoney", name: "Team money (test)", chip: "Cash", ord: 10, pickers: ["team"], draw: (P) => `<section id="tm">money of team ${P.t}</section>` }); H.render(); }); await settle(page);
 const two = await ev(() => ({ chips: [...document.querySelectorAll("main > .subnav .chip")].map((c) => c.innerText.trim() + (c.getAttribute("aria-pressed") === "true" ? "*" : "")), roster: /Golden State Warriors/i.test(document.querySelector("main").innerText) }));
-check(JSON.stringify(two.chips) === '["Roster*","Money"]' && two.roster, "a second Team page added by a feature gives the group its chip row, on the roster too", JSON.stringify(two));
+check(JSON.stringify(two.chips) === '["Roster*","Games","Cash","History","Players","Records","Picks","Moves","Money"]' && two.roster, "a Team page added by a feature joins the chip row in its place, on the roster too", JSON.stringify(two));
 await click('main > .subnav [data-a="rpage"][data-k="zzmoney"]');
 check((await ev(() => location.hash + "|" + (document.querySelector("#tm") || {}).innerText + "|" + document.querySelector('.tabs button[aria-current="true"]').dataset.k)) === `#/team/zzmoney|money of team ${await ev(() => window.HG.G.userTid)}|roster`, "its chip opens it, under the Team tab");
 await click('.tabs [data-a="tab"][data-k="home"]'); await click('.tabs [data-a="tab"][data-k="roster"]');

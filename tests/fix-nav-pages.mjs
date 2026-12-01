@@ -120,7 +120,8 @@ const stats = await ev(() => { const row = document.querySelector("main .pg-row"
 check(stats.n >= 3 && stats.minH >= 44 && stats.tapH >= 44 && stats.right <= 374 && stats.rowH <= 100 && stats.views === "pg,tot,p36,adv,best" && /^q,all,rook,watch,\d/.test(stats.who) && stats.wide <= 390, "Stats: the views and the filters are pickers at the top of the page, 44 px tall, on two lines at most", JSON.stringify(stats));
 await click('[data-a="tab"][data-k="roster"]');
 const sortbar = await ev(() => [...document.querySelectorAll("main .sortbar")].map((s) => ({ over: s.scrollWidth > s.clientWidth + 4, r: s.classList.contains("more-r"), l: s.classList.contains("more-l") })));
-check(sortbar.length === 2 && sortbar.every((s) => s.over === s.r && !s.l) && sortbar.some((s) => s.r), "the Show and Sort rows keep swiping as before and get the same edge fade", JSON.stringify(sortbar));
+// (Stage 32: on the roster the Show and Sort chips share one row, so the first player sits higher; it swipes the same way.)
+check(sortbar.length === 1 && sortbar.every((s) => s.over === s.r && !s.l) && sortbar.some((s) => s.r), "the Show and Sort chips keep swiping as before and get the same edge fade", JSON.stringify(sortbar));
 // No page scrolls sideways.
 const widths = await ev(() => { const H = window.HG, U = H.UI, out = []; const w = (n) => { U.sheet = null; H.render(); if (document.documentElement.scrollWidth > 390) out.push(n + " " + document.documentElement.scrollWidth); };
 	for (const t of ["home", "roster"]) { U.tab = t; w(t); }

@@ -2766,16 +2766,28 @@ function vHome() {
 	${slot("home-bottom")}
 	${leaguesBox()}`;
 }
-function vRoster() {
-	const tid = UI.viewTid == null ? G.userTid : UI.viewTid, t = team(tid), RK = ["lineup", "ovr", "pot", "young", "sal", "pts", "reb", "ast"], rl = tid === G.userTid ? "rmine" : "rteam", ps = listSort(rl, sortRoster(tid), RK, "lineup"), mine = tid === G.userTid, pay = payroll(tid), lineupView = UI.ls[rl].k === "lineup" && !UI.ls[rl].pos && !UI.ls[rl].rev;
+// The roster screen. Team > Roster (pg-team.js) draws it under its own summary of the team, with { bare: true }: the
+// team's name, the payroll line and the franchise history table are then left to that page (the name and payroll are in
+// its summary, the history on Team > History), the three tool buttons share one row and the notes that explain the
+// table sit under it, so the first player stays high on a phone. Without bare it draws as it always has.
+function vRoster(o) {
+	const bare = !!(o && o.bare), tid = UI.viewTid == null ? G.userTid : UI.viewTid, t = team(tid), RK = ["lineup", "ovr", "pot", "young", "sal", "pts", "reb", "ast"], rl = tid === G.userTid ? "rmine" : "rteam", ps = listSort(rl, sortRoster(tid), RK, "lineup"), mine = tid === G.userTid, pay = payroll(tid), lineupView = UI.ls[rl].k === "lineup" && !UI.ls[rl].pos && !UI.ls[rl].rev;
 	if (UI.swap && (!mine || !lineupView || G.auto)) UI.swap = null; // H8: swapping works on your own lineup order only
 	const swap = mine && UI.swap;
+	const style = (() => { let id = ""; try { id = identity(tid, dayCtx()); } catch (e) { id = ""; } return id ? `<p class="note"><b>Style:</b> ${esc(id.replace(/^Plays/, "plays"))}${mine ? ` <b>Plan:</b> ${esc(stratSummary())}.` : ""}</p>` : ""; })();
+	const dvNote = mine && G.prog ? `<p class="note">The small numbers next to Ovr are each player's change before ${seasonName(G.prog.s)}.</p>` : "";
+	const lineup = `${mine ? `<div class="row"><button class="chip" aria-pressed="${G.auto}" data-a="auto">Coach sets the lineup</button><button class="btn ${swap ? "go" : "alt"}" style="margin-left:auto" data-a="phswap">${swap ? "Done" : "Change lineup"}</button></div>${swap ? `<p class="note ph-swapnote" aria-live="polite">${swap.sel != null && byId(swap.sel) ? `<b>${esc(byId(swap.sel).n)} selected.</b> Now tap the player to swap him with, or tap him again to let go.` : "Tap a starter, then a bench player: the two swap places. Any two players can swap. Tap Done when you are finished."}</p>` : G.auto ? "" : '<p class="note">Tap Change lineup to swap two players, or open a player to move him one spot up or down.</p>'}` : `<div class="row"><button class="btn alt" data-a="viewteam" data-tid="">Back to my team</button><button class="btn" data-a="tradewith" data-tid="${tid}">Trade with them</button></div>`}
+	${bare ? listBar(rl, RK, "lineup").replace('</div><div class="sortbar"><span>Sort</span>', '<span class="ros-sort">Sort</span>') : listBar(rl, RK, "lineup")}${lineupView ? "" : `<p class="note">Sorted view.${mine ? " Your lineup order has not changed; choose Lineup to see it." : ""}</p>`}
+	<div class="scroll"><table>${sortHdr(rl, [["Player", null], ["Ovr", "ovr"], ["Pot", "pot"], ["Min", "min"], ["Pts", "pts"], ["Reb", "reb"], ["Ast", "ast"]])}${playerRows(ps, { cut: lineupView, dv: true, swap, fit: true })}</table></div>`;
+	const tlog = `<div class="row"><button class="btn alt" style="flex:1" data-a="tlog" data-tid="${tid}">Results and head-to-head</button></div>`;
+	// (bare: the Show and Sort chips share one swipe row, so the table starts higher; the same chips, actions and state)
+	if (bare) return `<section class="ros">${mine ? `<div class="row ros-tools"><button class="btn alt" data-a="cap">Cap and contracts</button>${G.prog ? '<button class="btn alt" data-a="prog">Player development</button>' : ""}<button class="btn alt" data-a="strat">Team strategy</button></div>` : ""}
+	${lineup}<p class="note">Top five start; the next five come off the bench.</p>${dvNote}${style}${tlog}</section>
+	${slot(mine ? "roster-mine" : "roster-team", tid)}`;
 	return `<section><h2 class="d">${esc(t.region)} ${esc(t.name)} <small>${ps.length}/${RMAX} players${t.titles ? " · " + t.titles + " title" + (t.titles > 1 ? "s" : "") : ""}</small></h2>
-	<p class="note">Payroll ${money(pay)} of a ${money(opt("cap"))} cap${pay <= opt("cap") ? ` · ${money(opt("cap") - pay)} room` : " · over the cap"}. Top five start; the next five come off the bench.</p>${mine ? `<div class="row"><button class="btn alt" style="flex:1" data-a="cap">Cap and contracts</button>${G.prog ? '<button class="btn alt" style="flex:1" data-a="prog">Player development</button>' : ""}</div>${G.prog ? `<p class="note">The small numbers next to Ovr are each player's change before ${seasonName(G.prog.s)}.</p>` : ""}` : ""}
-	${(() => { let id = ""; try { id = identity(tid, dayCtx()); } catch (e) { id = ""; } return id ? `<p class="note"><b>Style:</b> ${esc(id.replace(/^Plays/, "plays"))}${mine ? ` <b>Plan:</b> ${esc(stratSummary())}.` : ""}</p>` : ""; })()}${mine ? '<div class="row"><button class="btn alt" style="flex:1" data-a="strat">Team strategy</button></div>' : ""}
-	${mine ? `<div class="row"><button class="chip" aria-pressed="${G.auto}" data-a="auto">Coach sets the lineup</button><button class="btn ${swap ? "go" : "alt"}" style="margin-left:auto" data-a="phswap">${swap ? "Done" : "Change lineup"}</button></div>${swap ? `<p class="note ph-swapnote" aria-live="polite">${swap.sel != null && byId(swap.sel) ? `<b>${esc(byId(swap.sel).n)} selected.</b> Now tap the player to swap him with, or tap him again to let go.` : "Tap a starter, then a bench player: the two swap places. Any two players can swap. Tap Done when you are finished."}</p>` : G.auto ? "" : '<p class="note">Tap Change lineup to swap two players, or open a player to move him one spot up or down.</p>'}` : `<div class="row"><button class="btn alt" data-a="viewteam" data-tid="">Back to my team</button><button class="btn" data-a="tradewith" data-tid="${tid}">Trade with them</button></div>`}
-	${listBar(rl, RK, "lineup")}${lineupView ? "" : `<p class="note">Sorted view.${mine ? " Your lineup order has not changed; choose Lineup to see it." : ""}</p>`}
-	<div class="scroll"><table>${sortHdr(rl, [["Player", null], ["Ovr", "ovr"], ["Pot", "pot"], ["Min", "min"], ["Pts", "pts"], ["Reb", "reb"], ["Ast", "ast"]])}${playerRows(ps, { cut: lineupView, dv: true, swap, fit: true })}</table></div><div class="row"><button class="btn alt" style="flex:1" data-a="tlog" data-tid="${tid}">Results and head-to-head</button></div></section>
+	<p class="note">Payroll ${money(pay)} of a ${money(opt("cap"))} cap${pay <= opt("cap") ? ` · ${money(opt("cap") - pay)} room` : " · over the cap"}. Top five start; the next five come off the bench.</p>${mine ? `<div class="row"><button class="btn alt" style="flex:1" data-a="cap">Cap and contracts</button>${G.prog ? '<button class="btn alt" style="flex:1" data-a="prog">Player development</button>' : ""}</div>${dvNote}` : ""}
+	${style}${mine ? '<div class="row"><button class="btn alt" style="flex:1" data-a="strat">Team strategy</button></div>' : ""}
+	${lineup}${tlog}</section>
 	${slot(mine ? "roster-mine" : "roster-team", tid)}
 	${t.hist && t.hist.length ? `<section><h2 class="d">Franchise history <small>${t.titles || 0} title${t.titles === 1 ? "" : "s"}</small></h2><div class="scroll"><table><tr><th>Season</th><th>W</th><th>L</th><th>Playoffs</th></tr>${t.hist.slice().reverse().map((x) => `<tr><td>${seasonName(x[0])}</td><td>${x[1]}</td><td>${x[2]}</td><td>${["–", "First round", "Semifinals", "Conference finals", "Lost the Finals", "Champions"][x[3]]}</td></tr>`).join("")}</table></div></section>` : ""}`;
 }
@@ -2980,6 +2992,7 @@ function vSheet() {
 		h = `<h2 class="d">${esc(t.region)} ${esc(t.name)}</h2><p class="note">${seasonName(G.season)} results, newest first. Tap a game for its box score.</p>${rows.length ? `<div class="list">${rows.slice().reverse().slice(0, UI.tlAll === t.tid ? 999 : 12).map((r) => `<div data-a="gbox" data-d="${r.dk}" data-i="${r.i}" style="cursor:pointer"><span><b class="${r.us > r.them ? "good" : "bad"}">${r.us > r.them ? "W" : "L"}</b> ${r.home ? "vs" : "at"} ${tname(team(r.o))}${r.dk >= 999 ? ` <span class="sub">${r.dk === 999 ? "play-in" : "playoffs"}</span>` : ""}</span><b>${r.us}–${r.them} ›</b></div>`).join("")}</div>${rows.length > 12 ? `<button class="btn alt" data-a="tlall" data-tid="${t.tid}">${UI.tlAll === t.tid ? "Show fewer" : `Show all ${rows.length} games`}</button>` : ""}` : '<p class="mute">No games yet this season.</p>'}
 		<h2 class="d">Head to head</h2><div class="scroll"><table><tr><th>Opponent</th><th>This season</th><th>All seasons</th></tr>${G.teams.filter((o) => o.tid !== t.tid).sort((a, b) => a.cid - b.cid || a.region.localeCompare(b.region)).map((o) => { const a = opp[o.tid] || [0, 0], b = all(o.tid); return `<tr data-a="tlog" data-tid="${o.tid}"><td>${tname(o)}</td><td>${a[0]}–${a[1]}</td><td class="${b[0] > b[1] ? "good" : b[0] < b[1] ? "bad" : ""}">${b[0]}–${b[1]}</td></tr>`; }).join("")}</table></div><p class="note">Regular-season games. All seasons counts from the start of this league, or from when this feature arrived in an older save.</p>`;
 		h += slot("tlog-bottom", t.tid); // series records and other extras for this team
+		if (typeof pglink === "function") h += `<p class="note">${pglink("team/games", "This team's games, any season ›", { t: t.tid, s: G.season })}</p>`;
 	} else if (s.k === "prog") {
 		h = progHtml();
 	} else if (s.k === "cap") {
@@ -2990,7 +3003,7 @@ function vSheet() {
 		h = `<h2 class="d">League settings</h2><p class="note">These rules apply to every team in this league. Changes are saved as you tap.</p>${SOPT.map(([g, rows]) => `<h2 class="d" style="font-size:22px">${g}</h2>${rows.map(([k, l, os, hint]) => `<p class="note" style="margin-bottom:4px"><b>${l}</b></p><div class="chips">${os.map(([v, t]) => `<button class="chip" aria-pressed="${opt(k) === v}" data-a="setopt" data-k="${k}" data-v="${v}">${t}</button>`).join("")}</div>${(hint = typeof hint === "function" ? hint() : hint) ? `<p class="note">${hint}</p>` : ""}`).join("")}`).join("")}<button class="btn alt" data-a="setreset">Back to the standard rules</button>`;
 	} else if (s.k === "sched") {
 		const t = team(G.userTid), fut = []; for (let d = G.day; G.phase === "regular" && d < G.sched.length; d++) { const g = G.sched[d].find((x) => x.includes(t.tid)); if (g) fut.push(g); }
-		h = `<h2 class="d">${seasonName(G.season)} schedule</h2><div class="list">${G.log.map((g, i) => `<div ${g.b ? `data-a="box" data-i="${i}" style="cursor:pointer"` : g.d != null ? `data-a="gbox" data-d="${g.d}" data-i="${g.gi}" style="cursor:pointer"` : ""}><span>${i + 1}. <b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}${g.d === 999 ? " · play-in" : g.po ? " · playoffs" : ""}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}${fut.map((g, i) => { const o = team(g[0] === t.tid ? g[1] : g[0]); return `<div><span class="mute">${G.log.length + i + 1}. ${g[0] === t.tid ? "vs" : "at"} ${tname(o)}${slot("opp-tag", t.tid, o.tid)}</span><span class="mute">${o.w}–${o.l}</span></div>`; }).join("")}</div>`;
+		h = `<h2 class="d">${seasonName(G.season)} schedule</h2>${typeof pglink === "function" ? `<p class="note">${pglink("team/games", "Every game of any season, in a table ›", { t: G.userTid, s: G.season })}</p>` : ""}<div class="list">${G.log.map((g, i) => `<div ${g.b ? `data-a="box" data-i="${i}" style="cursor:pointer"` : g.d != null ? `data-a="gbox" data-d="${g.d}" data-i="${g.gi}" style="cursor:pointer"` : ""}><span>${i + 1}. <b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}${g.d === 999 ? " · play-in" : g.po ? " · playoffs" : ""}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}${fut.map((g, i) => { const o = team(g[0] === t.tid ? g[1] : g[0]); return `<div><span class="mute">${G.log.length + i + 1}. ${g[0] === t.tid ? "vs" : "at"} ${tname(o)}${slot("opp-tag", t.tid, o.tid)}</span><span class="mute">${o.w}–${o.l}</span></div>`; }).join("")}</div>`;
 	} else if (s.k === "live") {
 		const L = UI.live; if (!L) return "";
 		h = `<div id="lvscore">${liveScore()}</div><div class="row">${L.done ? `<button class="btn go" style="flex:1" data-a="box" data-i="${L.i}">See the box score</button>` : `<button class="btn alt" style="flex:1" data-a="livefast">${L.fast ? "Slow down" : "Speed up"}</button><button class="btn alt" style="flex:1" data-a="liveskip">Skip to the end</button>${L.names ? `<button class="btn alt" style="flex:1" data-a="livebox">${L.box ? "Plays" : "Box"}</button>` : ""}`}</div>${slot("live-side", L)}<div id="lvbox">${L.box && !L.done ? liveBox() : ""}</div><div class="list" id="lvfeed" ${L.box && !L.done ? "hidden" : ""}>${L.ev.slice(Math.max(0, L.pos - 40), L.pos).reverse().map(liveRow).join("")}</div>`;
@@ -3089,7 +3102,7 @@ function navGo(id) {
 	if (sheet) UI.sheet = sheet;
 	else {
 		const pg = t.page ? PG_page(t.page) : null, tab = [t.tab, r.area].find((a) => NAV_AREAS.some((x) => x[0] === a)) || "home"; // never a tab that does not exist
-		UI.sheet = null; UI.tab = tab; UI.viewTid = null; UI.keepScroll = false;
+		UI.sheet = null; UI.tab = tab; UI.viewTid = null; UI.teamS = null; UI.keepScroll = false;
 		if (pg) PG_show(pg, t.q); else if (tab === "roster") UI.rpage = "roster";
 		if (t.league) UI.league = t.league; if (t.moves) UI.moves = t.moves; if (t.more) UI.more = t.more;
 		if (t.ui) Object.assign(UI, t.ui);
@@ -3161,7 +3174,7 @@ function navList() {
 const menuShut = () => { const s = UI.sheet; return !G || !!G.fired || !!UI.simHold || !!(s && (s.k === "coach" || s.k === "live" || (SHEETS[s.k] && SHEETS[s.k].modal))); };
 ACTS.menu = () => { if (menuShut()) return false; UI.navQ = ""; UI.dw = {}; PG_dwOpen(); return false; };
 ACTS.nav = (d) => { navGo(d.k); };
-ACTS.navteam = (d) => { UI.sheet = null; UI.dw = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; };
+ACTS.navteam = (d) => { UI.sheet = null; UI.dw = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.teamS = null; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; };
 // What was typed changed: the list under the box is drawn again and starts at its top (the menu may have been scrolled far down).
 function navListDraw() { const l = $("#navlist"), sh = l && l.closest(".dw-p"); if (!l) return; l.innerHTML = navList(); if (sh) sh.scrollTop = 0; }
 ACTS.navclear = () => { UI.navQ = ""; const i = $("#navq"); if (i) { i.value = ""; i.focus(); } navListDraw(); return false; };
@@ -3364,7 +3377,7 @@ function act(a, d, el) {
 	else if (a === "filego") { if (UI.file && UI.file.st === "ready") giveFile(UI.file); return; }
 	else if (a === "import") { const fs = el.files ? [...el.files] : []; el.value = ""; if (fs.length) importFiles(fs).catch(() => toast("Those files could not be read.")); return; }
 	else if (a === "pt") { byId(+d.id).pt = +d.k; save(); }
-	else if (a === "tab") { UI.tab = d.k; UI.viewTid = null; UI.rpage = "roster"; UI.keepScroll = false; }
+	else if (a === "tab") { UI.tab = d.k; UI.viewTid = null; UI.teamS = null; UI.rpage = "roster"; UI.keepScroll = false; }
 	else if (a === "league") { if (UI.league !== d.k) UI.keepScroll = false; UI.league = d.k; }
 	else if (a === "moves") { if (UI.moves !== d.k) UI.keepScroll = false; UI.moves = d.k; }
 	else if (a === "lead") UI.lead = +d.k;
@@ -3379,7 +3392,7 @@ function act(a, d, el) {
 	else if (a === "liveskip") { const L = UI.live; stopLive(); L.pos = L.ev.length; L.done = true; }
 	else if (a === "finprice") { G.fin.price = clamp(G.fin.price + (+d.k), 10, 250); save(); }
 	else if (a === "finlv") { const i = +d.i; G.fin.lv[i] = clamp(G.fin.lv[i] + (+d.k), 1, 5); save(); }
-	else if (a === "viewteam") { if (PG_locked()) return; stopLive(); UI.sheet = null; UI.viewTid = d.tid === "" || +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; }
+	else if (a === "viewteam") { if (PG_locked()) return; stopLive(); UI.sheet = null; UI.viewTid = d.tid === "" || +d.tid === G.userTid ? null : +d.tid; UI.teamS = d.s != null && d.s !== "" && +d.s !== G.season ? +d.s : null; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; } // a link may carry the season (tlink): that team in that season
 	else if (a === "tradewith") { UI.tradeTid = +d.tid; UI.tradeA = []; UI.tradeB = []; UI.tradePA = []; UI.tradePB = []; UI.tab = "moves"; UI.moves = "trade"; UI.keepScroll = false; }
 	else if (a === "tsel") { UI.block = null; const l = d.side === "A" ? UI.tradeA : UI.tradeB, id = +d.id, i = l.indexOf(id); if (i < 0) l.push(id); else l.splice(i, 1); }
 	else if (a === "trade") return doTrade();

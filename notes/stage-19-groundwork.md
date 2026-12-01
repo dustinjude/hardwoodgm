@@ -55,6 +55,7 @@ Branch claude/all-ideas-tfnb1v: built before the six builders (commits 2f05d81 t
     - contracts: `deal-box` (`p, re`), `extend-box` (`p`);
     - trade screen: `trade-team` (`tid`), `trade-verdict` / `trade-bar` (`tid, c`), `trade-talk` (`c`);
     - league and games: `league-teams`, `opp-tag` (`tid, opp`), `tlog-bottom` (`tid`), `live-side` (`L`), `coach-pause` (`C`), `review-bottom` (`S, x`).
+    - Team pages (Stage 32, `pg-team.js`): `team-history` (`tid`), on Team › History under the season table (Franchise legends, Playoff history and the Franchise story register there; they were on `roster-mine` / `roster-team`).
 
 - **Events** (args in brackets).
   - `gameEnd` (`h, a, hs, as, kind, dk, gi`) fires after each game's box score and scores are stored; in the regular season also after records and injuries. `kind` is `"regular"`, `"playin"` or `"playoffs"`, and `G.sc[dk][gi]` / `BX.day(dk)[gi]` find the game.

@@ -1869,20 +1869,22 @@ function aiTradeOnce() {
    trade screen's rules.
    Limits: a team makes at most MKT.max deals a season; a player is traded at most once a season; a player rated
    MKT.starAt or more, or one of MKT.hopeAge or younger with a potential of MKT.hope or more, moves only on a MKT.star
-   chance; nobody whose contract has just run out, and no rookie in the
+   chance; nobody whose contract has just run out or who has signed or re-signed this summer, and no rookie in the
    summer he was drafted. Your own team is never in these deals. The season's deals are counted from the archive's
    list of transactions (G.ar.tx), so nothing new is saved.
    How often (MKT.day): `early` tries a day until three weeks before the deadline, `mid` until one week before, `late`
    in deadline week and `last` on its final two days; MKT.draft tries when the draft ends and MKT.summer before
-   opening day. About 23 trades a season in all. Why swaps only: buyer and seller deals at the market's pace widened
+   opening day. About 20 trades a season in all (11 to 34). Why swaps only: buyer and seller deals at the market's pace widened
    the standings (from 1996, the spread of wins went from 12.0 to 13.9 with nothing but such deals, and 70-win teams
    came more often); swaps of players within three points of each other leave it where it was. Measured numbers:
    notes/stage-33-review-league.md. MKT.on = false switches the market off. */
-const MKT = { on: true, day: { early: .08, mid: .35, late: 1.2, last: 2.4 }, draft: 7, summer: 5, max: 4, starAt: 90, star: .12, hope: 88, hopeAge: 23, min: .9, spare: 66, gap: 2, deep: 6, even: 3, up: 1, slots: [2, 1, 2], noFill: false };
+const MKT = { on: true, day: { early: .1, mid: .45, late: 1.5, last: 2.6 }, draft: 10, summer: 6, max: 4, starAt: 90, star: .12, hope: 88, hopeAge: 23, min: .9, spare: 66, gap: 2, deep: 6, even: 3, up: 1, slots: [2, 1, 2], noFill: false };
 // This season's deals so far: who was traded, how many deals each team has made, how many veterans each has sold.
 function mktState() {
 	const st = { ids: new Set(), n: new Map() }, seen = new Set();
-	for (const r of (G.ar && G.ar.tx) || []) { if (r[2] !== 5 && r[2] !== 11) continue; if (r[2] === 5) st.ids.add(r[3]); const g = (r[8] || r[0]) + ":" ; for (const t of [r[4], r[5]]) if (t >= 0 && !seen.has(g + t)) { seen.add(g + t); st.n.set(t, (st.n.get(t) || 0) + 1); } }
+	// (in the summer, anyone who has signed or re-signed since the season ended sits out too: before the re-check about
+	// five players a summer were traded on the night their own team re-signed them)
+	for (const r of (G.ar && G.ar.tx) || []) { if (off() && r[1] >= 2000 && (r[2] === 2 || r[2] === 3)) st.ids.add(r[3]); if (r[2] !== 5 && r[2] !== 11) continue; if (r[2] === 5) st.ids.add(r[3]); const g = (r[8] || r[0]) + ":" ; for (const t of [r[4], r[5]]) if (t >= 0 && !seen.has(g + t)) { seen.add(g + t); st.n.set(t, (st.n.get(t) || 0) + 1); } }
 	return st;
 }
 // (hope: a player of 23 or younger whose potential is MKT.hope or more counts as a star here too. Before the re-check two

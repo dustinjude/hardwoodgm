@@ -222,8 +222,8 @@ addPage({ id: "team/games", name: "Games", ord: 10, hint: "A team's schedule and
 	draw: TP_gamesDraw });
 
 /* ---------- Team > History: the franchise season by season ----------
-   One row per season for every team, worked out once from every stored season (Stage 29's SP_over: ar-s for the record,
-   place, how far it went and the awards, ar-p for the top scorer), the season under way on top from the league. Seasons
+   One row per season for every team, worked out once from every stored season record (Stage 29's SP_over over ar-s: the
+   record, place, how far it went, the awards and the team's top scorer), the season under way on top from the league. Seasons
    the archive does not have (a backfill still running) come from the team's own t.hist rows (record and round only). */
 function TP_histWork(by) {
 	const M = new Map(), add = (tid, x) => { if (!M.has(tid)) M.set(tid, new Map()); M.get(tid).set(x.s, x); };
@@ -364,7 +364,7 @@ function TP_picksDraw(P) {
 		}
 	}
 	const kept = TP_kept();
-	return `<section><h2 class="d">Coming drafts</h2>${t1}${away}<p class="note">Outlook and value are the game's own, as the trade screen uses them; a pick's value changes as the season goes on.</p></section>
+	return `<section><h2 class="d">Coming drafts</h2>${t1}${away}<p class="note">Outlook and value are the game's own, as the trade screen uses them: a value of 10 is about what a 73-rated player in his prime is worth in a trade. A pick's value changes as the season goes on.</p></section>
 	<section><h2 class="d">Picks made</h2>${past}<p class="note">What each became: seasons and numbers in this league, his best rating, and where he is now.${kept ? " " + esc(kept) : ""}</p></section>`;
 }
 addPage({ id: "team/picks", name: "Draft picks", chip: "Picks", ord: 50, hint: "A team's picks in the coming drafts, and every pick it made", words: "draft picks first round second round owed traded lottery drafted who became",

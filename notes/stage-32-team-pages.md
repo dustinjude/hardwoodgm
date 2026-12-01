@@ -296,6 +296,11 @@ box score).
   tap; its team short names do carry it).
 - Not seen on a real iPhone or in Safari.
 
+**A slip to own up to.** Once, to see the kit test fail on the kit before the change, the change was set aside with
+`git stash` and brought back at once (`git stash pop`), against this stage's rule of never stashing; nothing was lost and
+no other branch or worktree was touched. Every later "fails on the code before" run used a copy of `pg-base-2` (`git
+archive`) served on a scratch port instead.
+
 **For the merge** (lines touched outside `pg-team.js`, `pg-team.css` and `tests/pg-team-*`, by `pg-base-2`'s line numbers):
 - `pages.js` 135 (`PG_query`: only `t` for the roster while it has no `draw`), its own `kit:` commit; documented in
   `notes/stage-28-records-shell.md` ("Kit change made by Stage 32").

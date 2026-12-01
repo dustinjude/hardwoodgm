@@ -98,7 +98,8 @@ for (const [url, label] of [[OLD20, "v20"], [OLD21, "v21"]]) {
 	check(r.kept === "Kept from 2018–19 on. Earlier seasons show only the players who were still in the league then.", "the page line", r.kept);
 	check(r.s && r.s.T === 30 && r.s.po === 15 && r.s.aw > 40 && r.mvpName[0] === r.mvpName[1] && r.s.ts && r.s.ret > 10 && r.s.T0[2] && r.s.user[0] >= 0, "with a snapshot the season has the standings, the whole bracket, every award with ids, team stats and who retired", r.s);
 	check(r.d && r.d.picks === 60 && r.d.lot === 14 && r.d.ids >= 30, `the snapshot's draft: all 60 picks and the lottery, ids for the ${r.d && r.d.ids} still in the league`, r.d);
-	check(r.gone > 60 && r.hof === r.hofN && r.goneE, `the players who left are in the index as far as anything remembers them (${r.gone}), the Hall of Fame among them`, [r.gone, r.hof, r.hofN]);
+	// (more than 45: since Stage 33 the free-agent pool keeps up to 30 more young players, so fewer leave: about 57, was 65+)
+	check(r.gone > 45 && r.hof === r.hofN && r.goneE, `the players who left are in the index as far as anything remembers them (${r.gone}), the Hall of Fame among them`, [r.gone, r.hof, r.hofN]);
 	const sh = await page.evaluate(async (id) => { const HG = window.HG; HG.UI.sheet = { k: "player", id }; HG.render(); await new Promise((r) => setTimeout(r, 600)); return document.querySelector(".sheet").textContent.replace(/\s+/g, " "); }, r.goneE.id);
 	check(sh.includes(r.goneE.n) && /Career: [\d,]+ games/.test(sh), "a retired player from before the archive has a page: who he was and his career line", sh.slice(0, 260));
 	await page.screenshot({ path: "tests/shots/rec-data-old-gone.png" });

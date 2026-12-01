@@ -1,7 +1,7 @@
 "use strict";
 const MINSAL = 1, MAXSAL = 26, RMAX = 15, RMIN = 12, KEY = "hardwoodgm1", K_MARGIN = 1.5, NOISE = 11.5;
 // League rules the player can change in Office. Anything not set falls back to these.
-const SDEF = { games: 82, pot: 8, po1: 7, po: 7, playin: "auto", cap: 80, capType: "soft", taxOver: 20, inj: 1, lot: "top3", deadline: 1, hca: 3, timeline: 1 };
+const SDEF = { games: 82, pot: 8, po1: 7, po: 7, playin: "auto", cap: 80, capType: "soft", taxOver: 20, inj: 1, lot: "top3", deadline: 1, hca: 3, timeline: 1, drift: 1 };
 const opt = (k) => (G && G.set && G.set[k] != null ? G.set[k] : SDEF[k]);
 const NG = () => (G && G.ng) || 82, TAXL = () => (opt("taxOver") >= 999 ? 1e9 : opt("cap") + opt("taxOver")), AIMAX = () => opt("cap") + Math.min(20, opt("taxOver")), hardCap = () => opt("capType") === "hard", capFree = () => G.noCap || opt("capType") === "none", NEED = (round) => ((round === 1 ? opt("po1") : opt("po")) + 1) / 2;
 let HIST = null, PIDX = null, DATA = {}, G = null, cloud = null, toastT = 0;
@@ -28,7 +28,9 @@ const roster = (tid) => (RC ? rcRoster(tid) : G.players.filter((p) => p.tid === 
 const payroll = (tid) => roster(tid).reduce((s, p) => s + p.sal, 0) + deadPay(tid);
 const byId = (id) => G.players.find((p) => p.id === id);
 const imp = (o) => (o <= 50 ? 0 : Math.pow((o - 50) / 10, 1.6));
-const lg = () => DATA.lg[Math.min(G.season, 2026)];
+// The era's targets: [points a team a game, made threes a team a game, teams]. After real history they carry the
+// league's own trends (eraNow, below).
+const lg = () => { const L = DATA.lg[Math.min(G.season, 2026)], e = eraNow(); return e ? [L[0] * (1 + e.p) * (1 + e.e), L[1] * (1 + e.p) * (1 + e.t), ...L.slice(2)] : L; };
 const fair = (ovr, a) => { let s = Math.pow(Math.max(0, ovr - 60) / 38, 2.1) * 38; if (a >= 33) s *= 0.75; return Math.min(MAXSAL, Math.max(MINSAL, Math.round(s * 10) / 10)); };
 const news = (t) => { G.news.unshift({ s: G.season, t }); G.news.length = Math.min(G.news.length, 150); emit("news", t); };
 
@@ -257,7 +259,7 @@ function mkDist(g, old) { return Array.from({ length: 17 }, (_, k) => { if (k ==
 function fakePlayers() {
 	const n = G.teams.length * 14, ranks = shuffle([...Array(n).keys()]), out = [];
 	// Each invented team gets about three players at every position.
-	G.teams.forEach((t, ti) => { const ps = shuffle(Object.keys(GPOS).flatMap((k) => [k, k, k])); for (let j = 0; j < 14; j++) { const a = clamp(Math.round(27 + gauss() * 4), 19, 37), o = Math.round(rankOvr((ranks[ti * 14 + j] + 1) * 30 / G.teams.length)), p = genPlayer(o, a < 26 ? clamp(o + rnd(0, (26 - a) * 2), o, 99) : o, a, t.tid, 0, false, ps[j]); p.dy = G.season - Math.max(2, a - 20); out.push(p); } });
+	G.teams.forEach((t, ti) => { const ps = shuffle(Object.keys(GPOS).flatMap((k) => [k, k, k])); for (let j = 0; j < 14; j++) { const a = clamp(Math.round(27 + gauss() * 4), 19, 37), o = Math.round(rankOvr((ranks[ti * 14 + j] + 1) * 30 / G.teams.length)), p = genPlayer(o, a < 26 ? clamp(o + rnd(0, (26 - a) * 2), o, 99) : o, a, t.tid, 0, false, ps[j]); p.dy = G.season - Math.max(2, a - 20); if (GEN.like && GEN.first) genShape(p, true); out.push(p); } });
 	for (let i = 0; i < 25; i++) out.push(genPlayer(rnd(58, 67), 68, rnd(24, 33), -1));
 	return out;
 }
@@ -336,7 +338,7 @@ function pkProj(k) {
 function addClass() {
 	if (G.players.some((p) => p.tid === -2)) return; const cls = G.fake ? null : DATA["c" + G.season];
 	if (cls) { const ps = cls.map((c) => mkP(c[0], -2, c[2], c[3], c.slice(4), c[1])); G.players.push(...ps); estClass(ps, G.season); }
-	else for (let i = 0; i < 75; i++) { const a = clamp(20 + Math.floor(Math.abs(gauss()) * 1.6 + i / 22), 20, 26), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84), p = genPlayer(o, clamp(o + rnd(4, 20) - Math.max(0, a - 21) * 2, o, 97), a, -2, i + 1, true); potCap(p, G.season); G.players.push(p); }
+	else for (let i = 0; i < 75; i++) { const a = clamp(20 + Math.floor(Math.abs(gauss()) * 1.6 + i / 22), 20, 26), o = clamp(Math.round(74 - i * .3 + gauss() * 3.5), 48, 84), p = genPlayer(o, clamp(o + rnd(4, 20) - Math.max(0, a - 21) * 2, o, 97), a, -2, i + 1, true); if (GEN.like) genShape(p); potCap(p, G.season); G.players.push(p); }
 }
 /* ---------- prospects without real stats ----------
    Some real prospects come with one shared set of skills in data.json (the whole 2026 class, and a few players in earlier
@@ -365,7 +367,7 @@ function estPool() {
 		if (!/^c\d{4}$/.test(k)) continue; const rows = DATA[k], n = new Map(), sig = (c) => c.slice(5, 20).join(",");
 		for (const c of rows) n.set(sig(c), (n.get(sig(c)) || 0) + 1);
 		// Rim share 0 marks a player without real NBA stats (his skills are stand-ins too); leave those out.
-		for (const c of rows) { const b = DATA.players[c[0]]; if (b && c.length >= 21 && c[10] > 0 && n.get(sig(c)) < EST_SAME && sig(c) !== EST_T) EPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: c[2], r: c.slice(4, 21) }); }
+		for (const c of rows) { const b = DATA.players[c[0]]; if (b && c.length >= 21 && c[10] > 0 && n.get(sig(c)) < EST_SAME && sig(c) !== EST_T) EPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: c[2], r: c.slice(4, 21), y: +k.slice(1) }); }
 	}
 	return EPOOL;
 }
@@ -380,6 +382,32 @@ function estShape(p) {
 	const d = near[Math.floor(R() * near.length)], avg = (k) => near.reduce((s, x) => s + x.r[k], 0) / near.length, oo = .6 * d.o + .4 * near.reduce((s, x) => s + x.o, 0) / near.length;
 	const r = d.r.map((v, k) => { const x = .6 * v + .4 * avg(k); return k === 6 || k >= 15 ? Math.round(x) : clamp(Math.round(x + (p.ovr - oo) * .5 + (R() - .5) * 6), 25, 99); });
 	r[0] = p.r[0]; r[16] = p.r[16]; p.r = r; p.est = 1;
+}
+/* An invented prospect gets the skills of one real prospect (Stage 33): same position, about his overall, from the
+   real draft classes of the ten years up to the league's season (2025 at the latest), with that player's own mix of
+   strengths: a center who passes, a guard who rebounds, a scorer who looks for his shot. The skills that follow the
+   overall (SKC) are moved along the real curve for the difference in overall, the others half a point a point, and
+   all get a little noise. Until then every invented prospect was built from his overall and his position alone
+   (genPlayer), so a class had no passing big men, no rebounding guards and nobody who scored much more than his
+   rating said: with development in proportion, ten invented classes later the league had half its triple-doubles and
+   25-point scorers. GEN.like = false gives the old prospects. */
+const GEN = { like: true, span: 10, n: 6, first: true, firstN: 9 };
+/* The first rosters of an invented league take their shapes the same way (GEN.first, added by the Stage 33 re-check),
+   from the real rosters of the last three real seasons, so its first season has the creators, scorers and rebounders
+   a real season has (before: 41 triple-doubles and two players at 8 assists in its first season, about 100 and four
+   once ten classes of real-shaped prospects had grown up). Nine nearest in overall, since a real player is in the
+   pool once a season. */
+let RPOOL = null;
+function rosterPool() {
+	if (RPOOL) return RPOOL; RPOOL = [];
+	for (let y = 2024; y <= 2026; y++) for (const r of (DATA["s" + y] || { rows: [] }).rows) { const b = DATA.players[r[0]]; if (b && r[1] >= 0 && r.length >= 25 && r[10] > 0) RPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: r[2], r: r.slice(4, 11).concat(r.slice(15, 23), r.slice(23, 25)), y }); }
+	return RPOOL;
+}
+function genShape(p, first) {
+	const g = posKey(p.pos, p.hgt), y1 = clamp(G.season, 2005 + GEN.span - 1, 2025), cv = SKC.on ? skillCurve() : null, src = first ? rosterPool() : estPool(), n = first ? GEN.firstN : GEN.n;
+	let pool = src.filter((x) => x.g === g && (first || (x.y > y1 - GEN.span && x.y <= y1))); if (pool.length < n) pool = src.filter((x) => x.g === g); if (!pool.length) return;
+	const near = pool.map((x) => [Math.abs(x.o - p.ovr) + Math.random() * 2, x]).sort((u, v) => u[0] - v[0]).slice(0, n), d = near[rnd(0, near.length - 1)][1];
+	p.r = d.r.map((v, k) => (k === 6 ? v : clamp(Math.round((cv && SKC.k.includes(k) ? cv.at(k, p.ovr) + (v - cv.at(k, d.o)) * clamp(cv.sd(k, p.ovr) / cv.sd(k, d.o), .7, 1.5) : k >= 15 ? v : v + (p.ovr - d.o) * .5) + (Math.random() - .5) * 6), 25, k === 5 ? 97 : 99)));
 }
 // potCap(p, season): his first development is after the season following `season` (age season - born + 1), as for a
 // prospect in that season's class; a player already in the league develops after this season, so he takes season - 1.
@@ -456,13 +484,40 @@ const PACE = { 1990: 98.3, 1991: 97.8, 1992: 96.6, 1993: 96.8, 1994: 95.1, 1995:
 const DRIFT = 1.3, BAND = .0054, PF = .04;
 // A real team's possessions per game against the league average (1000), as a pace setting from -1 (slow) to 1 (fast).
 const paceV = (x) => (x ? clamp((x - 1000) / 60, -1, 1) : 0);
-const eraOf = () => { const y = Math.min(G.season, 2026), d = y - 1990; return { pace: (PACE[y] || 98) * 1.025, tov: clamp(.17 - .001 * d, .13, .17), orb: clamp(.305 - .0022 * d, .245, .32), foul: clamp(.137 - .0009 * d, .1, .14), blk: .16 + .0012 * d }; };
+/* League trends after real history (Stage 33). Every season after the last real one (2025-26; in an invented league,
+   every season after its first) used to be played to the same targets, so League > Averages read 115.6 points and a
+   pace of 100.5 for ever. Now three things wander from season to season: how fast teams play (G.era.p), how many
+   threes they take for that pace (t) and how well they score per possession (e), each a fraction added to the real
+   level: 0.03 is 3% more. Each has a trend that carries over (ERA.keep of last year's step plus a random one of size
+   sd), a small pull back toward the real level (ERA.back) and a limit it never passes: pace within 8%, threes within
+   18%, scoring per possession within 3%. After ten seasons that is on average 2% in pace, 5% in threes and 1% in
+   scoring per possession (one league in ten: 4.5%, 11%, 2.5%). Seasons that follow real history are never touched, and the setting "League trends" switches it off (the
+   targets are then the last real season's again, and the trend waits where it is).
+   G.era = { p, t, e, mp, mt, me, s }: the three levels, their trends, and the season they are for. It is made when the
+   first free season starts (eraStep, from startSeason); a save without it plays at the real level. */
+const ERA = { pace: [.005, .08], three: [.012, .18], eff: [.003, .03], keep: .6, back: .06 };
+const eraFree = (S) => (G.fake ? S > G.start : S > 2026);
+const eraNow = () => (G && G.era && opt("drift") && eraFree(G.season) ? G.era : null);
+function eraStep() {
+	if (!opt("drift") || !eraFree(G.season)) return; const e = G.era || (G.era = { p: 0, t: 0, e: 0, mp: 0, mt: 0, me: 0, s: 0 });
+	for (const [k, m, [sd, max]] of [["p", "mp", ERA.pace], ["t", "mt", ERA.three], ["e", "me", ERA.eff]]) { e[m] = ERA.keep * e[m] + gauss() * sd; e[k] = clamp(e[k] * (1 - ERA.back) + e[m], -max, max); if (Math.abs(e[k]) === max) e[m] = 0; }
+	e.s = G.season;
+}
+// A save with a damaged G.era (not six finite numbers within the limits) plays at the real level and starts over.
+MIGRATIONS.push((g) => { const e = g.era; if (e == null) return; const ok = e && typeof e === "object" && [["p", ERA.pace], ["t", ERA.three], ["e", ERA.eff]].every(([k, [, max]]) => Number.isFinite(e[k]) && Math.abs(e[k]) <= max + 1e-9) && ["mp", "mt", "me"].every((k) => Number.isFinite(e[k])); if (!ok) delete g.era; });
+const eraOf = () => { const y = Math.min(G.season, 2026), d = y - 1990, e = eraNow(); return { pace: (PACE[y] || 98) * 1.025 * (e ? 1 + e.p : 1), tov: clamp(.17 - .001 * d, .13, .17), orb: clamp(.305 - .0022 * d, .245, .32), foul: clamp(.137 - .0009 * d, .1, .14), blk: .16 + .0012 * d }; };
 /* How unevenly steals and blocks are shared out among the players on the floor (the power their rating is raised to).
    Knobs, so a harness can change them. */
 const SPREAD = { stl: .9, blk: 1.35 };
+/* Who gets the assist on a made shot: the other four on the floor, each weighted by his passing (assists per 36 minutes,
+   from his rating) raised to PASS.pow. At 1.4 (until Stage 33) the ball was shared too evenly: the league's best passer
+   averaged 8 to 10 assists and one to three players reached 8 a game, against 11 to 12 and about seven in real seasons.
+   At 1.8 a team's lead creator takes more of his team's assists and the others fewer; how many shots are assisted, so a
+   team's assists and everything else, is unchanged. A knob, so a harness can change it. */
+const PASS = { pow: 1.8 };
 function prof(p) {
 	const r = p.r, pts = Math.max(2, (r[0] - 25) / 2.45), t36 = Math.max(.02, (r[1] - 25) / 19), ast = Math.max(.3, (r[2] - 25) / 6.3), p2 = clamp(.36 + (r[7] - 25) / 330, .34, .68), p3 = clamp(.2 + (r[8] - 25) / 330, .18, .48);
-	return { p, p2, p3, pf: clamp(.45 + (r[9] - 25) / 160, .4, .95), w3: Math.pow(t36 / p3, 1.1), w2: Math.pow(Math.max(.6, pts - 3 * t36 - (r.length >= 17 ? Math.max(0, (r[15] - 25) / 6) * clamp(.45 + (r[9] - 25) / 160, .4, .95) : 0)) / (2 * p2), 1.12), wfd: Math.pow(Math.max(.4, r.length >= 17 ? (r[15] - 25) / 6 : pts / 5), 1.1), wa: Math.pow(ast, 1.4), wo: Math.pow(Math.max(.2, (r[11] - 25) / 14), 1.15), wd: Math.pow(Math.max(.5, (r[12] - 25) / 6.2), 1.2), ws: Math.pow(Math.max(.2, (r[14] - 25) / 30), SPREAD.stl), wb: Math.pow(Math.max(.05, (r[13] - 25) / 20), SPREAD.blk), wt: (pts / 2 + ast * 1.5 + 2) * clamp(.22 - (r[10] - 25) / 500, .05, .25), wf: p.pos.includes("C") ? 1.4 : 1, uf: r.length >= 17 ? clamp(1 + (r[16] - 54) / 22, .45, 2.2) : 1 };
+	return { p, p2, p3, pf: clamp(.45 + (r[9] - 25) / 160, .4, .95), w3: Math.pow(t36 / p3, 1.1), w2: Math.pow(Math.max(.6, pts - 3 * t36 - (r.length >= 17 ? Math.max(0, (r[15] - 25) / 6) * clamp(.45 + (r[9] - 25) / 160, .4, .95) : 0)) / (2 * p2), 1.12), wfd: Math.pow(Math.max(.4, r.length >= 17 ? (r[15] - 25) / 6 : pts / 5), 1.1), wa: Math.pow(ast, PASS.pow), wo: Math.pow(Math.max(.2, (r[11] - 25) / 14), 1.15), wd: Math.pow(Math.max(.5, (r[12] - 25) / 6.2), 1.2), ws: Math.pow(Math.max(.2, (r[14] - 25) / 30), SPREAD.stl), wb: Math.pow(Math.max(.05, (r[13] - 25) / 20), SPREAD.blk), wt: (pts / 2 + ast * 1.5 + 2) * clamp(.22 - (r[10] - 25) / 500, .05, .25), wf: p.pos.includes("C") ? 1.4 : 1, uf: r.length >= 17 ? clamp(1 + (r[16] - 54) / 22, .45, 2.2) : 1 };
 }
 function dayCtx() {
 	const m = rosterMap(), rots = G.teams.map((t) => rotation(m[t.tid], t.tid)); for (const rt of rots) for (const x of rt) x.f = prof(x.p);
@@ -492,9 +547,12 @@ const HOT = { p: .1, mean: .36, max: 1.2, use: .8, use3: .3, ft: 1.3, eff: .18, 
    - a shooter who has already put up `t3at` threes is passed over for the next one more and more often (chance
      `t3k` for each three from there on, at most `t3max`): nobody takes 30 threes, the team takes as many as before;
    - in the last minute a team down 3 shoots the three to tie (`late3` of its shots), and a team down 1 or 2 goes for
-     two (its threes x `late2`): more games reach overtime.
-   Knobs, so a harness can change them; f4 = f5 = 1, t3k = 0 and late3 = 0 switch each one off. */
-const CARE = { f4: .6, f5: .3, t3at: 11, t3k: .15, t3max: .8, late3: .85, late2: .35 };
+     two (its threes x `late2`): more games reach overtime;
+   - in the last two minutes of regulation or of an overtime, a team behind by `closeN` points or fewer scores `close`
+     more easily and a team ahead by that little `close` less (the leader runs clock and guards the three, the trailer
+     gets the looks it needs): games finish closer, and about 6% reach overtime as in the real league (3.9% without).
+   Knobs, so a harness can change them; f4 = f5 = 1, t3k = 0, late3 = 0 and close = 0 switch each one off. */
+const CARE = { f4: .6, f5: .3, t3at: 11, t3k: .15, t3max: .8, late3: .85, late2: .35, close: .24, closeN: 4 };
 function hotNights(T) {
 	for (const t of T) for (const x of t.pl) {
 		const u = Math.random(), r = Math.random(); x.hot = 0;
@@ -595,7 +653,9 @@ function makeGame(h, a, ctx, userSide, opts) {
 		const clutch = slice >= 45 && lateLeft() <= 3 && Math.abs(o.pts - d.pts) <= 6;
 		if (Math.random() < tov) { const x = star && Math.random() < .3 ? star : pickBy(o.on, "wt"); x.L[12]++; if (Math.random() < stlP) { const z = pickBy(d.on, "ws"); z.L[3]++; if (rec) say(d, 0, `${short(z)} steals it from ${short(x)}`); } else { const w = rnd(0, PBP.tov.length - 1); if (rec) say(o, 0, `${short(x)} ${PBP.tov[w]}`); } return; }
 		if (Math.random() < nsf) { const z = fouler(d.on); z.L[13]++; if (rec) say(d, 0, `Foul on ${short(z)}`); }
-		const lam = o.lam * lamX * clamp(1 - BAND * (o.pts - d.pts), .8, 1.2);
+		let lam = o.lam * lamX * clamp(1 - BAND * (o.pts - d.pts), .8, 1.2);
+		// The last two minutes of a close game: the team ahead protects the lead, the team behind gets what it needs.
+		if (CARE.close && slice >= 46 && lateLeft() <= 2) { const df = o.pts - d.pts; if (df < 0 && df >= -CARE.closeN) lam *= 1 + CARE.close; else if (df > 0 && df <= CARE.closeN) lam *= 1 - CARE.close; }
 		for (let c = 0; c < 5; c++) {
 			if (Math.random() < foulP) { const x = star && Math.random() < .45 ? star : pickBy(o.on, "wfd"), z = fouler(d.on); let m = 0; z.L[13]++; for (let k = 0; k < 2; k++) if (Math.random() < x.pf) m++; x.L[10] += 2; x.L[9] += m; if (m) score(o, d, x, m); { const w = rnd(0, PBP.fd.length - 1); if (rec) say(o, m, `${short(x)} ${PBP.fd[w]} ${short(z)} and makes ${m} of 2`); } if (m < 2 && Math.random() < .5) { const y = Math.random() < .13 ? pickBy(o.on, "wo") : pickBy(d.on, "wd"); y.L[1]++; if (o.on.includes(y)) y.L[11]++; } return; }
 			const three = Math.random() < q3; let x = star ? pickStar(o.on, three ? "w3" : "w2", star) : clutch ? pickW(o.on, (y) => (three ? y.w3 : y.w2) * y.uf * y.uf) : pickBy(o.on, three ? "w3" : "w2"); if (three && x.L[8] >= CARE.t3at && Math.random() < Math.min(CARE.t3max, CARE.t3k * (x.L[8] - CARE.t3at + 1))) x = pickBy(o.on, "w3", x); x.L[7]++; if (three) x.L[8]++;
@@ -884,7 +944,7 @@ function rosterProblem() { const n = roster(G.userTid).length; return n > RMAX ?
 function playDays(n, quiet) {
 	const bad = rosterProblem(); if (bad) return toast(bad);
 	const t = team(G.userTid), w0 = t.w, l0 = t.l, say = quiet ? () => render() : toast;
-	for (let i = 0; i < n && G.day < G.sched.length; i++) { const m = dayCtx(); let pts = 0, n = 0; for (const [h, a] of G.sched[G.day]) { const r = simGame(h, a, m, false); pts += r[0] + r[1]; n += 2; } if (n) G.cal = clamp((G.cal || 1) * (1 + .1 * (lg()[0] / (pts / n) - 1)), .9, 1.1); G.day++; emit("dayEnd", G.day - 1, "regular"); if (G.day % 7 === 3 && G.day < DL() && Math.random() < .3) aiTrade(); if (G.day % 7 === 5 && G.day < DL() - 2 && Math.random() < .25) aiOffer(); if (opt("deadline") && G.day === DEADLINE() - 7) news("The trade deadline is a week away."); if (opt("deadline") && G.day === DEADLINE()) { G.offers = []; news("The trade deadline has passed. Trading reopens after the playoffs."); } if (G.day === Math.floor(G.sched.length * .55)) allStar(); }
+	for (let i = 0; i < n && G.day < G.sched.length; i++) { const m = dayCtx(); let pts = 0, n = 0; for (const [h, a] of G.sched[G.day]) { const r = simGame(h, a, m, false); pts += r[0] + r[1]; n += 2; } if (n) G.cal = clamp((G.cal || 1) * (1 + .1 * (lg()[0] / (pts / n) - 1)), .9, 1.1); G.day++; emit("dayEnd", G.day - 1, "regular"); if (G.day < DL()) aiMarketDay(); if (G.day % 7 === 5 && G.day < DL() - 2 && Math.random() < .25) aiOffer(); if (opt("deadline") && G.day === DEADLINE() - 7) news("The trade deadline is a week away."); if (opt("deadline") && G.day === DEADLINE()) { G.offers = []; news("The trade deadline has passed. Trading reopens after the playoffs."); } if (G.day === Math.floor(G.sched.length * .55)) allStar(); }
 	if (G.day >= G.sched.length) { startPlayoffs(); const m = G.po && G.po.pin ? pinMatch() : null; say(`Regular season over. You finished ${t.w}–${t.l}.${m ? ` Next: the play-in, ${pinWhat(m).where}.` : ""}`); } else { const g = t.w - w0 + t.l - l0; say(g ? `${t.w - w0}–${t.l - l0} over the last ${g} game${g === 1 ? "" : "s"}.` : "No game for you today."); }
 	save();
 }
@@ -1037,10 +1097,26 @@ function endSeason(champ) {
 /* Retirement, decided after the Finals at the game's age (season minus birth year, so a year older than in most of the
    season). Good players keep playing while they are good: the chance climbs with age from 34, is much lower for players
    rated 78+ (85+ rarely go before 38-40), and a player still under contract usually plays it out. Unsigned free agents
-   go a little sooner, and anyone rated under 60 who is unsigned or 34+ is done. */
+   go a little sooner, and anyone rated under 60 who is unsigned or 34+ is done. Nobody under POOL.age (32) retires for
+   want of a team: he waits as a free agent, and if the pool has no room for him at the next season's start he is
+   written down as having left the league unsigned, which is not a retirement.
+   The pool of free agents a season starts with: the POOL.n best, and after them up to POOL.young more who are under
+   POOL.age, best first with half of a young player's room to grow counted (they are the real players and old draft
+   picks who come back when a roster needs a body, before a new filler is invented). */
+const POOL = { n: 60, young: 30, age: 32 };
+// A season's list of retirements as kept before Stage 33 (snapshots, KEEP "season") without the young unsigned players
+// it used to count: { age, tid } rows.
+const retiredOnly = (rows) => (rows || []).filter((r) => !(r && r.tid === -1 && r.age > 0 && r.age < POOL.age));
+function poolKeep() {
+	const fa = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr), keep = new Set(fa.slice(0, POOL.n).map((p) => p.id));
+	const w = (p) => p.ovr + (age(p) <= 25 ? .5 * Math.max(0, p.pot - p.ovr) : 0);
+	for (const p of fa.slice(POOL.n).filter((p) => age(p) < POOL.age).sort((a, b) => w(b) - w(a) || a.id - b.id).slice(0, POOL.young)) keep.add(p.id);
+	return keep;
+}
 const RET_AGE = [.05, .1, .17, .26, .37, .5, .63, .75, .85, .92];
 function retireChance(p, a, S) {
 	const o = p.ovr, fa = p.tid === -1;
+	if (fa && a < POOL.age) return 0; // young and unsigned is not retired: he stays a free agent, or leaves unsigned (startSeason)
 	if (o < 60 && (fa || a >= 34)) return 1;
 	if (a < 34) return 0; if (a >= 45) return 1;
 	const k = (o >= 85 ? .3 : o >= 78 ? .55 : o >= 70 ? .85 : o >= 66 ? 1.1 : 1.3) * (p.exp > S || (p.ext && p.ext.exp > S) ? .35 : fa ? 1.4 : 1); // an in-season extension (p.ext) counts as a contract
@@ -1135,6 +1211,8 @@ function endDraft() {
 		else { const was = p.tid; p.tid = -1; emit("expire", p, was); }
 	}
 	G.phase = G.resign.length ? "resign" : "fa"; G.faDay = 0; UI.tab = "moves"; UI.moves = G.phase === "resign" ? "resign" : "fa";
+	// Draft night: the computer teams' trades (their rosters are filled and cut when the season starts, not now).
+	if (MKT.on && !(G.draft && G.draft.fantasy)) aiMarket(MKT.draft, true);
 }
 function finishResign() { const gone = []; for (const id of G.resign) { const p = byId(id); if (p && p.tid === G.userTid && p.ask != null) { p.tid = -1; p.prevTid = G.userTid; gone.push(p.n); emit("expire", p, G.userTid); } } if (gone.length) news(`${gone.join(", ")} ${gone.length === 1 ? "becomes a free agent" : "become free agents"}.`); G.resign = []; G.phase = "fa"; G.faDay = 0; UI.moves = "fa"; save(); render(); }
 const broke = () => G.fin && G.fin.cash < -DEBT;
@@ -1538,6 +1616,35 @@ function aiRounds() {
 // The yearly change before the league rebalance, by age in the season just played: [up to age, range while below his
 // potential (lo, hi), range otherwise (lo, hi)]. sd = chance of a sudden decline from 31; top = the rank pull at the top.
 const AGE = { c: [[21, 0, 8, -1, 4], [24, -2, 6, -3, 3], [27, -3, 4, -4, 3], [30, -4, 3, -4, 3], [33, -5, 2, -5, 2], [36, -5, 2, -5, 2], [99, -7, 1, -7, 1]], sd: .05, top: .75 };
+/* How a player's skills follow his overall as he grows or fades (Stage 33). Real players' ratings come from what they
+   did on the floor, so in every real season the best players are also the big scorers, the ones their teams play
+   through, the ones who live at the line and who play the most minutes: scoring averages about 57 at a 67 overall, 63
+   at 77, 75 at 87 and 93 at 97, and the spread around those averages widens toward the top. Until this stage a player's
+   skills grew in proportion to his overall, so a role player who became a 95 kept a role player's mix (scoring 71,
+   minutes like a sixth man), and after ten seasons the league's best averaged 20 points: 25-point scorers, big games
+   and triple-doubles all thinned out as real players aged out.
+   Now eight skills (SKC.k: scoring, three-point volume, passing, rebounding, stamina, both boards, getting to the line
+   and plays used) keep the player's own standing on the real curve: skillCurve() gives, for each skill, the average
+   at(k, overall) and the spread sd(k, overall) among real rostered players of the seasons around the league's first (SKC.w
+   seasons each side, 1990 to 2026; an invented league uses the last real ones), and a player whose overall goes from
+   o0 to o1 gets  at(o1) + (his skill - at(o0)) x sd(o1) / sd(o0)  (the ratio kept within .7 to 1.5 a year). A scorer
+   stays a scorer and a passer a passer at every level; a star's game arrives with his rating. The league-wide spread
+   of each skill is then held where it was at the league's start, as before (G.dist). SKC.on = false gives the old rule.
+   Nothing is stored: the curve is worked out from data.json, once per visit and league start. */
+const SKC = { on: true, k: [0, 1, 2, 3, 5, 11, 12, 15, 16], w: 3, bins: [[40, 54], [55, 64], [65, 69], [70, 74], [75, 79], [80, 84], [85, 89], [90, 94], [95, 99]], c: new Map() };
+function skillCurve() {
+	const y0 = G.fake || !DATA["s" + G.start] ? 2026 - SKC.w : clamp(G.start, 1990, 2026), key = y0; if (SKC.c.has(key)) return SKC.c.get(key);
+	const rows = []; for (let y = Math.max(1990, y0 - SKC.w); y <= Math.min(2026, y0 + SKC.w); y++) for (const r of (DATA["s" + y] || { rows: [] }).rows) if (r[1] >= 0 && r.length >= 25) rows.push([r[2], r.slice(4, 11).concat(r.slice(15, 23), r.slice(23, 25))]);
+	const T = { x: [], m: {}, s: {} }; for (const k of SKC.k) { T.m[k] = []; T.s[k] = []; }
+	for (const [lo, hi] of SKC.bins) {
+		const xs = rows.filter((x) => x[0] >= lo && x[0] <= hi); if (xs.length < 8) continue;
+		T.x.push(xs.reduce((a, x) => a + x[0], 0) / xs.length);
+		for (const k of SKC.k) { const m = xs.reduce((a, x) => a + x[1][k], 0) / xs.length; T.m[k].push(m); T.s[k].push(Math.max(2, Math.sqrt(xs.reduce((a, x) => a + (x[1][k] - m) ** 2, 0) / xs.length))); }
+	}
+	const ip = (ys, o) => { const x = T.x, n = x.length; if (!n) return null; if (o <= x[0]) return ys[0]; if (o >= x[n - 1]) return ys[n - 1] + (n > 1 ? (ys[n - 1] - ys[n - 2]) / (x[n - 1] - x[n - 2]) * (o - x[n - 1]) : 0); let i = 1; while (x[i] < o) i++; return ys[i - 1] + (ys[i] - ys[i - 1]) * (o - x[i - 1]) / (x[i] - x[i - 1]); };
+	const cv = T.x.length >= 4 ? { at: (k, o) => ip(T.m[k], o), sd: (k, o) => Math.max(2, ip(T.s[k], Math.min(o, T.x[T.x.length - 1]))), T } : null;
+	SKC.c.set(key, cv); return cv;
+}
 function develop() {
 	const S = G.season, fresh = (p) => p.fresh === S;
 	const before = new Map(G.players.filter((p) => p.tid >= -1 && !fresh(p)).map((p) => [p.id, [p.ovr, p.pot, p.r.slice(), age(p) + 1]]));
@@ -1566,10 +1673,13 @@ function develop() {
 	for (const p of G.players) {
 		if (p.o0 == null) continue;
 		const a = age(p), k = clamp((p.ovr - 40) / Math.max(5, p.o0 - 40), .7, 1.4), r = p.r, up = (x, w) => clamp(Math.round(25 + (x - 25) * (1 + (k - 1) * w)), 25, 99);
+		// The skills that make a star what he is move along the real players' curve (SKC, below); the rest in proportion.
+		const cv = SKC.on ? skillCurve() : null, fo = (i, w) => (cv ? clamp(Math.round(cv.at(i, p.ovr) + (r[i] - cv.at(i, p.o0)) * clamp(cv.sd(i, p.ovr) / cv.sd(i, p.o0), .7, 1.5)), 25, 99) : up(r[i], w));
 		p.pot = a >= 27 ? p.ovr : Math.max(p.pot, p.ovr);
-		r[0] = up(r[0], 1); r[1] = clamp(up(r[1], .5) + (a < 27 && Math.random() < .4 ? 1 : 0), 25, 99); r[2] = up(r[2], 1); r[3] = up(r[3], 1); r[4] = clamp(r[4] + Math.round((p.ovr - p.o0) * .6), 25, 99); r[5] = clamp(r[5] + (a <= 23 ? rnd(0, 3) : a >= 32 ? rnd(-4, -1) : rnd(-1, 1)), 25, 97);
-		if (r.length >= 15) { const d2 = Math.round((p.ovr - p.o0) * .5), c2 = (x) => clamp(x, 25, 99); r[7] = up(r[7], .3); r[8] = c2(r[8] + (a < 27 ? rnd(0, 2) : a > 32 ? rnd(-2, 0) : rnd(-1, 1))); r[9] = c2(r[9] + rnd(-1, 1) + (a < 25 ? 1 : 0)); r[10] = c2(r[10] + (a < 26 ? rnd(0, 2) : rnd(-1, 1))); r[11] = up(r[11], 1); r[12] = up(r[12], 1); r[13] = c2(r[13] + d2); r[14] = c2(r[14] + d2 - (a > 31 ? 1 : 0)); }
-		if (r.length >= 17) { r[15] = up(r[15], .5); r[16] = up(r[16], .8); }
+		r[0] = fo(0, 1); r[1] = clamp(fo(1, .5) + (a < 27 && Math.random() < .4 ? 1 : 0), 25, 99); r[2] = fo(2, 1); r[3] = fo(3, 1); r[4] = clamp(r[4] + Math.round((p.ovr - p.o0) * .6), 25, 99);
+		r[5] = cv ? clamp(fo(5, 0) + (a <= 23 ? rnd(0, 1) : a >= 32 ? rnd(-2, 0) : rnd(-1, 1)), 25, 97) : clamp(r[5] + (a <= 23 ? rnd(0, 3) : a >= 32 ? rnd(-4, -1) : rnd(-1, 1)), 25, 97);
+		if (r.length >= 15) { const d2 = Math.round((p.ovr - p.o0) * .5), c2 = (x) => clamp(x, 25, 99); r[7] = up(r[7], .3); r[8] = c2(r[8] + (a < 27 ? rnd(0, 2) : a > 32 ? rnd(-2, 0) : rnd(-1, 1))); r[9] = c2(r[9] + rnd(-1, 1) + (a < 25 ? 1 : 0)); r[10] = c2(r[10] + (a < 26 ? rnd(0, 2) : rnd(-1, 1))); r[11] = fo(11, 1); r[12] = fo(12, 1); r[13] = c2(r[13] + d2); r[14] = c2(r[14] + d2 - (a > 31 ? 1 : 0)); }
+		if (r.length >= 17) { r[15] = fo(15, .5); r[16] = fo(16, .8); }
 		delete p.o0;
 	}
 	if (G.dist) for (let k = 0; k < 17; k++) {
@@ -1587,9 +1697,9 @@ function develop() {
 }
 function startSeason() {
 	const bad = rosterProblem(); if (bad) return toast(bad);
-	aiFreeAgency(); fillRosters(false); for (let i = 0; i < 3; i++) if (Math.random() < .5) aiTrade();
-	if (G.devSkip) delete G.devSkip; else develop(); G.season++; delete G.faDay; for (const p of G.players) delete p.prevTid;
-	const fa = G.players.filter((p) => p.tid === -1).sort((a, b) => b.ovr - a.ovr); const keep = new Set(fa.slice(0, 60).map((p) => p.id));
+	aiFreeAgency(); fillRosters(false); for (let i = 0; i < 3; i++) if (Math.random() < .5) aiTrade(); if (MKT.on) aiMarket(MKT.summer);
+	if (G.devSkip) delete G.devSkip; else develop(); G.season++; eraStep(); delete G.faDay; for (const p of G.players) delete p.prevTid;
+	const keep = poolKeep();
 	emit("drop", G.players.filter((p) => p.tid < 0 && !keep.has(p.id)), "unsigned"); // they leave the league: told first, so nobody is deleted unrecorded
 	G.players = G.players.filter((p) => p.tid >= 0 || keep.has(p.id));
 	G.phase = "regular";
@@ -1750,6 +1860,112 @@ function aiTradeOnce() {
 	const label = [...give.map((p) => p.n), pick ? pkLabel(pick) : ""].filter(Boolean).join(", ");
 	target.tid = A.tid; give.forEach((p) => { p.tid = B.tid; }); if (pick) pick.t = B.tid; syncDraft();
 	news(`Trade: the ${A.name} get ${target.n} from the ${B.name} for ${label}.`); emit("trade", { user: false, a: A.tid, b: B.tid, toA: [target.id], toB: give.map((p) => p.id), picksToA: [], picksToB: pick ? [pick] : [] }); fillRosters(false); return true;
+}
+/* ---------- the trade market between computer teams (Stage 33) ----------
+   Until this stage computer teams made one to five trades a season with each other (aiTrade above: a 30% try once a
+   week, a few more in deadline week, three 50% tries in the summer), and some seasons none. Those stay as they are: a
+   team chasing a title buys a veteran from a team building for later. What is new is a market of swaps that runs every
+   day before the deadline, at the end of the draft and before opening day: aiMarket(n) makes about n tries (a fraction
+   is a chance), and each try draws one team and looks for a swap that fits it (aiSwapOnce).
+   A swap: two teams of any kind trade one player each, when each is deep where the other is thin. Positions are three
+   groups: guards, wings, big men (posKey: PG and SG; SF; PF and C), with 2, 1 and 2 starters. A team can spare a
+   starter or first reserve of a group (rated MKT.spare or more, never one of its two best players) when the group
+   stays within MKT.deep of him without him, and needs a player who would start for it, MKT.gap or more above its last
+   starter there; the other team takes back a player who would at least be its first reserve in his group, and the
+   two are within MKT.even points of each other in overall, and the team that stands higher (teamDirs' rank) never
+   gets the better of the two by more than MKT.up: a swap changes what a team is, not how good it is, and talent does
+   not drift toward the top.
+   Every other team is tried until a pair fits, the most evenly valued pairs first. Each side must value what it gets
+   (assetFor, by its own direction) at MKT.min or more of what it gives; the side that comes out ahead settles the
+   difference with a reserve of 25 or younger from outside its top eight or a first-round pick of the next two drafts
+   (when either is worth about the difference), and up to two second-round picks. Salaries and rosters follow the
+   trade screen's rules.
+   Limits: a team makes at most MKT.max deals a season; a player is traded at most once a season; a player rated
+   MKT.starAt or more, or one of MKT.hopeAge or younger with a potential of MKT.hope or more, moves only on a MKT.star
+   chance; nobody whose contract has just run out or who has signed or re-signed this summer, and no rookie in the
+   summer he was drafted. Your own team is never in these deals. The season's deals are counted from the archive's
+   list of transactions (G.ar.tx), so nothing new is saved.
+   How often (MKT.day): `early` tries a day until three weeks before the deadline, `mid` until one week before, `late`
+   in deadline week and `last` on its final two days; MKT.draft tries when the draft ends and MKT.summer before
+   opening day. About 20 trades a season in all (11 to 34). Why swaps only: buyer and seller deals at the market's pace widened
+   the standings (from 1996, the spread of wins went from 12.0 to 13.9 with nothing but such deals, and 70-win teams
+   came more often); swaps of players within three points of each other leave it where it was. Measured numbers:
+   notes/stage-33-review-league.md. MKT.on = false switches the market off. */
+const MKT = { on: true, day: { early: .1, mid: .45, late: 1.5, last: 2.6 }, draft: 10, summer: 6, max: 4, starAt: 90, star: .12, hope: 88, hopeAge: 23, min: .9, spare: 66, gap: 2, deep: 6, even: 3, up: 1, slots: [2, 1, 2], noFill: false };
+// This season's deals so far: who was traded, how many deals each team has made, how many veterans each has sold.
+function mktState() {
+	const st = { ids: new Set(), n: new Map() }, seen = new Set();
+	// (in the summer, anyone who has signed or re-signed since the season ended sits out too: before the re-check about
+	// five players a summer were traded on the night their own team re-signed them)
+	for (const r of (G.ar && G.ar.tx) || []) { if (off() && r[1] >= 2000 && (r[2] === 2 || r[2] === 3)) st.ids.add(r[3]); if (r[2] !== 5 && r[2] !== 11) continue; if (r[2] === 5) st.ids.add(r[3]); const g = (r[8] || r[0]) + ":" ; for (const t of [r[4], r[5]]) if (t >= 0 && !seen.has(g + t)) { seen.add(g + t); st.n.set(t, (st.n.get(t) || 0) + 1); } }
+	return st;
+}
+// (hope: a player of 23 or younger whose potential is MKT.hope or more counts as a star here too. Before the re-check two
+// rebuilding teams would swap the first two picks of the last draft for each other in their first season.)
+const mktFree = (p, st) => !st.ids.has(p.id) && p.fresh !== G.season && !(off() && G.phase !== "fa" && p.exp <= G.season) && ((p.ovr < MKT.starAt && !(age(p) <= MKT.hopeAge && p.pot >= MKT.hope)) || Math.random() < MKT.star);
+function mktNote(st, tids, ps) { for (const t of tids) st.n.set(t, (st.n.get(t) || 0) + 1); for (const p of ps) st.ids.add(p.id); }
+const mktGroup = (p) => { const k = posKey(p.pos, p.hgt); return k === "PG" || k === "SG" ? 0 : k === "SF" ? 1 : 2; };
+function aiSwapOnce(st, why) {
+	const ais = G.teams.filter((t) => t.tid !== G.userTid && (st.n.get(t.tid) || 0) < MKT.max), no = (k) => { if (why) why[k] = (why[k] || 0) + 1; }; if (ais.length < 2) return;
+	// One team, and every other team in a random order until a swap fits (the rosters are sorted once per market call).
+	if (!st.sides) { const m = rosterMap(); st.sides = G.teams.map((t) => { const all = m[t.tid].sort((a, b) => b.ovr - a.ovr), g = [[], [], []]; for (const p of all) g[mktGroup(p)].push(p); return { tid: t.tid, all, g, core: new Set(all.slice(0, 2)) }; }); }
+	const A = ais[rnd(0, ais.length - 1)];
+	for (const B of shuffle(ais.filter((t) => t !== A))) if (aiSwapTry(st, A, B, no)) { st.sides = null; return true; }
+}
+function aiSwapTry(st, A, B, no) {
+	const S = MKT.slots, ta = st.sides[A.tid], tb = st.sides[B.tid];
+	// A team can spare a starter or first reserve of a group that stays within MKT.deep of him without him, never one of
+	// its two best players. A needs a player who would start for it in his group (MKT.gap or more above its last starter
+	// there); B takes back a player who would at least be its first reserve in his.
+	const spare = (t, g) => t.g[g].slice(0, S[g] + 1).filter((p) => { if (t.core.has(p) || p.ovr < MKT.spare) return false; const rest = t.g[g].filter((x) => x !== p)[S[g] - 1]; return !!rest && rest.ovr >= p.ovr - MKT.deep; });
+	const needs = (t, g, p) => { const last = t.g[g][S[g] - 1]; return !last || last.ovr <= p.ovr - MKT.gap; }, takes = (t, g, p) => { const res = t.g[g][S[g]]; return !res || res.ovr <= p.ovr; };
+	const cap = (tid, o, i) => !capFree() && tradePay(tid) - o + i > opt("cap") && i > (hardCap() ? o + .05 : o * 1.25 + .1);
+	const sum = (ks, tid) => ks.reduce((t, k) => t + pickFor(k, tid), 0), val = (ps, tid) => ps.reduce((t, p) => t + assetFor(p, tid), 0);
+	// Every pair that fits, the most even first. (up: 1 when A stands higher than B, -1 when lower: the team that
+	// stands higher never gets the better player by more than MKT.up.)
+	const dirs = teamDirs(), ra = (dirs[A.tid] || {}).rank || 0, rb = (dirs[B.tid] || {}).rank || 0, up = ra < rb ? 1 : ra > rb ? -1 : 0, pairs = [];
+	for (let hs = 0; hs < 3; hs++) for (const Y of spare(tb, hs)) { if (!needs(ta, hs, Y)) continue; for (let gs = 0; gs < 3; gs++) { if (gs === hs) continue; for (const X of spare(ta, gs)) if (takes(tb, gs, X) && Math.abs(X.ovr - Y.ovr) <= MKT.even && (Y.ovr - X.ovr) * up <= MKT.up) pairs.push([X, Y]); } }
+	if (!pairs.length) { no("fit"); return false; }
+	const even = ([X, Y]) => { const a = asset(X), b = asset(Y); return Math.abs(a - b) / Math.max(1, a + b); };
+	for (const [X, Y] of pairs.map((p) => [even(p), p]).sort((x, y) => x[0] - y[0]).slice(0, 4).map((x) => x[1])) {
+		if (!mktFree(X, st) || !mktFree(Y, st)) { no("free"); continue; }
+		// What each side thinks of it. The side that comes out ahead settles the difference: a first-round pick or a
+		// young reserve from outside its top eight when the difference is that large, else second-round picks.
+		const aIn = assetFor(Y, A.tid), aOut = assetFor(X, A.tid), bIn = assetFor(X, B.tid), bOut = assetFor(Y, B.tid), pa = [], pb = [], ea = [], eb = []; if (aOut < 1 || bOut < 1) { no("value"); continue; }
+		const settle = (from, to, gap, ks, ex) => {
+			const g0 = gap(), near = (v) => v >= g0 * .8 && v <= g0 * 1.5 + 1, y = G.season + (off() ? 1 : 0);
+			if (g0 > 2.5) {
+				const c = from.all.slice(8).filter((p) => age(p) + (off() ? 1 : 0) <= 25 && mktFree(p, st) && near(assetFor(p, to.tid))).sort((p, q) => assetFor(p, to.tid) - assetFor(q, to.tid))[0];
+				const k = c ? null : G.picks.filter((k) => k.t === from.tid && k.r === 1 && k.y >= y && k.y <= y + 1 && pickOpen(k) && near(pickFor(k, to.tid))).sort((p, q) => pickFor(p, to.tid) - pickFor(q, to.tid))[0];
+				if (c) ex.push(c); else if (k) ks.push(k);
+			}
+			for (const k of G.picks.filter((k) => k.t === from.tid && k.r === 2 && pickOpen(k)).sort((p, q) => p.y - q.y).slice(0, 2)) { if (gap() <= 0) return; ks.push(k); }
+		};
+		const bGap = () => bOut * MKT.min - bIn - sum(pa, B.tid) - val(ea, B.tid), aGap = () => aOut * MKT.min - aIn - sum(pb, A.tid) - val(eb, A.tid);
+		if (bGap() > 0) settle(ta, tb, bGap, pa, ea); else if (aGap() > 0) settle(tb, ta, aGap, pb, eb);
+		if (bGap() > 0 || aGap() > 0 || aIn + sum(pb, A.tid) + val(eb, A.tid) < MKT.min * (aOut + sum(pa, A.tid) + val(ea, A.tid)) || bIn + sum(pa, B.tid) + val(ea, B.tid) < MKT.min * (bOut + sum(pb, B.tid) + val(eb, B.tid))) { no("value"); continue; }
+		const toB = [X, ...ea], toA = [Y, ...eb], sal = (l) => l.reduce((t, p) => t + p.sal, 0), nA = ta.all.length, nB = tb.all.length;
+		if (cap(A.tid, sal(toB), sal(toA)) || cap(B.tid, sal(toA), sal(toB))) { no("cap"); continue; }
+		if (rosterOver(nA, nA - toB.length + toA.length) || rosterOver(nB, nB - toA.length + toB.length)) { no("roster"); continue; }
+		toB.forEach((p) => { p.tid = B.tid; }); toA.forEach((p) => { p.tid = A.tid; }); pa.forEach((k) => { k.t = B.tid; }); pb.forEach((k) => { k.t = A.tid; }); syncDraft(); rcDrop();
+		const list = (ps, ks) => [...ps.map((p) => p.n), ...ks.map(pkLabel)].join(", ");
+		news(`Trade: the ${A.name} get ${list(toA, pb)} from the ${B.name} for ${list(toB, pa)}.`); emit("trade", { user: false, a: A.tid, b: B.tid, toA: toA.map((p) => p.id), toB: toB.map((p) => p.id), picksToA: pb.slice(), picksToB: pa.slice() });
+		if (toA.length !== toB.length && !MKT.noFill) fillRosters(false);
+		mktNote(st, [A.tid, B.tid], [...toA, ...toB]); no("ok"); return true;
+	}
+	return false;
+}
+// About n tries: a whole number of them, and the fraction as a chance of one more. Returns how many deals were made.
+function aiMarket(n, noFill) {
+	if (!G || tradeShut() || !(n > 0)) return 0; let k = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0), made = 0; if (!k) return 0;
+	const st = mktState(); MKT.noFill = !!noFill;
+	try { while (k-- > 0) { let ok = false; for (let i = 0; i < 3 && !ok; i++) ok = !!aiSwapOnce(st); if (ok) made++; } } finally { MKT.noFill = false; }
+	return made;
+}
+// One day of the regular season before the deadline.
+function aiMarketDay() {
+	if (G.day % 7 === 3 && Math.random() < .3) aiTrade(); if (!MKT.on) return;
+	const t = DL() - G.day, d = MKT.day; aiMarket(t > 21 ? d.early : t > 7 ? d.mid : t > 2 ? d.late : d.last);
 }
 
 /* ---------- owner, offers, All-Star, auto-play ---------- */
@@ -2959,7 +3175,8 @@ const SOPT = [
 		["inj", "Injuries", [[0, "Off"], [.5, "Fewer"], [1, "Normal"], [2, "More"]], "Switching injuries off stops achievements in this league."],
 		["hca", "Home-court edge", [[0, "None"], [3, "Normal"], [5, "Strong"]]],
 		["deadline", "Trade deadline", [[1, "On"], [0, "Off"]], "When on, trading closes about 70% of the way through the season."],
-		["timeline", "Follow real league history", [[1, "On"], [0, "Off"]], "Team moves, new names and expansion teams arrive in their real years."]]],
+		["timeline", "Follow real league history", [[1, "On"], [0, "Off"]], "Team moves, new names and expansion teams arrive in their real years."],
+		["drift", "League trends", [[1, "Change slowly"], [0, "Stay the same"]], () => (G && G.fake ? "From this league's second season on" : "After the last real season (2025-26)") + ", how fast teams play, how many threes they take and how well they score change a little every year, a few percent over ten years, so your league gets eras of its own (League, Averages shows them). Stay the same plays every such season like " + (G && G.fake ? "the first" : "2025-26") + "." + (G && G.fake ? "" : " Seasons that follow real history are never changed.")]]],
 	["Playoffs", [
 		["pot", "Teams per conference", [[8, "8"], [4, "4"], [2, "2"]], "Changed during the playoffs or the play-in, it counts from next season's playoffs."],
 		["po1", "First round", BESTOF, "Only used when eight teams per conference qualify."],

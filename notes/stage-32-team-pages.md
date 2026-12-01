@@ -291,8 +291,11 @@ box score).
   again), `fix-nav-pages` (the roster's Show and Sort chips are one swipe row), `fix-nav-menu` (a found team's name is
   read from the roster's summary, the first h2 being the page's own unseen name).
 
-**Test runs.** Full regression on `7c15583` (`CHROME=… PORT=4500 JOBS=2 RETRY=1 node tests/run-all.mjs`, the League
-builder's tests on the same four processors): 150 of 150 in 16.6 minutes, no second tries. Then `ONLY=mig,t26,t27`: 3 of 3;
+**Test runs.** Full regression started on `b3ceafa` (`CHROME=… PORT=4500 JOBS=2 RETRY=1 node tests/run-all.mjs`, the League
+builder's tests on the same four processors): 150 of 150 in 16.6 minutes, no second tries; the text and style commits up
+to `7c15583` landed while it ran, so the eighteen tests that touch the Team screens (the six new ones, `t24`, `t28`,
+`t31`, `phone-screens`, `phone-play`, `click`, `fix-nav-pages`, `rec-shell-bars`, `rec-shell-router`,
+`history-legends`, `history-playoffs`, `stories-franchise`) were run again on the final code: 18 of 18. Then `ONLY=mig,t26,t27`: 3 of 3;
 `tests/mig.mjs 4521` (saves made on old/v21): no errors, "40 pages of 100 rows" in each save; `node tests/test.mjs 2016 2`:
 102.7 and 105.7 points a game, no errors, save 370,645 bytes (the engine was not touched). The six new tests run against a
 copy of `pg-base-2`: each fails (see Tests).

@@ -16,8 +16,8 @@ const d0 = await page.evaluate(() => window.HG.G.draft.i); await tap('[data-a="d
 await tap('[data-a="drhelp"]'); console.log("help:", await page.evaluate(() => [...document.querySelectorAll("main .clock p.note")].pop().innerText.slice(0, 160)));
 for (const k of ["mine", "done", "next"]) { await tap(`[data-a="dboard"][data-k="${k}"]`); console.log("board", k, ":", await page.evaluate(() => { const s = [...document.querySelectorAll("main section")].find((x) => /Draft board/i.test(x.querySelector("h2")?.innerText || "")); return [...s.querySelectorAll(".list > div")].slice(0, 3).map((d) => d.innerText.replace(/\s+/g, " ")).join(" / "); })); }
 console.log("prospects sorted by rank:", await rows(3));
-await tap('[data-a="lsort"][data-l="draft"][data-k="pot"]'); console.log("by potential:", await rows(3)); await tap('[data-a="lsort"][data-l="draft"][data-k="pot"]'); console.log("reversed:", await rows(2));
-await tap('[data-a="lpos"][data-l="draft"][data-k="C"]'); console.log("centers:", await rows(3)); await tap('[data-a="lpos"][data-l="draft"][data-k=""]'); await tap('[data-a="lsort"][data-l="draft"][data-k="rank"]');
+await tap('[data-a="tbsort"][data-id="pp-pr-draft"][data-k="pot"]'); console.log("by potential:", await rows(3)); await tap('[data-a="tbsort"][data-id="pp-pr-draft"][data-k="pot"]'); console.log("reversed:", await rows(2));
+await tap('[data-a="lpos"][data-l="draft"][data-k="C"]'); console.log("centers:", await rows(3)); await tap('[data-a="lpos"][data-l="draft"][data-k=""]'); await tap('[data-a="tbsort"][data-id="pp-pr-draft"][data-k="rank"]');
 // a prospect page before my pick
 await page.evaluate(() => { const HG = window.HG; const p = HG.G.players.filter((x) => x.tid === -2)[0]; HG.UI.sheet = { k: "player", id: p.id }; HG.render(); });
 console.log("prospect page (not my turn):", await page.evaluate(() => document.querySelector(".sheet section")?.innerText.replace(/\s+/g, " ").slice(0, 300)));

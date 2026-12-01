@@ -519,6 +519,22 @@ function PP_tradeHead(o) {
 	return `${pickRow(me)}<p class="note pp-trec"><b>${esc(o.region)} ${esc(o.name)}</b>: ${rec}. ${tlink(o.tid, "Their roster")}</p>`;
 }
 
+/* ---------- the draft class, on the kit (Stage 33a) ----------
+   The prospects of the Draft and Scouting screens were one table of every prospect (the draft page was nine screens
+   long). Now they are a kit table: ten a page to start (25, 50 or all), search by name; the headings sort as the Sort
+   chips did (Rank: your scouts' order, Age: youngest first, Ovr, Pot; a second tap turns the order round); the Show
+   chips filter by position as before. Each row reads as before and a tap opens the prospect (and Draft, on your pick).
+   l is "draft" or "scout": each keeps its own sort, page and position. */
+function PP_prospects(l, ps) {
+	try {
+		const P = poolInfo(), plus = off() ? 1 : 0, st = listOpts(l, ["rank", "ovr", "pot", "young"], "rank"), pos = st.pos || "", rows = ps.filter((p) => !pos || p.pos.includes(pos)), rk = (p) => P.rank.get(p.id);
+		const show = `<div class="sortbar"><span>Show</span>${POSF.map(([k, t]) => `<button class="chip" aria-pressed="${pos === k}" data-a="lpos" data-l="${l}" data-k="${k}">${t}</button>`).join("")}</div>`;
+		const cols = [{ k: "n", t: "Prospect", text: true, sv: (p) => p.n, html: (p) => { const s = P.str(p); return `<span class="nm">${esc(p.n)}</span><span class="sub">${esc(p.pos)} · ${ht(p)}${s.length ? " · " + esc(s.join(", ")) : ""}</span><span class="sub">${projLabel(rk(p))}${p.slot && p.slot < 61 && !p.gen ? ` · really went #${p.slot}` : ""}</span>`; } },
+			{ k: "rank", t: "Rank", v: rk, dir: 1, tip: "Your scouts' rank: it mixes how good he is now and how good he could become" }, { k: "ovr", t: "Ovr", v: (p) => p.ovr, fmt: (v) => `<b class="pp-ovr">${v}</b>`, tip: "How good he is now" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "How good he could become" }, { k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1, tip: "Youngest first" }];
+		return `${show}${tbl({ id: "pp-pr-" + l, cols, rows, sort: "rank", dir: 1, findWord: "Find a prospect", tap: (p) => ({ a: "player", id: p.id }), rowCls: () => "fit", empty: "Nobody here." })}<p class="note">Ovr is how good he is now; Pot is how good he could become. Rank is your scouts' order, which mixes the two. Tap a heading to sort; tap a prospect to see him.</p>`;
+	} catch (e) { featureFailed("prospects", e); return '<p class="note">The list could not be shown. Close and open this page again.</p>'; }
+}
+
 /* ---------- Players > Free agents: everyone, on the kit ----------
    The list used to stop at the first 80. Now every free agent is in one kit table (ten a page to start, 25, 50 or all;
    search by name); its headings sort as the Sort chips did (Overall, Potential, Age: youngest first, Ask: cheapest

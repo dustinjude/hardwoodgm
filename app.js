@@ -1359,6 +1359,7 @@ function projLabel(rk) {
 	return at <= 3 ? "projected top 3" : at <= 10 ? "projected top 10" : at <= n1 ? "projected first round" : at <= 2 * n1 ? "projected second round" : "may go undrafted";
 }
 function prospectTable(l, ps) {
+	if (typeof PP_prospects === "function") return PP_prospects(l, ps); // on the kit: pages, search, headings that sort (pg-players.js)
 	const P = poolInfo(), keys = ["rank", "ovr", "pot", "young"], rows = listSort(l, ps, keys, "rank");
 	return `${listBar(l, keys, "rank")}<div class="scroll"><table>${sortHdr(l, [["#", "rank"], ["Prospect", null], ["Age", "young"], ["Ovr", "ovr"], ["Pot", "pot"]])}${rows.map((p) => { const rk = P.rank.get(p.id), s = P.str(p); return `<tr data-a="player" data-id="${p.id}"><td class="mute">${rk}</td><td><span class="nm">${esc(p.n)}</span><span class="sub">${esc(p.pos)} · ${ht(p)}${s.length ? " · " + esc(s.join(", ")) : ""}</span><span class="sub">${projLabel(rk)}${p.slot && p.slot < 61 && !p.gen ? ` · really went #${p.slot}` : ""}</span></td><td>${age(p) + (off() ? 1 : 0)}</td><td class="ovr">${p.ovr}</td><td>${p.pot}</td></tr>`; }).join("") || '<tr><td class="mute" colspan="5">Nobody here.</td></tr>'}</table></div><p class="note">Ovr is how good he is now; Pot is how good he could become. # is your scouts' rank, which mixes the two.</p>`;
 }

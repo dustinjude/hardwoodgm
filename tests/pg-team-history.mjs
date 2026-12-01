@@ -65,7 +65,7 @@ await ev(() => { window.HG.go("team/players", { t: window.HG.G.userTid, ph: "r",
 T = await table();
 const fr = await ev(async () => {
 	const H = window.HG, G = H.G, me = G.userTid, m = new Map(), add = (id, gp, pts, S) => { const x = m.get(id) || { gp: 0, pts: 0, ss: new Set() }; x.gp += gp; x.pts += pts; x.ss.add(S); m.set(id, x); };
-	for (let S = G.start; S < G.season; S++) { const p = await H.ARCH.load("ar-p", S); for (const r of p.R) if (r[1] === me) add(r[0], r[3], r[5], S); }
+	for (let S = G.start; S < G.season; S++) { const p = await H.ARCH.load("ar-p", S); for (const r of p.R) if (r[1] === me) add(r[0], r[3], r[5], S); for (const r of p.O || []) if (r[1] === me && r[3] > 0) add(r[0], 0, 0, S); } // Seasons counts a season he played for the team in the regular season or the playoffs
 	// The season under way: the league's own lines (no one has been traded to or from this team this season here).
 	for (const p of G.players) if (p.tid === me && p.s[0] > 0) add(p.id, p.s[0], p.s[2], G.season);
 	return { list: [...m].filter(([, x]) => x.gp > 0).map(([id, x]) => ({ id, gp: x.gp, pts: x.pts, n: x.ss.size })), now: G.players.filter((p) => p.tid === me && m.has(p.id) && m.get(p.id).gp > 0).map((p) => p.id) }; // on the roster today and played for it, this season or before
@@ -74,7 +74,7 @@ const col = (k) => T.heads.indexOf(k);
 check(T.rows.length === fr.list.length, "everyone who played for the franchise, counted from every raw season record and this season's lines", [T.rows.length, fr.list.length]);
 bad = fr.list.filter((x) => { const r = T.rows.find((y) => y.ids[0] === x.id); return !r || +r.cells[col("GP")] !== x.gp || +r.cells[col("PTS")].replace(/,/g, "") !== x.pts || +r.cells[col("SEASONS")] !== x.n; });
 check(!bad.length, "each player's games, points and seasons with this team (totals)", bad.slice(0, 3));
-check(fr.now.every((id) => /NOW/i.test(T.rows.find((r) => r.ids[0] === id).cells[0])) && T.rows.filter((r) => /NOW/i.test(r.cells[0])).length === fr.now.length, "players on the team today are marked Now");
+check(fr.now.every((id) => /NOW/.test(T.rows.find((r) => r.ids[0] === id).cells[0])) && T.rows.filter((r) => /NOW/.test(r.cells[0])).length === fr.now.length, "players on the team today are marked Now");
 await pickSet(page, "v", "pg"); await ready(); await allRows(); T = await table();
 bad = fr.list.filter((x) => { const r = T.rows.find((y) => y.ids[0] === x.id); return !r || r.cells[col("PTS")] !== (x.pts / x.gp).toFixed(1); });
 check(!bad.length, "a game: points a game with this team", bad.slice(0, 2));

@@ -457,3 +457,9 @@ replaces `8-moves-of-last-season`: the season with the most moves of the team in
 League builder does not touch it); `tests/run-all.mjs` (one more name at the end of `LIST`); `CLAUDE.md` (the count 151 and
 one test named in the Team pages' Testing line); `NOTES.md` (the Stage 32 line). Everything else is inside `pg-team.js`,
 `pg-team.css` and `tests/pg-team-*`.
+
+### At the merge with Stage 31
+
+- `tests/fix-nav-menu.mjs`: its cap of 40 rows in the drawer held while each page stage was tested alone; with Stats, Players, League and Team merged the drawer lists 48 pages (Home 1, Team 8, League 14, Players 8, Stats 10, Office 7). The check now says no more rows than there are pages (`HG.PAGES.length`), and still that every row is a page, at least 44 px tall and inside the width.
+- `tests/pg-team-history.mjs` failed about one run in five on the merged code, two ways, both the test's own recount and not the page: Seasons counted only regular-season rows, while the page (as its note says) counts a season he played for the team in the regular season or the playoffs (a player with playoff games only that season); and the Now mark was matched with `/NOW/i`, which also matched the name Dirk Nowitzki when the random league had him play for the team. The recount now adds playoff-only seasons and the match is the capitalised tag (`/NOW/`). Eight runs in eight alone after the change.
+- `pg-stats.js`: a row of Stats › Team stats for a past season now opens that team in that season (`viewteam` with `s`), as the Team builder's notes asked.

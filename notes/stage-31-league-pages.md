@@ -393,3 +393,123 @@ tag `pg-base-2`'s line numbers):
 History. Standings: tap ‹ next to the season for last season's table, then By division. Playoffs: pick a past season,
 tap Games next to the Finals, tap a game. Scores: the second picker steps day by day. Seasons: every season in one
 table; tap one, then tap Awards, Leaders or The draft to open it. History: Award history, Draft history, Head-to-head.
+
+### Re-check (an independent second pass over the finished League pages)
+
+Done by a fresh reader who trusted nothing in the builder's report: the diff from `pg-base-2` read whole, every page
+tried in the running game, every number recounted by another route. What was found is fixed in `d72aae6` (a kit change),
+`2d1bbec` and `b134fd3`, with `tests/pg-league-recheck.mjs`. Nothing in the save changed; no archive change.
+
+**What was tried** (390x844 unless said; scratch scripts, not kept in the repository; what they found is in the test).
+- *Numbers, recounted another way* on a 1990 Bulls league auto-played thirteen seasons (2002-03, day 40) and a 2016
+  Celtics league twelve seasons on (2027-28, day 0), every check passing on both:
+  - Seasons: every row's champion and MVP against `G.history`, runner-up and Finals games against `G.poHist`, your record
+    and result. Three seasons' pages with every card open: champion, the Finals and its MVP (from the stored team rows),
+    every award winner and the MVP's line (`G.history`), the top three a game in points, rebounds, assists, steals,
+    blocks and threes recounted from the raw `ar-p` rows with the 60% rule, every retiree against the departures record
+    (`ar-x`, why 1), the first ten picks, the count of big games.
+  - Standings of three past seasons: W, L, home, road, conference and division records, points for and against a game,
+    last ten and streak, all recounted from the raw results (`ar-g`), the order, both playoff lines, four or six
+    divisions.
+  - Playoffs: every series of three seasons against `G.poHist` and every game of every series against the raw results
+    (scores, overtime); the Finals MVP. Scores: the day picker is exactly the days with games; three days game by game.
+  - Award history: each MVP's points, rebounds and assists a game against his career rows (`ARCH.career`, another code
+    path than the page's sums), sorted both ways; MVP, Defensive Player and first-team counts by player against
+    `G.history`'s names; first teams in vote order.
+  - Draft history of two classes: games, points a game and best overall of every pick recounted from every season's raw
+    rows plus the players now in the league (best overall counts seasons he played, as the archive's index does); the
+    ratings when drafted; the lottery against the raw draft record.
+  - Transactions of two seasons: the count of trades (one row per trade), signings, re-signings and extensions,
+    releases, draft picks, retirements and injuries against the raw moves; every player of a trade on its one row; one
+    team's moves. News: every kept line, newest first; the Trades chip with Home's pattern.
+  - Head-to-head of your team over every season against every opponent, recounted from all the raw results plus this
+    season's scores: regular season, playoff games, series; one season against one opponent game by game; one season of
+    a computer team against every opponent (also on a 30-season league).
+  - Power rankings of a past season: every team, in the order of point difference a game recounted from its stored
+    points. League money: players a team now; a past season's payrolls and players from the raw salaries.
+  - A 58-game league with four playoff teams a conference, best-of-five rounds and no cap: standings (the line under
+    four), playoffs, money ("This league has no salary cap").
+- *States*: the season under way at day 0, mid-season, the end of the regular season and the play-in, the playoffs, the
+  draft, re-signing, free agency; a brand-new league, an invented-players league (1990), a league without IndexedDB:
+  every League page drawn in each, no error, no "undefined", "NaN" or "Player 123", none stuck on Loading, none wider
+  than the screen. Saves made on old/v20, old/v21 and on the tag's code, in the regular season, the playoffs, the
+  draft, re-signing and free agency, then opened by this code at the same address in the same browser (so the tag's
+  archive stays with it): every page and every past season's page opens and says what is kept ("Kept from 2005–06 on",
+  "Records at home, away and in the conference were not kept for this season", "No moves are kept for 2003–04").
+  A league exported, imported into a fresh browser (eight pages compared: the same text), and deleted: the next
+  league's pages are fine.
+- *Every picker and arrow* (first, second, middle, last two choices, each with the other pickers' first choices),
+  arrows pressed past both ends, every card and series opened, every column sorted twice, at 390 px (two leagues) and
+  320 px dark (a 30-season league in the playoffs). Every kind of link on 21 page views tapped (164 in all: names,
+  teams, see-also links, box scores, the season review): each opens something. A reload on twenty addresses (pickers,
+  the season pop-up, box scores over a page) brings back the same screen. Double taps with real touches on a season
+  row, an opponent, Games, a card, a news chip and the day arrow. The drawer lists the thirteen League pages under
+  League; its search finds them by the words a person would type ("lottery", "rivals", "payroll", "who won",
+  "bracket", "champions").
+- *Words*: no ruled-out label in the code, notes or on screen; the look is the game's own.
+- *The four new tests* run against a copy of `pg-base-2` (served on this branch's ports with its old versions): none
+  prints `ERRORS []` (5, 6 and 12 failing checks, and the edge test stops at its first call into a League page). The
+  four changed tests were read line by line: each follows its screen to where it moved and keeps what it protected
+  (the Hall of Fame link count became "at least", because Players › Hall of Fame lists more than History's 40 did).
+
+**What was found and fixed.**
+1. *Back left Seasons altogether.* The list and a season are one page (`league/seasons`, picker `s`), and a choice on a
+   page rewrites its history entry, so a season opened from the list replaced the list: the back swipe went to the
+   page before Seasons. The same for an opponent in Head-to-head. A small kit change (`kit:` commit `d72aae6`,
+   `notes/stage-28-records-shell.md`): `go(id, q, { push: true })` and `data-push` on a `data-a="pg"` tap add a step.
+   The season rows carry it; an opponent, and a season against him, open with it, and "‹ Every opponent" steps back
+   when the list is the entry right under it (`history.state.i`, the router's serial; `LP.h2hI` remembers the list's)
+   instead of adding a step. Back now returns to the list at the place it was scrolled to.
+2. *The bracket's team links were 36 px tall* (a thumb needs 44): now 44, the series rows unchanged at 52.
+3. *Words.* League money in a league without a cap read "This league has no salary cap.; there is no luxury tax." Power
+   rankings and League money had short headings explained only in tips, which a phone never shows: a line under each
+   now says what Rating, Diff, L10, Pts, Opp, Place and Went, and Room and To tax, mean. "salary cap" in the menu's
+   search did not find League money ("salary" is not the start of "salaries"): it does now.
+4. *A style that reached other screens.* `.list > div.me` tinted your team's rows in every list of the game, the draft
+   board and the play-in included: now only the League pages' own lists (cards, the season pop-up, Scores).
+5. *Blanks first.* Sorted by champion, runner-up or MVP, the season under way (nothing to show yet) went to the top one
+   way round, because its sort value was an empty word, not a blank; the same for Award history's team column.
+6. *Your title seasons in older saves.* The Seasons list tints a season you won by the team in its history row
+   (`ut`), which older saves lack: it now falls back to the team the season's record names.
+
+**Checked and left as it is.**
+- Draft history's Best is the best overall in a season he played (the archive's index), not his best rating at any
+  season's end (a player on a roster who never played that season can have a higher one): the tip says "in a season".
+- A double tap on Games, or on a season's card, opens and closes it again: a toggle, as Home's cards are.
+- Head-to-head shows "–" rather than "0–0" where two teams never met in the playoffs; a team that has moved shows the
+  short name it had that season.
+- The first visit to any page with a table after a reload takes 200 to 350 ms with the processor slowed six times
+  (Player stats, Leaders and All players of the earlier stages the same): the browser's first layout of the table
+  kit, not the League code (14 to 20 ms of script at normal speed). Later visits are below.
+- Lottery odds remain unshown (not stored; the rule can change between seasons).
+
+**Measured again** (headless Chrome, 390x844, a 2016 league auto-played thirty seasons, 2045-46 day 41; processor
+slowed six times; from `go()` to the frame after it, lowest / middle / highest of five, every record read once
+before; the machine idle at the start).
+- Pages: Standings 98 / 115 / 200, a past season 101 / 109 / 141; Seasons 48 / 58 / 87; a season 45 / 50 / 80; Playoffs
+  of a past season 62 / 76 / 92; Scores 62 / 81 / 101, a past day 40 / 49 / 62; Awards 47 / 66 / 88; History 57 / 70 /
+  116; Power rankings 62 / 69 / 75, a past season 53 / 55 / 64; Award history 47 / 51 / 69, by player 54 / 55 / 59,
+  All-League teams 58 / 71 / 106; Draft history 45 / 72 / 114, the lottery 47 / 51 / 69; Transactions 48 / 51 / 73;
+  News 45 / 53 / 81; Head-to-head 67 / 76 / 91, one opponent 45 / 47 / 55; League money 57 / 63 / 93, a past season
+  51 / 53 / 81; a card opened or closed 37 / 52 / 77.
+- Sorts (middles): Standings 60 and 45 (a past season), Seasons 29, Power rankings 45 and 35, Award history 26, by
+  player 55, Draft history 32, lottery 30, Head-to-head 35, League money 30 and 43. Page turns 15 to 51.
+- Standings on the tag's code and on this branch, the same league at the same address, alternating, four rounds:
+  127 and 144 ms, then 130 and 130 (middles): Stage 31 did not make it slower; it is the shell's two big tables.
+
+**Tests of this pass.** `tests/pg-league-recheck.mjs` (about 40 s, last in `LIST`: 149 tests): the kit's push and
+replace, Back from a season to the list and its scroll, Back through an opponent and a season against him, "Every
+opponent", the bracket at 390 and 320 px, the words of League money (no cap, and a cap) and Power rankings (this
+season and a past one), the menu's search, the tint kept to League's lists, blanks last. Against the builder's last
+commit (`7d1c456`) 16 of its checks fail; against `pg-base-2` it stops at its first call into a League page.
+Full regression on `b134fd3` (`CHROME=… PORT=4300 JOBS=2 RETRY=1 node tests/run-all.mjs`): 149 of 149 in 15.3 minutes,
+no second tries; then `ONLY=mig,t26,t27`: 3 of 3. The engine and the save were not touched (no `tests/test.mjs` run).
+The ten pictures for Dustin were taken again on the final code (same names, the bracket's taps at 44 px).
+
+**For the merge, on top of the builder's list.**
+- `pages.js` (the kit change): `PG` gains `push: false` (line 36); `go()` sets `PG.push` from `o.push` (157 to 162);
+  `ACTS.pg` passes `push` (168); `PG_sync` reads and clears it and pushes for the same page when it is set (264, 275).
+  The Team builder may have changed the kit too: keep both.
+- `notes/stage-28-records-shell.md`: a section at its end. `tests/run-all.mjs`: one more name at the end of `LIST`.
+  `CLAUDE.md`: the test count (149), the League testing bullet, and the pages.js bullet no longer says Standings is
+  drawn there. `NOTES.md`: the Stage 31 line ends with the re-check.

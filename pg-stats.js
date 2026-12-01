@@ -144,7 +144,7 @@ const SP_VIEWS = [["pg", "Per game"], ["tot", "Totals"], ["p36", "Per 36 minutes
 // The columns of each view. A: the season's league totals for the advanced numbers (advCtx); car: whole careers
 // (advanced numbers that need a season's league totals are left out there).
 function SP_statCols(v, A, car) {
-	const per = (i) => (s) => s[i] / s[0], q8 = (s, x) => (s[1] >= 8 * s[0] ? x : null), c = (k, t, f, dp, tip) => ({ k, t, v: (r) => f(r.s), dp, tip });
+	const per = (i) => (s) => s[i] / s[0], q8 = (s, x) => (s[1] >= 8 * s[0] ? x : null), nn = (x) => (x == null || x < 0 ? null : x), c = (k, t, f, dp, tip) => ({ k, t, v: (r) => f(r.s), dp, tip });
 	const name = { k: "name", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${plink(r.id, n + ". " + r.n)}</span><span class="sub">${SP_sub(r)}</span>` };
 	const gp = c("gp", "GP", (s) => s[0], 0, "Games played"), min = c("min", "Min", per(1), 1, "Minutes a game");
 	const ts = c("ts", "TS%", (s) => (s[9] >= 3 * s[0] ? 100 * s[2] / (2 * (s[9] + .44 * s[12])) : null), 1, "True shooting: points per two shots, with free throws counted in");
@@ -152,10 +152,10 @@ function SP_statCols(v, A, car) {
 		c("tfgm", "FGM", (s) => s[8], 0, "Shots made"), c("tfga", "FGA", (s) => s[9], 0, "Shots taken"), c("ttpm", "3PM", (s) => s[7], 0, "Threes made"), c("ttpa", "3PA", (s) => s[10], 0, "Threes taken"), c("tftm", "FTM", (s) => s[11], 0, "Free throws made"), c("tfta", "FTA", (s) => s[12], 0, "Free throws taken"), c("ttov", "TO", (s) => s[14], 0, "Turnovers"), c("tpf", "PF", (s) => s[15], 0, "Fouls"), c("tpm", "+/−", (s) => s[16], 0, "Team's points margin while he played"),
 		{ k: "gs", t: "GS", v: (r) => (r.gs >= 0 ? r.gs : null), tip: "Games started (– where they were not recorded)" }];
 	if (v === "p36") return [name, gp, min, ...[["pts", "Pts", 2, "Points"], ["reb", "Reb", 3, "Rebounds"], ["ast", "Ast", 4, "Assists"], ["stl", "Stl", 5, "Steals"], ["blk", "Blk", 6, "Blocks"], ["tpm", "3PM", 7, "Threes made"], ["tov", "TO", 14, "Turnovers"], ["pf", "PF", 15, "Fouls"]].map(([k, t, i, tip]) => c(k, t, (s) => q8(s, 36 * s[i] / s[1]), 1, tip + " per 36 minutes"))];
-	if (v === "adv" && car) return [name, gp, min, ts, c("efg", "eFG%", (s) => (s[9] >= 3 * s[0] ? ADV.efg(s) : null), 1, "Shooting with threes counted one and a half times"), c("tovp", "TOV%", (s) => (s[1] >= 8 * s[0] ? ADV.tov(s) : null), 1, "Turnovers per 100 plays"),
+	if (v === "adv" && car) return [name, gp, min, ts, c("efg", "eFG%", (s) => (s[9] >= 3 * s[0] ? ADV.efg(s) : null), 1, "Shooting with threes counted one and a half times"), c("tovp", "TOV%", (s) => (s[1] >= 8 * s[0] ? nn(ADV.tov(s)) : null), 1, "Turnovers per 100 plays"),
 		c("tpr", "3PA rate", (s) => (s[9] >= 3 * s[0] ? 100 * s[10] / s[9] : null), 1, "Threes taken per 100 shots"), c("ftr", "FT rate", (s) => (s[9] >= 3 * s[0] ? 100 * s[12] / s[9] : null), 1, "Free throws taken per 100 shots"), c("ato", "Ast/TO", (s) => (s[14] > 0 ? s[4] / s[14] : null), 2, "Assists for each turnover")];
-	if (v === "adv") return [name, gp, min, c("per", "PER", (s) => q8(s, ADV.per(s, A)), 1, "All-round production per minute; 15 is the league average"), c("ewa", "EWA", (s) => ADV.ewa(s, A), 1, "Wins added over a bench-level player"), c("ts", "TS%", (s) => q8(s, ADV.ts(s)), 1, "True shooting: points per two shots, with free throws counted in"), c("efg", "eFG%", (s) => q8(s, ADV.efg(s)), 1, "Shooting with threes counted one and a half times"), c("usg", "USG%", (s) => q8(s, ADV.usg(s, A)), 1, "Share of the team's plays he uses"),
-		c("astp", "AST%", (s) => q8(s, ADV.ast(s, A)), 1, "Share of teammates' baskets he assists"), c("rebp", "REB%", (s) => q8(s, ADV.reb(s, A)), 1, "Share of rebounds he takes"), c("stlp", "STL%", (s) => q8(s, ADV.stl(s, A)), 1, "Share of opponents' plays he ends with a steal"), c("blkp", "BLK%", (s) => q8(s, ADV.blk(s, A)), 1, "Share of opponents' two-point shots he blocks"), c("tovp", "TOV%", (s) => q8(s, ADV.tov(s)), 1, "Turnovers per 100 plays")];
+	if (v === "adv") return [name, gp, min, c("per", "PER", (s) => q8(s, ADV.per(s, A)), 1, "All-round production per minute; 15 is the league average"), c("ewa", "EWA", (s) => ADV.ewa(s, A), 1, "Wins added over a bench-level player"), c("ts", "TS%", (s) => q8(s, nn(ADV.ts(s))), 1, "True shooting: points per two shots, with free throws counted in"), c("efg", "eFG%", (s) => q8(s, nn(ADV.efg(s))), 1, "Shooting with threes counted one and a half times"), c("usg", "USG%", (s) => q8(s, ADV.usg(s, A)), 1, "Share of the team's plays he uses"),
+		c("astp", "AST%", (s) => q8(s, ADV.ast(s, A)), 1, "Share of teammates' baskets he assists"), c("rebp", "REB%", (s) => q8(s, ADV.reb(s, A)), 1, "Share of rebounds he takes"), c("stlp", "STL%", (s) => q8(s, ADV.stl(s, A)), 1, "Share of opponents' plays he ends with a steal"), c("blkp", "BLK%", (s) => q8(s, ADV.blk(s, A)), 1, "Share of opponents' two-point shots he blocks"), c("tovp", "TOV%", (s) => q8(s, nn(ADV.tov(s))), 1, "Turnovers per 100 plays")];
 	if (v === "best") { const h = (k, t, i, tip) => ({ k: "b" + k, t, v: (r) => (r.hi ? r.hi[i] : null), tip: "Most " + tip + " in one game" }); return [name, gp, h("pts", "Pts", 1, "points"), h("reb", "Reb", 2, "rebounds"), h("ast", "Ast", 3, "assists"), h("stl", "Stl", 4, "steals"), h("blk", "Blk", 5, "blocks"), h("tpm", "3PM", 6, "threes made"), h("fgm", "FGM", 7, "shots made"), h("ftm", "FTM", 10, "free throws made"), h("orb", "OReb", 12, "offensive rebounds"), h("min", "Min", 0, "minutes"), h("pm", "+/−", 14, "points his team won by while he played")]; }
 	return [name, gp, min, c("pts", "Pts", per(2), 1, "Points a game"), c("reb", "Reb", per(3), 1, "Rebounds"), c("ast", "Ast", per(4), 1, "Assists"), c("stl", "Stl", per(5), 1, "Steals"), c("blk", "Blk", per(6), 1, "Blocks"), c("tpm", "3PM", per(7), 1, "Threes made"), c("tov", "TO", per(14), 1, "Turnovers"), c("pm", "+/−", per(16), 1, "Team's points margin while he played"),
 		c("fgp", "FG%", (s) => (s[9] >= 3 * s[0] ? 100 * s[8] / s[9] : null), 1, "Shots made, of shots taken"), c("tpp", "3P%", (s) => (s[10] >= s[0] ? 100 * s[7] / s[10] : null), 1, "Threes made, of threes taken"), c("ftp", "FT%", (s) => (s[12] >= 1.5 * s[0] ? 100 * s[11] / s[12] : null), 1, "Free throws made"), ts, c("eff", "Eff", (s) => (s[2] + s[3] + s[4] + s[5] + s[6] - (s[9] - s[8]) - (s[12] - s[11]) - s[14]) / s[0], 1, "The box score added up, minus misses and turnovers")];
@@ -192,7 +192,7 @@ function SP_fold(id) { const q = PG_Q[id]; if (!q || q.w == null) return; if (q.
 const SP_keepT = (P) => ({ t: typeof P.t === "number" ? P.t : "" });
 // Sort a table once by the column a link asked for (go("stats/players", { o: "pts" }): the leaders page uses it).
 function SP_once(pid, tid) { const q = PG_Q[pid]; if (!q || !q.o) return null; const k = String(q.o); delete q.o; const st = tblState(tid); if (st) { st.k = k; st.dir = -1; st.page = 0; } return k; }
-addPage({ id: "stats/players", nav: "leaders", name: "Player stats", ord: 0, hint: "Every player's numbers, any season or whole careers: tap a column to sort", words: "stats leaders points rebounds assists scoring per game totals career best games highs",
+addPage({ id: "stats/players", nav: "leaders", name: "Player stats", ord: 0, hint: "Every player's numbers, any season or whole careers: tap a column to sort", words: "stats leaders points rebounds assists scoring per game totals career best games highs rookies rookie",
 	pickers: () => { SP_fold("stats/players"); const S = SP_season("stats/players"); return [{ pick: "season", opts: () => [...PG_seasons().map((s) => [s, seasonName(s)]), ["car", "Whole careers"]] }, SP_whose(S), SP_phase(SP_hasPO(S)), { pick: "view", opts: SP_VIEWS, def: "pg" }]; },
 	also: (P) => [["stats/ratings", "Player ratings", SP_keepT(P)], ["stats/leaders", "Leaders"], ["stats/teams", "Team stats"], ["stats/alltime", "All-time leaders", { s: "" }], ["league/standings", "Standings"]],
 	draw: (P) => {
@@ -201,7 +201,8 @@ addPage({ id: "stats/players", nav: "leaders", name: "Player stats", ord: 0, hin
 		if (D.wait) return SP_loading(); if (D.none) return SP_say("mute", car ? "Careers are kept by the archive, which this league does not have yet." : SP_none(S));
 		let rows = D.rows;
 		if (!car && tm != null) rows = rows.flatMap((r) => { const x = r.teams.find((y) => y.tid === tm); return x ? [Object.assign({}, r, { tid: x.tid, ab: x.ab, s: x.s, gs: x.gs, teams: [x] })] : []; });
-		const most = car ? 0 : Math.min(NG(), Math.max(1, ...D.all.map((s) => s[0]))), games = (r) => (!D.live ? most : r.tid >= 0 ? team(r.tid).w + team(r.tid).l : NG()), reg = !car && w === "q" && !po;
+		const ngS = !car && !D.live && w === "q" && !po ? SP_ng(S) : NG(); if (ngS === undefined) return SP_loading();
+		const most = car ? 0 : Math.min(ngS, Math.max(1, ...D.all.map((s) => s[0]))), games = (r) => (!D.live ? most : r.tid >= 0 ? team(r.tid).w + team(r.tid).l : NG()), reg = !car && w === "q" && !po;
 		rows = rows.filter((r) => (w === "on" ? r.on : w === "gone" ? !r.on : w === "hof" ? r.hof : w === "rook" ? r.rook : w === "watch" ? !!(r.p && r.p.w) : !reg || r.s[0] >= Math.max(1, .6 * games(r))));
 		let note = "";
 		if (P.v === "best") {
@@ -330,7 +331,9 @@ addPage({ id: "stats/leaders", name: "Leaders", ord: 5, hint: "Who leads the lea
 		return `<section><h2 class="d sp-h">${esc(d.n)} <small>${esc(seasonName(S))}${po ? " playoffs" : ""}${d.i != null ? (P.v === "tot" ? ", totals" : ", a game") : ""}</small></h2>${top}<p class="sp-more">${SP_fullLink(d, S, po, P.v)}</p></section>
 		<section><h2 class="d sp-h">Every stat's leader</h2>${every}<p class="note">Tap a stat to see its top ten. ${esc(SP_minWords(po, ng, SP_live(S)))}${kept ? " " + esc(kept) : ""}</p></section>`;
 	} });
-ACTS.spld = (d) => { PG_set("stats/leaders", "k", d.k); UI.keepScroll = false; };
+// A stat chosen in "Every stat's leader": its top ten, at the top of the page. The page jumps up under the finger, so
+// taps are ignored for a moment (a second quick tap would land on a player of the new list and open him).
+ACTS.spld = (d) => { PG_set("stats/leaders", "k", d.k); UI.keepScroll = false; if (typeof NAVQUIET !== "undefined") NAVQUIET = Date.now() + NAV_QUIET_MS; };
 
 /* ---------- careers: every player ever, for the all-time lists ----------
    From the archive's index: in-league totals (t regular season, o playoffs, each [gs, ...17]) and c, the whole career
@@ -361,7 +364,7 @@ const SP_WHOLE = { gp: 0, pts: 1, reb: 2, ast: 3 };
 const SP_ATK = Object.fromEntries(SP_AT.map((d) => [d.k, d]));
 // A career row's value for stat d (null: not on the list). whole: count real seasons before this league (SP_WHOLE).
 function SP_carVal(d, r, po, whole) {
-	if (whole) return r.c && r.c[0] > 0 ? r.c[SP_WHOLE[d.k]] : null;
+	if (whole) return r.c && r.c[0] > 0 && r.c[SP_WHOLE[d.k]] > 0 ? r.c[SP_WHOLE[d.k]] : null;
 	if (!r.s) return null;
 	if (d.gs) return r.gs > 0 ? r.gs : null;
 	if (d.tot) return r.s[d.i] > 0 ? r.s[d.i] : null;
@@ -459,7 +462,7 @@ SHEETS.spbox = (s) => {
 	const head = `<h2 class="d">Box score</h2><p class="note">${esc(A.dayName(d))} · ${esc(seasonName(S))}</p>`;
 	if (b === undefined) return head + '<p class="note">Loading…</p>';
 	if (!b) return head + '<p class="mute">The box score of this game was not kept. The game keeps every box score of this season and the last, and for good your team\'s games, the Finals and every big game.</p>';
-	const th = { ...(team(b.h) || {}), ab: SP_ab(S, b.h) }, ta = { ...(team(b.a) || {}), ab: SP_ab(S, b.a) }, q = b.q || [[], []];
+	const then = (tid) => { const ab = SP_ab(S, tid); let t = null; try { t = typeof teamThen === "function" ? teamThen(S, tid, ab) : null; } catch (e) { t = null; } return Object.assign({}, team(tid) || {}, t || {}, { ab }); }, th = then(b.h), ta = then(b.a), q = b.q || [[], []];
 	return `<h2 class="d">${esc(ta.ab)} ${b.as}, ${esc(th.ab)} ${b.hs}</h2><p class="note">${esc(A.dayName(d))} · ${esc(seasonName(S))} · at ${esc(th.region || th.ab)}</p>
 	${q[0] && q[0].length ? `<div class="scroll"><table><tr><th>Team</th>${q[0].map((_, k) => `<th>${k < 4 ? "Q" + (k + 1) : "OT" + (k > 4 ? k - 3 : "")}</th>`).join("")}<th>Final</th></tr>${[[ta, b.a, q[1], b.as], [th, b.h, q[0], b.hs]].map(([t, tid, x, f]) => `<tr><td>${tlink(tid, t.ab, S)}</td>${(x || []).map((v) => `<td>${v}</td>`).join("")}<td><b>${f}</b></td></tr>`).join("")}</table></div>` : ""}
 	<h2 class="d">${esc(ta.name || ta.ab)} ${b.as}</h2>${boxTable((b.b[1] || []).filter((r) => r[1] > 0))}<h2 class="d">${esc(th.name || th.ab)} ${b.hs}</h2>${boxTable((b.b[0] || []).filter((r) => r[1] > 0))}<p class="note">Tap a player to open his page.</p>`;
@@ -553,6 +556,18 @@ function SP_findGame(S, id, tid, hi, v, po) {
 	const A = SP_A(); if (!A) return null; const N = SP_get("notable " + S, () => A.notable(S)); if (N === undefined) return undefined; if (!N) return null;
 	const g = N.find((x) => x.id === id && x.tid === tid && (po ? x.dk >= 1000 : x.dk < 999) && (hi === 0 ? x.min === v : hi === 14 ? x.st[14] === v : x.st[hi - 1] === v)); return g ? [g.dk, g.i] : null;
 }
+// A franchise's best playoff game in each stat (the order of ARCH.HI), from every season's ratings record (HO: each
+// player's best playoff game with each team), worked out once; the season under way added on top. [{ v, id, tid, s }]
+// (ARCH.bests keeps only each season's five best playoff games of the whole league, which misses most teams' marks.)
+function SP_teamPoBest(tm) {
+	const A = SP_A(); if (!A) return null;
+	const up = (out, r, S) => { for (let i = 0; i < 15; i++) { const v = r[2 + i]; if (v > 0 && (!out[i] || v > out[i].v)) out[i] = { v, id: r[0], tid: r[1], s: S }; } };
+	const base = SP_over("pohigh", ["ar-q"], (by) => { const M = new Map(); for (const Q of by["ar-q"].slice().sort((a, b) => a.s - b.s)) for (const r of Q.HO || []) { let t = M.get(r[1]); if (!t) M.set(r[1], (t = [])); up(t, r, Q.s); } return M; });
+	if (base === undefined) return undefined;
+	const out = ((base && base.get(tm)) || []).slice();
+	if (SP_live(G.season)) { const Q = SP_get("ratings live", () => A.ratings(G.season)); if (Q === undefined) return undefined; for (const r of (Q && Q.HO) || []) if (r[1] === tm) up(out, r, G.season); }
+	return out;
+}
 // Season records, worked out once from every season (finished seasons only).
 const SP_RS = [...[2, 3, 4, 5, 6, 7].map((i) => ({ k: "t" + i, i, tot: 1 })), ...[2, 3, 4, 5, 6, 7].map((i) => ({ k: "g" + i, i })), ...SP_LD.filter((d) => d.m != null)];
 const SP_STN = ["Games", "Minutes", "Points", "Rebounds", "Assists", "Steals", "Blocks", "Threes made"];
@@ -606,8 +621,9 @@ addPage({ id: "stats/records", nav: "records", name: "Records", ord: 30, hint: "
 		const po = P.ph === "p", tm = P.t === "all" ? null : +P.t, rows = [], kept = SP_kept(), on = SP_get("since", () => A.since().on); // (the first season recorded whole)
 		const who = (id, tid, S, extra) => { const w = SP_who(id); return `<span class="nm">${plink(id, w ? w.n : "")}</span><span class="sub">${tid >= 0 ? tlink(tid, SP_ab(S, tid), S) : "FA"}${S ? " · " + esc(seasonName(S)) : ""}${extra || ""}</span>`; };
 		if (P.v === "game") {
+			const TPB = po && tm != null ? SP_teamPoBest(tm) : null; if (TPB === undefined) return SP_loading();
 			for (const [i, label] of SP_RG) {
-				const b = SP_get("bests", () => A.bests(i, { tid: tm == null ? undefined : tm, po, n: 1 })); if (b === undefined) return SP_loading();
+				const b = TPB ? (TPB[i] ? [TPB[i]] : []) : SP_get("bests", () => A.bests(i, { tid: tm == null ? undefined : tm, po, n: 1 })); if (b === undefined) return SP_loading();
 				const x = b && b[0]; let box = "";
 				if (x && x.v > 0) { const at = SP_findGame(x.s, x.id, x.tid, i, x.v, po); if (at) box = " · " + SP_boxBtn(x.s, at[0], at[1]); }
 				rows.push({ what: label + " in a game", v: x && x.v > 0 ? x.v : null, who: x && x.v > 0 ? who(x.id, x.tid, x.s, box) : null });
@@ -644,7 +660,7 @@ addPage({ id: "stats/records", nav: "records", name: "Records", ord: 30, hint: "
 		const cols = [{ k: "what", t: "Record", sort: false, html: (r) => `<span class="nm sp-w">${esc(r.what)}</span>` }, { k: "v", t: "", sort: false, html: (r) => `<b>${r.v == null ? "–" : typeof r.v === "number" ? (r.fmt ? r.v.toFixed(1) : r.v.toLocaleString()) : esc(r.v)}</b>` }, { k: "who", t: "Held by", sort: false, cls: "sp-l", html: (r) => r.who || '<span class="mute">Nobody yet</span>' }];
 		const words = { game: "The most in one game" + (po ? " of the playoffs" : " of the regular season") + (tm != null ? ", for this team" : "") + ". A box score opens when the game was kept (every big game's is).", season: "Finished seasons only. Averages need 60% of the season's games (4 in the playoffs); percentages the season minimums of the Leaders page.", career: "Careers in this league" + (tm != null ? " with this team" : "") + "; the whole-career lines count real seasons before the league too. Per game records need " + SP_carGp(po) + " games.", team: "Streaks are counted inside one regular season." }[P.v];
 		const empty = G.ar && G.ar.last == null && !G.players.some((p) => p.s && p.s[0] > 0);
-		return `<section>${empty ? '<p class="mute">No games have been played in this league yet. The records start with the first game.</p>' : tbl({ id: "records", cols, rows, pager: false, find: false })}<p class="note">${esc(words)}${tm != null && po && P.v === "game" ? " A team's playoff games count when they were among the five best of those playoffs." : ""}${kept ? " " + esc(kept) : ""}</p></section>`;
+		return `<section>${empty ? '<p class="mute">No games have been played in this league yet. The records start with the first game.</p>' : tbl({ id: "records", cols, rows, pager: false, find: false })}<p class="note">${esc(words)}${kept ? " " + esc(kept) : ""}</p></section>`;
 	} });
 
 /* ---------- Stats > Big games ----------
@@ -674,7 +690,7 @@ addPage({ id: "stats/games", name: "Big games", ord: 40, hint: "Every 50-point g
 		const cols = [{ k: "name", t: "Player", text: true, sv: (x) => SP_nbName(x), html: (x) => `<span class="nm">${plink(x.id, SP_nbName(x) || "Player " + x.id)}</span><span class="sub">${tlink(x.tid, SP_ab(x.S, x.tid), x.S)} ${x.home ? "vs" : "at"} ${tlink(x.opp, SP_ab(x.S, x.opp), x.S)}</span>` },
 			st("pts", "Pts", 0, "Points"), st("reb", "Reb", 1, "Rebounds"), st("ast", "Ast", 2, "Assists"), st("stl", "Stl", 3, "Steals"), st("blk", "Blk", 4, "Blocks"), st("tpm", "3PM", 5, "Threes made"), { k: "min", t: "Min", v: (x) => x.min, tip: "Minutes" },
 			{ k: "score", t: "Score", sort: false, html: (x) => `${x.won ? "W" : "L"} ${x.us}–${x.them}`, tip: "His team's result and the score" },
-			{ k: "when", t: "When", sv: (x) => x.S * 100000 + x.dk * 10 + x.i, html: (x) => `${esc(seasonName(x.S))}<span class="sub">${esc(SP_A().dayName(x.dk))}</span>`, tip: "The season and day" },
+			{ k: "when", t: "When", sv: (x) => x.S * 1e6 + x.dk * 100 + x.i, html: (x) => `${esc(seasonName(x.S))}<span class="sub">${esc(SP_A().dayName(x.dk))}</span>`, tip: "The season and day" },
 			{ k: "why", t: "Why", sort: false, cls: "sp-why", html: (x) => esc(Object.keys(SP_NBW).filter((b) => x.why & b).map((b) => SP_NBW[b]).join(", ")) }];
 		const sort = P.k === "1" || P.k === "all" ? "pts" : { 2: "pts", 4: "reb", 8: "ast", 16: "stl", 32: "blk", 64: "tpm" }[P.k] || "when";
 		const none = S !== "all" && SP_live(S) && !L.length ? "No big games yet this season." : "No game of that kind" + (S === "all" ? " yet." : " that season.");

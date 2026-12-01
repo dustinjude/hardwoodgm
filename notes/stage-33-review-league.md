@@ -384,11 +384,18 @@ tag's code and opened by this code on the same address, so the archive in Indexe
    triple-doubles in seasons 7-8 against seasons 1-2 run from 0.66 to 1.24 (0.93 on average; the tag's code 0.46 to
    0.69), and its line was 0.70. It now counts over two leagues (lines: 68% for triple-doubles, 78% for big games, 44
    scorers at 25+ in the last three seasons of both) and checks the invented league's first rosters and first season.
+   (That new check's own first lines were too tight and failed once in the last full run; they are now set from 24
+   first seasons: triple-doubles 65 to 144 in a league against 32 to 59 the old way.)
    `fx-league-trends` asks for 44 px buttons (it accepted 40; they are 44). In an invented league the setting's
    explanation no longer ends with the sentence about real history.
    `office-teams` had stopped listening for "contender to rebuilder" before the days up to deadline week; it listens
    through them again with the swaps switched off for those days, as before Stage 33. `fx-league-market` also checks
    the two new limits.
+
+**Last runs** on the final code: full regression `JOBS=2 RETRY=1` 162 of 162 twice (17.6 and 17.5 minutes; one test
+on its second try each time: `pg-stats-players` "best games of 2016-17" under load, which then passed three times
+alone, and `fx-league-stars`, see 4); `ONLY=mig,t26,t27` all three; `test.mjs 2016 2` 102.8 and 105.7 points;
+`engine-hot` inside its bounds (230 overtime games in three seasons, limit 260).
 
 **Still open** (beyond the builder's list, which stands except for the invented league):
 

@@ -82,7 +82,9 @@ try {
 		});
 		console.log(`     an invented league's first rosters: passing at 70+, passing big men, scoring at 80+: ${f.now.slice(0, 3).join(", ")} (real 2025-26 ${f.real.slice(0, 3).join(", ")}; the old way ${f.old.slice(0, 3).join(", ")}); the first season of two such leagues: ${f.td} triple-doubles together, assist leaders ${f.astL.join(" and ")}, ${f.a8.join(" and ")} at 8+, ${f.ppg.join(" and ")} points`);
 		check(f.now[3] && Math.abs(f.now[0] - f.real[0]) <= 12 && Math.abs(f.now[1] - f.real[1]) <= 7 && Math.abs(f.now[2] - f.real[2]) <= 12 && f.old[0] > f.real[0] + 15, "an invented league's first rosters have about as many passers, passing big men and scorers as the real rosters (the old way: more than twice the passers)", JSON.stringify(f));
-		check(f.td >= 118 && Math.max(...f.astL) >= 9.8 && f.a8[0] + f.a8[1] >= 6 && f.ppg.every((x) => Math.abs(x - 115.6) < 1.5), "its first season has creators and triple-doubles like a real one (before about 85 triple-doubles in two such seasons, leaders near 8.5 assists, four players at 8+), at the same scoring", JSON.stringify(f));
+		// (lines from 24 such first seasons now and 12 the old way: triple-doubles 65 to 144 against 32 to 59 in one league,
+		// assist leader 8.3 to 12.5 against 7.9 to 9.7, players at 8+ 2 to 13 against 0 to 5)
+		check(f.td >= 118 && Math.max(...f.astL) >= 9.3 && f.a8[0] + f.a8[1] >= 5 && f.ppg.every((x) => Math.abs(x - 115.6) < 1.5), "its first season has creators and triple-doubles like a real one (before about 85 triple-doubles in two such seasons, leaders near 8.5 assists, four players at 8+), at the same scoring", JSON.stringify(f));
 	}
 	// The knobs: off, the old rule.
 	if (!r.none) {

@@ -106,7 +106,7 @@ st = await rows(); hd = await heads();
 check(st && st.length === truth[2017][0] + (await ev(async (id) => { const P = await window.HG.ARCH.load("ar-p", 2017); return P.O.filter((r) => r[0] === id).reduce((a, r) => a + r[3], 0); }, star)), "last season's log: every regular season and playoff game", [st && st.length, truth[2017]]);
 await ev(() => document.querySelector(".pp-body .tb table tr[data-a]").click()); await sleep(500); await settle(page);
 o = await ev(() => ({ k: window.HG.UI.sheet.k, s: window.HG.UI.sheet.s, txt: document.querySelector(".sheet").innerText.slice(0, 200) }));
-check(o.k === "ppbox" && o.s === 2017 && /2016–17/.test(o.txt) && !/not kept/.test(o.txt), "a game of last season opens its box score from the archive", o);
+check(o.k === "spbox" && o.s === 2017 && /2016–17/.test(o.txt) && !/not kept/.test(o.txt), "a game of last season opens its box score from the archive", o);
 await ev(() => document.querySelector('.shbar [data-a="shback"]').click()); await sleep(150); await settle(page);
 
 // ---------- Moves: salary by season and every move, from the archive ----------

@@ -354,20 +354,12 @@ function PP_mm(p, e, id, c) {
 }
 
 /* ---------- a box score of any season ----------
-   { k: "ppbox", s, d, i }: a game of another season than the one under way, from the archive (ARCH.box). gbox draws the
-   games of the season under way. ACTS.ppbox picks the right one (or Stage 29's spbox when it is there). */
-SHEETS.ppbox = (s) => {
-	const S = +s.s, d = +s.d, i = +s.i; if (![S, d, i].every(Number.isInteger)) return "";
-	const b = PP_ar((A) => A.box(S, d, i));
-	if (b === undefined) return '<h2 class="d">Box score</h2><p class="note">Loading the box score…</p>';
-	if (!b) return `<h2 class="d">Box score</h2><p class="note">The box score of this ${seasonName(S)} game is not kept. For seasons before last, the league keeps your team's games, every Finals game and the big games.</p>`;
-	const th = teamThen(S, b.h, PP_ab(S, b.h)) || { ab: PP_ab(S, b.h), name: "", region: "" }, ta = teamThen(S, b.a, PP_ab(S, b.a)) || { ab: PP_ab(S, b.a), name: "", region: "" };
-	const qs = b.q && b.q[0] ? `<div class="scroll"><table><tr><th>Team</th>${b.q[0].map((_, k) => `<th>${k < 4 ? "Q" + (k + 1) : "OT" + (k > 4 ? k - 3 : "")}</th>`).join("")}<th>Final</th></tr>${[[ta, b.q[1], b.as], [th, b.q[0], b.hs]].map(([t, q, f]) => `<tr><td>${esc(t.ab)}</td>${(q || []).map((v) => `<td>${v}</td>`).join("")}<td><b>${f}</b></td></tr>`).join("")}</table></div>` : "";
-	const tb = (rows) => boxTable((rows || []).filter((r) => r[1] > 0));
-	return `<h2 class="d">${esc(ta.ab)} ${b.as}, ${esc(th.ab)} ${b.hs}</h2><p class="note">${esc(PP_ar((A) => A.dayName(d)) || "")} · ${seasonName(S)} · at ${esc(th.region || th.ab)}</p>${qs}<h2 class="d">${esc(ta.name || ta.ab)} ${b.as}</h2>${tb(b.b[1])}<h2 class="d">${esc(th.name || th.ab)} ${b.hs}</h2>${tb(b.b[0])}<p class="note">Tap a player to open his page.</p>`;
-};
+   The season under way: gbox. Any other season: Stage 29's spbox (pg-stats.js), the one pop-up for a kept game of a past
+   season. This file drew its own copy (ppbox) while the two stages were built apart; at their merge spbox was kept and
+   ppbox only forwards to it, so an address or a tap written as ppbox still opens the same box score. */
+SHEETS.ppbox = (s) => (SHEETS.spbox ? SHEETS.spbox(s) : "");
 SHEETS.ppbox.addr = true;
-ACTS.ppbox = (d) => { const S = +d.s, dk = +d.d, i = +d.i; if (![S, dk, i].every(Number.isInteger)) return false; const t = PP_boxTap(S, dk, i); UI.sheet = t.a === "gbox" ? { k: "gbox", d: dk, i, id: dk + "-" + i } : { k: SHEETS.spbox ? "spbox" : "ppbox", s: S, d: dk, i }; };
+ACTS.ppbox = (d) => { const S = +d.s, dk = +d.d, i = +d.i; if (![S, dk, i].every(Number.isInteger)) return false; const t = PP_boxTap(S, dk, i); UI.sheet = t.a === "gbox" ? { k: "gbox", d: dk, i, id: dk + "-" + i } : { k: "spbox", s: S, d: dk, i }; };
 // Opens the box score of any kept game from code: PP_box(2031, 40, 2).
 function PP_box(S, d, i) { return act("ppbox", { s: S, d, i }); }
 

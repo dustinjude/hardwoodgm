@@ -497,3 +497,8 @@ from the action to the next frame, lowest / middle / highest of seven; the machi
 **For the merge, on top of the builder's list.** `app.js`: the free-agent line of `vMoves` (the `typeof` guard on the
 line the builder already changed). `tests/run-all.mjs`: one more name at the end of `LIST`. `CLAUDE.md`: the test count
 (138) and the Players testing bullet. Nothing in `pages.js`, `pages.css`, `archive.js` or `index.html`.
+
+### At the merge with Stage 29
+
+- One pop-up for a kept game of a past season: Stage 29's `spbox`. `SHEETS.ppbox` now only draws `spbox` (so an address or a tap written as `ppbox` still works) and `ACTS.ppbox` / `PP_box` open `spbox`; this file's own copy of the box score was removed. `tests/pg-players-page.mjs` expects `spbox` there.
+- Full regression on the merged code (`JOBS=3 RETRY=1`): 143 of 144 in 10.3 minutes; the one failure was that `ppbox` check, fixed as above. `pg-stats-players` failed once on its "moved player is one row" check and passed on its second try, then six times in six alone.

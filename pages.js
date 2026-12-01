@@ -33,7 +33,7 @@ const PG_GROUPS = [
 	{ k: "stats", tab: "stats", name: "Stats", f: "stats", def: "players" },
 	{ k: "office", tab: "more", name: "Office", f: "more", def: "owner" } ];
 const PAGES = [];
-const PG = { addr: null, pid: "", i: 0, over: false, wait: 0, waitT: 0, fix: false, lg: "standings", pm: "stat", y: 0, chk: false, off: false, tap: false };
+const PG = { addr: null, pid: "", i: 0, over: false, wait: 0, waitT: 0, fix: false, lg: "standings", pm: "stat", y: 0, chk: false, off: false, tap: false, push: false };
 const PG_group = (k) => PG_GROUPS.find((g) => g.k === k) || null, PG_tab = (tab) => PG_GROUPS.find((g) => g.tab === tab) || null;
 const PG_page = (id) => PAGES.find((p) => p.id === id) || null;
 const PG_txt = (o, k) => { try { const v = typeof o[k] === "function" ? o[k]() : o[k]; return v == null ? "" : String(v); } catch (e) { featureFailed("page " + o.id, e); return ""; } };
@@ -152,10 +152,12 @@ function PG_show(pg, q) {
 	if (pg.draw && q) { const st = (PG_Q[pg.id] = PG_Q[pg.id] || {}); for (const k of Object.keys(q)) if (q[k] != null) st[k] = q[k]; }
 	if (pg.id === "stats/players" || pg.id === "stats/ratings") PG.pm = UI.pmode = pg.id === "stats/ratings" ? "rat" : { pg: "stat", tot: "tot", p36: "p36", adv: "adv" }[(PG_Q["stats/players"] || {}).v] || "stat";
 }
+// o.push: the same page with other choices is a step of its own (a list's row that opens one of its items on the same
+// page, as Seasons opens a season): Back returns to the list instead of leaving the page.
 function go(id, q, o) {
 	const pg = PG_page(id); if (!pg || !G || PG_locked()) return false;
 	stopLive(); stopCoach(); if (UI.sheet && UI.sheet.k === "coach") UI.coach = null;
-	UI.sheet = null; UI.dw = null; UI.navTo = null; UI.keepScroll = false;
+	UI.sheet = null; UI.dw = null; UI.navTo = null; UI.keepScroll = false; PG.push = !!(o && o.push);
 	PG_show(pg, q);
 	if (!(o && o.quiet)) render();
 	return true;
@@ -163,7 +165,7 @@ function go(id, q, o) {
 // A tap or a choice made on screen (boot.js's listeners call this): the action runs with PG.tap set, so the drawing it
 // asks for knows a person asked for it (render() keeps a table's search box in the keyboard only through other redraws).
 function PG_tapAct(el) { const was = PG.tap; PG.tap = true; try { act(el.dataset.a, el.dataset, el); } finally { PG.tap = was; } }
-ACTS.pg = (d) => { go(d.p, PG_qDec(d.q), { quiet: true }); };
+ACTS.pg = (d) => { go(d.p, PG_qDec(d.q), { quiet: true, push: !!d.push }); };
 ACTS.pgpick = (d, el) => { PG_set(d.p, d.k, el.value); };
 ACTS.pgstep = (d) => {
 	const pg = PG_page(d.p) || PG_ADHOC[d.p]; if (!pg) return false;
@@ -259,7 +261,7 @@ function PG_sync() {
 	// address in line.
 	if (typeof AUTO !== "undefined" && AUTO.on) return;
 	if (PG.chk) { PG.chk = false; if (UI.sheet && typeof document.querySelector === "function" && !document.querySelector(".sheet")) UI.sheet = null; } // a pop-up from an address that draws nothing is not open
-	const now = PG_now(), full = now.page + now.over, has = !!now.over;
+	const now = PG_now(), full = now.page + now.over, has = !!now.over, push = PG.push; PG.push = false;
 	if (PG.bootBack) { PG.bootBack = false; return PG_back(); }
 	if (PG.addr === full && PG.over === has) { PG.fix = false; return; }
 	if (PG.addr == null || PG.fix) { // the entry we are on is to be rewritten (the first drawing, after a Back, an address put on screen)
@@ -270,7 +272,7 @@ function PG_sync() {
 		if (now.pid !== PG.pid) PG_hist("replace", full, false, now.pid); // a row of the menu, a button in a pop-up that goes to a page: its entry becomes the page's
 		else PG_back();
 	} else if (!PG.over && has) { if (now.pid !== PG.pid) PG_hist("push", now.page, false, now.pid); PG_hist("push", full, true, now.pid); }
-	else if (!has && now.pid !== PG.pid) PG_hist("push", full, false, now.pid);
+	else if (!has && (now.pid !== PG.pid || push)) PG_hist("push", full, false, now.pid);
 	else PG_hist("replace", full, has, now.pid);
 }
 function PG_pop() {

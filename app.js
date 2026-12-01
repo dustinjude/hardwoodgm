@@ -2781,40 +2781,10 @@ function vRoster() {
 }
 const LEAD = [[2, "Points"], [3, "Rebounds"], [4, "Assists"], [5, "Steals"], [6, "Blocks"], [7, "Threes"]];
 function vLeague() {
-	const tabs = PG_chips("league"); // Standings is drawn by pages.js; Stats is its own group now (Stats > Player stats)
-	let body = "";
-	// Standings and the player stats table are pages of their own, drawn on the table kit (pages.js: "league/standings",
-	// "stats/players", "stats/ratings"); render() never comes here for them.
-	if (UI.league === "teams") {
-		const rt = allRatings(), rows = G.teams.map((t) => { const g = t.w + t.l, ps = roster(t.tid), d = g ? (t.pf - t.pa) / g : 0; return { t, g, d, r: rt[t.tid], pay: ps.reduce((a, p) => a + p.sal, 0), age: ps.reduce((a, p) => a + age(p), 0) / (ps.length || 1), pw: (g >= 10 ? d * 2.5 : 0) + rt[t.tid] * .3 }; }).sort((a, b) => b.pw - a.pw);
-		body = `<section><h2 class="d">Power rankings</h2><p class="note">Ranked on point difference and roster strength.</p><div class="scroll"><table><tr><th>Team</th><th>W</th><th>L</th><th>Rating</th><th>Pts</th><th>Opp</th><th>Diff</th><th>Payroll</th><th>Age</th></tr>${rows.map((x, i) => `<tr data-a="viewteam" data-tid="${x.t.tid}" class="${x.t.tid === G.userTid ? "me" : ""}"><td>${i + 1}. ${tname(x.t)}</td><td>${x.t.w}</td><td>${x.t.l}</td><td><b>${x.r}</b></td><td>${x.g ? f1(x.t.pf / x.g) : "–"}</td><td>${x.g ? f1(x.t.pa / x.g) : "–"}</td><td>${x.g ? (x.d >= 0 ? "+" : "") + f1(x.d) : "–"}</td><td>${money(x.pay)}</td><td>${f1(x.age)}</td></tr>`).join("")}</table></div></section>
-		${slot("league-teams")}
-		`; // (team stats and the injury report are pages of their own now: Stats > Team stats and Injuries, pg-stats.js)
-	}
-	else if (UI.league === "awards") {
-		const el = (f) => (off() ? [] : G.players.filter((p) => p.tid >= 0 && p.s[0] > 0 && p.s[0] >= f * (team(p.tid).w + team(p.tid).l))), race = (t, ps, f, n) => `<section><h2 class="d">${t}</h2><div class="list">${ps.sort((a, b) => f(b) - f(a)).slice(0, n).map((p, i) => `<div data-a="player" data-id="${p.id}" style="cursor:pointer"><span>${i + 1}. <b>${esc(p.n)}</b> <span class="sub">${esc(team(p.tid).ab)} · ${pg(p, 2)} pts, ${pg(p, 3)} reb, ${pg(p, 4)} ast</span></span><span class="ovr">${p.ovr}</span></div>`).join("") || '<div class="mute">Too early to say.</div>'}</div></section>`;
-		body = off() ? '<p class="mute">Last season\'s winners are in History. The races start again with the new season.</p>' : race("MVP race", el(.6), MVS, 8) + race("Defensive Player", el(.6), DPS, 5) + race("Rookie of the Year", el(.4).filter((p) => p.dy === G.season - 1), VAL, 5) + (G.as ? `<section><h2 class="d">All-Stars</h2><p class="note">East ${G.as.sc[0]}, West ${G.as.sc[1]}. MVP: ${pname(G.as.mvp)}.</p><p><b>East:</b> ${pnames(G.as.east)}</p><p><b>West:</b> ${pnames(G.as.west)}</p>${G.as.three || G.as.dunk ? `<p class="note">${[G.as.three ? "Three-point contest: " + pname(G.as.three) : "", G.as.dunk ? "Dunk contest: " + pname(G.as.dunk) : ""].filter(Boolean).join(" · ")}</p>` : ""}</section>` : "");
-		body += slot("awards-bottom");
-	}
-	else if (UI.league === "scores") {
-		const keys = Object.keys(G.sc || {}).map(Number).sort((a, b) => a - b);
-		if (!keys.length) body = '<section><h2 class="d">Scores</h2><p class="mute">No games have been played yet this season.</p></section>';
-		else {
-			bxNeed(); const dk = keys.includes(UI.scDay) ? UI.scDay : keys[keys.length - 1], ix = keys.indexOf(dk), full = BX.day(dk) || [];
-			const lead = (lines) => lines.map((ln) => ln.reduce((m, r) => (r[2] > m[2] ? r : m), ln[0])).map((r) => `${esc(r[0])} ${r[2]}`).join(" · ");
-			body = `<section><h2 class="d">${dayName(dk)} <small>${G.sc[dk].length} game${G.sc[dk].length === 1 ? "" : "s"}</small></h2><div class="row"><button class="btn alt" style="flex:1" data-a="scday" data-k="${ix ? keys[ix - 1] : ""}" ${ix ? "" : "disabled"}>‹ Earlier</button><button class="btn alt" style="flex:1" data-a="scday" data-k="${ix < keys.length - 1 ? keys[ix + 1] : ""}" ${ix < keys.length - 1 ? "" : "disabled"}>Later ›</button></div><div class="list">${G.sc[dk].map((g, i) => { const b = full[i] && full[i].h === g[0] && full[i].a === g[1] ? full[i] : null; return `<div data-a="gbox" data-d="${dk}" data-i="${i}" class="${g[0] === G.userTid || g[1] === G.userTid ? "me" : ""}" style="cursor:pointer"><span style="flex:1;display:block"><span class="sg"><span>${tname(team(g[1]))}</span><span class="${g[3] > g[2] ? "w" : ""}">${g[3]}</span><span>${tname(team(g[0]))} <span class="sub" style="display:inline">home</span></span><span class="${g[2] > g[3] ? "w" : ""}">${g[2]}</span></span>${b ? `<span class="sub">${lead([b.b[1], b.b[0]])}</span>` : ""}</span><span class="mute" style="padding-left:14px">›</span></div>`; }).join("")}</div><p class="note">Tap a game for its box score. Box scores are kept on this device for the current season only.</p></section>`;
-		}
-	}
-	else if (UI.league === "playoffs") {
-		const po = G.po, row = (x, live) => `<div class="${x.a === G.userTid || x.b === G.userTid ? "me" : ""}"><span>${x.wa >= x.wb ? "<b>" : ""}${tbadge(x.a)}${x.wa >= x.wb ? "</b>" : ""} &nbsp;${x.wa}–${x.wb}&nbsp; ${x.wb > x.wa ? "<b>" : ""}${tbadge(x.b)}${x.wb > x.wa ? "</b>" : ""}</span><span class="mute">${x.wa === (x.n || 4) || x.wb === (x.n || 4) ? "Final" : live ? ((x.n || 4) === 1 ? "One game" : "Best of " + (2 * (x.n || 4) - 1)) : ""}</span></div>`;
-		body = !po ? `<section><h2 class="d">Playoffs</h2><p class="mute">The top ${opt("pot")} teams in each conference qualify once the regular season ends.${opt("pot") === 8 && opt("playin") !== "off" ? (opt("playin") === "on" ? " Seeds seven to ten play in first." : " From 2020-21 on, seeds seven to ten play in first.") : ""} You can change the format in Office › Settings, under League settings.</p></section>` : [4, 3, 2, 1].map((r) => { const done = (po.done || []).filter((x) => x.r === r), live = G.phase === "playoffs" && po.round === r ? po.series : []; return done.length + live.length ? `<section><h2 class="d">${ROUND[r]}</h2><div class="list">${(live.length ? live : done).map((x) => row(x, live.length)).join("")}</div></section>` : ""; }).join("") || '<section><h2 class="d">Playoffs</h2><p class="mute">The champion for this season is in the History tab.</p></section>';
-	}
-	else body = `<section><h2 class="d">Season by season</h2>${G.history.length ? `<div class="scroll"><table><tr><th>Season</th><th>Champion</th><th>You</th><th>MVP</th></tr>${G.history.map((h) => `<tr data-a="hist" data-s="${h.s}"><td>${seasonName(h.s)} ›</td><td>${tlink(PG_tid(h.champ), h.champ, h.s)}</td><td>${h.uab ? `<b>${esc(h.uab)}</b> · ` : ""}${esc(h.rec)} · ${esc(h.res)}</td><td>${pname(h.mvp)}</td></tr>`).join("")}</table></div>` : '<p class="mute">Finish a season and it shows up here.</p>'}</section>${G.hof && G.hof.length ? `<section><h2 class="d">Hall of Fame</h2><div class="list">${G.hof.slice(0, 40).map((x) => `<div><span><b>${pname(x.n)}</b> <span class="sub">retired ${x.y} · ${x.gp} games</span></span><span class="mute">${x.pts.toLocaleString()} pts${x.mvp ? " · " + x.mvp + "× MVP" : ""}</span></div>`).join("")}</div></section>` : ""}${vRecords()}`;
-	return `${subNav("league", UI.league, tabs)}${UI.league === "playoffs" && G.po && G.po.pin ? pinTab() : body}${slot("league-bottom", UI.league)}`;
-}
-function vRecords() {
-	// Records and the career points list are pages of their own now (pg-stats.js, Stage 29): a line of links to them.
-	return `<section><h2 class="d">Records</h2><p class="pg-also sp-moved"><span>See</span> ${pglink("stats/records", "Records")}<i aria-hidden="true"> · </i>${pglink("stats/alltime", "Career points, real seasons too", { k: "pts", c: "all" })}<i aria-hidden="true"> · </i>${pglink("stats/alltime", "All-time leaders")}<i aria-hidden="true"> · </i>${pglink("stats/games", "Big games")}</p></section>`;
+	// Every League page is drawn by pg-league.js (Stage 31) on the shell's kit: render() comes here only for a League key
+	// no page has (an old one): Standings is shown instead.
+	UI.league = "standings"; const pg = PG_page("league/standings");
+	return pg && pg.draw ? PG_frame(pg) : `${subNav("league", UI.league, PG_chips("league"))}<section><p class="mute">This page could not be shown. Choose another page above.</p></section>`;
 }
 function vMoves() {
 	const tabs = PG_chips("moves"); // Free agents, Trade, Scouting; Draft first during the draft; Re-sign first while re-signing
@@ -2963,9 +2933,6 @@ function vSheet() {
 		const tb = (rows) => boxTable(rows);
 		const qs = g.q ? `<div class="scroll"><table><tr><th>Team</th>${g.q[0].map((_, i) => `<th>${i < 4 ? "Q" + (i + 1) : "OT" + (i > 4 ? i - 3 : "")}</th>`).join("")}<th>Final</th></tr>${[[team(G.userTid), g.q[0], g.us], [team(g.o), g.q[1], g.them]].map(([t, q, f]) => `<tr><td>${tname(t)}</td>${q.map((v) => `<td>${v}</td>`).join("")}<td><b>${f}</b></td></tr>`).join("")}</table></div>` : "";
 		h = `${qs}${recapHtml(s.i)}${g.pl ? `<p class="note"><b>Game plans:</b> you ${esc(planText(g.pl[0], 1).replace("played their", "played your"))}; the ${esc(team(g.o).name)} ${esc(planText(g.pl[1], 1))}.</p>` : ""}<h2 class="d">${esc(team(G.userTid).name)} ${g.us} <small>${g.home ? "home" : "away"}</small></h2>${tb(g.b[0])}<h2 class="d">${esc(team(g.o).name)} ${g.them}</h2>${tb(g.b[1])}${g.b[0].some((r) => byId(r[17])) ? '<p class="note">Tap a player to open his page.</p>' : ""}${slot("box-bottom", s.i, g)}`;
-	} else if (s.k === "season") {
-		const x = G.history.find((y) => y.s === s.s); if (!x) return "";
-		h = `<h2 class="d">${seasonName(x.s)}</h2><div class="list">${[["Champion", x.champ], ["MVP", x.mvp + (x.line ? " · " + x.line : "")], ["Finals MVP", x.fmvp], ["Defensive Player", x.dpoy], ["Rookie of the Year", x.roy], ["Sixth Man", x.six], ["Most Improved", x.mip], ["All-League first team", (x.all || []).join(", ")], ["Second team", (x.all2 || []).join(", ")], ["Third team", (x.all3 || []).join(", ")], ["All-Defensive", (x.alld || []).join(", ")], ["All-Rookie", (x.allr || []).join(", ")], ["Top of the draft", ((G.drafts || []).find((y) => y.s === x.s) || { p: [] }).p.slice(0, 5).map((y) => `${y[0]}. ${y[2]} (${y[1]})`).join(", ")], ["All-Star Game", x.as ? `East ${x.as.sc[0]}, West ${x.as.sc[1]} · MVP ${x.as.mvp}` : ""], ["Your season", x.rec + " · " + x.res]].filter((r) => r[1]).map((r) => `<div><span class="mute">${r[0]}</span><b style="text-align:right">${r[0] === "Champion" ? tlink(PG_tid(r[1]), r[1], x.s) : PG_linkText(r[1])}</b></div>`).join("")}</div>${slot("history-season", x.s, x)}`;
 	} else if (s.k === "coach") {
 		if (!UI.coach) return ""; h = coachHtml();
 	} else if (s.k === "gbox") {
@@ -3342,7 +3309,6 @@ function act(a, d, el) {
 		if (inn.L[13] >= 6) { toast(`${inn.p.n} has fouled out.`); return render(); }
 		coachFlush(); us.c.auto = false; us.lock = on.map((z) => (z === out ? inn : z)); toast(`${inn.p.n} comes in for ${out.p.n} from the next minute.`);
 	}
-	else if (a === "scday") { if (d.k !== "") UI.scDay = +d.k; UI.keepScroll = true; }
 	else if (a === "ai") aiFetch(d.k);
 	else if (a === "aireload") { save(true); location.reload(); return; }
 	else if (a === "askgm") { const q = (($("#askq") || {}).value || "").trim().slice(0, 300); if (!q) return toast("Type a question first."); UI.askQ = ""; const key = "ask:" + Date.now(); UI.asks = [...(UI.asks || []), { q, key }].slice(-4); aiFetch(key); }
@@ -3371,7 +3337,6 @@ function act(a, d, el) {
 	else if (a === "play") UI.sheet = { k: "play" };
 	else if (a === "player") UI.sheet = { k: "player", id: +d.id };
 	else if (a === "box") { stopLive(); UI.sheet = { k: "box", i: +d.i }; }
-	else if (a === "hist") UI.sheet = { k: "season", s: +d.s };
 	else if (a === "shback") { const b = (UI.shStack || []).pop(); if (b) { stopLive(); if (UI.sheet && UI.sheet.k === "coach") stopCoach(); if (b.s.k === "menu") { UI.sheet = b.under || null; UI.shPop = !!b.under; UI.shPopY = b.uy; UI.dw = { y: b.y }; } else { UI.shPop = true; UI.shPopY = b.y; UI.sheet = b.s; } } }
 	else if (a === "close") { if (UI.sheet && UI.sheet.k === "coach" && UI.coach && !UI.coach.done) return coachSim(); stopLive(); stopCoach(); if (UI.sheet && UI.sheet.k === "coach") UI.coach = null; UI.sheet = null; }
 	else if (a === "livefast") { const L = UI.live; L.fast = !L.fast; stopLive(); L.timer = setInterval(liveTick, L.fast ? 110 : 550); }

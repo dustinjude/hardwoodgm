@@ -259,7 +259,7 @@ function mkDist(g, old) { return Array.from({ length: 17 }, (_, k) => { if (k ==
 function fakePlayers() {
 	const n = G.teams.length * 14, ranks = shuffle([...Array(n).keys()]), out = [];
 	// Each invented team gets about three players at every position.
-	G.teams.forEach((t, ti) => { const ps = shuffle(Object.keys(GPOS).flatMap((k) => [k, k, k])); for (let j = 0; j < 14; j++) { const a = clamp(Math.round(27 + gauss() * 4), 19, 37), o = Math.round(rankOvr((ranks[ti * 14 + j] + 1) * 30 / G.teams.length)), p = genPlayer(o, a < 26 ? clamp(o + rnd(0, (26 - a) * 2), o, 99) : o, a, t.tid, 0, false, ps[j]); p.dy = G.season - Math.max(2, a - 20); out.push(p); } });
+	G.teams.forEach((t, ti) => { const ps = shuffle(Object.keys(GPOS).flatMap((k) => [k, k, k])); for (let j = 0; j < 14; j++) { const a = clamp(Math.round(27 + gauss() * 4), 19, 37), o = Math.round(rankOvr((ranks[ti * 14 + j] + 1) * 30 / G.teams.length)), p = genPlayer(o, a < 26 ? clamp(o + rnd(0, (26 - a) * 2), o, 99) : o, a, t.tid, 0, false, ps[j]); p.dy = G.season - Math.max(2, a - 20); if (GEN.like && GEN.first) genShape(p, true); out.push(p); } });
 	for (let i = 0; i < 25; i++) out.push(genPlayer(rnd(58, 67), 68, rnd(24, 33), -1));
 	return out;
 }
@@ -391,11 +391,22 @@ function estShape(p) {
    (genPlayer), so a class had no passing big men, no rebounding guards and nobody who scored much more than his
    rating said: with development in proportion, ten invented classes later the league had half its triple-doubles and
    25-point scorers. GEN.like = false gives the old prospects. */
-const GEN = { like: true, span: 10, n: 6 };
-function genShape(p) {
-	const g = posKey(p.pos, p.hgt), y1 = clamp(G.season, 2005 + GEN.span - 1, 2025), cv = SKC.on ? skillCurve() : null;
-	let pool = estPool().filter((x) => x.g === g && x.y > y1 - GEN.span && x.y <= y1); if (pool.length < GEN.n) pool = estPool().filter((x) => x.g === g); if (!pool.length) return;
-	const near = pool.map((x) => [Math.abs(x.o - p.ovr) + Math.random() * 2, x]).sort((u, v) => u[0] - v[0]).slice(0, GEN.n), d = near[rnd(0, near.length - 1)][1];
+const GEN = { like: true, span: 10, n: 6, first: true, firstN: 9 };
+/* The first rosters of an invented league take their shapes the same way (GEN.first, added by the Stage 33 re-check),
+   from the real rosters of the last three real seasons, so its first season has the creators, scorers and rebounders
+   a real season has (before: 41 triple-doubles and two players at 8 assists in its first season, about 100 and four
+   once ten classes of real-shaped prospects had grown up). Nine nearest in overall, since a real player is in the
+   pool once a season. */
+let RPOOL = null;
+function rosterPool() {
+	if (RPOOL) return RPOOL; RPOOL = [];
+	for (let y = 2024; y <= 2026; y++) for (const r of (DATA["s" + y] || { rows: [] }).rows) { const b = DATA.players[r[0]]; if (b && r[1] >= 0 && r.length >= 25 && r[10] > 0) RPOOL.push({ g: posKey(b[2], b[3]), h: b[3], o: r[2], r: r.slice(4, 11).concat(r.slice(15, 23), r.slice(23, 25)), y }); }
+	return RPOOL;
+}
+function genShape(p, first) {
+	const g = posKey(p.pos, p.hgt), y1 = clamp(G.season, 2005 + GEN.span - 1, 2025), cv = SKC.on ? skillCurve() : null, src = first ? rosterPool() : estPool(), n = first ? GEN.firstN : GEN.n;
+	let pool = src.filter((x) => x.g === g && (first || (x.y > y1 - GEN.span && x.y <= y1))); if (pool.length < n) pool = src.filter((x) => x.g === g); if (!pool.length) return;
+	const near = pool.map((x) => [Math.abs(x.o - p.ovr) + Math.random() * 2, x]).sort((u, v) => u[0] - v[0]).slice(0, n), d = near[rnd(0, near.length - 1)][1];
 	p.r = d.r.map((v, k) => (k === 6 ? v : clamp(Math.round((cv && SKC.k.includes(k) ? cv.at(k, p.ovr) + (v - cv.at(k, d.o)) * clamp(cv.sd(k, p.ovr) / cv.sd(k, d.o), .7, 1.5) : k >= 15 ? v : v + (p.ovr - d.o) * .5) + (Math.random() - .5) * 6), 25, k === 5 ? 97 : 99)));
 }
 // potCap(p, season): his first development is after the season following `season` (age season - born + 1), as for a
@@ -1857,7 +1868,8 @@ function aiTradeOnce() {
    (when either is worth about the difference), and up to two second-round picks. Salaries and rosters follow the
    trade screen's rules.
    Limits: a team makes at most MKT.max deals a season; a player is traded at most once a season; a player rated
-   MKT.starAt or more moves only on a MKT.star chance; nobody whose contract has just run out, and no rookie in the
+   MKT.starAt or more, or one of MKT.hopeAge or younger with a potential of MKT.hope or more, moves only on a MKT.star
+   chance; nobody whose contract has just run out, and no rookie in the
    summer he was drafted. Your own team is never in these deals. The season's deals are counted from the archive's
    list of transactions (G.ar.tx), so nothing new is saved.
    How often (MKT.day): `early` tries a day until three weeks before the deadline, `mid` until one week before, `late`

@@ -247,6 +247,9 @@ box score).
   screen: History 70 / 165 ms, Draft picks 47 / 90, Money 100 / 88, Players 71 / 110, a past roster 25 / 125, a past
   season's games 72 / 80. Right after thirty seasons of auto-play the database is still writing and History's first
   visit waited 1.4 to 1.5 s (Loading… meanwhile).
+- Timed again in one run, side by side (seven each, the full regression running on the same processors): History 85 /
+  96 / 108 ms, your roster 90 / 100 / 138. Without the playoff history card History took 60 / 65 / 84: the cards under
+  the table (history.js's, unchanged) are most of the difference to the shorter pages.
 - So: every page but History meets 100 ms in the middle; History is on the line (100 to 115: the legends, playoff
   history and story cards under its table are about 130 of its 400 elements); History's sort (79 middle) misses 60 ms on
   a busy machine.

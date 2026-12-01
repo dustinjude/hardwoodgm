@@ -83,12 +83,13 @@ const TP_fig = (v, l, cls) => `<div${cls ? ` class="${cls}"` : ""}><b>${v}</b><s
 function TP_sumNow(tid) {
 	const t = team(tid), conf = standings(t.cid), rank = conf.indexOf(t) + 1, lead = conf[0], g = t.w + t.l, gb = ((lead.w - t.w) + (t.l - lead.l)) / 2;
 	const ps = roster(tid), plus = off() ? 1 : 0, ageAvg = ps.length ? ps.reduce((a, p) => a + age(p) + plus, 0) / ps.length : null, pay = payroll(tid), room = opt("cap") - pay;
-	let rt = null; try { rt = allRatings()[tid]; } catch (e) { rt = null; }
+	let rt = null, rn = null; try { rn = ratingNow(tid); rt = rn.full; } catch (e) { rt = null; } // the rating at full strength; what injuries do to it is said under the figures (Stage 33a)
+	const hurt = !!(rn && rn.out.length && rn.full > rn.now); // (re-check: "35 now" under the number; the sentence is under the roster, so an injury does not push the roster down)
 	const mine = tid === G.userTid, c = mine && G.fin && G.fin.cur, prof = c ? c.gate + c.merch + c.tv - c.sal - c.bud : null;
-	const figs = [TP_fig(`${t.w}–${t.l}`, "Record"), TP_fig(g ? ORD(rank) : "–", t.cid ? "West" : "East"), TP_fig(g && gb > 0 ? f1(gb).replace(/\.0$/, "") : "–", "Behind"), TP_fig(rt != null ? rt : "–", "Rating"), TP_fig(g ? TP_sign((t.pf - t.pa) / g) : "–", "Margin"),
+	const figs = [TP_fig(`${t.w}–${t.l}`, "Record"), TP_fig(g ? ORD(rank) : "–", t.cid ? "West" : "East"), TP_fig(g && gb > 0 ? f1(gb).replace(/\.0$/, "") : "–", "Behind"), TP_fig(rt != null ? rt : "–", "Rating").replace(/<\/div>$/, hurt ? `<span class="tp-now">${rn.now} now</span></div>` : "</div>"), TP_fig(g ? TP_sign((t.pf - t.pa) / g) : "–", "Margin"),
 		TP_fig(ageAvg != null ? f1(ageAvg) : "–", "Avg age"), TP_fig(`${ps.length}/${RMAX}`, "Players"), TP_fig(money(pay), "Payroll"), TP_fig(room >= 0 ? money(room) : money(-room), room >= 0 ? "Cap room" : "Over cap", room < 0 ? "bad" : ""),
 		mine && prof != null ? TP_fig((prof >= 0 ? "+" : "") + money(prof), "Profit", prof < 0 ? "bad" : "good") : TP_fig(t.titles || 0, t.titles === 1 ? "Title" : "Titles")];
-	const tip = `${g ? `${ORD(rank)} in the ${t.cid ? "West" : "East"}${gb > 0 ? `, ${f1(gb).replace(/\.0$/, "")} games behind the leader` : ", leading it"}; ` : ""}rating ${rt != null ? rt : "–"} of 99, as in the power rankings; margin is the average points won by; ${RMAX - ps.length > 0 ? `${RMAX - ps.length} roster spot${RMAX - ps.length === 1 ? "" : "s"} open` : "no roster spot open"}; payroll against a ${money(opt("cap"))} cap${mine ? "; profit this season so far (Office › Money has the books)" : ""}.`;
+	const tip = `${g ? `${ORD(rank)} in the ${t.cid ? "West" : "East"}${gb > 0 ? `, ${f1(gb).replace(/\.0$/, "")} games behind the leader` : ", leading it"}; ` : ""}rating ${rt != null ? rt : "–"} of 99 at full strength; margin is the average points won by; ${RMAX - ps.length > 0 ? `${RMAX - ps.length} roster spot${RMAX - ps.length === 1 ? "" : "s"} open` : "no roster spot open"}; payroll against a ${money(opt("cap"))} cap${mine ? "; profit this season so far (Office › Money has the books)" : ""}.`;
 	return `<section class="tp-top"><div class="tp-tn"><b>${esc(t.region)} ${esc(t.name)}</b><span>${esc(seasonName(G.season))}${t.titles ? ` · ${t.titles} title${t.titles === 1 ? "" : "s"}` : ""}</span></div><div class="tp-sum" title="${esc(tip)}">${figs.join("")}</div></section>`;
 }
 // One season's record of a team from the archive: { w, l, rank, cid, gb, reached, po, pf, pa, champ, user, fin, s }.
@@ -150,9 +151,9 @@ function TP_rosterPast(tid, S) {
 	return `${head}<section>${t}<p class="note">Everyone who played for the team that season, starting with whoever played the most minutes for it: a player traded during it shows only his games here. Ovr and Pot are his ratings at the season's end; a dash where they were not kept.${kept ? " " + esc(kept) : ""}</p><p class="note">${pglink("stats/players", "Every number of these players", { t: tid, s: S, ph: "r" })}</p></section>${TP_key(true)}`;
 }
 // The figures at the top in words (a phone shows no tips): under the roster, where its other notes are.
-const TP_key = (past) => `<section><p class="note"><b>At the top:</b> Behind is games behind the conference's leader; Margin, the points a game the team wins or loses by${past ? "; Played, the players who played for it that season" : "; Rating, from 1 to 99, is how the power rankings rate the team (50 is average)"}.</p></section>`;
+const TP_key = (past, tid) => `<section>${(() => { if (past || tid == null) return ""; try { const rn = ratingNow(tid); return rn.out.length && rn.full > rn.now ? `<p class="note tp-rate">${ratingWords(tid)}</p>` : ""; } catch (e) { return ""; } })()}<p class="note"><b>At the top:</b> Behind is games behind the conference's leader; Margin, the points a game the team wins or loses by${past ? "; Played, the players who played for it that season" : "; Rating is the team at full strength, from 1 to 99 (50 is an average team: it is not a player rating); the small number under it, when somebody is hurt, and the power rankings show the team as it is today, injuries counted"}.</p></section>`;
 function TP_rosterNow(tid) {
-	return TP_sumNow(tid) + vRoster({ bare: true }) + TP_key(false);
+	return TP_sumNow(tid) + vRoster({ bare: true }) + TP_key(false, tid);
 }
 // The links under the roster (the chips above it name the other Team pages): head-to-head once the League pages have
 // it, this team's player stats and every team's numbers.
@@ -414,16 +415,29 @@ function TP_movesDraw(P) {
 	const M = TP_get("moves " + S, () => A.moves(S)); if (M === undefined) return TP_loading();
 	if (!M) return TP_say("mute", `No moves are kept for ${esc(seasonName(S))}.`);
 	const kinds = P.k === "all" ? null : TP_MK[P.k] || null;
-	const rows = [];
+	// Stage 33a: a trade is one row (as on League > Transactions): every player and pick of the deal, told from this
+	// team's side ("Trade with BOS: gets …; sends …"). The archive keeps one row a player or pick, tied by a group id.
+	const rows = [], deals = new Map(), isTr = (r) => r[2] === 5 || r[2] === 11;
 	for (const r of M.tx || []) {
 		if (!(r[4] === tid || r[5] === tid || (r[2] === 11 && r[7] === tid))) continue;
 		if (kinds && !kinds.includes(r[2])) continue;
 		let w = null; if (r[3]) { w = TP_who(r[3]); if (w === undefined) return TP_loading(); }
-		rows.push({ r, n: r[3] ? (w ? w.n : "Player " + r[3]) : "" });
+		const n = r[3] ? (w ? w.n : "Player " + r[3]) : "";
+		if (isTr(r) && (r[4] === tid || r[5] === tid)) {
+			const g = r[8] || r[0]; let d = deals.get(g);
+			if (!d) { d = { r, n: "", deal: { get: [], send: [], with: [] } }; deals.set(g, d); rows.push(d); }
+			const mine = r[5] === tid, o = mine ? r[4] : r[5], y = Math.floor(r[6] / 10), rd = r[6] % 10 === 1 ? "first" : "second";
+			const what = r[2] === 5 ? plink(r[3], n) : `${r[7] === tid ? (mine ? "its own" : "its") : tlink(r[7], TP_ab(S, r[7]), S) + "'s"} ${y} ${rd}-round pick${mine && r[7] === tid ? " back" : ""}`;
+			(mine ? d.deal.get : d.deal.send).push(what); if (o >= 0 && !d.deal.with.includes(o)) d.deal.with.push(o); if (n) d.n += (d.n ? " " : "") + n;
+			continue;
+		}
+		rows.push({ r, n });
 	}
+	const and = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0] || "nothing"), tls = (l) => and(l.map((x) => tlink(x, TP_ab(S, x), S)));
+	const dealHtml = (x) => `<span class="nm">Trade with ${tls(x.deal.with)}</span><span class="sub tp-wh"><b>Gets</b> ${and(x.deal.get)}. <b>Sends</b> ${and(x.deal.send)}.</span>`;
 	const dn = (d) => TP_get("day", () => A.dayName(d), "");
 	const cols = [{ k: "d", t: "When", dir: 1, v: (x) => x.r[0], fmt: (v, x) => `<span class="nm">${esc(x.r[2] === 10 ? "Expansion draft" : dn(x.r[1]))}</span>`, tip: "When it happened" },
-		{ k: "n", t: "Move", text: true, cls: "tp-w", sv: (x) => x.n, html: (x) => `${x.r[3] ? `<span class="nm">${plink(x.r[3], x.n)}</span>` : '<span class="nm mute">A draft pick</span>'}<span class="sub tp-wh">${TP_txWords(x.r, tid, S)}${x.r[8] ? " (part of a trade)" : ""}</span>`, tip: "Who, and what happened" }];
+		{ k: "n", t: "Move", text: true, cls: "tp-w", sv: (x) => (x.deal ? "Trade " + x.n : x.n), html: (x) => x.deal ? dealHtml(x) : `${x.r[3] ? `<span class="nm">${plink(x.r[3], x.n)}</span>` : '<span class="nm mute">A draft pick</span>'}<span class="sub tp-wh">${TP_txWords(x.r, tid, S)}${x.r[8] ? " (part of a trade)" : ""}</span>`, tip: "Who, and what happened" }];
 	const t = tbl({ id: "tp-moves", cols, rows, sort: "d", dir: 1, find: (x) => x.n, findWord: "Find a player", empty: M.live ? "No moves yet this season." : "No moves of this kind that season." });
 	const kept = M.part === 2 ? ` In ${seasonName(S)} moves were kept only from when the full records began.` : M.part === 1 ? " Moves from before the full records are not kept." : "";
 	return `<section>${t}<p class="note">A season's moves run from its opening day to the next one: the draft and the summer's signings count with the season before them.${esc(kept)}</p></section>`;

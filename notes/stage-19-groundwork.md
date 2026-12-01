@@ -45,12 +45,12 @@ Branch claude/all-ideas-tfnb1v: built before the six builders (commits 2f05d81 t
     - `trade-top` / `trade-bottom` (`tid`), shown even when trading is shut;
     - `draft-top` / `draft-bottom` (`live`), on Draft or Scouting;
     - `resign-top`, `fa-top`, under the offseason steps;
-    - `offsteps` (`phase`), inside the offseason steps banner (draft, re-sign, free agency only).
+    - `offsteps` (`phase`), inside the offseason steps banner (draft, re-sign, free agency only). Since Stage 33a what it adds is drawn at the bottom of those screens (`offExtras`), and `fa-top`, `draft-top` and `trade-top` under the list (`notes/stage-33-review-screens.md`).
   - Sheets: `box-bottom` (`i` the index in `G.log`, `g` the log entry), on your box score (`k: "box"`); `coach-side` (`C` = `UI.coach`, under the panel, full renders only, not every minute); `history-season` (`s, x`, the `G.history` row); `prog-bottom` (only when there is a report); `cap-bottom`; `play-sheet` (`G.phase`), under the Play / Next options.
   - Elsewhere: `standings-bottom` (under both conferences), `awards-bottom`, `league-bottom` (`UI.league`, every tab), `office-top` (under Leagues), `office-bottom`, `leagues-box` (inside the Leagues box, on Home and Office).
   - `ai-actions` (`key, r`): only under a `done` reply that `show` did not mark `r.unusable`.
   - Added with the feature files:
-    - page: `top-bar`, `start-top`, `start-setup` (`n`), `fired`;
+    - page: `top-bar`, `start-top`, `start-setup` (`n`), `start-bottom` (under the new-league steps, Stage 33a), `fired`;
     - Claude and owner: `ask-box` (a non-empty return replaces the assistant GM box), `owner-top` / `owner-bottom`, `goal-progress` (`g`), `prog-top`;
     - contracts: `deal-box` (`p, re`), `extend-box` (`p`);
     - trade screen: `trade-team` (`tid`), `trade-verdict` / `trade-bar` (`tid, c`), `trade-talk` (`c`);

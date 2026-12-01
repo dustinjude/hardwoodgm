@@ -71,7 +71,7 @@ check(t4.head.join() === "Team,Pts,FG%,2P%,3P%,3PA,FTA,Reb,OReb,Ast,TO" && t4.ro
 const y0 = await toTs();
 await tblSort(page, "ofg");
 const y1 = await ev(() => window.scrollY);
-check(y0 > 200 && Math.abs(y1 - y0) < 5, "a sort keeps the page where it was", `${y0} -> ${y1}`);
+check(y0 > 100 && Math.abs(y1 - y0) < 5, "a sort keeps the page where it was", `${y0} -> ${y1}`); // (Stage 33a: the table starts about 150 px higher, so the page is scrolled less to reach it)
 await teamsTab("plan");
 const t5 = await table(), gp = await ev(() => Object.fromEntries(window.HG.G.teams.map((t) => [t.ab, t.w + t.l])));
 check(t5.head.join() === "Team,Balanced,Inside,Threes,Star,Normal D,Press,Pack" && t5.rows.every((r) => r.v.slice(0, 4).reduce((s, v) => s + +v, 0) === gp[r.ab] && r.v.slice(4).reduce((s, v) => s + +v, 0) === gp[r.ab]), "Game plans: every game counted once for offense and once for defense", t5.head.join());

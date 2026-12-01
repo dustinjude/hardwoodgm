@@ -181,7 +181,7 @@ await ev(() => { const H = window.HG; localStorage.clear(); H.newGame(2024, H.DA
 const card = await ev(() => { const H = window.HG, G = H.G, best = G.players.filter((p) => p.tid === G.userTid).sort((a, b) => b.ovr - a.ovr)[0], ps = [...document.querySelectorAll("main section:first-of-type p.note")].map((p) => p.innerText); return { ps, n: best.n, r: H.teamRating(G.userTid), all: H.allRatings() }; });
 const rk = card.all.filter((x) => x > card.r).length + 1;
 check(card.ps.some((p) => p.startsWith(`Out: ${card.n}, broken foot, about 36 more games`)), "Home names who is out, what he has and for how long", card.ps.join(" | "));
-check(card.ps.some((p) => new RegExp(`^Team rating ${card.r}: ${rk}(st|nd|rd|th) of 30, \\d+ when everyone is healthy\\.`).test(p)), "the team rating says where it ranks and what it is at full strength", card.ps.join(" | "));
+check(card.ps.some((p) => new RegExp(`^Team rating \\d+ at full strength\\. Playing like ${card.r} now \\(${rk}(st|nd|rd|th) of 30\\) with ${card.n} out\\.`).test(p)), "the team rating says what it is at full strength, then what it is now, where that ranks and who is out (Stage 33a wording)", card.ps.join(" | "));
 await shot("p3-home");
 await click("main .ph-out .linkbtn"); check((await ev(() => window.HG.UI.sheet && window.HG.UI.sheet.k)) === "player", "tapping his name opens his page"); await click('.shbar [data-a="close"]');
 const scale = await ev(() => [rateOf(-20, 0), rateOf(-10, 0), rateOf(-6, 0), rateOf(0, 0), rateOf(4, 0), rateOf(9, 0), rateOf(20, 0)]);

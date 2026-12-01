@@ -171,7 +171,28 @@ function AR_entry(p, why, S) {
 		aws.length ? aws : 0, h.length ? [p.cgs || 0, ...AR_sum(h, 3)] : 0, hp.length ? [p.cgp || 0, ...AR_sum(hp, 2)] : 0, (p.c || [0, 0, 0, 0]).slice(0, 4), S];
 }
 // The entry as pages get it.
-const AR_obj = (e) => ({ id: e[0], n: e[1], born: e[2], pos: e[3], hgt: e[4], dy: e[5], slot: e[6], why: e[7], hof: e[8], mvp: e[9], peak: e[10], first: e[11], last: e[12], tid: e[13], ab: e[14], gen: !!e[15], dp: e[16] || null,
+/* Unsigned is not retired (Stage 33). Until then a free agent rated under 60 whom nobody signed was written down as
+   retired at any age (Yang Hansen at 21), and nobody under 34 could retire any other way. So an entry that says
+   "retired" for a player younger than AR_YOUNG when he left reads as "left the league unsigned" wherever it is read
+   (the stored record is not rewritten); entries without a birth year stay as they are. A stored season's list of
+   retirements and its "retired" transactions are corrected the same way the first time they are read after the index
+   of players is in memory (AR_unret); the lists still in the save are corrected by a MIGRATIONS step. */
+const AR_YOUNG = 32;
+const AR_why = (e) => (e[7] === 1 && e[2] > 0 && e[21] > 0 && e[21] - e[2] < AR_YOUNG ? 2 : e[7]);
+function AR_unret(rec) {
+	if (!rec || rec.unret || rec.live || !(Array.isArray(rec.ret) || Array.isArray(rec.tx))) return rec;
+	const gone = AR_goneMap(); if (!gone) return rec;
+	const left = (id) => { const e = AR_who(id); return !!e && !e.on && e.why === 2; };
+	if (Array.isArray(rec.ret)) rec.ret = rec.ret.filter((id) => !left(id));
+	if (Array.isArray(rec.tx)) for (const r of rec.tx) if (r[2] === 7 && !(r[4] >= 0) && left(r[3])) r[2] = 9;
+	rec.unret = 1; return rec;
+}
+MIGRATIONS.push((g) => {
+	const A = g && g.ar; if (!A || !Array.isArray(A.x) || !Array.isArray(A.tx)) return; const left = new Set();
+	for (const e of A.x) if (Array.isArray(e) && AR_why(e) !== e[7]) { e[7] = 2; left.add(e[0]); }
+	if (left.size) for (const r of A.tx) if (Array.isArray(r) && r[2] === 7 && !(r[4] >= 0) && left.has(r[3])) r[2] = 9;
+});
+const AR_obj = (e) => ({ id: e[0], n: e[1], born: e[2], pos: e[3], hgt: e[4], dy: e[5], slot: e[6], why: AR_why(e), hof: e[8], mvp: e[9], peak: e[10], first: e[11], last: e[12], tid: e[13], ab: e[14], gen: !!e[15], dp: e[16] || null,
 	aws: (e[17] || []).map((x) => [x[0], AR_awLabel(x[1])]), t: e[18] || null, o: e[19] || null, c: e[20] || [0, 0, 0, 0], left: e[21] || 0, on: false, part: e[22] || 0 });
 // The same for a player who is in the league now: totals count the season under way.
 function AR_liveObj(p) {
@@ -302,11 +323,24 @@ on("drop", (ps, why) => {
 	for (const p of ps) { if (un) AR_tx(9, p.id, -1); A.x.push(AR_entry(p, un ? 2 : why === "undrafted" ? 3 : 4, S)); }
 	AR.act = null;
 });
+// Stage 33a: the chances each lottery team had before the draw, kept with the draft from now on (an added field of
+// ar-d: odds = { how: "top3" | "flat" | "none", p1, p3 }, per mille, by place before the draw, worst record first; p1
+// the first pick, p3 a top-three pick). The draw is startDraft's: three picks, one after another, without putting a
+// team back, each team weighted (n - place)^2 ("top3") or 1 ("flat"). Drafts kept before this have no odds.
+function AR_lotOdds(n, how) {
+	if (!(n > 0) || how === "none") return { how: "none", p1: [], p3: [] };
+	const w = Array.from({ length: n }, (_, i) => (how === "flat" ? 1 : Math.pow(n - i, 2))), W = w.reduce((a, b) => a + b, 0), p1 = w.map((x) => x / W), p3 = w.map(() => 0), k = Math.min(3, n);
+	const go = (left, prob, depth, used) => { for (let i = 0; i < n; i++) { if (used[i]) continue; const q = prob * w[i] / left; p3[i] += q; if (depth + 1 < k) { used[i] = 1; go(left - w[i], q, depth + 1, used); used[i] = 0; } } };
+	go(W, 1, 0, new Array(n).fill(0));
+	return { how: how === "flat" ? "flat" : "top3", p1: p1.map((x) => Math.round(x * 1000)), p3: p3.map((x) => Math.round(Math.min(1, x) * 1000)) };
+}
+on("draftStart", (d) => { if (d && !d.fantasy) AR.lotHow = [G.id, G.season, opt("lot")]; }); // the setting the draw was made with (memory only)
 // The draft is over: every pick with the player's id, and the prospects nobody picked (they are still in the league here).
 on("draftEnd", (d) => {
 	const A = G && G.ar; if (!A || !d || d.fantasy) return; const S = G.season;
 	const picks = (d.log || []).slice().reverse().map((r) => { const p = r.id != null ? byId(r.id) : G.players.find((q) => q.n === r.name && q.tid === r.tid); return [r.n, r.tid, (d.orig || [])[r.n - 1] != null ? d.orig[r.n - 1] : r.tid, p ? p.id : r.id || 0, r.ovr, r.pot, p ? S - p.born : -1, r.name]; });
-	AR_put("ar-d", S, { v: 1, s: S, part: 0, lot: (d.lot || []).map((r) => r.slice(0, 5)), picks, und: prospects().map((p) => [p.id, p.n, p.ovr, p.pot]) });
+	const lh = AR.lotHow && AR.lotHow[0] === G.id && AR.lotHow[1] === S ? AR.lotHow[2] : opt("lot");
+	AR_put("ar-d", S, { v: 1, s: S, part: 0, lot: (d.lot || []).map((r) => r.slice(0, 5)), odds: AR_lotOdds((d.lot || []).length, lh), picks, und: prospects().map((p) => [p.id, p.n, p.ovr, p.pot]) });
 	A.d = S;
 });
 // A new season starts: the cycle that ended (season S, its playoffs and its summer) hands over its transactions,
@@ -848,10 +882,10 @@ const ARCH = {
 	// the season's tables (S = 2016 for 2015-16; the season under way is answered from the league itself)
 	players: AR_season("ar-p", "p"),      // { s, part, live?, R, O }: rows [pid, tid, gs, ...17 stats]
 	ratings: AR_season("ar-q", "q"),      // { s, part, P: [pid, tid, age, ovr, pot, sal x 10, exp, ...17 ratings], H, HO: [pid, tid, ...15 highs] }
-	season: AR_season("ar-s", "s"),       // teams, standings, splits, team stats, bracket, awards, leaders, bests
+	season: (S) => AR_unret(AR_season("ar-s", "s")(S)),       // teams, standings, splits, team stats, bracket, awards, leaders, bests
 	games: AR_season("ar-g", "g"),        // { g: flat x 6 [day, home, away, hs, as, ot], nb: notable games }
 	draft: (S) => AR_get("ar-d", S),      // { lot, picks: [n, tid, original tid, pid, ovr, pot, age, name], und }
-	moves: (S) => (G && S === G.season ? { v: 1, s: S, part: G.ar.mid === S ? 2 : AR_partOf(S), live: true, tx: G.ar.tx, inj: G.ar.inj } : AR_get("ar-t", S)),  // { tx, inj }
+	moves: (S) => (G && S === G.season ? { v: 1, s: S, part: G.ar.mid === S ? 2 : AR_partOf(S), live: true, tx: G.ar.tx, inj: G.ar.inj } : AR_unret(AR_get("ar-t", S))),  // { tx, inj }
 	news: (S) => { if (G && typeof SNEWS !== "undefined" && SNEWS.id === G.id && SNEWS.s === S && S === G.season && AR_isLive(S)) return SNEWS.a.slice(); const x = AR_get("season", S); return x === undefined ? undefined : x && Array.isArray(x.news) ? x.news : null; },
 	get: AR_get, load: AR_load, all: AR_all, allLoad: AR_allLoad,
 	seasons: AR_seasons, since: AR_since, keptLine: AR_keptLine, isLive: AR_isLive,

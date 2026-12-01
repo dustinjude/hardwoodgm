@@ -72,3 +72,7 @@
 .st-letter p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; }
 .st-letter p.st-from { font-style: italic; color: var(--mute); font-size: 14px; }
 .st-letter p.st-from::before { content: "— "; }
+/* Stage 33a: the radio call before it is asked for is one row under the game's buttons (a button and one short line) */
+.sheet .st-radiobox:has(> .btn[data-a="stradio"] + .note) { display: flex; align-items: center; gap: 10px; margin: 0; }
+.sheet .st-radiobox:has(> .btn[data-a="stradio"] + .note) > .btn { width: auto; flex: none; min-height: 44px; padding: 0 12px; font-size: 14px; }
+.sheet .st-radiobox:has(> .btn[data-a="stradio"] + .note) > .note { margin: 0; font-size: 12px; line-height: 1.3; }

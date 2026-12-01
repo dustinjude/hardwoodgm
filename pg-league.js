@@ -446,7 +446,7 @@ function LP_powerBody(S) {
 }
 const LP_powerPage = { name: "Power rankings", hint: "Every team ranked on how it plays, any season", words: "power rankings other teams rosters payroll best worst",
 	pickers: () => [LP_sPick()],
-	also: (P) => [["league/standings", "Standings", { s: P.s }], ["league/money", "League money"], ["league/h2h", "Head-to-head", { s: P.s }], ["stats/teams", "Team stats", { s: P.s }]],
+	also: (P) => [["league/standings", "Standings", { s: P.s }], ["league/money", "League money"], ["league/h2h", "Head-to-head", { s: P.s }], ["stats/teams", "Team stats", { s: P.s }], ["stats/injuries", "Injuries", { s: P.s }]], // (Injuries: Stage 33a re-check, one line of links under the table, not two)
 	draw: (P) => LP_powerBody(+P.s) + slot("league-bottom", "power") };
 // League › Teams of before is the same page under its old address (no menu row), so old links, addresses and
 // UI.league = "teams" keep working; while it is the page on screen its chip stands in the place of Rankings.
@@ -519,7 +519,11 @@ function LP_draftBody(S, v) {
 		if (!d || !d.lot || !d.lot.length) return LP_say(`No lottery is kept for the ${S} draft.`);
 		const rows = d.lot.map((r) => ({ tid: r[0], seed: r[1], pick: r[2], w: r[3], l: r[4] }));
 		const cols = [{ k: "pick", t: "Pick", dir: 1, v: (r) => r.pick + 1, tip: "The pick it won" }, { k: "t", t: "Team", text: true, sv: (r) => LP_ab(S, r.tid), html: (r) => LP_tchip(S, r.tid, null) }, { k: "rec", t: "Record", v: (r) => LP_pct(r.w, r.l), fmt: (x, r) => LP_rec2(r.w, r.l) }, { k: "seed", t: "Before", dir: 1, v: (r) => r.seed + 1, fmt: (x) => ORD(x), tip: "Its place by record before the draw (1st: the worst)" }, { k: "mv", t: "Moved", v: (r) => r.seed - r.pick, fmt: (x) => (x > 0 ? `<b class="good">up ${x}</b>` : x < 0 ? `<span class="bad">down ${-x}</span>` : "–"), tip: "Places gained or lost in the draw" }];
-		return `<section>${tbl({ id: "lp-lot", cols, rows, sort: "pick", dir: 1, find: false, pager: false, tap: (r) => ({ a: "viewteam", tid: r.tid, s: S }), tint: (r) => (r.tid === utid ? "me" : "") })}<p class="note">The teams that missed the playoffs, by the pick each won. Before is its place by record before the draw, worst first; the lottery draws the top picks from these teams (how many, and with what chances, is set in Office › Settings › Draft).</p></section>`;
+		// Stage 33a: the chances before the draw, for drafts kept since the archive stores them (d.odds); older drafts say so.
+		const od2 = d.odds && Array.isArray(d.odds.p1) ? d.odds : null, pc = (x) => (x == null ? null : x / 10), pf = (x) => (x >= 10 || x === 0 ? Math.round(x) : x.toFixed(1)) + "%";
+		if (od2 && od2.how !== "none") cols.splice(3, 0, { k: "p1", t: "1st pick", v: (r) => pc(od2.p1[r.seed]), fmt: pf, tip: "Its chance of the first pick before the draw" }, { k: "p3", t: "Top 3", v: (r) => pc(od2.p3[r.seed]), fmt: pf, tip: "Its chance of one of the first three picks" });
+		const oddsNote = !od2 ? " The chances each team had were not kept for this draft: the game keeps them from the drafts after this update." : od2.how === "none" ? " There was no lottery that year: the worst record picked first." : ` 1st pick and Top 3 are the chances each team had before the draw (${od2.how === "flat" ? "even chances for every team" : "worse records had better chances"}).`;
+		return `<section>${tbl({ id: "lp-lot", cols, rows, sort: "pick", dir: 1, find: false, pager: false, tap: (r) => ({ a: "viewteam", tid: r.tid, s: S }), tint: (r) => (r.tid === utid ? "me" : "") })}<p class="note">The teams that missed the playoffs, by the pick each won. Before is its place by record before the draw, worst first; the lottery draws the top picks from these teams (how many, and with what chances, is set in Office › Settings › Draft).${oddsNote}</p></section>`;
 	}
 	const idx = A ? LP_try("index", () => A.index()) : null; if (idx === undefined) return LP_wait();
 	const picks = d && d.picks && d.picks.length ? d.picks.map((k) => ({ n: k[0], tid: k[1], from: k[2], id: k[3], ovr: k[4], pot: k[5], age: k[6], name: k[7], e: k[3] && idx ? idx.get(k[3]) || null : null })) : od.p.map((k) => ({ n: k[0], tid: LP_tidOf(S, k[1]), ab: k[1], name: k[2], e: null }));

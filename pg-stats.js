@@ -549,7 +549,8 @@ addPage({ id: "stats/teams", nav: "league-teamstats", name: "Team stats", ord: 7
 	} });
 ACTS.spts = (d) => { UI.sheet = { k: "hits", tid: +d.tid, po: +d.po ? 1 : 0, id: "hits" + d.tid }; };
 // League > Teams keeps its power rankings; where its team stats and injury report went:
-addSlot("league-teams", () => `<p class="pg-also sp-moved"><span>Also</span> ${pglink("stats/teams", "Team stats")}<i aria-hidden="true"> · </i>${pglink("stats/injuries", "Injuries")}</p>`);
+// (The line "Also: Team stats · Injuries" this file drew in the slot league-teams is gone: Stage 33a put the page's own
+// See also line under its table, right below it, with Team stats twice. Power rankings' See also names both pages now.)
 
 /* ---------- Stats > Records ----------
    Single games (ARCH.bests), seasons (every season's player record), careers (the index or the franchise) and teams

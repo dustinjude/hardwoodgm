@@ -97,6 +97,7 @@ check(box.length > 0 && box.some((r) => /Ask about it/.test(r)), "the box lists 
 await shot("draft-day-box");
 const mineBtn = await ev(() => { const b = document.querySelector(".of-dd [data-a='of_trpick'].go"); return b ? b.dataset.k : null; });
 if (mineBtn) {
+	await ev((k) => document.querySelector(`.of-dd [data-a='of_trpick'][data-k='${k}']`).scrollIntoView({ block: "center" }), mineBtn); await sleep(100); // (Stage 33a: Trade a pick is under the prospects; scroll its row clear of the bottom bar, as a thumb would)
 	await page.tap(`.of-dd [data-a='of_trpick'][data-k='${mineBtn}']`); await sleep(150);
 	const tr = await ev((k) => ({ tab: window.HG.UI.moves, pa: window.HG.UI.tradePA.slice(), checked: !!document.querySelector(`input[data-a="tpick"][data-k="${k}"]:checked`) }), mineBtn);
 	check(tr.tab === "trade" && tr.pa[0] === mineBtn && tr.checked, "Trade this pick opens the trade screen with it ticked", JSON.stringify(tr));

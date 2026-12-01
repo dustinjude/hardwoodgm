@@ -89,7 +89,7 @@ function PP_top(p, e, id, c) {
 			p.aw ? `${p.aw}× MVP` : "", p.tid >= -1 ? (p.inj ? `out ${p.inj} games${p.injN ? " (" + esc(p.injN) + ")" : ""}` : "healthy") : ""].filter(Boolean);
 		const mine = p.tid === G.userTid, b = [`<button class="btn alt" data-a="watch" data-id="${p.id}">${p.w ? "Stop watching" : "Add to watch list"}</button>`, `<button class="btn alt" data-a="cmp" data-id="${p.id}">${UI.cmp === p.id ? "Stop comparing" : "Compare with…"}</button>`];
 		if (t && !mine && !tradeShut()) b.push(`<button class="btn alt" data-a="pptrade" data-id="${p.id}">Trade for him</button>`);
-		return `<h2 class="d">${esc(p.n)} <small>${t ? tlink(p.tid, t.region) : p.tid === -1 ? "Free agent" : "Draft prospect"}</small></h2><p class="note pp-facts">${facts.join(" · ")}</p><div class="pp-btns">${b.join("")}</div>${mine && G.phase !== "playoffs" ? releaseBtn(p) : ""}`;
+		return `<h2 class="d">${esc(p.n)} <small>${t ? tlink(p.tid, t.region) : p.tid === -1 ? "Free agent" : "Draft prospect"}</small></h2><p class="note pp-facts">${facts.join(" · ")}</p><div class="pp-btns">${b.join("")}</div>`; // (Release is on the Moves part, under his contract: Stage 33a)
 	}
 	const yrs = e.first && e.last ? (e.first === e.last ? seasonName(e.first) : `${seasonName(e.first)} to ${seasonName(e.last)}`) : "", nS = c ? new Set(c.rs.map((r) => r.s)).size : 0;
 	const facts = [esc(e.pos || ""), e.born ? `born ${e.born}` : "", PP_ht(e.hgt), PP_draft(e, null), yrs ? `played ${yrs}${nS ? ` (${PP_n(nS, "season")})` : ""}` : "",
@@ -337,7 +337,7 @@ function PP_mm(p, e, id, c) {
 	let now = "";
 	if (p) now = p.tid >= 0 ? `${money(p.sal)} a year with ${tlink(p.tid, team(p.tid).ab)} through ${seasonName(p.exp)}${p.ext ? `, then ${money(p.ext.sal)} a year through ${seasonName(p.ext.exp)} (an extension he has signed)` : ""}.` : p.tid === -1 ? `A free agent${p.ask != null ? `, asking about ${money(p.ask)} a year` : ""}.` : "A draft prospect: no contract until a team drafts him.";
 	else now = `${esc((typeof AR_leftWords === "function" && AR_leftWords(e)) || "No longer in the league")}.`;
-	out.push(`<h2 class="d pg-name">Contract</h2><p class="pp-now">${now}</p>`);
+	out.push(`<h2 class="d pg-name">Contract</h2><p class="pp-now">${now}</p>${p && p.tid === G.userTid && G.phase !== "playoffs" ? `<div class="pp-rel">${releaseBtn(p)}</div>` : ""}`); // Release: here, not at the top of every part
 	if (c === undefined) return out.join("") + '<p class="note">Loading his contracts and moves…</p>';
 	if (!c) return out.join("") + '<p class="note">Nothing more is kept about him.</p>';
 	const sal = c.yr.filter((y) => y.sal != null && y.sal > 0).map((y) => ({ S: y.s, tid: y.tid, sal: y.sal, exp: y.exp }));
@@ -392,7 +392,7 @@ addPage({ id: "players/all", name: "All players", ord: 40, hint: "Everyone who h
 			{ k: "gp", t: "GP", v: (r) => r.gp || null, tip: "Games played in this league" }, { k: "pts", t: "Pts", v: v(3), dp: tot ? 0 : 1, tip: "Points" }, { k: "reb", t: "Reb", v: v(4), dp: tot ? 0 : 1, tip: "Rebounds" }, { k: "ast", t: "Ast", v: v(5), dp: tot ? 0 : 1, tip: "Assists" },
 			{ k: "peak", t: "Best", v: (r) => r.peak || null, tip: "His best overall rating in a season he played" }, { k: "now", t: "Now", text: true, v: (r) => r.now }];
 		const k = PP_ar((A) => A.keptLine()) || "";
-		return `<section>${tbl({ id: "pp-all-" + P.v, qid: "pp-all", cols, rows, sort: tot ? "pts" : "gp", findWord: "Find a player by name", tap: (r) => ({ a: "player", id: r.id }), tint: (r) => (r.hof ? "hof" : r.on && r.tid === G.userTid ? "me" : ""), empty: P.w === "hof" ? ((G.hof || []).length ? "Its members all played before the league kept every player's records: the Hall of Fame page lists them." : "Nobody is in the Hall of Fame yet.") : P.w === "gone" ? (k ? "Nobody who has left is on record yet. " + k : "Nobody has left the league yet.") : "Nobody has played a game yet." })}<p class="note">Everyone who has played a game in this league, and everyone in it now, with his numbers here (regular season)${tot ? ", added up" : ", per game"}. Best is his best overall rating in a season he played; Now says where he is. Tap a column to sort, or a player for his page.${k ? " " + esc(k) : ""}</p></section>`;
+		return `<section>${tbl({ id: "pp-all-" + P.v, qid: "pp-all", cols, rows, sort: tot ? "pts" : "gp", findWord: "Find a player by name", findOpen: true, tap: (r) => ({ a: "player", id: r.id }), tint: (r) => (r.hof ? "hof" : r.on && r.tid === G.userTid ? "me" : ""), empty: P.w === "hof" ? ((G.hof || []).length ? "Its members all played before the league kept every player's records: the Hall of Fame page lists them." : "Nobody is in the Hall of Fame yet.") : P.w === "gone" ? (k ? "Nobody who has left is on record yet. " + k : "Nobody has left the league yet.") : "Nobody has played a game yet." })}<p class="note">Everyone who has played a game in this league, and everyone in it now, with his numbers here (regular season)${tot ? ", added up" : ", per game"}. Best is his best overall rating in a season he played; Now says where he is. Tap a column to sort, or a player for his page.${k ? " " + esc(k) : ""}</p></section>`;
 	} });
 
 /* ---------- Players > Hall of Fame ----------
@@ -517,6 +517,22 @@ function PP_tradeHead(o) {
 	const ten = l10.slice(0, 10), w10 = ten.reduce((a, x) => a + x, 0);
 	const rec = games ? `${o.w}–${o.l}${off() ? " last season" : ""}, ${ORD(place)} in the ${o.cid ? "West" : "East"}${ten.length >= 5 && !off() ? `, ${w10}–${ten.length - w10} in the last ${ten.length}` : ""}` : "no games yet this season";
 	return `${pickRow(me)}<p class="note pp-trec"><b>${esc(o.region)} ${esc(o.name)}</b>: ${rec}. ${tlink(o.tid, "Their roster")}</p>`;
+}
+
+/* ---------- the draft class, on the kit (Stage 33a) ----------
+   The prospects of the Draft and Scouting screens were one table of every prospect (the draft page was nine screens
+   long). Now they are a kit table: ten a page to start (25, 50 or all), search by name; the headings sort as the Sort
+   chips did (Rank: your scouts' order, Age: youngest first, Ovr, Pot; a second tap turns the order round); the Show
+   chips filter by position as before. Each row reads as before and a tap opens the prospect (and Draft, on your pick).
+   l is "draft" or "scout": each keeps its own sort, page and position. */
+function PP_prospects(l, ps) {
+	try {
+		const P = poolInfo(), plus = off() ? 1 : 0, st = listOpts(l, ["rank", "ovr", "pot", "young"], "rank"), pos = st.pos || "", rows = ps.filter((p) => !pos || p.pos.includes(pos)), rk = (p) => P.rank.get(p.id);
+		const show = `<div class="sortbar"><span>Show</span>${POSF.map(([k, t]) => `<button class="chip" aria-pressed="${pos === k}" data-a="lpos" data-l="${l}" data-k="${k}">${t}</button>`).join("")}</div>`;
+		const cols = [{ k: "n", t: "Prospect", text: true, sv: (p) => p.n, html: (p) => { const s = P.str(p); return `<span class="nm">${esc(p.n)}</span><span class="sub">${esc(p.pos)} · ${ht(p)}${s.length ? " · " + esc(s.join(", ")) : ""}</span><span class="sub">${projLabel(rk(p))}${p.slot && p.slot < 61 && !p.gen ? ` · really went #${p.slot}` : ""}</span>`; } },
+			{ k: "rank", t: "Rank", v: rk, dir: 1, tip: "Your scouts' rank: it mixes how good he is now and how good he could become" }, { k: "ovr", t: "Ovr", v: (p) => p.ovr, fmt: (v) => `<b class="pp-ovr">${v}</b>`, tip: "How good he is now" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "How good he could become" }, { k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1, tip: "Youngest first" }];
+		return `${show}${tbl({ id: "pp-pr-" + l, cols, rows, sort: "rank", dir: 1, findWord: "Find a prospect", tap: (p) => ({ a: "player", id: p.id }), rowCls: () => "fit", empty: "Nobody here." })}<p class="note">Ovr is how good he is now; Pot is how good he could become. Rank is your scouts' order, which mixes the two. Tap a heading to sort; tap a prospect to see him.</p>`;
+	} catch (e) { featureFailed("prospects", e); return '<p class="note">The list could not be shown. Close and open this page again.</p>'; }
 }
 
 /* ---------- Players > Free agents: everyone, on the kit ----------

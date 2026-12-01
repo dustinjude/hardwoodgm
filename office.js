@@ -150,6 +150,7 @@ MIGRATIONS.push((g) => {
    gd / fired / foy), foyAward(), ownerHtml() on the Office tab with the slots used here. Here: progress lines, the Home
    card, the career section and the reasons on the fired sheet. */
 // Where a goal stands: [words, "ok" | "no" | ""] — "ok" on track (or met), "no" behind (or missed).
+const PACE_MIN = 10; // Stage 33a: no "on pace for N wins" before ten games (one game made it 0 or 82)
 function OF_goalProg(g) {
 	const t = team(G.userTid), done = G.phase !== "regular" && G.phase !== "playoffs", games = t.w + t.l;
 	if (g.k === "conf" || g.k === "finals" || g.k === "po") {
@@ -157,9 +158,9 @@ function OF_goalProg(g) {
 		if (G.phase === "playoffs") { const out = !!G.ures, rd = G.po ? G.po.round : 0; if (out) return [G.ures, G.ures === "Champions" || (G.po.out && G.po.out[t.tid] >= need) ? "ok" : "no"]; if (G.ures === "" && rd >= need) return [`Met: playing in the ${ROUND[rd].toLowerCase()}`, "ok"]; return [rd === 0 ? "In the play-in" : `In the playoffs: ${ROUND[rd].toLowerCase()}`, ""]; }
 		if (done) return ["", ""];
 		const st = standings(t.cid), r = st.indexOf(t) + 1, cut = g.k === "po" ? opt("pot") : g.k === "conf" ? Math.max(1, opt("pot") / 4) : 1, pace = games ? Math.round(t.w / games * NG()) : 0;
-		return [`${ORD(r)} in the ${t.cid ? "West" : "East"}${games ? `, on pace for ${pace} wins` : ""}`, games < 5 ? "" : r <= cut ? "ok" : "no"];
+		return [`${ORD(r)} in the ${t.cid ? "West" : "East"}${games >= PACE_MIN ? `, on pace for ${pace} wins` : ""}`, games < 5 ? "" : r <= cut ? "ok" : "no"];
 	}
-	if (g.k === "wins") { if (t.w >= g.n) return [`Met: ${t.w}–${t.l}`, "ok"]; const pace = games ? Math.round(t.w / games * NG()) : 0; return [games ? `${t.w}–${t.l}, on pace for ${pace} wins` : "No games yet", games < 5 ? "" : pace >= g.n ? "ok" : "no"]; }
+	if (g.k === "wins") { if (t.w >= g.n) return [`Met: ${t.w}–${t.l}`, "ok"]; const pace = games ? Math.round(t.w / games * NG()) : 0; return [games >= PACE_MIN ? `${t.w}–${t.l}, on pace for ${pace} wins` : games ? `${t.w}–${t.l}` : "No games yet", games < 5 ? "" : pace >= g.n ? "ok" : "no"]; }
 	if (g.k === "young") { const sh = Math.round(youngShare(G.userTid) * 100); return [games ? `${sh}% so far` : "No games yet", games < 3 ? "" : sh >= g.n ? "ok" : "no"]; }
 	if (g.k === "profit") { const c = G.fin.cur, net = c.gate + c.merch + c.tv - c.sal - c.bud, tax = 1.5 * Math.max(0, payroll(G.userTid) - TAXL()), end = net - tax; return [`So far ${money(Math.abs(net))} ${net >= 0 ? "ahead" : "behind"}${tax ? `, with ${money(tax)} of luxury tax still to pay` : ""}`, games < 3 ? "" : end > 0 ? "ok" : "no"]; }
 	if (g.k === "tax") { const pay = payroll(G.userTid), tl = TAXL(), d = tl - pay; return [`Payroll ${money(pay)}: ${money(Math.abs(d))} ${d >= 0 ? "under" : "over"} the tax line`, d >= 0 ? "ok" : "no"]; }

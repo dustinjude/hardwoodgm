@@ -60,16 +60,19 @@ check(!owedNow || T.rows.some((r) => r.cells[0].startsWith(`${L.pickY} 1st`) && 
 const S = 2016;
 await ev((S) => { window.HG.go("team/moves", { t: window.HG.G.userTid, s: S, k: "all" }); }, S); await ready(); await allRows();
 T = await table("tp-moves");
-const tx = await ev(async (S) => { const H = window.HG, me = H.G.userTid, t = await H.ARCH.load("ar-t", S); return t.tx.filter((r) => r[4] === me || r[5] === me || (r[2] === 11 && r[7] === me)).map((r) => ({ id: r[0], kind: r[2], pid: r[3] })); }, S);
-check(T.rows.length === tx.length && tx.length > 5, `${S - 1}–${String(S).slice(2)}: every move that names the team, from the raw transaction record`, [T.rows.length, tx.length]);
-const rowOf = (pid) => T.rows.find((r) => r.ids[0] === pid);
-check(/Traded to/.test((rowOf(L.A) || { cells: [""] }).cells[1]) && /Came in a trade from/.test((rowOf(L.B) || { cells: [""] }).cells[1]), "the trade, told from this team's side: one traded away, one who came in", [rowOf(L.A), rowOf(L.B)]);
+const tx = await ev(async (S) => { const H = window.HG, me = H.G.userTid, t = await H.ARCH.load("ar-t", S); return t.tx.filter((r) => r[4] === me || r[5] === me || (r[2] === 11 && r[7] === me)).map((r) => ({ id: r[0], kind: r[2], pid: r[3], g: r[8] || r[0], party: r[4] === me || r[5] === me })); }, S);
+// (Stage 33a: a trade is one row, as on League > Transactions: its players and picks are counted once, by the deal)
+const rowsFor = (l) => l.filter((x) => !((x.kind === 5 || x.kind === 11) && x.party)).length + new Set(l.filter((x) => (x.kind === 5 || x.kind === 11) && x.party).map((x) => x.g)).size;
+check(T.rows.length === rowsFor(tx) && tx.length > 5 && rowsFor(tx) < tx.length, `${S - 1}–${String(S).slice(2)}: every move that names the team, from the raw transaction record`, [T.rows.length, tx.length]);
+const rowOf = (pid) => T.rows.find((r) => r.ids.includes(pid));
+const nm = await ev((a, b) => [a, b].map((id) => (window.HG.G.players.find((p) => p.id === id) || {}).n || ""), L.A, L.B), deal = (rowOf(L.A) || { cells: ["", ""] }).cells[1], at = (w) => deal.indexOf(w);
+check(rowOf(L.A) === rowOf(L.B) && /^Trade with/.test(deal) && at("Gets") >= 0 && at("Gets") < at(nm[1]) && at(nm[1]) < at("Sends") && at("Sends") < at(nm[0]), "the trade is one row, told from this team's side: who it gets, then who it sends", [deal, nm]);
 check(/Released/.test((rowOf(L.R) || { cells: [""] }).cells[1]), "the release", rowOf(L.R));
-check(T.rows.some((r) => /first-round pick goes to/.test(r.cells[1]) && r.tids.includes(L.other)), "the pick that went in the trade, with a link to the team that got it");
+check(/Sends .*first-round pick/.test(deal) && rowOf(L.A).tids.includes(L.other), "the pick that went in the trade is in the same row, with a link to the team that got it", deal);
 await pickSet(page, "k", "trade"); await ready(); await allRows(); T = await table("tp-moves");
-check(T.rows.length === tx.filter((x) => [5, 10, 11, 13].includes(x.kind)).length, "Trades only", T.rows.length);
+check(T.rows.length === rowsFor(tx.filter((x) => [5, 10, 11, 13].includes(x.kind))), "Trades only", T.rows.length);
 await ev(() => { window.HG.go("team/moves", { s: window.HG.G.season, k: "all" }); }); await ready(); await allRows(); T = await table("tp-moves");
-const live = await ev(() => { const G = window.HG.G, me = G.userTid; return G.ar.tx.filter((r) => r[4] === me || r[5] === me || (r[2] === 11 && r[7] === me)).length; });
+const live = await ev(() => { const G = window.HG.G, me = G.userTid; const l = G.ar.tx.filter((r) => r[4] === me || r[5] === me || (r[2] === 11 && r[7] === me)), tr = (r) => (r[2] === 5 || r[2] === 11) && (r[4] === me || r[5] === me); return l.filter((r) => !tr(r)).length + new Set(l.filter(tr).map((r) => r[8] || r[0])).size; });
 check((T ? T.rows.length : 0) === live, "this season so far: the moves in the save's own list", [T && T.rows.length, live]);
 
 // ---------- Money ----------

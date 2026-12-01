@@ -17,7 +17,7 @@ const page = await open(GAME);
 const a = await page.evaluate(() => {
 	const H = window.HG; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "LAL")); const G = H.G, UI = H.UI;
 	const p = G.players.filter((x) => x.tid === G.userTid && x.exp > G.season).sort((x, y) => y.sal - x.sal)[0], pay0 = payroll(G.userTid);
-	UI.sheet = { k: "player", id: p.id }; H.render();
+	UI.sheet = { k: "player", id: p.id, sec: "mm" }; H.render();
 	const b0 = document.querySelector('.sheet [data-a="release"]').innerText;
 	H.act("release", { id: String(p.id) }, null);
 	const b1 = document.querySelector('.sheet [data-a="release"]').innerText, still = p.tid === G.userTid;
@@ -48,7 +48,7 @@ await shot(page, "settings-dead", '[data-k="dead"]');
 const b = await page.evaluate(() => {
 	const H = window.HG, G = H.G, UI = H.UI;
 	const p = G.players.filter((x) => x.tid === G.userTid && x.exp >= G.season + 2).sort((x, y) => y.sal - x.sal)[0], pay0 = payroll(G.userTid), c1 = H.committed(G.season + 1), c2 = H.committed(G.season + 2);
-	UI.sheet = { k: "player", id: p.id }; H.render(); const b0 = document.querySelector('.sheet [data-a="release"]').innerText;
+	UI.sheet = { k: "player", id: p.id, sec: "mm" }; H.render(); const b0 = document.querySelector('.sheet [data-a="release"]').innerText;
 	H.act("release", { id: String(p.id) }, null); const note = (document.querySelector('.sheet [data-a="release"] + p') || {}).innerText || "";
 	return { id: p.id, pay0, c1, c2, b0, note };
 });

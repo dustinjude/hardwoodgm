@@ -40,7 +40,7 @@ check(o.hash === `#/team/roster~player:id=${star}`, "a tap on a roster row opens
 check(JSON.stringify(o.chips) === JSON.stringify([["Overview", "true"], ["Stats", "false"], ["Ratings", "false"], ["Games", "false"], ["Moves", "false"]]), "five parts, chosen by one row of chips; Overview first", o.chips);
 check(/age \d+/.test(o.first) && /healthy|out \d+ games/.test(o.first) && /season/.test(o.first) && /a year through/.test(o.first), "the facts line: age, seasons here, contract, hurt or healthy", o.first);
 check(o.kv && o.bars >= 13 && o.how && o.career && o.pt, "Overview: the numbers strip, every rating bar, How he plays, the career line, playing time", o);
-check(o.watch && o.cmp && o.rel && !o.trade && /golden state/i.test(o.team), "your player: watch, compare and release on top, no Trade for him; the team is a link", o);
+check(o.watch && o.cmp && !o.rel && !o.trade && /golden state/i.test(o.team), "your player: watch and compare on top, no Trade for him; the team is a link; Release is on the Moves part (Stage 33a: tests/fx-screens-release.mjs)", o);
 
 // ---------- Stats: every season, true numbers ----------
 await ev(() => document.querySelector('.pp-secs [data-k="st"]').click()); await sleep(150); await settle(page);

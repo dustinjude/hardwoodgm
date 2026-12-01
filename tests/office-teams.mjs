@@ -87,6 +87,8 @@ check(cs.every((p) => p.includes("C")), "the position chips filter the list", JS
 const askId = await ev(() => { const b = document.querySelector(".of-sell [data-a='of_ask']") || null; return b ? +b.dataset.id : null; });
 if (askId == null) { await page.tap(".of-sell [data-a='of_sellpos'][data-k='']"); await sleep(100); }
 const id2 = await ev(() => +document.querySelector(".of-sell [data-a='of_ask']").dataset.id);
+// (Stage 33a: Who's selling is under the two lists now, so its rows can sit behind the trade's bar at the bottom of the screen: scroll the row up first, as a thumb would)
+await ev((id) => document.querySelector(`.of-sell [data-a='of_ask'][data-id='${id}']`).scrollIntoView({ block: "center" }), id2); await sleep(100);
 await page.tap(`.of-sell [data-a='of_ask'][data-id='${id2}']`); await sleep(150);
 const asked = await ev((id) => { const H = window.HG, p = H.G.players.find((x) => x.id === id); return { moves: H.UI.moves, tid: H.UI.tradeTid === p.tid, b: H.UI.tradeB.slice(), checked: !!document.querySelector(`#tB${id}:checked`), sell: !!document.querySelector(".of-sell h2") }; }, id2);
 check(asked.moves === "trade" && asked.tid && asked.b[0] === id2 && asked.checked && !asked.sell, "Ask about him opens the trade with him ticked", JSON.stringify(asked));
@@ -96,7 +98,11 @@ await shot("ask-about-him");
 const ai = await ev(() => {
 	const H = window.HG, G = H.G, seen = []; const off = H.on("trade", (x) => { if (!x.user) { const m = teamDirs(); seen.push([m[x.a].d, m[x.b].d]); } });
 	for (let i = 0; i < 40; i++) H.aiTrade();
-	const D = Math.floor(G.sched.length * .7); H.playDays(Math.max(0, D - 2 - G.day)); off(); H.UI.toast = "";
+	// (Since Stage 33 the days that follow also bring swaps between teams of any kind, which have their own test,
+	// tests/fx-league-market.mjs. They are switched off here so that every trade heard up to deadline week is one of the
+	// buyer and seller deals this check is about, the weekly and deadline-week ones included, as before Stage 33.)
+	const mkt = typeof MKT !== "undefined" ? MKT.on : null; if (mkt != null) MKT.on = false;
+	const D = Math.floor(G.sched.length * .7); H.playDays(Math.max(0, D - 2 - G.day)); off(); if (mkt != null) MKT.on = mkt; H.UI.toast = "";
 	return { seen, deadline: G.news.filter((n) => /^Deadline week: the .+ are buying, and the .+ are listening to offers for their veterans\.$/.test(n.t)).map((n) => n.t), trades: G.news.filter((n) => /^Trade: the /.test(n.t)).length };
 });
 console.log("AI trades", ai.seen.length, "season trades so far", ai.trades, "|", ai.deadline[0] || "");

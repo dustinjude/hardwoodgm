@@ -40,6 +40,8 @@ if (r2.r !== r1.r) fail("Aday Mara's skills differ between two leagues");
 // 3. The draft list (Moves > Draft scouting) shows different strengths, not "scorer" on everyone.
 const r3 = await page.evaluate(() => {
 	const HG = window.HG; HG.UI.sheet = null; HG.UI.tab = "moves"; HG.UI.moves = "draft"; HG.render();
+	// (Stage 33a: the class is a table of ten a page; show them all, as Rows: All does)
+	const per = document.querySelector('main select[data-a="tbper"]'); if (per) { per.value = "0"; per.dispatchEvent(new Event("change", { bubbles: true })); }
 	const rows = [...document.querySelectorAll("main tr")].map((tr) => tr.innerText).filter((t) => /projected|undrafted/.test(t)).slice(0, 22);
 	const tags = {}; for (const t of rows) for (const w of ["scorer", "shooter", "passer", "ball handler", "rebounder", "defender", "shot blocker"]) if (t.includes(w)) tags[w] = (tags[w] || 0) + 1;
 	return { rows: rows.length, tags };

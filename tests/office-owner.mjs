@@ -30,7 +30,7 @@ check(g.tax.includes("tax"), "a team near the tax line is asked to stay under it
 
 // ---------- Home and Office during the season ----------
 const h = await page.evaluate(() => {
-	const H = window.HG, G = H.G; H.playDays(20); H.UI.tab = "home"; H.UI.sheet = null; H.render();
+	const H = window.HG, G = H.G; H.playDays(26); H.UI.tab = "home"; H.UI.sheet = null; H.render(); // (26 days: at least ten games, when the pace line starts, Stage 33a)
 	const card = document.querySelector(".of-goals"), txt = card ? card.textContent : "";
 	H.UI.tab = "more"; H.UI.more = "owner"; H.render(); const sec = [...document.querySelectorAll("main section")].find((x) => /The owner/.test(x.textContent));
 	return { txt, office: sec ? sec.textContent : "", labels: G.owner.goals.list.map((x) => goalLabel(x)) };

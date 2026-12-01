@@ -106,14 +106,18 @@ function PH_installTip(first) {
 // First visit to the website with no leagues: how to bring leagues over from the Claude version.
 function PH_moveBox() {
 	if (window.claude || UI.newLeague || leagues().length || PH_flag("move")) return "";
-	return `<section class="ph-move"><h2 class="d">Moving from the Claude version?</h2><p>Bring your leagues over in three steps.</p>
+	// Stage 33a: under the new-league steps, folded to one row; a tap unfolds the three steps (UI.phMove).
+	if (!UI.phMove) return `<section class="ph-move ph-move-shut"><button class="lowjump" data-a="phmove" aria-expanded="false"><span>Moving from the Claude version? Bring your leagues over</span><i aria-hidden="true">›</i></button></section>`;
+	return `<section class="ph-move"><h2 class="d">Moving from the Claude version? <button class="linkbtn" style="font-size:14px" data-a="phmove" aria-expanded="true">Hide</button></h2><p>Bring your leagues over in three steps.</p>
 	<ol class="ph-steps"><li>In the Claude app, open Hardwood GM and your league, then go to <b>Office › Your league › Export this league to a file</b>.</li><li>Save the file to <b>Files</b> (iCloud Drive is fine). Do the same for each league you want.</li><li>Here, tap <b>Import league files</b> and pick the files. The game says which league arrived and where it stands.</li></ol>
 	<label class="btn go" for="imp-top" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Import league files</label><input type="file" id="imp-top" accept=".json,application/json" data-a="import" multiple hidden>
 	${PH_ios() && !PH_standalone() ? '<p class="note"><b>On iPhone, do this in the Home Screen app, not in a Safari tab.</b> The two keep separate saved games, so a league imported in a tab would not show up in the app.</p>' : ""}
 	<p class="note">If Export shows an error in the Claude app, open Hardwood GM in Claude on a computer, export there, and send the file to your phone with AirDrop or iCloud Drive.</p>
 	<button class="btn alt" data-a="phtip" data-k="move">I'm starting fresh: hide this</button></section>`;
 }
-addSlot("start-top", () => PH_installTip(!leagues().length) + PH_moveBox());
+addSlot("start-top", () => PH_installTip(!leagues().length));
+addSlot("start-bottom", () => PH_moveBox()); // (it was above the steps of a new league: Stage 33a)
+ACTS.phmove = () => { UI.phMove = !UI.phMove; UI.keepScroll = true; };
 addSlot("home-top", () => PH_installTip(false));
 ACTS.phtip = (d) => { PH_flag(d.k, "1"); };
 // Ask the browser to keep the game's storage (harmless if refused; Safari decides on its own).
@@ -314,13 +318,22 @@ function PH_simEnd(S) {
 			if (S.why) { UI.sheet = { k: "lsim" }; UI.keepScroll = true; return render(); }
 			UI.longSim = null; if (UI.sheet && UI.sheet.k === "lsim") UI.sheet = null;
 			const msg = PH_simSummary(S); UI.keepScroll = S.k !== "fa" || G.phase === "fa";
-			if (msg) toast(msg); else { UI.toast = ""; render(); } // the days' own messages ("Day 29 of free agency…") are not the summary
+			// One game of your own in the stretch (Play one day): its result in plain words, and a tap opens the box score.
+			const one = S.k === "days" && typeof lastGameSay === "function" && team(G.userTid).w - S.w0 + team(G.userTid).l - S.l0 === 1 && !(S.season === G.season && G.phase !== "regular") ? lastGameSay() : null;
+			if (one) toast(one[0] + PH_simTail(S), one[1]); else if (msg) toast(msg); else { UI.toast = ""; render(); } // the days' own messages ("Day 29 of free agency…") are not the summary
 		} catch (e) { featureFailed("long sim", e); UI.longSim = null; UI.sheet = null; UI.simHold = false; render(); }
 	};
 	if (UI.sheet && UI.sheet.k === "lsim") { try { PH_simPaint(); } catch (e) { /* drawn again below */ } }
 	// The next screen comes a moment later, and the stretch counts as running until then: taps made while the days played
 	// (a week played at once freezes the page for a moment too) land on the screen they were aimed at, and are refused.
 	setTimeout(fin, 0);
+}
+// What follows the result of one game: that the stretch was stopped, and who got hurt in it (as PH_simSummary says it).
+function PH_simTail(S) {
+	const out = S.hurt.map(byId).filter((p) => p && p.tid === G.userTid && p.inj > 0), bits = [];
+	if (S.stop && G.phase === "regular" && S.did < S.n) bits.push("Stopped."); if (S.err) bits.push("Stopped early: tap Play to carry on.");
+	for (const p of out.slice(0, 2)) bits.push(`${p.n} has a ${p.injN || "injury"}: out about ${p.inj} game${p.inj === 1 ? "" : "s"}.`); if (out.length > 2) bits.push(`${out.length - 2} more hurt.`);
+	return bits.length ? "\n" + bits.join(" ") : "";
 }
 // P3: the message when a stretch ends: the record since, and who got hurt (still out).
 function PH_simSummary(S) {

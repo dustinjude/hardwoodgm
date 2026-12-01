@@ -22,7 +22,9 @@ const dd = await ev(() => {
 	const swap = [], one = [], add = [], toThem = [], up = [];
 	for (const t of G.teams) {
 		if (t.tid === G.userTid) continue;
-		const their2 = G.picks.find((k) => k.t === t.tid && k.y === G.season + 1 && k.r === 2);
+		// (a pick of theirs from a later draft: next year's second-round pick when they still hold one. Since Stage 33
+		// computer teams also trade second-round picks with each other, so a few teams' are gone by draft day.)
+		const their2 = G.picks.find((k) => k.t === t.tid && k.y === G.season + 1 && k.r === 2) || G.picks.filter((k) => k.t === t.tid && k.y > G.season).sort((x, y) => y.r - x.r || x.y - y.y)[0];
 		if (mine && their2) swap.push(tradeCheck({ tid: t.tid, A: [], B: [], PA: [pkKey(mine)], PB: [pkKey(their2)] }).why);
 		one.push(tradeCheck({ tid: t.tid, A: [myLow.id], B: [low(t.tid).id] }).why);
 		const c = tradeCheck({ tid: t.tid, A: [], B: [low(t.tid).id], PA: [pkKey(fut)] }); add.push(c.why === "roster" && c.rule.me && c.msg === `You would have ${me + 1} players. The limit is 15.` ? "refused" : c.why + ":" + c.msg);

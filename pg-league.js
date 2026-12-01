@@ -9,7 +9,7 @@
    Every reader follows the archive's pattern: the value, undefined while it is being read (the archive draws the
    screen again when it arrives: say "Loading…"), or null when nothing is kept. */
 const LP = { open: Object.create(null), ser: Object.create(null), wm: new WeakMap(), c: new Map() };
-on("load", () => { LP.open = Object.create(null); LP.ser = Object.create(null); LP.wm = new WeakMap(); LP.c.clear(); });
+on("load", () => { LP.open = Object.create(null); LP.ser = Object.create(null); LP.wm = new WeakMap(); LP.c.clear(); LP.h2hI = null; });
 const LP_A = () => (typeof ARCH !== "undefined" && ARCH ? ARCH : null);
 // A call into the archive or another file: a throw is logged (tests count it) and the page goes on without that piece.
 function LP_try(where, f, dflt) { try { return f(); } catch (e) { featureFailed("league " + where, e); return dflt === undefined ? null : dflt; } }
@@ -185,7 +185,7 @@ function LP_champ(S, rec, H) {
 function LP_sRow(S, rec, H) {
 	const live = LP_live(S), c = live ? null : LP_champ(S, rec, H), mv = rec && (rec.aw || []).find((a) => a[0] === 1);
 	const u = live ? team(G.userTid) : null;
-	return { s: S, live, c, mvp: mv ? { id: mv[1], tid: mv[2] } : H && H.mvp ? { n: H.mvp } : null, you: live ? { ab: u.ab, rec: LP_rec2(u.w, u.l), res: "Under way" } : H ? { ab: H.uab || "", rec: H.rec || "", res: H.res || "", tid: H.ut } : rec && rec.user ? { ab: LP_ab(S, rec.user[0]), rec: LP_rec2(rec.user[1], rec.user[2]), res: rec.res || "", tid: rec.user[0] } : null };
+	return { s: S, live, c, mvp: mv ? { id: mv[1], tid: mv[2] } : H && H.mvp ? { n: H.mvp } : null, you: live ? { ab: u.ab, rec: LP_rec2(u.w, u.l), res: "Under way" } : H ? { ab: H.uab || "", rec: H.rec || "", res: H.res || "", tid: H.ut != null ? H.ut : rec && rec.user ? rec.user[0] : null } : rec && rec.user ? { ab: LP_ab(S, rec.user[0]), rec: LP_rec2(rec.user[1], rec.user[2]), res: rec.res || "", tid: rec.user[0] } : null };
 }
 function LP_seasonList() {
 	const by = LP_recs(), ss = new Set((G.history || []).map((h) => h.s)); for (const s of (by && by.keys()) || []) ss.add(s);
@@ -201,7 +201,7 @@ function LP_seasonList() {
 	const champs = new Map(); for (const r of rows) if (r.c) champs.set(r.c.tid, (champs.get(r.c.tid) || 0) + 1);
 	const most = [...champs].sort((a, b) => b[1] - a[1])[0];
 	const head = rows.length ? `<p class="note">${rows.filter((r) => !r.live).length} season${rows.filter((r) => !r.live).length === 1 ? "" : "s"} played in this league${most && most[1] > 1 ? `; the most titles: ${esc(LP_full(LP_team(G.season, most[0])))}, ${most[1]}` : ""}. Tap a season for its page.</p>` : "";
-	return `<section>${head}${tbl({ id: "lp-seasons", cols, rows, sort: "s", dir: -1, find: (r) => [seasonName(r.s), r.c ? r.c.t.ab + " " + LP_full(r.c.t) : "", r.c && r.c.lt ? r.c.lt.ab : "", nm(r.mvp)].join(" "), findWord: "Find a season, team or player", tap: (r) => ({ a: "pg", p: "league/seasons", q: "s=" + r.s }), tint: (r) => (r.c && r.you && r.c.tid === r.you.tid ? "me" : ""), empty: "Finish a season and it shows up here." })}${by === undefined ? '<p class="note">Loading the names of every season…</p>' : ""}</section>`;
+	return `<section>${head}${tbl({ id: "lp-seasons", cols, rows, sort: "s", dir: -1, find: (r) => [seasonName(r.s), r.c ? r.c.t.ab + " " + LP_full(r.c.t) : "", r.c && r.c.lt ? r.c.lt.ab : "", nm(r.mvp)].join(" "), findWord: "Find a season, team or player", tap: (r) => ({ a: "pg", p: "league/seasons", q: "s=" + r.s, push: 1 }), tint: (r) => (r.c && r.you && r.c.tid === r.you.tid ? "me" : ""), empty: "Finish a season and it shows up here." })}${by === undefined ? '<p class="note">Loading the names of every season…</p>' : ""}</section>`;
 }
 // The cards of one season: [{ k, title, sum, body }]. pop: drawn open (the season pop-up).
 function LP_seasonCards(S, rec, H) {
@@ -382,7 +382,7 @@ function LP_scoreBody(S, dk) {
 		return `<div ${has ? LP_boxAttr(S, x.dk, x.i) + ' style="cursor:pointer"' : ""} class="${x.h === utid || x.a === utid ? "me" : ""}"><span style="flex:1;display:block"><span class="sg"><span>${tname(ta)}</span><span class="${x.as > x.hs ? "w" : ""}">${x.as}</span><span>${tname(th)} <span class="sub" style="display:inline">home</span></span><span class="${x.hs > x.as ? "w" : ""}">${x.hs}</span></span>${x.ot ? `<span class="sub">${x.ot > 1 ? x.ot + " overtimes" : "Overtime"}</span>` : ""}${b && b.b ? `<span class="sub">${lead([b.b[1], b.b[0]])}</span>` : ""}</span><span class="mute" style="padding-left:14px">${has ? "›" : ""}</span></div>`;
 	}).join("");
 	const kept = S >= G.season - 1 ? "Tap a game for its box score." : "Box scores kept for good: your team's games, the Finals and every big game; tap one of those for its box score.";
-	return `<section><h2 class="d">${esc(LP_day(dk))} <small>${day.length} game${day.length === 1 ? "" : "s"}${S !== G.season ? " · " + esc(seasonName(S)) : ""}</small></h2><div class="list">${rows}</div><p class="note">${kept}</p></section>`;
+	return `<section><h2 class="d">${esc(LP_day(dk))} <small>${day.length} game${day.length === 1 ? "" : "s"}${S !== G.season ? " · " + esc(seasonName(S)) : ""}</small></h2><div class="list lp-day">${rows}</div><p class="note">${kept}</p></section>`;
 }
 addPage({ id: "league/scores", nav: "scores", name: "Scores", ord: 10, hint: "Every game in the league, day by day, any season", words: "results box scores games other teams past days",
 	pickers: () => { const S = LP_sOf("league/scores"), ds = LP_days(S); return [LP_sPick(), { k: "d", label: "Day", arrows: true, opts: ds.map((d) => [d, LP_day(d)]), def: ds.length ? ds[ds.length - 1] : "" }]; },
@@ -441,7 +441,7 @@ function LP_powerBody(S) {
 	const diff = { k: "d", t: "Diff", v: (r) => (r.g ? r.d : null), fmt: (v) => (v >= 0 ? "+" : "") + f1(v), tip: "Average margin" }, pf = { k: "pf", t: "Pts", v: (r) => r.pf, dp: 1, tip: "Points scored a game" }, pa = { k: "pa", t: "Opp", v: (r) => r.pa, dp: 1, tip: "Points allowed a game" };
 	const cols = D.live ? [team1, { k: "w", t: "W", v: (r) => r.w }, { k: "l", t: "L", v: (r) => r.l }, { k: "r", t: "Rating", v: (r) => r.r, fmt: (v) => `<b>${v}</b>`, tip: "Team rating: the roster's strength today, 50 an average team" }, diff, l10, pf, pa, { k: "pay", t: "Payroll", v: (r) => r.pay, fmt: (v) => money(v) }, { k: "age", t: "Age", v: (r) => r.age, dp: 1, tip: "Average age of the roster" }]
 		: [team1, { k: "w", t: "W", v: (r) => r.w }, { k: "l", t: "L", v: (r) => r.l }, diff, pf, pa, ...(D.rows.some((r) => r.l10) ? [l10] : []), { k: "pl", t: "Place", dir: 1, v: (r) => r.rank || null, fmt: (v, r) => `${ORD(v)} ${r.cid ? "W" : "E"}`, tip: "Place in its conference" }, { k: "re", t: "Went", text: true, cls: "sp-l", v: (r) => (r.reached != null ? LP_RES[r.reached] : null), tip: "How far it went" }];
-	const note = D.live ? "Ranked on point difference a game (once a team has played ten games) and the strength of its roster today." : "The final order, by point difference a game.";
+	const note = D.live ? "Ranked on point difference a game (once a team has played ten games) and the strength of its roster today. Rating is that strength, 50 for an average team; Diff the average margin, L10 the last ten games, Pts and Opp points scored and allowed a game, Age the roster's average age." : `The final order, by point difference a game. Diff is the average margin, Pts and Opp points scored and allowed a game${D.rows.some((r) => r.l10) ? ", L10 the last ten games" : ""}, Place the place in its conference, Went how far it went in the playoffs.`;
 	return `<section>${tbl({ id: D.live ? "lp-power" : "lp-power-past", cols, rows: D.rows, sort: "rk", dir: 1, find: false, tap: (r) => ({ a: "viewteam", tid: r.tid, s: S }), tint: (r) => (r.tid === utid ? "me" : "") })}<p class="note">${note} Tap a team to see its roster.</p></section>${slot("league-teams")}`;
 }
 const LP_powerPage = { name: "Power rankings", hint: "Every team ranked on how it plays, any season", words: "power rankings other teams rosters payroll best worst",
@@ -641,7 +641,15 @@ function LP_h2hBody(P) {
 	const tot = rows.reduce((a, r) => [a[0] + r.reg[0], a[1] + r.reg[1], a[2] + r.pg[0], a[3] + r.pg[1], a[4] + r.ser[0], a[5] + r.ser[1]], [0, 0, 0, 0, 0, 0]);
 	return `<section><p class="note">${esc(LP_full(LP_team(S || G.season, t)))}${S == null ? ", every season" : ", " + esc(seasonName(S))}: ${LP_rec2(tot[0], tot[1])} in the regular season, ${LP_rec2(tot[2], tot[3])} in playoff games, ${LP_rec2(tot[4], tot[5])} in series.</p>${tbl({ id: "lp-h2h", cols, rows, sort: "o", dir: 1, find: false, pager: false, tap: (r) => ({ a: "lph2h", o: r.o }), tint: (r) => (r.o === utid ? "me" : "") })}<p class="note">Tap an opponent for ${S == null ? "each season against them" : "the games between them"}. ${S == null ? `The regular season counts every game since the league began; playoff games count from the season the game's full records start${G.poHist && G.poHist.since ? ", series from " + seasonName(G.poHist.since) : ""}.` : ""}</p></section>`;
 }
-ACTS.lph2h = (d) => { if (d.s != null && d.s !== "") PG_set("league/h2h", "s", +d.s); PG_set("league/h2h", "o", d.o == null ? "" : d.o); UI.keepScroll = false; };
+// An opponent (or a season against him) opens as a step of its own, so Back returns to where the tap was made. "Every
+// opponent" steps back when the list is the entry right under this one (history.state.i, the router's serial, one more
+// than the list's), else it shows the list in place.
+ACTS.lph2h = (d) => {
+	const hasS = d.s != null && d.s !== "", o = d.o == null ? "" : d.o, st = typeof history !== "undefined" ? history.state : null;
+	if (o === "" && !hasS) { if (st && st.hg === 1 && !st.o && LP.h2hI != null && st.i === LP.h2hI + 1) { LP.h2hI = null; history.back(); return false; } PG_set("league/h2h", "o", ""); UI.keepScroll = false; return; }
+	const cur = LP_q("league/h2h").o; if (cur == null || cur === "") LP.h2hI = st && st.hg === 1 ? st.i : null;
+	go("league/h2h", hasS ? { o, s: +d.s } : { o }, { quiet: true, push: true });
+};
 addPage({ id: "league/h2h", nav: "h2h", name: "Head-to-head", ord: 86, chipWhen: () => false, hint: "Any team against every other: games and playoff series, by season or all time", words: "head to head versus against rivals series record matchup",
 	pickers: () => [{ pick: "team", def: G.userTid }, { pick: "season", opts: () => [["all", "Every season"], ...PG_seasons().map((s) => [s, seasonName(s)])], def: "all" }, { k: "o", hide: true, opts: () => [["", "Every opponent"], ...G.teams.map((t) => [t.tid, t.ab])], def: "" }],
 	also: (P) => [["league/standings", "Standings", P.s === "all" ? {} : { s: P.s }], ["league/playoffs", "Playoffs", P.s === "all" ? {} : { s: P.s }], ["league/power", "Power rankings"]],
@@ -662,7 +670,7 @@ function LP_moneyBody(S) {
 			{ k: "n", t: "Players", v: (r) => r.n }, { k: "next", t: seasonName(ny), v: (r) => r.next, fmt: (v) => money(v), tip: "Already committed to next season" },
 			{ k: "top", t: "Biggest contract", sort: false, cls: "sp-l", html: (r) => (r.top ? `<span class="nm">${LP_pl(r.top.id, r.top.n)}</span><span class="sub">${money(r.top.sal)} a year to ${r.top.exp}</span>` : "–") }];
 		const f = G.fin && G.fin.cur ? G.fin : null;
-		return `<section><p class="note">${noCap ? "This league has no salary cap." : `The cap is ${money(cap)}${opt("capType") === "hard" ? " (a hard cap)" : ""}`}${tax < 1e8 ? `; the luxury tax starts at ${money(tax)}` : "; there is no luxury tax"}. Payroll counts every contract and money still owed to released players, for ${seasonName(capYear())}.</p>${tbl({ id: "lp-money", cols, rows, sort: "pay", dir: -1, find: false, tap: (r) => ({ a: "viewteam", tid: r.tid }), tint: (r) => (r.tid === utid ? "me" : "") })}<p class="note">Computer teams keep no books the game shows: revenue, crowds and profit are kept for your team only${f ? `, on ${pglink("office/money", "Office › Money")}` : ""}.</p></section>`;
+		return `<section><p class="note">${noCap ? "This league has no salary cap" : `The cap is ${money(cap)}${opt("capType") === "hard" ? " (a hard cap)" : ""}`}${tax < 1e8 ? `; the luxury tax starts at ${money(tax)}` : "; there is no luxury tax"}. Payroll counts every contract and money still owed to released players, for ${seasonName(capYear())}.${noCap ? "" : " Room is what is left under the cap (in red, how far over it)."}${tax < 1e8 ? " To tax is how far below the tax line." : ""} The last two columns are money already promised for next season and each team's biggest contract.</p>${tbl({ id: "lp-money", cols, rows, sort: "pay", dir: -1, find: false, tap: (r) => ({ a: "viewteam", tid: r.tid }), tint: (r) => (r.tid === utid ? "me" : "") })}<p class="note">Computer teams keep no books the game shows: revenue, crowds and profit are kept for your team only${f ? `, on ${pglink("office/money", "Office › Money")}` : ""}.</p></section>`;
 	}
 	const A = LP_A(), q = A ? LP_try("ratings " + S, () => A.ratings(S)) : null, rec = LP_rec(S); if (q === undefined || rec === undefined) return LP_wait();
 	if (!q || !q.P) return LP_say(`No salaries are kept for ${esc(seasonName(S))}.`);
@@ -673,7 +681,7 @@ function LP_moneyBody(S) {
 	const u = rec && rec.fin, ut = rec && rec.user ? rec.user[0] : utid;
 	return `<section>${u ? `<p class="note">Your team that season (${esc(LP_ab(S, ut))}): ${money(u[0])} in, ${money(u[1])} out${u[2] > 0 ? `, ${money(u[2])} of it luxury tax` : ""}; cash at the end ${money(u[3])}.</p>` : ""}${tbl({ id: "lp-money-past", cols, rows, sort: "pay", dir: -1, find: false, tap: (r) => ({ a: "viewteam", tid: r.tid, s: S }), tint: (r) => (r.tid === ut ? "me" : "") })}<p class="note">Payrolls of ${esc(seasonName(S))} as they stood at its end: the salaries of the players on each team then. Money owed to released players and the cap of that season were not kept.</p></section>`;
 }
-addPage({ id: "league/money", nav: "leaguemoney", name: "League money", ord: 88, chipWhen: () => false, hint: "Every team's payroll, cap room and the luxury tax line", words: "payroll salaries cap room luxury tax spending contracts money teams",
+addPage({ id: "league/money", nav: "leaguemoney", name: "League money", ord: 88, chipWhen: () => false, hint: "Every team's payroll, cap room and the luxury tax line", words: "payroll salary salaries cap room luxury tax spending contracts money teams",
 	pickers: () => [LP_sPick()],
 	also: [["office/money", "Your money"], ["league/power", "Power rankings"], ["players/fa", "Free agents"]],
 	draw: (P) => LP_moneyBody(+P.s) });

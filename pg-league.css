@@ -15,7 +15,8 @@
 .lp-r { text-align: right; min-width: 0; overflow-wrap: anywhere; }
 .lp-aw > div, .lp-ld > div { align-items: flex-start; }
 .lp-aw > div > .mute, .lp-ld > div > .mute { flex: none; max-width: 42%; }
-.list > div.me { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
+/* Your team's rows in the League pages' lists (scoped, so the draft board and the play-in keep their own look). */
+.lp-card .list > div.me, .lp-pop .list > div.me, .lp-day > div.me { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
 /* A line of links under a part ("Full standings of 2017–18"): each a full-height tap. */
 .lp-more { color: var(--mute); }
 .lp-more .lk { display: inline-block; padding: 11px 0; }
@@ -27,7 +28,7 @@
 .lp-ser.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); }
 .lp-sr { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; }
 .lp-st { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.lk.lp-tm { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; }
+.lk.lp-tm { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 .lp-sd { display: inline-block; min-width: 1.1em; font-size: 11.5px; color: var(--mute); text-align: right; }
 .lp-sc { font-variant-numeric: tabular-nums; padding: 0 4px; }
 .lp-gb { flex: none; min-height: 44px; padding: 0 4px 0 10px; color: var(--mute); }

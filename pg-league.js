@@ -145,7 +145,7 @@ function LP_standTable(S, D, P) {
 }
 addPage({ id: "league/standings", nav: "standings", name: "Standings", ord: 0, hint: "Every team's record in any season, and who made the playoffs", words: "table ranking east west conference division seeds past",
 	pickers: () => { const D = LP_stand(LP_sOf("league/standings")); return [LP_sPick(), { pick: "group", opts: [["conf", "By conference"], ...(D.divs ? [["div", "By division"]] : []), ["all", "Whole league"]], def: "conf" }]; },
-	also: (P) => [["league/playoffs", "Playoffs", { s: P.s }], ["league/scores", "Scores", { s: P.s }], ["league/power", "Power rankings", { s: P.s }], ["league/seasons", "The season", { s: P.s }], ["stats/teams", "Team stats", { s: P.s }]],
+	also: (P) => [["league/playoffs", "Playoffs", { s: P.s }], ["league/scores", "Scores", { s: P.s }], ["league/power", "Power rankings", { s: P.s }], ["league/seasons", "The season", { s: P.s }], ["stats/players", "Player stats", { s: P.s }], ["stats/teams", "Team stats", { s: P.s }]],
 	draw: (P) => {
 		const S = +P.s, D = LP_stand(S);
 		if (D.wait) return LP_wait(); if (D.none) return LP_say(`Nothing is kept for ${esc(seasonName(S))}.`);
@@ -323,7 +323,8 @@ function LP_series(S) {
 }
 // Every series of a season with its games (other files may call it): LP_series(2031).list.
 const LP_seed = (S, tid, rec) => { const r = rec && rec.T ? rec.T.find((x) => x[0] === tid) : null; return r && r[12] > 0 ? r[12] : ""; };
-const LP_tchip = (S, tid, rec) => { const t = LP_team(S, tid, rec); return t ? `<span class="team lp-tm">${badge(t, 20)}${LP_tl(tid, S, t.ab)}</span>` : ""; };
+// A team's badge (its colours then) and short name as one link to that team in that season.
+const LP_tchip = (S, tid, rec) => { const t = LP_team(S, tid, rec); return t ? `<button class="lk team lp-tm" data-a="viewteam" data-tid="${tid}" data-s="${S}">${badge(t, 20)}<span>${esc(t.ab)}</span></button>` : ""; };
 function LP_gameLine(S, x, rec, nbSet, us) {
 	const box = LP_hasBox(S, x, rec, nbSet), ah = LP_ab(S, x.h), aa = LP_ab(S, x.a), hw = x.hs > x.as;
 	const score = `${hw ? "" : "<b>"}${esc(aa)} ${x.as}${hw ? "" : "</b>"}, ${hw ? "<b>" : ""}${esc(ah)} ${x.hs}${hw ? "</b>" : ""}${x.ot ? ` <span class="tag q">${x.ot > 1 ? x.ot + "OT" : "OT"}</span>` : ""}`;
@@ -443,9 +444,10 @@ const LP_powerPage = { name: "Power rankings", hint: "Every team ranked on how i
 	pickers: () => [LP_sPick()],
 	also: (P) => [["league/standings", "Standings", { s: P.s }], ["league/money", "League money"], ["league/h2h", "Head-to-head", { s: P.s }], ["stats/teams", "Team stats", { s: P.s }]],
 	draw: (P) => LP_powerBody(+P.s) + slot("league-bottom", "power") };
-addPage(Object.assign({ id: "league/power", nav: "teams", chip: "Rankings", ord: 40 }, LP_powerPage));
-// League › Teams of before: the same page under its old address (no chip, no menu row), so old links and addresses work.
-addPage(Object.assign({ id: "league/teams", nav: false, ord: 41, chipWhen: () => false }, LP_powerPage));
+// League › Teams of before is the same page under its old address (no menu row), so old links, addresses and
+// UI.league = "teams" keep working; while it is the page on screen its chip stands in the place of Rankings.
+addPage(Object.assign({ id: "league/power", nav: "teams", chip: "Rankings", ord: 40, chipWhen: () => UI.league !== "teams" }, LP_powerPage));
+addPage(Object.assign({ id: "league/teams", nav: false, chip: "Rankings", ord: 40, chipWhen: () => UI.league === "teams" }, LP_powerPage));
 
 /* ---------- League > Award history ----------
    v "award": one award (k), one row a season: the winner, his team, his points, rebounds and assists a game that
@@ -502,7 +504,8 @@ addPage({ id: "league/awardlist", nav: "awardlist", name: "Award history", ord: 
    Year s (every draft kept), view v: the picks, or the lottery. Picks from ARCH.draft(S) (each with the player's id),
    what he became from the index (ARCH.index(): seasons here, games, points a game, best overall, awards, now). A draft
    rebuilt from an older save has its first fourteen picks by name (G.drafts). The draft under way is on Players › Draft. */
-const LP_dYears = () => PG_seasons().filter((s) => s < G.season || (s === G.season && (G.phase === "resign" || G.phase === "fa")));
+// The drafts a person can pick: every one held, and the one being held now (which says where to watch it).
+const LP_dYears = () => PG_seasons().filter((s) => s < G.season || (s === G.season && (G.phase === "resign" || G.phase === "fa" || (G.phase === "draft" && G.draft && !G.draft.fantasy))));
 function LP_draftBody(S, v) {
 	if (G.phase === "draft" && G.draft && !G.draft.fantasy && S === G.season) return LP_say(`The ${S} draft is under way: ${pglink("players/draft", "Players › Draft")} has the board and every pick so far.`);
 	const A = LP_A(), d = A ? LP_try("draft " + S, () => A.draft(S)) : null; if (d === undefined) return LP_wait();

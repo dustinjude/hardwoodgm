@@ -13,7 +13,7 @@ const ev = (fn, ...a) => page.evaluate(fn, ...a);
 await page.goto(GAME, { waitUntil: "networkidle2" }); await sleep(500);
 await ev(() => { const H = window.HG; H.UI.season = 2026; H.newGame(2026, H.DATA.s2026.teams.findIndex((t) => t[0] === "LAL")); H.UI.sheet = null; H.playDays(8, true); H.UI.sheet = null; H.UI.toast = ""; for (const p of H.G.players) p.inj = 0; H.go("home"); H.render(); }); await settle(page);
 const read = () => ev(() => { const H = window.HG, G = H.G, kv = [...document.querySelectorAll("main .kv div")].find((d) => /team rating/i.test(d.innerText)), line = document.querySelector("main .tr-line"); return { big: kv ? +kv.querySelector("b").innerText : null, line: line ? line.innerText : "", now: H.teamRating(G.userTid), all: H.allRatings() }; });
-const rosterRead = async () => { await ev(() => window.HG.go("team/roster")); await settle(page); const r = await ev(() => { const f = [...document.querySelectorAll("main .tp-sum > div")].find((d) => /^rating$/i.test(d.querySelector("span").innerText.trim())), n = document.querySelector("main .tp-rate"), key = [...document.querySelectorAll("main p.note")].map((p) => p.innerText).find((t) => /^At the top:/.test(t)) || ""; return { fig: f ? +f.querySelector("b").innerText : null, note: n ? n.innerText : "", key }; }); await ev(() => window.HG.go("home")); await settle(page); return r; };
+const rosterRead = async () => { await ev(() => window.HG.go("team/roster")); await settle(page); const r = await ev(() => { const f = [...document.querySelectorAll("main .tp-sum > div")].find((d) => /^rating$/i.test(d.querySelector("span").innerText.trim())), n = document.querySelector("main .tp-rate"), now = f && f.querySelector(".tp-now"), row = document.querySelector("main table tr:nth-child(2)"), key = [...document.querySelectorAll("main p.note")].map((p) => p.innerText).find((t) => /^At the top:/.test(t)) || ""; return { fig: f ? +f.querySelector("b").innerText : null, note: n ? n.innerText : "", key, now: now ? now.innerText.trim() : "", row: row ? Math.round(row.getBoundingClientRect().top + scrollY) : 0, noteUnder: !!(n && row && (row.compareDocumentPosition(n) & 4)) }; }); await ev(() => window.HG.go("home")); await settle(page); return r; };
 
 // ---------- everyone healthy ----------
 let h = await read(); const full = h.now, rk0 = h.all.filter((x) => x > h.now).length + 1;
@@ -21,6 +21,7 @@ check(h.big === full && new RegExp(`^Team rating ${full}: ${rk0}(st|nd|rd|th) of
 check(/Teams are rated from 1 to 99 and 50 is average: it is not a player rating\./.test(h.line), "Home says it is a 1 to 99 scale of teams, not a player rating", h.line);
 let r = await rosterRead();
 check(r.fig === full && !r.note, "healthy: the roster's summary shows the same number and no injury line", r);
+const row0 = r.row;
 check(/from 1 to 99/.test(r.key) && /not a player rating/.test(r.key) && /as it is today, injuries counted/.test(r.key), "the roster's key explains the scale and that the power rankings count injuries", r.key);
 
 // ---------- the best player out ----------
@@ -31,6 +32,9 @@ check(h.big === full, "Home's big number stays the rating at full strength", [h.
 check(h.line.startsWith(`Team rating ${full} at full strength. Playing like ${h.now} now (${rk1}`) && h.line.includes(`with ${star} out.`), "the line says the injury effect second, with who is out", h.line);
 r = await rosterRead();
 check(r.fig === full && r.note.startsWith(`Team rating ${full} at full strength. Playing like ${h.now} now`) && r.note.includes(star), "the roster's summary: the full-strength number, then the injury line", r);
+// (re-check: the sentence used to sit over the roster and pushed its first row 51 px down whenever somebody was hurt)
+check(new RegExp(`^${h.now} now$`, "i").test(r.now), "under the number, small: what the team plays like now", r.now);
+check(r.noteUnder && r.row > 0 && r.row - row0 <= 20, "the sentence is under the roster: an injury moves the roster's first row by at most 20 px", [row0, r.row, r.noteUnder]);
 await ev(() => window.HG.go("league/power")); await settle(page); await sleep(500); await settle(page);
 await ev(() => { const sel = document.querySelector('main select[data-a="tbper"]'); if (sel) { sel.value = "0"; sel.dispatchEvent(new Event("change", { bubbles: true })); } }); await sleep(100);
 const pw = await ev(() => { const H = window.HG, t = H.G.teams[H.G.userTid], row = [...document.querySelectorAll("main tr")].find((x) => x.innerText.includes(t.name) || x.innerText.includes(t.ab)); return row ? row.innerText : document.querySelector("main").innerText.slice(-700); });

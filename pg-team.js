@@ -225,23 +225,24 @@ addPage({ id: "team/games", name: "Games", ord: 10, hint: "A team's schedule and
    the archive does not have (a backfill still running) come from the team's own t.hist rows (record and round only). */
 function TP_histWork(by) {
 	const M = new Map(), add = (tid, x) => { if (!M.has(tid)) M.set(tid, new Map()); M.get(tid).set(x.s, x); };
-	const top = new Map(); // "S|tid" -> [pid, points, games]
-	for (const P of by["ar-p"] || []) for (const r of P.R || []) { if (r[1] < 0) continue; const k = P.s + "|" + r[1], b = top.get(k); if (!b || r[5] > b[1]) top.set(k, [r[0], r[5], r[3]]); }
 	for (const R of by["ar-s"] || []) {
+		// The top scorer: the season record's own per-team leader in points a game (60% of the team's games), as kept.
+		const top = new Map(); for (const x of R.tl || []) if (x[1]) top.set(x[0], [x[1], x[3], x[2]]);
 		const ser = new Map(); for (const x of R.po || []) { const win = x[3] > x[4] ? x[1] : x[2], lose = win === x[1] ? x[2] : x[1]; for (const [t, k] of [[win, 0], [lose, 1]]) { const a = ser.get(t) || [0, 0]; a[k]++; ser.set(t, a); } }
 		const aw = new Map(); for (const a of R.aw || []) { if (!(a[2] >= 0)) continue; if (!aw.has(a[2])) aw.set(a[2], []); aw.get(a[2]).push([a[0], a[1]]); }
-		for (const T of R.T || []) add(T[0], { s: R.s, w: T[8], l: T[9], pf: T[10], pa: T[11], rank: T[12], cid: T[4], reached: T[14], champ: R.champ === T[0], ser: ser.get(T[0]) || [0, 0], aw: aw.get(T[0]) || [], top: top.get(R.s + "|" + T[0]) || null, user: R.user ? R.user[0] : null, ab: T[1], part: R.part || 0 });
+		for (const T of R.T || []) add(T[0], { s: R.s, w: T[8], l: T[9], pf: T[10], pa: T[11], rank: T[12], cid: T[4], reached: T[14], champ: R.champ === T[0], ser: ser.get(T[0]) || [0, 0], aw: aw.get(T[0]) || [], top: top.get(T[0]) || null, user: R.user ? R.user[0] : null, ab: T[1], part: R.part || 0 });
 	}
 	return M;
 }
 // Every season of team tid, newest first: [{ s, w, l, rank, cid, reached, champ, ser, aw, top, user, now }] | undefined while read.
 function TP_hist(tid) {
-	const t = team(tid), A = TP_A(), W = A && typeof SP_over === "function" ? TP_get("history", () => SP_over("tp-hist", ["ar-s", "ar-p"], TP_histWork)) : null;
+	const t = team(tid), A = TP_A(), W = A && typeof SP_over === "function" ? TP_get("history", () => SP_over("tp-hist", ["ar-s"], TP_histWork)) : null;
 	if (W === undefined) return undefined;
 	const by = new Map(W && W.get(tid) ? W.get(tid) : []);
 	// The season under way: from the league (its record so far, its place, its top scorer).
 	if (!by.has(G.season)) {
-		const conf = standings(t.cid), ps = G.players.filter((p) => p.tid === tid && p.s && p.s[0] > 0), b = ps.sort((a, c) => c.s[2] - a.s[2])[0], g = t.w + t.l;
+		const conf = standings(t.cid), g = t.w + t.l, L = A ? TP_get("season so far", () => A.season(G.season)) : null, tl = L && (L.tl || []).find((x) => x[0] === tid);
+		const ps = G.players.filter((p) => p.tid === tid && p.s && p.s[0] >= .6 * g && p.s[0] > 0), pb = ps.sort((a, c) => c.s[2] / c.s[0] - a.s[2] / a.s[0])[0], b = tl && tl[1] ? { id: tl[1], s: [tl[2], 0, tl[3]] } : pb;
 		if (g || G.phase === "regular") by.set(G.season, { s: G.season, w: t.w, l: t.l, pf: t.pf, pa: t.pa, rank: g ? conf.indexOf(t) + 1 : 0, cid: t.cid, reached: -1, champ: false, ser: [0, 0], aw: [], top: b ? [b.id, b.s[2], b.s[0]] : null, user: G.userTid, now: true });
 	}
 	for (const h of t.hist || []) if (!by.has(h[0])) by.set(h[0], { s: h[0], w: h[1], l: h[2], rank: 0, cid: t.cid, reached: h[3], champ: h[3] === 5, ser: null, aw: [], top: null, user: null, old: true });
@@ -270,12 +271,12 @@ function TP_histDraw(P) {
 		{ k: "w", t: "W", v: (x) => x.w }, { k: "l", t: "L", v: (x) => x.l },
 		{ k: "pct", t: "Pct", v: (x) => (g(x) ? x.w / g(x) : null), fmt: (v) => (v >= 1 ? "1.000" : v.toFixed(3).slice(1)), tip: "Share of games won" },
 		{ k: "po", t: "Playoffs", cls: "tp-l", sv: (x) => (x.now ? null : x.reached), v: (x) => (x.now ? null : x.reached), fmt: (v, x) => (x.champ ? "<b>Champions</b>" : esc(TP_SHORT[v] || "–")), tip: "How far the team went" },
-		{ k: "top", t: "Top scorer", cls: "tp-l", sort: false, html: (x) => { if (!x.top) return "–"; const w = TP_who(x.top[0]); return `<span class="nm">${plink(x.top[0], w ? w.n : "")}</span><span class="sub">${x.top[2] ? f1(x.top[1] / x.top[2]) + " pts a game" : ""}</span>`; }, tip: "Who scored the most points for the team that season" },
+		{ k: "top", t: "Top scorer", cls: "tp-l", sort: false, html: (x) => { if (!x.top) return "–"; const w = TP_who(x.top[0]); return `<span class="nm">${plink(x.top[0], w ? w.n : "")}</span><span class="sub">${x.top[2] ? f1(x.top[1] / x.top[2]) + " pts a game" : ""}</span>`; }, tip: "Who scored the most points a game for the team that season (60% of its games played)" },
 		{ k: "aw", t: "Awards", cls: "tp-w", sort: false, html: (x) => TP_awHtml(x.aw, x.s) || "–", tip: "Awards its players won that season" }];
 	const t2 = tbl({ id: "tp-hist", cols, rows, sort: "s", dir: -1, find: false, rowCls: (x) => (x.you ? "tp-mine" : ""), empty: "This team has no seasons yet: its first starts with the league's next opening day." });
 	const kept = TP_kept(), old = rows.some((x) => x.old);
 	return `<section class="tp-hist"><div class="tp-tn"><b>${esc(t.region)} ${esc(t.name)}</b><span>since ${esc(seasonName(Math.min(...rows.map((x) => x.s), G.season)))}</span></div><div class="tp-sum tp-s5">${figs.join("")}</div>
-	<p class="note">${best ? `Best season: ${esc(seasonName(best.s))}, ${best.w}–${best.l}. ` : ""}${youLine}</p>${t2}<p class="note">Top scorer: the most points for this team that season (a player traded during it counts only his games here). Series: playoff series won and lost.${old ? " Seasons from before the full records show the record and the playoffs only." : ""}${kept ? " " + esc(kept) : ""}</p></section>
+	<p class="note">${best ? `Best season: ${esc(seasonName(best.s))}, ${best.w}–${best.l}. ` : ""}${youLine}</p>${t2}<p class="note">Top scorer: the most points a game for this team that season, among players who played 60% of its games (a player traded during it counts only his games here). Series: playoff series won and lost.${old ? " Seasons from before the full records show the record and the playoffs only." : ""}${kept ? " " + esc(kept) : ""}</p></section>
 	${slot("team-history", tid)}`;
 }
 addPage({ id: "team/history", nav: "fran-hist", name: "History", ord: 20, hint: "A franchise season by season: records, playoffs, top scorers, awards, legends", words: "franchise history past seasons titles legends playoff history rivals story records by year",

@@ -1,7 +1,7 @@
 // Stage 32: Team > History (the franchise season by season), Team > Players (everyone who played for it) and Team >
 // Records (Stats > Records with the team fixed). A 2016 Warriors league, four seasons auto-played and 20 days into the
 // fifth. Recounted by other routes: each season's record, place and how far it went from the raw season records (ar-s)
-// and the team's own season rows (t.hist); the top scorer from the raw player records (ar-p); awards from the raw award
+// and the team's own season rows (t.hist); the top scorer from the raw player records (ar-p) by the stated rule; awards from the raw award
 // rows; your seasons from the history rows; a franchise's players from every raw ar-p row for that team plus the
 // league's own lines for the season under way; Records against Stats > Records. node tests/pg-team-history.mjs (server on PORT).
 import { GAME, launch, phonePage, watchErrors, sleep, settle, pickSet } from "./lib.mjs";
@@ -25,7 +25,8 @@ const raw = await ev(async () => {
 	const H = window.HG, G = H.G, me = G.userTid, out = [];
 	for (let S = G.start; S < G.season; S++) {
 		const s = await H.ARCH.load("ar-s", S), p = await H.ARCH.load("ar-p", S), t = s.T.find((x) => x[0] === me);
-		let top = null; for (const r of p.R) if (r[1] === me && (!top || r[5] > top[5])) top = r;
+		// The top scorer: most points a game for this team among players with 60% of its games, from the raw player rows.
+		let top = null; for (const r of p.R) if (r[1] === me && r[3] >= .6 * (t[8] + t[9]) && (!top || r[5] / r[3] > top[5] / top[3])) top = r;
 		out.push({ S, w: t[8], l: t[9], rank: t[12], reached: t[14], champ: s.champ === me, top: top[0], mvp: s.aw.filter((a) => a[0] === 1 && a[2] === me).map((a) => a[1]), you: G.history.find((h) => h.s === S).ut === me });
 	}
 	const t = G.teams[me]; return { out, hist: t.hist, titles: t.titles || 0, now: { w: t.w, l: t.l } };
@@ -41,7 +42,7 @@ const RW = ["Missed", "First round", "Semifinals", "Conf. finals", "Finals", "Ch
 bad = raw.out.filter((x) => { const r = seasonRow(x.S); return !r || r.cells[4] !== RW[x.reached] || !r.cells[0].includes(ordn(x.rank) + " in the"); });
 check(!bad.length, "how far it went and its place in the conference", bad.slice(0, 2));
 bad = raw.out.filter((x) => { const r = seasonRow(x.S); return !r || !r.ids.includes(x.top); });
-check(!bad.length, "the top scorer: the most points for the team that season, from the raw player records", bad.slice(0, 2));
+check(!bad.length, "the top scorer: the most points a game for the team that season (60% of its games), recounted from the raw player records", bad.slice(0, 2));
 const mvp = raw.out.filter((x) => x.mvp.length);
 check(mvp.every((x) => { const r = seasonRow(x.S); return /MVP/.test(r.cells[6]) && x.mvp.every((id) => r.ids.includes(id)); }), "awards its players won, each a link (MVP seasons checked)", mvp.map((x) => x.S));
 check(raw.out.every((x) => /YOU/i.test(seasonRow(x.S).cells[0]) === x.you), "your seasons as GM are marked, from the history rows");

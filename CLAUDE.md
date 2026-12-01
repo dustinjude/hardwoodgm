@@ -130,8 +130,9 @@ moved here from the roster), Players, Records, Draft picks, Moves, Money, and on
 
 Stage 33b (`notes/stage-33-review-league.md`): a league that moves. Young unsigned players are no longer written down
 as retired (they stay free agents or leave unsigned); assists go to the lead creators; a player's skills follow the
-real players' curve as his overall changes and invented prospects take real prospects' skills, so stars, 25-point
-scorers and triple-doubles last past the real rosters; computer teams swap players with each other about twenty times
+real players' curve as his overall changes, and invented prospects and an invented league's first rosters take real
+players' skills, so stars, 25-point scorers and triple-doubles last past the real rosters; computer teams swap players with each other about twenty times
 a season (`aiMarket`; the buyer and seller deals of before are unchanged); after real history the league's pace,
 threes and scoring wander a few percent over ten years (`G.era`, setting "League trends"); about 6% of games reach
-overtime. Knobs for a harness: `POOL`, `PASS`, `SKC`, `GEN`, `MKT`, `ERA`, `CARE.close`.
+overtime. Knobs for a harness: `POOL`, `PASS`, `SKC`, `GEN`, `MKT`, `ERA`, `CARE.close`. The notes end with an
+independent re-check: twenty-season numbers, what it fixed, and what is still open.

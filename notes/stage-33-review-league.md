@@ -100,8 +100,8 @@ Knobs added, all plain objects so a harness can change them: `POOL`, `PASS`, `SK
   from the ten classes up to `clamp(G.season, 2014, 2025)`, among the 6 nearest in overall (with a 0..2 jitter). His 17
   skills become that player's, moved for the difference in overall (the `SKC.k` skills along the curve as above, rim
   share and the two tendencies not at all, the rest half a point a point) plus +-3 of noise. `GEN.like = false` gives
-  the old prospects. Fillers for short rosters and the players of an invented league's first rosters (`fakePlayers`)
-  are still built from the formula.
+  the old prospects. Fillers for short rosters are still built from the formula; an invented league's first rosters
+  take real shapes too since the re-check (`GEN.first`, see Re-check).
 - **Save.** Nothing new. Existing leagues: players already there keep the skills they have (a star with a role
   player's game stays that way until he ages out); everyone develops by the new rule from the next offseason.
 - **Measured** (2026): the thirty best after ten seasons score 82.6 / plays used 77.2 / line 63.0 / passing 60.9 /
@@ -139,12 +139,16 @@ Knobs added, all plain objects so a harness can change them: `POOL`, `PASS`, `SK
     (`rosterOver`). In the season `fillRosters(false)` follows an uneven deal; on draft night it does not (`noFill`).
   - Limits (`mktState()` counts the season's deals from `G.ar.tx`, so nothing new is saved): a team makes at most
     `MKT.max` (4) deals from opening day to the next; a player is traded once in that time (`mktFree`); a player rated
-    `MKT.starAt` (90) or more moves only on a `MKT.star` (12%) chance; nobody whose contract has just run out; no
-    rookie in the summer he was drafted (`p.fresh`); never the user's team.
-  - When: `aiMarketDay()` each regular-season day before `DL()`: `MKT.day` = .08 tries a day until three weeks before
-    the deadline, .35 until one week before, 1.2 in deadline week, 2.4 on its last two days; `MKT.draft` (7) tries at
+    `MKT.starAt` (90) or more moves only on a `MKT.star` (12%) chance, and since the re-check so does a player of
+    `MKT.hopeAge` (23) or younger with a potential of `MKT.hope` (88) or more; nobody whose contract has just run out,
+    and since the re-check nobody who signed or re-signed in that summer; no rookie in the summer he was drafted
+    (`p.fresh`); never the user's team. The old buyer and seller deals are outside these limits (a team can end a
+    season with five or six deals).
+  - When: `aiMarketDay()` each regular-season day before `DL()`: `MKT.day` = .1 tries a day until three weeks before
+    the deadline, .45 until one week before, 1.5 in deadline week, 2.6 on its last two days; `MKT.draft` (10) tries at
     the end of `endDraft` (draft night, after computer teams have decided their own expiring contracts); `MKT.summer`
-    (5) in `startSeason` after the old tries. A try succeeds about half the time.
+    (6) in `startSeason` after the old tries. (Until the re-check: .08, .35, 1.2, 2.4, 7 and 5. A "week" here is seven
+    game days of the 82 in a schedule, about a twelfth of the season.) A try succeeds about half the time.
   - News as for the old deals: "Trade: the Pelicans get A from the Thunder for B, 2027 2nd-round pick." The `trade`
     event is the same shape, so the archive, League > Transactions and Team > Moves show them with no change.
   - `MKT.on = false` switches the market off.
@@ -281,7 +285,7 @@ regular-season box line through `gameBox`, every `trade` and `drop`, and the lea
 
 - A player dropped from the free-agent pool cannot come back; only the 30 extra places bring young players back.
 - Existing leagues keep the stars they have (a 98 who scores 20 stays so); nothing reshapes players on load.
-- An invented league's first rosters and the fillers for short rosters are still built by formula.
+- The fillers for short rosters are still built by formula (an invented league's first rosters: done in the re-check).
 - From 1996 the spread of wins reads half a win wider with the market (12.3 -> 12.8, not certain); 70-win teams are not
   more frequent. The old known gap stays: 70-win teams in about 9% of seasons from 2024-2026 starts against 5% in real
   life, and far more from 1996 (the 72-win Bulls' roster: 20% of seasons, before and after).
@@ -291,3 +295,116 @@ regular-season box line through `gameBox`, every `trade` and `drop`, and the lea
   thermostat still fixes scoring to the target within a season.
 - Overtime is 6% of games, but a second overtime (0.7 to 1.0%) was not checked against real seasons.
 - Free-throw percentage still slides from 78 to about 76 over ten seasons (as before this stage).
+
+### Re-check (an independent pass over the finished branch)
+
+Done with scripts of its own (kept outside the repository): a harness on `HG.on("gameBox" / "trade" / "drop" /
+"seasonEnd")`, 20 seasons from 2026, from 1996 and in an invented league, four runs each on this branch and on the tag
+`fx-base`; then ten-season batches with one change switched off at a time (10 to 20 runs each); saves made by the
+tag's code and opened by this code on the same address, so the archive in IndexedDB comes along as on the phone.
+
+**Confirmed as built** (numbers of this pass; "before" is the tag's code, same script):
+
+| a season, from 2026 over 20 seasons | before | now |
+|---|---|---|
+| retired / of them under 32, first season | 113 / 87 | 25 / 0 |
+| free agents at opening day | 60 | 90 |
+| assist leader / players at 8+ / at 10+ | 8.9 / 2.7 / 0.05 | 10.5 / 9.6 / 1.3 |
+| triple-doubles, seasons 1, 2-3, 4-7, 8-10, 11-15, 16-20 | 94, 100, 63, 45, 41, 43 | 118, 141, 148, 112, 104, 115 |
+| scorers at 25+, same seasons | 13.8, 12.1, 10.3, 8.3, 7.7, 6.8 | 13.0, 12.8, 11.7, 12.6, 9.7, 13.3 |
+| big games, same seasons | 156, 164, 125, 121, 112, 116 | 185, 212, 222, 186, 180, 188 |
+| scoring leader | 30.4 | 31.3 |
+| the thirty best: scoring / plays used, season 1 and seasons 16-20 | 84.5 / 78.7 and 79.8 / 73.6 | 84.5 / 78.7 and 84.0 / 78.0 |
+| overtime / second overtime | 4.4% / 0.46% | 6.4% / 0.97% |
+| points, pace, threes tried: lowest and highest season | 115.3-115.9, 100.2-100.8, 37.4-38.6 | 110.9-123.1, 98.0-106.4, 32.5-45.6 |
+| team assists | 26.4 | 26.3 |
+
+- So the counts hold to season 20 (the brief's "steady to season 20", which the builder had not run).
+- From 1996, 20 seasons: assist leader 8.9 -> 10.3, players at 8+ 2.8 -> 7.2, triple-doubles 25 -> 31, scorers at 25+
+  1.9 -> 2.8, overtime 4.4% -> 6.0%. Points, pace and threes tried are the same season by season through 2015 on both
+  codes (1999: 91.7 points on both; no `G.era` is ever made), so real history is untouched.
+- 1990 (27 teams, 12 seasons, two runs) and 2016 (12 seasons, two runs): no errors, 21 trades a season, nobody under 32
+  retired.
+- **Unsigned.** Yang Hansen (50, potential 83) and Cam Whitmore start 2025-26 unsigned and are still free agents a
+  season later (58 and 65), signable like anyone; James Wiseman (59, potential 61) leaves unsigned. The best who leave
+  after the first season are rated 54 to 58 with potentials of 65 to 69.
+- **Saves made by the tag's code**, opened here on the same address (2026 league: early in the third season, mid-season,
+  playoffs, draft, re-signing, free agency; 1996 league: three of those; an invented league: two): every young
+  "retirement" reads as left unsigned in the index, in the stored season records and transaction lists of past
+  seasons (`AR_unret`, which the builder's test could not reach, since it copies localStorage only) and in the lists
+  still in the save; the player's page and League > Transactions agree; each league plays two more seasons with no
+  error. v20 and v21 saves: the regression's own tests. Older versions also retired only free agents before 34
+  (`fa && (a >= 31 || ovr < 60)`), so reading "retired under 32" as "left unsigned" is right for them too.
+- **Trades by the game's plain values** (`asset`, `pickVal`, no team direction): of 128 swaps in six seasons the less
+  well paid side got 94% of the other's value in the middle case and 89% at the fifth percentile; the old buyer and
+  seller deals, 75% and 57%. No team is gutted: the worst a team did in a season, counting rating points above 60 in
+  and out, was -22 (before -25 to -33 with a tenth as many deals), fifth percentile -7 (before -11 to -14); players rated
+  90 or more traded between computer teams: none in the first 240 seasons run, three in the next 120 (before: two in 80). 38% of deals carry a first-round pick, usually to pay for the younger of
+  two equal players.
+- **Standings.** From 2026 (26 runs of ten seasons now, 14 before): spread of wins 11.7 against 11.9, 70-win seasons
+  7% against 8%, different champions in ten seasons 7.2 against 7.9 (single runs 5 to 9 on both; not a measurable
+  difference). From 1996 (32 runs now, 28 with the market switched off, 12 before): spread 12.6 with the market, 12.4
+  without it, 12.25 before; 70-win seasons 21%, 15% and 21%; champions 6.7, 6.9 and 6.5. So against the tag's code
+  nothing is worse; the market itself costs about a quarter of a win of spread from 1996 (the builder's half a win
+  read high), which keeps it nearer the real late 1990s. `MKT.up = 0` changed nothing (12.64).
+- **Overtime.** With the late lift on and off over 4,920 games each: overtime 5.9% and 3.9%, a second overtime 0.69%
+  and 0.41%, home wins 56.4% and 56.8%, the clearly better team wins 75.7% and 76.5%.
+- **Trends.** "Stay the same" for five seasons past 2026: 115.5 to 115.8 points and no `G.era`. The setting at 390 and
+  320 px, light and dark, in a real and an invented league, with and without IndexedDB: 44 px buttons, no sideways
+  scroll, a double tap leaves it set, a reload keeps it and the pop-up.
+- **Tactics.** `mc.mjs 2024 1500` twice on each code: every tactic within half a point to a point of the tag's
+  (now and before: fast +0.4 and +0.3, slow +0.4 and -0.6, threes -0.9 and -0.7, lateFoul -1.2 and -1.6, hack -20.4
+  and -20.8; 1,500 games are good to about half a point).
+- **Speed.** Seconds a season (seasons 2 to 8, no listeners, the two codes taking turns four times, 2026 and 1996):
+  0.55 now, 0.63 before.
+- Each of the six new tests fails on the tag's code; nothing a Claude button sends changed (`ai-*.js` and
+  `netlify/` are untouched, and `AIF` in app.js is not in the diff).
+
+**Found and fixed** (four commits after the builder's):
+
+1. *Young stars were swapped like role players.* Two rebuilding teams traded the first two picks of the last draft for
+   each other in their first season (a 73 with a potential of 90 for a 72 with 89). `mktFree`: a player of
+   `MKT.hopeAge` (23) or younger with a potential of `MKT.hope` (88) or more moves only on the star chance.
+2. *Signed, then traded the same night.* About five players a summer were swapped right after their own team
+   re-signed them on draft night, or days after signing as free agents (43 in eight summers). `mktState` now also
+   holds out everyone with a signing or re-signing row since the season ended (`r[1] >= 2000`, kinds 2 and 3). That
+   left fewer players for the summer market (7.7 -> 4.5 deals), so the pace went up a little (see B2, When): 20.0
+   trades a season from 2026 and from 1996 (11 to 34), 15 to 16 before the deadline, three in four of those in its
+   last three weeks.
+3. *An invented league started without creators* (left open by the builder). Its first rosters were built by formula:
+   50 players passing at 70 or better where the real 2025-26 rosters have 20, 20 passing big men against 6, and in the
+   first season an assist leader at 8.9, two players at 8+, 41 triple-doubles and six scorers at 25+, climbing to
+   about 100 triple-doubles by season ten as real-shaped prospects grew up. Now `fakePlayers` gives each first-roster
+   player the skills of a real rostered player of 2023-24 to 2025-26 (`rosterPool()`: same position group, one of the
+   `GEN.firstN` = 9 nearest in overall, moved along the curve as for prospects; `genShape(p, true)`;
+   `GEN.first = false` is the old way). First season now (four leagues): leader 11.1, 6.8 at 8+, 85 triple-doubles,
+   12.5 scorers at 25+, 115.5 points, free-throw shooting 77.8% (was 73%); seasons 8 to 12: 10.5, 10.7, 138, 12.5.
+   Existing invented leagues are not changed.
+4. *Two tests.* `fx-league-stars` failed about one run in eight on its own code (two of seven here): one league's
+   triple-doubles in seasons 7-8 against seasons 1-2 run from 0.66 to 1.24 (0.93 on average; the tag's code 0.46 to
+   0.69), and its line was 0.70. It now counts over two leagues (lines: 68% for triple-doubles, 78% for big games, 44
+   scorers at 25+ in the last three seasons of both) and checks the invented league's first rosters and first season.
+   `fx-league-trends` asks for 44 px buttons (it accepted 40; they are 44). In an invented league the setting's
+   explanation no longer ends with the sentence about real history.
+   `office-teams` had stopped listening for "contender to rebuilder" before the days up to deadline week; it listens
+   through them again with the swaps switched off for those days, as before Stage 33. `fx-league-market` also checks
+   the two new limits.
+
+**Still open** (beyond the builder's list, which stands except for the invented league):
+
+- A player dropped from the pool still cannot come back. Each season about 64 free agents leave (138 after the first
+  season from 2026, when 166 real players start without a team); the best of them are fringe players.
+- A 70-rated 21-year-old can sit unsigned through a whole summer (Tre Johnson after the first season from 2026):
+  computer teams with full rosters do not make room for a better free agent. That was so before this stage.
+- The late lift makes one-point games more common than without it (7.3% of games against 4.5%; three or fewer 20.2%
+  against 17.1%). Real figures were not at hand to check; from memory the real share of games within three is nearer
+  17%.
+- Triple-doubles from 2026 peak in seasons 2 to 7 (about 140 a season) and settle near 110; one league's count still
+  swings from 80 to 200 with the two or three players it happens to have and with the pace it drifts to.
+- From 1996 a 70-win team turns up in 21% of seasons, as on the tag's code (the 72-win Bulls' roster).
+- Free-throw shooting still slides from 78% to 76% over ten seasons from 2026 (before this stage too).
+- The swap market does not look at injuries, and a team can add an old-style deal or two to its four swaps.
+- The old buyer and seller deals of the summer run right after free agency and usually move a player who has just
+  signed (three of four such deals in ten summers); they are as they were before this stage, about one every two summers.
+- Not run on an iPhone or in Safari.
+

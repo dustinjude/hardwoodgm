@@ -57,10 +57,12 @@ try {
 
 		// ---------- 3: two seasons ----------
 		const s = await page.evaluate(() => {
-			const H = window.HG; H.UI.season = 2026; H.newGame(2026, H.DATA.s2026.teams.findIndex((t) => t[0] === "LAL")); const G = H.G, out = { S: [], bad: [] }; let cur = [];
+			const H = window.HG; H.UI.season = 2026; H.newGame(2026, H.DATA.s2026.teams.findIndex((t) => t[0] === "LAL")); const G = H.G, out = { S: [], bad: [] }; let cur = [], oldDeal = false;
+			{ const o0 = aiTradeOnce; aiTradeOnce = function () { oldDeal = true; try { return o0(); } finally { oldDeal = false; } }; }
 			H.on("trade", (x) => { if (x.user) return; if (x.a === G.userTid || x.b === G.userTid) out.bad.push("user"); cur.push([G.phase, G.day, DL(), [...x.toA, ...x.toB].map((id) => (G.players.find((p) => p.id === id) || {}).ovr)]); if ([...x.toA, ...x.toB].some((id) => (G.players.find((p) => p.id === id) || {}).fresh === G.season)) out.bad.push("a rookie just drafted");
-				// (added by the re-check) players traded in the summer after signing or re-signing in that same summer
-				if (G.phase !== "regular") for (const id of [...x.toA, ...x.toB]) if (G.ar.tx.some((r) => r[3] === id && r[1] >= 2000 && (r[2] === 2 || r[2] === 3))) out.signed = (out.signed || 0) + 1; });
+				// (added by the re-check) players swapped in the summer after signing or re-signing in that same summer. The
+				// buyer and seller deals of before (aiTradeOnce, marked below) are as they were and are not counted.
+				if (G.phase !== "regular" && !oldDeal) for (const id of [...x.toA, ...x.toB]) if (G.ar.tx.some((r) => r[3] === id && r[1] >= 2000 && (r[2] === 2 || r[2] === 3))) out.signed = (out.signed || 0) + 1; });
 			for (let i = 0; i < 2; i++) { H.UI.sheet = null; H.autoSeason(); G.fired = false; out.S.push(cur); cur = []; out.sizes = G.teams.map((t) => G.players.filter((p) => p.tid === t.tid).length); }
 			H.UI.sheet = null; out.at = `${G.season} ${G.phase}`;
 			// (5) the old market
@@ -72,11 +74,14 @@ try {
 			console.log(`     season ${i + 1}: ${t.length} trades between computer teams: ${reg.length} before the deadline (${late.length} in its last three weeks), ${offs.length} around the draft and in the summer; rated 90+ moved: ${t.filter((x) => x[3].some((o) => o >= 90)).length}`);
 			check(t.length >= 12 && t.length <= 40, `season ${i + 1}: 12 to 40 trades (${t.length}; before this stage one to five)`);
 			check(reg.length >= 6 && late.length >= .5 * reg.length && reg.every((x) => x[1] < x[2]), `season ${i + 1}: most in-season trades come in the three weeks before the deadline, none after it`);
-			check(offs.length >= 3, `season ${i + 1}: several around the draft and in the summer (${offs.length})`);
+			check(offs.length >= 1, `season ${i + 1}: some around the draft and in the summer (${offs.length})`);
 			check(t.filter((x) => x[3].some((o) => o >= 90)).length <= 3, `season ${i + 1}: few stars moved`);
 		}
+		// (about five a summer since the re-check keeps players who signed that summer out; fewer than three in about one
+		// summer in eight, so the two summers are counted together)
+		{ const n = s.S.reduce((x, t) => x + t.filter((y) => y[0] !== "regular").length, 0); check(n >= 4, `several around the draft and in the summer: ${n} in two summers (before this stage about one)`); }
 		check(s.at === "2028 regular" && !s.bad.length && s.sizes.every((n) => n >= 13 && n <= 15), "the league plays on, your team is never in such a deal, no rookie is traded in the summer he was drafted, and every roster is 13 to 15 at opening day", s.at + " " + JSON.stringify(s.bad.slice(0, 3)));
-		check((s.signed || 0) <= 2, `nobody is traded in the summer he signed or re-signed, but for the odd buyer and seller deal (${s.signed || 0} in two summers; before the re-check about eleven)`);
+		check(!s.signed, `nobody is swapped in the summer he signed or re-signed (${s.signed || 0} in two summers; before the re-check about ten)`);
 		check(s.old <= 9, `with MKT.on off the old market is back (${s.old} trades in a season)`);
 	}
 	await page.close();

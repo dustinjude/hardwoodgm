@@ -3124,7 +3124,7 @@ const SOPT = [
 		["hca", "Home-court edge", [[0, "None"], [3, "Normal"], [5, "Strong"]]],
 		["deadline", "Trade deadline", [[1, "On"], [0, "Off"]], "When on, trading closes about 70% of the way through the season."],
 		["timeline", "Follow real league history", [[1, "On"], [0, "Off"]], "Team moves, new names and expansion teams arrive in their real years."],
-		["drift", "League trends", [[1, "Change slowly"], [0, "Stay the same"]], () => (G && G.fake ? "From this league's second season on" : "After the last real season (2025-26)") + ", how fast teams play, how many threes they take and how well they score change a little every year, a few percent over ten years, so your league gets eras of its own (League, Averages shows them). Stay the same plays every such season like " + (G && G.fake ? "the first" : "2025-26") + ". Seasons that follow real history are never changed."]]],
+		["drift", "League trends", [[1, "Change slowly"], [0, "Stay the same"]], () => (G && G.fake ? "From this league's second season on" : "After the last real season (2025-26)") + ", how fast teams play, how many threes they take and how well they score change a little every year, a few percent over ten years, so your league gets eras of its own (League, Averages shows them). Stay the same plays every such season like " + (G && G.fake ? "the first" : "2025-26") + "." + (G && G.fake ? "" : " Seasons that follow real history are never changed.")]]],
 	["Playoffs", [
 		["pot", "Teams per conference", [[8, "8"], [4, "4"], [2, "2"]], "Changed during the playoffs or the play-in, it counts from next season's playoffs."],
 		["po1", "First round", BESTOF, "Only used when eight teams per conference qualify."],

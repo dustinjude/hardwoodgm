@@ -87,7 +87,7 @@ function PG_main() {
 function PG_frame(pg) {
 	const g = PG_group(pg.group), chips = g.f ? PG_chips(g.tab) : [], w = PG_when(pg); let body = "";
 	if (w !== true) body = `<section><h2 class="d">${esc(PG_txt(pg, "name"))}</h2><p class="mute">${esc(typeof w === "string" ? w : "This page is not open right now.")}</p></section>`;
-	else { try { const P = PG_params(pg); body = pickRow(pg, P) + (pg.draw(P, pg) || ""); } catch (e) { featureFailed("page " + pg.id, e); body = `<section><h2 class="d">${esc(PG_txt(pg, "name"))}</h2><p class="note">This page could not be shown. Choose another page from the menu and carry on.</p></section>`; } }
+	else { try { const P = PG_params(pg); body = pickRow(pg, P, chips.some((c) => c[0] === pg.key && String(c[1]).toLowerCase() === String(PG_txt(pg, "name")).toLowerCase()) ? "dup" : true) + (pg.draw(P, pg) || "") + seeAlso(pg, P); /* Stage 33a: the see-also line comes under the page, so its table starts higher */ } catch (e) { featureFailed("page " + pg.id, e); body = `<section><h2 class="d">${esc(PG_txt(pg, "name"))}</h2><p class="note">This page could not be shown. Choose another page from the menu and carry on.</p></section>`; } }
 	return (chips.length > 1 ? subNav(g.f, pg.key, chips) : "") + body;
 }
 // Chips of the two groups that had none before.
@@ -434,7 +434,9 @@ function PG_archHas(id) { const A = PG_arch(); try { return !!(A && typeof A.who
      html = pickRow(me) + mine(PG_params(me));
    seeAlso(page, P) is the line of links under it; team and season carry over to the pages it names. */
 const PG_ADHOC = Object.create(null);
-function pickRow(page, P) {
+// bare (Stage 33a, from PG_frame): the see-also line is left to the caller, which draws it under the page; "dup" also
+// takes the page's name out of sight when the pressed chip right above already says it (it stays for screen readers).
+function pickRow(page, P, bare) {
 	const pg = typeof page === "string" ? PG_page(page) : page; if (!pg) return "";
 	if (!PG_page(pg.id)) PG_ADHOC[pg.id] = pg;
 	const picks = PG_picks(pg), id = esc(pg.id); P = P || PG_params(pg, picks);
@@ -449,7 +451,7 @@ function pickRow(page, P) {
 	};
 	// (A picker with hide: true is not drawn: the page chooses its value in its own way, and the picker only carries
 	// it, checked against its choices, in the address and in PG_Q. Compare's two players are such pickers.)
-	return `<div class="pg-head" data-pg="${id}"><div class="pg-row"><h2 class="d pg-name">${esc(PG_txt(pg, "name"))}</h2>${picks.filter((pk) => !pk.hide && (pk.opts.length > 1 || pk.k === "s")).map(one).join("")}</div>${seeAlso(pg, P)}</div>`;
+	return `<div class="pg-head" data-pg="${id}"><div class="pg-row"><h2 class="d pg-name${bare === "dup" ? " pg-dup" : ""}">${esc(PG_txt(pg, "name"))}</h2>${picks.filter((pk) => !pk.hide && (pk.opts.length > 1 || pk.k === "s")).map(one).join("")}</div>${bare ? "" : seeAlso(pg, P)}</div>`;
 }
 function seeAlso(page, P) {
 	const pg = typeof page === "string" ? PG_page(page) : page; if (!pg) return "";
@@ -491,7 +493,7 @@ const TB_bad = (v) => v == null || (typeof v === "number" && !Number.isFinite(v)
 const TB_dir = (c) => c.dir || (c.text ? 1 : -1); // which way a column sorts on its first tap
 function TB_state(cfg) {
 	let st = TB_S[cfg.id];
-	if (!st) { const per = PG_ls().per[cfg.id]; st = TB_S[cfg.id] = { k: null, dir: 0, page: 0, per: TB_PER.includes(per) ? per : TB_PER.includes(cfg.per) ? cfg.per : 10, q: "" }; }
+	if (!st) { const per = PG_ls().per[cfg.id]; st = TB_S[cfg.id] = { k: null, dir: 0, page: 0, per: TB_PER.includes(per) ? per : TB_PER.includes(cfg.per) ? cfg.per : 10, q: "", open: false }; }
 	if (!cfg.cols.some((c) => c.k === st.k && TB_can(c))) { const d = cfg.cols.find((c) => c.k === cfg.sort && TB_can(c)); st.k = d ? d.k : null; st.dir = d ? cfg.dir || TB_dir(d) : 0; }
 	return st;
 }
@@ -517,7 +519,11 @@ function TB_box(cfg, st) {
 	const id = esc(cfg.id), list = TB_rows(cfg, st), n = list.length, all = cfg.pager === false || !st.per, per = all ? Math.max(1, n) : st.per, pages = Math.max(1, Math.ceil(n / per));
 	st.page = Math.max(0, Math.min(pages - 1, st.page || 0));
 	const from = st.page * per, show = list.slice(from, from + per);
-	const head = `<tr>${cfg.cols.map((c) => `<th${c.cls || TB_can(c) ? ` class="${[TB_can(c) ? "ths" : "", c.cls || ""].filter(Boolean).join(" ")}"` : ""}>${TB_can(c) ? `<button class="thb" data-a="tbsort" data-id="${id}" data-k="${esc(c.k)}" aria-pressed="${st.k === c.k}"${c.tip ? ` title="${esc(c.tip)}"` : ""}>${esc(c.t)}${st.k === c.k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</button>` : esc(c.t)}</th>`).join("")}</tr>`;
+	// Stage 33a: the search box is behind a Find button in the first heading (it opens above the table and takes the
+	// keyboard), so a table's first row sits one line higher; cfg.findOpen keeps the box open on a page that is about
+	// finding. A table of ten rows or fewer (all in sight) has no Find.
+	const fbtn = cfg.find !== false && !cfg.findOpen && ((cfg.rows || []).length > TB_PER[0] || st.q || st.open) ? `<button class="tb-find" data-a="tbfind" data-id="${id}" aria-expanded="${TB_open(cfg, st)}" aria-controls="tbq-${id}" aria-label="${esc(cfg.findWord || "Find in this table")}"></button>` : ""; // (its word, Find, is drawn by the style sheet: a heading's text stays the column's name)
+	const head = `<tr>${cfg.cols.map((c, ci) => `<th${c.cls || TB_can(c) ? ` class="${[TB_can(c) ? "ths" : "", c.cls || ""].filter(Boolean).join(" ")}"` : ""}>${TB_can(c) ? `<button class="thb" data-a="tbsort" data-id="${id}" data-k="${esc(c.k)}" aria-pressed="${st.k === c.k}"${c.tip ? ` title="${esc(c.tip)}"` : ""}>${esc(c.t)}${st.k === c.k ? (st.dir > 0 ? " ▲" : " ▼") : ""}</button>` : esc(c.t)}</th>`).map((h, ci) => (ci === 0 && fbtn ? h.replace(/^(<th[^>]*>)([\s\S]*)<\/th>$/, `$1<span class="tb-h1">$2${fbtn}</span></th>`) : h)).join("")}</tr>`;
 	const body = show.map(({ r, n: rank }) => {
 		const tap = cfg.tap ? cfg.tap(r) : null, cls = [cfg.tint ? cfg.tint(r) : "", cfg.rowCls ? cfg.rowCls(r, rank) : ""].filter(Boolean).join(" ");
 		return `<tr${tap ? Object.keys(tap).map((k) => ` data-${k}="${esc(tap[k])}"`).join("") : ""}${cls ? ` class="${cls}"` : ""}>${cfg.cols.map((c) => `<td${c.cls ? ` class="${c.cls}"` : ""}>${TB_cell(c, r, rank, st.k === c.k)}</td>`).join("")}</tr>`;
@@ -534,18 +540,32 @@ function TB_box(cfg, st) {
 	const none = `<p class="mute tb-none">${esc(n || !st.q ? cfg.empty || "Nothing to show yet." : `Nothing here matches “${st.q}”.`)}</p>`;
 	// A last page with fewer rows keeps the height of a full one, so the page buttons under it stay where they are
 	// (ten rows a page only: with 25 or 50 the empty space would be longer than the screen).
-	const fill = pages > 1 && per <= 10 && show.length < per ? `<div class="tb-fill" style="height:${(per - show.length) * (st.rh || 45)}px" aria-hidden="true"></div>` : "";
-	return `${n ? `<div class="scroll"><table class="tb-t">${head}${body}</table>${fill}</div>` : none}${n && cfg.pager !== false ? `<div class="tb-foot"><span class="tb-n">${from + 1}–${Math.min(n, from + per)} of ${n}</span>${pager}</div>` : ""}${n ? leg : ""}`;
+	const fill = pages > 1 && per <= 10 && show.length < per ? `<div class="tb-fill" style="height:${(per - show.length) * (st.rh || 44)}px" aria-hidden="true"></div>` : "";
+	// (Rows on a page is chosen under the table, next to the count: Stage 33a)
+	const pers = cfg.pager !== false ? `<label class="tb-per"><span>Rows</span><select data-a="tbper" data-id="${id}" aria-label="Rows on a page">${TB_PER.map((p) => `<option value="${p}"${st.per === p ? " selected" : ""}>${p || "All"}</option>`).join("")}</select></label>` : "";
+	return `${n ? `<div class="scroll"><table class="tb-t">${head}${body}</table>${fill}</div>` : none}${n && cfg.pager !== false ? `<div class="tb-foot"><div class="tb-cnt"><span class="tb-n">${from + 1}–${Math.min(n, from + per)} of ${n}</span>${pers}</div>${pager}</div>` : ""}${n ? leg : ""}`;
 }
+// Is the table's search box showing: always with cfg.findOpen, else once Find was tapped, or while it holds words (also
+// words that came from another view of the same list, or that a test typed: the box is never hidden with words in it),
+// or while nothing matches them (the Find button is in the table's heading, and that table is then not drawn).
+const TB_open = (cfg, st) => !!(cfg.findOpen || st.open || st.q);
+ACTS.tbfind = (d) => {
+	const cfg = TB[d.id], st = TB_S[d.id]; if (!cfg || !st) return false;
+	const was = TB_open(cfg, st), root = typeof document.querySelector === "function" ? document.querySelector(`[data-tb="${String(d.id).replace(/"/g, "")}"]`) : null, bar = root && root.querySelector(".tb-bar"), inp = bar && bar.querySelector(".tb-q");
+	st.open = !was; if (was && st.q) { st.q = ""; st.page = 0; if (inp) inp.value = ""; }
+	if (bar) bar.classList.toggle("shut", was);
+	TB_paint(d.id);
+	if (!was && inp && inp.focus) { try { inp.focus({ preventScroll: false }); } catch (e) { inp.focus(); } }
+	return false;
+};
 function tbl(cfg) {
 	TB[cfg.id] = cfg; const st = TB_state(cfg), id = esc(cfg.id);
 	// Tables that are views of one list (the same qid) share what is typed in the search box: the one drawn now takes
 	// over the words of the one drawn before it.
 	if (cfg.qid != null) { const last = TB_QID[cfg.qid], ls = last != null && last !== cfg.id ? TB_S[last] : null; if (ls && ls.q !== st.q) { st.q = ls.q; st.page = 0; } TB_QID[cfg.qid] = cfg.id; }
 	const find = cfg.find !== false ? `<input type="text" class="tb-q" id="tbq-${id}" data-tbq="${id}" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30" placeholder="${esc(cfg.findWord || "Find in this table")}" aria-label="${esc(cfg.findWord || "Find in this table")}" value="${esc(st.q)}">` : "";
-	const per = cfg.pager !== false ? `<label class="tb-per"><span>Rows</span><select data-a="tbper" data-id="${id}" aria-label="Rows on a page">${TB_PER.map((p) => `<option value="${p}"${st.per === p ? " selected" : ""}>${p || "All"}</option>`).join("")}</select></label>` : "";
 	let box; try { box = TB_box(cfg, st); } catch (e) { featureFailed("table " + cfg.id, e); box = '<p class="note">This table could not be shown.</p>'; }
-	return `<div class="tb" data-tb="${id}">${find || per ? `<div class="tb-bar">${find}${per}</div>` : ""}<div class="tb-box">${box}</div></div>`;
+	return `<div class="tb" data-tb="${id}">${find ? `<div class="tb-bar${TB_open(cfg, st) ? "" : " shut"}">${find}</div>` : ""}<div class="tb-box">${box}</div></div>`;
 }
 // What a table is sorted by now: { k, dir, page, per, q } (a page may draw something that depends on it).
 function tblState(id) { return TB_S[id] || null; }
@@ -572,7 +592,7 @@ ACTS.tbpage = (d) => { const st = TB_S[d.id]; if (!st) return false; st.page = M
 ACTS.tbper = (d, el) => { const st = TB_S[d.id], v = +el.value; if (!st || !TB_PER.includes(v)) return false; st.per = v; st.page = 0; PG_ls().per[d.id] = v; PG_lsSave(); TB_paint(d.id); return false; };
 // Typing in a table's search box filters its rows at once; the box keeps the keyboard because only the table is drawn again.
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-	document.addEventListener("input", (e) => { const i = e.target, id = i && i.dataset ? i.dataset.tbq : null; if (id == null || !TB_S[id]) return; TB_S[id].q = String(i.value || "").slice(0, 30); TB_S[id].page = 0; TB_paint(id); });
+	document.addEventListener("input", (e) => { const i = e.target, id = i && i.dataset ? i.dataset.tbq : null; if (id == null || !TB_S[id]) return; TB_S[id].q = String(i.value || "").slice(0, 30); TB_S[id].page = 0; if (TB_S[id].q) { TB_S[id].open = true; const b = i.closest && i.closest(".tb-bar"); if (b) b.classList.remove("shut"); } TB_paint(id); });
 	document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target && e.target.dataset && e.target.dataset.tbq != null) e.target.blur(); });
 }
 

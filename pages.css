@@ -50,11 +50,11 @@ tr[data-a] .nm .lk, .list > [data-a] .lk { text-decoration: none; }
 
 /* ---------- the top of a page: its name and its pickers on one line, then "see also" ---------- */
 .pg-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: -8px; }
-.pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pg-name { border: 0; padding: 0; margin-right: 2px; flex: none; font-size: 26px; }
 .pk { display: inline-flex; align-items: stretch; min-width: 0; max-width: 100%; border: 1.5px solid var(--rule); border-radius: 999px; background: var(--card); overflow: hidden; }
 .pk-m { position: relative; display: inline-flex; min-width: 0; }
-.pk-v { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; min-width: 0; padding: 0 13px; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-v { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 0; padding: 0 9px; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pk-arr .pk-v { padding: 0 4px; }
 .pk-c { flex: none; width: 0; height: 0; border: 4.5px solid transparent; border-top: 6px solid var(--mute); border-bottom: 0; }
 .pk select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; opacity: 0; cursor: pointer; }
@@ -117,3 +117,16 @@ main section > .lowjump { margin: -4px 0; }
 .toast > span { display: block; font-weight: 500; }
 .toast.toast-tap { border: 0; min-height: 56px; width: max-content; padding: 10px 18px; cursor: pointer; box-shadow: 0 4px 18px rgba(0, 0, 0, .28); }
 .toast .toast-go { margin-top: 4px; font-weight: 700; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+/* Stage 33a: a table's first row one line higher. The search box is shut until Find (in the first heading) is tapped
+   or it holds words; Rows on a page sits under the table, on the line of the count. */
+.tb-bar.shut { display: none; }
+.tb-h1 { display: flex; align-items: center; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.tb-t th:first-child .tb-h1 .thb { display: block; flex: 1; width: auto; min-width: 0; padding-right: 6px; }
+.tb-find { flex: none; min-height: 44px; min-width: 50px; margin: 0 4px 0 0; padding: 0 6px; background: none; border: 0; color: var(--ink); font: inherit; letter-spacing: inherit; text-transform: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.tb-find[aria-expanded="true"] { text-decoration: none; box-shadow: inset 0 -3px 0 var(--ink); }
+.tb-find::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border: 1.5px solid currentColor; border-radius: 50%; box-shadow: 3px 3px 0 -2px currentColor; vertical-align: 0; }
+.tb-find::after { content: "Find"; }
+.tb-cnt { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+/* A page's name that only repeats the pressed chip above it: out of sight, still read out. */
+.pg-name.pg-dup { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+.pg-head:has(.pg-dup):not(:has(.pk)) { display: none; }

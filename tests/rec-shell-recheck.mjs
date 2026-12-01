@@ -30,6 +30,7 @@ await settle(page);
 
 // ---------- 3 and 4: the search box of a table ----------
 await ev(() => window.HG.go("stats/players")); await settle(page);
+await page.tap("main .tb-find"); await sleep(100); // (Stage 33a: Find, in the first heading, opens the search box)
 await page.tap("main .tb-q"); await page.type("main .tb-q", "cur"); await sleep(60);
 let f = await ev(() => ({ cls: document.activeElement && document.activeElement.className, rows: document.querySelectorAll("main .tb table tr").length - 1 }));
 check(f.cls === "tb-q" && f.rows >= 1 && f.rows <= 4, "typing in Player stats' search box filters the table", JSON.stringify(f));
@@ -99,7 +100,7 @@ await ev(() => { const x = document.querySelector('main [data-a="tbper"]'); x.va
 const names = await ev(() => { const all = [...document.querySelectorAll("main .tb .nm")].filter((n) => n.querySelector(".lk")); return { n: all.length, dropped: all.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.innerText).slice(0, 4), cut: all.filter((n) => n.querySelector(".lk").scrollWidth > n.querySelector(".lk").clientWidth + 1).map((n) => n.innerText + " " + Math.round(n.querySelector(".lk").getBoundingClientRect().width)).slice(0, 4) }; });
 check(names.n > 250 && names.cut.length >= 1 && !names.dropped.length && names.cut.every((x) => +x.split(" ").pop() > 120), "a long name that is a link is cut short at the end of its cell, never dropped whole", JSON.stringify(names));
 await ev(() => { const x = document.querySelector('main [data-a="tbper"]'); x.value = "10"; x.dispatchEvent(new Event("change", { bubbles: true })); try { localStorage.removeItem("hardwoodgm:shell"); } catch (e) { /* nothing kept */ } }); await sleep(200);
-const headW = async (id) => { await ev((id) => window.HG.go(id), id); await settle(page); return ev(() => [...document.querySelectorAll("main .tb-t th")].filter((th) => th.querySelector(".thb")).map((th) => [th.innerText.trim(), Math.round(th.querySelector(".thb").getBoundingClientRect().width), Math.round(th.getBoundingClientRect().width), Math.round(th.querySelector(".thb").getBoundingClientRect().height)])); };
+const headW = async (id) => { await ev((id) => window.HG.go(id), id); await settle(page); return ev(() => [...document.querySelectorAll("main .tb-t th")].filter((th) => th.querySelector(".thb")).map((th) => { const f = th.querySelector(".tb-find"); /* (Stage 33a: in the first heading the sort button and Find share the column, both 44 px tall) */ return [th.innerText.trim(), Math.round(th.querySelector(".thb").getBoundingClientRect().width + (f ? f.getBoundingClientRect().width + 10 : 0)), Math.round(th.getBoundingClientRect().width), Math.round(Math.min(th.querySelector(".thb").getBoundingClientRect().height, f ? f.getBoundingClientRect().height : 99))]; })); };
 const hs = [...(await headW("league/standings")), ...(await headW("stats/players")), ...(await headW("stats/ratings"))];
 check(hs.length > 40 && hs.every((h) => h[1] >= h[2] - 17 && h[1] >= 24 && h[3] >= 44), "every heading that sorts is a tap target as wide as its column and 44 px tall", JSON.stringify(hs.filter((h) => !(h[1] >= h[2] - 17 && h[1] >= 24 && h[3] >= 44)).slice(0, 6)) + " narrowest " + Math.min(...hs.map((h) => h[1])));
 

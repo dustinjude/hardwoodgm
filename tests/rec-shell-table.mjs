@@ -41,6 +41,10 @@ const num = (xs) => xs.filter((x) => x !== "–").map(Number), desc = (xs) => xs
 // ---------- the first draw ----------
 let s = await snap();
 check(s.n === 10 && s.pressed === 1 && /aaa ▼/i.test(s.heads[1]) && desc(num(s.a)) && s.foot === "1–10 of 600" && s.bold[1] === "1", "600 rows: the first ten, sorted by the starting column, largest first, an arrow on its heading, its numbers bold", JSON.stringify({ n: s.n, heads: s.heads.slice(0, 3), a: s.a.slice(0, 4), foot: s.foot }));
+// (Stage 33a: the search box is behind the Find button in the first heading, also 44 px; a tap opens it)
+const findBtn = await ev(() => { const b = document.querySelector('main [data-tb="kittest"] .tb-find'); return b ? Math.round(b.getBoundingClientRect().height) : 0; });
+check(findBtn >= 44, "the Find button in the first heading is at least 44 px tall", findBtn);
+await page.tap('main [data-tb="kittest"] .tb-find'); await sleep(100);
 const size = await ev(() => { const t = document.querySelector('main [data-tb="kittest"]'), h = (sel) => Math.min(...[...t.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().height))), q = t.querySelector(".tb-q");
 	return { thb: h(".thb"), row: h("table tr + tr"), pg: h(".tb-p"), pgW: Math.min(...[...t.querySelectorAll(".tb-p")].map((e) => Math.round(e.getBoundingClientRect().width))), q: Math.round(q.getBoundingClientRect().height), qFont: parseFloat(getComputedStyle(q).fontSize), per: Math.round(t.querySelector(".tb-per select").getBoundingClientRect().height), doc: document.documentElement.scrollHeight, wide: document.documentElement.scrollWidth, placeholder: q.placeholder, title: t.querySelector('[data-k="a"]').title }; });
 check(size.thb >= 44 && size.row >= 44 && size.pg >= 44 && size.pgW >= 44 && size.q >= 44 && size.per >= 44 && size.qFont >= 16, "headings, rows, page buttons, the search box and the rows picker are at least 44 px; the box has 16 px text", JSON.stringify(size));

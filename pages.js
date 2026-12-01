@@ -166,6 +166,18 @@ function go(id, q, o) {
 }
 // A tap or a choice made on screen (boot.js's listeners call this): the action runs with PG.tap set, so the drawing it
 // asks for knows a person asked for it (render() keeps a table's search box in the keyboard only through other redraws).
+// Stage 33a re-check: the second tap of a double tap. A tap that opens a pop-up, or opens or shuts a search box, puts
+// something else under the finger; a second tap in the same place within 0.4 s would act on that (a double tap on a
+// player's row could add him to the watch list). Such a tap is dropped: a real tap (not a script's click), within
+// PG_DBL_MS and PG_DBL_PX of the one before, on something with another action (data-a). Quick taps on the same
+// button (Next pick, a page turn) do the same thing twice, as before.
+const PG_DBL_MS = 400, PG_DBL_PX = 24; let PG_last = null;
+function PG_slid(e, el) {
+	if (!e || !e.isTrusted || typeof e.clientX !== "number") return false;
+	const sig = el.dataset.a, now = performance.now(), l = PG_last; // (the action's name: the next-page button names another page after each turn)
+	if (l && now - l.t < PG_DBL_MS && Math.abs(e.clientX - l.x) < PG_DBL_PX && Math.abs(e.clientY - l.y) < PG_DBL_PX && sig !== l.sig) return true;
+	PG_last = { t: now, x: e.clientX, y: e.clientY, sig }; return false;
+}
 function PG_tapAct(el) { const was = PG.tap; PG.tap = true; try { act(el.dataset.a, el.dataset, el); } finally { PG.tap = was; } }
 ACTS.pg = (d) => { go(d.p, PG_qDec(d.q), { quiet: true, push: !!d.push }); };
 ACTS.pgpick = (d, el) => { PG_set(d.p, d.k, el.value); };

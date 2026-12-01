@@ -1,7 +1,7 @@
 // Startup (groundwork: architecture). Loaded last, after app.js and every feature file, so each feature has registered
 // its actions, sheets, slots, hooks and migrations before the first migrate() and the first render().
 "use strict";
-document.addEventListener("click", (e) => { const sheet = e.target.closest(".sheet"), el = e.target.closest("[data-a]"); if (!el) return; if (el.classList.contains("veil") && sheet) return; if (el.classList.contains("dw") && e.target.closest(".dw-p")) return; if (el.tagName === "SELECT" || el.tagName === "INPUT") return; if (el.disabled) return; PG_tapAct(el); });
+document.addEventListener("click", (e) => { const sheet = e.target.closest(".sheet"), el = e.target.closest("[data-a]"); if (!el) return; if (el.classList.contains("veil") && sheet) return; if (el.classList.contains("dw") && e.target.closest(".dw-p")) return; if (el.tagName === "SELECT" || el.tagName === "INPUT") return; if (el.disabled) return; if (PG_slid(e, el)) return; PG_tapAct(el); });
 document.addEventListener("change", (e) => { const el = e.target.closest("select[data-a], input[data-a]"); if (el) PG_tapAct(el); });
 document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (UI.dw) return PG_dwClose(); if (UI.sheet && !(UI.sheet.k === "coach" && UI.coach && !UI.coach.done)) { UI.sheet = null; UI.keepScroll = true; render(); } });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => render());

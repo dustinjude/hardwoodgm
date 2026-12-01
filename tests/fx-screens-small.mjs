@@ -82,6 +82,17 @@ check(old.heads.length >= 5 && !old.heads.includes("1ST PICK") && /were not kept
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 const held = await ev(() => { const H = window.HG, G = H.G, UI = H.UI; UI.sheet = null; H.go("home"); const m0 = document.querySelector("#app > main"); m0.dataset.fx2 = "old"; UI.simHold = true; H.act("player", { id: String(G.players.find((p) => p.tid === G.userTid).id) }); UI.simHold = false; H.render(); const fresh = document.querySelector("#app > main").dataset.fx2 !== "old"; UI.sheet = null; H.render(); return fresh; });
 check(held, "a tap swallowed while a long sim holds the screen does not leave the next drawing half done");
+// (re-check) A double tap on a player's row: the second tap lands on whatever the pop-up put under the finger (on
+// Player stats' first row that is "Add to watch list"). It is dropped. Two quick taps on the same button still count twice.
+await ev(() => { const H = window.HG; H.UI.sheet = null; H.go("stats/players"); }); await settle(page); await sleep(300);
+const two = async (sel, gap = 90) => { const pt = await ev((sel) => { const e = document.querySelector(sel); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel); await page.touchscreen.tap(pt[0], pt[1]); await sleep(gap); await page.touchscreen.tap(pt[0], pt[1]); await sleep(500); };
+await ev(() => scrollTo(0, 0)); await two("main .tb table tr:nth-child(2) td:first-child");
+const dt = await ev(() => { const H = window.HG, s = H.UI.sheet, p = s && H.G.players.find((x) => x.id === s.id); return { k: s && s.k, sec: s && s.sec, w: p ? p.w || 0 : null, cmp: H.UI.cmp == null ? null : H.UI.cmp }; });
+check(dt.k === "player" && !dt.sec && !dt.w && dt.cmp == null, "a double tap on a player's row opens his page and does nothing else (he is not put on the watch list)", dt);
+await ev(() => { const H = window.HG; for (const p of H.G.players) p.w = 0; H.UI.sheet = null; H.render(); }); await settle(page);
+await two('main .tb-foot [data-a="tbpage"][aria-label^="Next"]', 120);
+const pg2 = await ev(() => document.querySelector("main .tb-n").innerText);
+check(/^21–30 of/.test(pg2), "two quick taps on the next-page button still turn two pages", pg2);
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));
 await browser.close();
 process.exit(fails.length ? 1 : 0);

@@ -191,13 +191,13 @@ function LP_seasonList() {
 	const by = LP_recs(), ss = new Set((G.history || []).map((h) => h.s)); for (const s of (by && by.keys()) || []) ss.add(s);
 	if (LP_live(G.season) && (G.phase !== "regular" || G.teams.some((t) => t.w + t.l))) ss.add(G.season);
 	const rows = [...ss].sort((a, b) => b - a).map((S) => LP_sRow(S, (by && by.get(S)) || (LP_live(S) ? LP_rec(S) : null), LP_hist(S)));
-	const nm = (p) => (p ? (p.id ? LP_name(p.id) : p.n) : "");
+	const nm = (p) => (p ? (p.id ? LP_name(p.id) : p.n) || null : null);
 	const cols = [{ k: "s", t: "Season", dir: -1, sv: (r) => r.s, html: (r) => `${seasonName(r.s)}${r.live ? ' <span class="sub">under way</span>' : ""}` },
-		{ k: "ch", t: "Champion", text: true, sv: (r) => (r.c ? r.c.t.ab : ""), html: (r) => (r.live ? '<span class="mute">–</span>' : r.c ? LP_tl(r.c.tid, r.s, r.c.t.ab) : esc((LP_hist(r.s) || {}).champ || "–")), tip: "The team that won the title" },
-		{ k: "ru", t: "Runner-up", text: true, sv: (r) => (r.c && r.c.lt ? r.c.lt.ab : ""), html: (r) => (r.c && r.c.lt ? LP_tl(r.c.lose, r.s, r.c.lt.ab) : "–"), tip: "The team it beat in the Finals" },
+		{ k: "ch", t: "Champion", text: true, sv: (r) => (r.c ? r.c.t.ab : null), html: (r) => (r.live ? '<span class="mute">–</span>' : r.c ? LP_tl(r.c.tid, r.s, r.c.t.ab) : esc((LP_hist(r.s) || {}).champ || "–")), tip: "The team that won the title" },
+		{ k: "ru", t: "Runner-up", text: true, sv: (r) => (r.c && r.c.lt ? r.c.lt.ab : null), html: (r) => (r.c && r.c.lt ? LP_tl(r.c.lose, r.s, r.c.lt.ab) : "–"), tip: "The team it beat in the Finals" },
 		{ k: "fi", t: "Finals", sort: false, html: (r) => (r.c && r.c.lt ? `${r.c.ww}–${r.c.lw}` : "–"), tip: "The Finals in games" },
 		{ k: "mvp", t: "MVP", text: true, cls: "sp-l", sv: (r) => nm(r.mvp), html: (r) => (r.mvp ? `<span class="nm">${r.mvp.id ? LP_pl(r.mvp.id) : pname(r.mvp.n)}</span>` : "–") },
-		{ k: "you", t: "You", text: true, cls: "sp-l", sv: (r) => (r.you ? r.you.ab : ""), html: (r) => (r.you ? `<b>${esc(r.you.ab)}</b> ${esc(r.you.rec)}<span class="sub">${esc(r.you.res)}</span>` : "–"), tip: "Your team, its record and how its season ended" }];
+		{ k: "you", t: "You", text: true, cls: "sp-l", sv: (r) => (r.you && r.you.ab ? r.you.ab : null), html: (r) => (r.you ? `<b>${esc(r.you.ab)}</b> ${esc(r.you.rec)}<span class="sub">${esc(r.you.res)}</span>` : "–"), tip: "Your team, its record and how its season ended" }];
 	const champs = new Map(); for (const r of rows) if (r.c) champs.set(r.c.tid, (champs.get(r.c.tid) || 0) + 1);
 	const most = [...champs].sort((a, b) => b[1] - a[1])[0];
 	const head = rows.length ? `<p class="note">${rows.filter((r) => !r.live).length} season${rows.filter((r) => !r.live).length === 1 ? "" : "s"} played in this league${most && most[1] > 1 ? `; the most titles: ${esc(LP_full(LP_team(G.season, most[0])))}, ${most[1]}` : ""}. Tap a season for its page.</p>` : "";
@@ -495,7 +495,7 @@ function LP_awardList(P) {
 	}
 	const L = LP_lines(), rows = W.flatMap((x) => x.ws.map((w) => ({ s: x.s, w })));
 	const num = (i) => (r) => { const m = L && L.get && L.get(r.s), t = m && r.w.id ? m.get(r.w.id) : null; return t && t[0] ? t[i] / t[0] : null; };
-	const cols = [{ k: "s", t: "Season", dir: -1, sv: (r) => r.s, html: (r) => LP_seasonLink(r.s) }, { k: "n", t: "Player", text: true, cls: "sp-l", sv: (r) => (r.w.id ? LP_name(r.w.id) : r.w.n), html: (r) => `<span class="nm">${r.w.id ? LP_pl(r.w.id) : pname(r.w.n)}</span>` }, { k: "t", t: "Team", text: true, sv: (r) => (r.w.tid >= 0 ? LP_ab(r.s, r.w.tid) : ""), html: (r) => (r.w.tid >= 0 && r.w.tid != null ? LP_tl(r.w.tid, r.s) : "–") },
+	const cols = [{ k: "s", t: "Season", dir: -1, sv: (r) => r.s, html: (r) => LP_seasonLink(r.s) }, { k: "n", t: "Player", text: true, cls: "sp-l", sv: (r) => (r.w.id ? LP_name(r.w.id) : r.w.n), html: (r) => `<span class="nm">${r.w.id ? LP_pl(r.w.id) : pname(r.w.n)}</span>` }, { k: "t", t: "Team", text: true, sv: (r) => (r.w.tid >= 0 && r.w.tid != null ? LP_ab(r.s, r.w.tid) : null), html: (r) => (r.w.tid >= 0 && r.w.tid != null ? LP_tl(r.w.tid, r.s) : "–") },
 		{ k: "pts", t: "Pts", v: num(1), dp: 1, tip: "Points a game that season" }, { k: "reb", t: "Reb", v: num(2), dp: 1, tip: "Rebounds a game that season" }, { k: "ast", t: "Ast", v: num(3), dp: 1, tip: "Assists a game that season" }];
 	return `<section><h2 class="d">${esc(label)}</h2>${tbl({ id: "lp-awa", cols, rows, sort: "s", dir: -1, find: (r) => (r.w.id ? LP_name(r.w.id) : r.w.n) + " " + (r.w.tid >= 0 ? LP_ab(r.s, r.w.tid) : ""), findWord: "Find a player or team", tint: (r) => (r.w.tid != null && r.w.tid === LP_user(r.s, LP_recs() && LP_recs().get(r.s)) ? "me" : "") })}<p class="note">Pts, Reb and Ast are his numbers a game that season${L === undefined ? " (being worked out)" : ""}.${LP_kept() ? " " + esc(LP_kept()) : ""}</p></section>`;
 }

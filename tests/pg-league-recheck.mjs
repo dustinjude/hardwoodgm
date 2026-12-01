@@ -7,6 +7,7 @@
 // 5. Words: League money in a league without a cap says so without a stray full stop and says what Room and To tax are;
 //    Power rankings says what its short headings mean; "salary cap" in the menu's search finds League money.
 // 6. The tint of your team's rows stays on the League pages' own lists.
+// 7. Blank cells (the season under way has no champion yet) sort last both ways.
 import { GAME, launch, phonePage, watchErrors, sleep, settle } from "./lib.mjs";
 
 const browser = await launch(), page = await phonePage(browser), errors = [], fails = [];
@@ -94,6 +95,14 @@ t = await ev(() => document.querySelector("main").innerText);
 check(/Place the place in its conference, Went how far it went/.test(t), "a past season's power rankings say what Place and Went are", t.slice(-300));
 const found = await ev(async () => { document.querySelector('[data-a="menu"]').click(); await new Promise((r) => setTimeout(r, 300)); const i = document.querySelector("#navq"); i.value = "salary cap"; i.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 150)); const r = [...document.querySelectorAll('.dw button[data-a="nav"]')].map((b) => b.innerText.trim().split("\n")[0]); document.querySelector('.dw [data-a="dwclose"]').click(); return r; });
 check(found.includes("League money"), "the menu's search finds League money by \"salary cap\"", JSON.stringify(found));
+
+// ---------- 7. blanks sort last ----------
+// The season under way has no champion, runner-up or MVP yet: sorted by any of them, its row goes last both ways.
+await ev(() => window.HG.go("league/seasons", { s: "all" })); await ready();
+for (const k of ["ch", "ru", "mvp"]) for (let n = 1; n <= 2; n++) {
+	const last = await ev((k) => { document.querySelector(`main .tb [data-a="tbsort"][data-k="${k}"]`).click(); const rows = [...document.querySelectorAll("main .tb table tr")].slice(1); return rows.length ? rows[rows.length - 1].children[0].innerText : ""; }, k); await sleep(60);
+	check(/under way/.test(last), `Seasons sorted by ${k} (tap ${n}): the season under way, with nothing to show yet, is last`, last);
+}
 
 // ---------- 6. a style kept to its own pages ----------
 // The League pages tint your team's rows in their lists; the rule must not reach lists of other screens (the draft

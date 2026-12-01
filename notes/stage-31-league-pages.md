@@ -289,3 +289,106 @@ the pop-up). `review-bottom`, `draft-top`, `draft-bottom`: unchanged.
 **Stored state: nothing new in the league.** No save-shape change, no `MIGRATIONS` step, no KEEP kind, no archive
 or kit change. Memory only: `LP.open` (which cards of the season page are open), `LP.ser` (which series show their
 games), `LP.wm` (worked-out rows per record object), `LP.c` (this season's standings); all emptied when a league loads.
+
+**Measured** (headless Chrome, 390x844, a 2016 Warriors league auto-played thirty seasons, 2045-46 day 41: built in
+20 s; processor slowed six times; from `go()` to the next frame, lowest / middle / highest of five, every record read
+once before; the other builder's tests and timings were running on the same four processors, load average 1.7 to 2.4).
+- Pages: Standings this season 98 / 119 / 130 ms, a past season 105 / 114 / 138; Seasons (thirty rows) 39 / 55 / 55; a
+  season's page 41 / 43 / 50 and 42 / 69 / 71; Playoffs of a past season 60 / 63 / 115; Scores 61 / 64 / 69, a past
+  day 43 / 46 / 62; Awards 54 / 60 / 91; History 51 / 68 / 107; Power rankings 69 / 79 / 121, a past season 45 / 66 / 140;
+  Award history by award 37 / 93 / 158, by player 56 / 64 / 85, All-League teams 52 / 82 / 122; Draft history 46 / 66 /
+  108, the lottery 57 / 67 / 111; Transactions (446 moves) 50 / 76 / 86; News 33 / 73 / 90; Head-to-head 72 / 82 / 120,
+  one opponent 34 / 59 / 88; League money 71 / 90 / 114, a past season 53 / 62 / 94. A card of a season opened or
+  closed (the whole screen drawn again) 20 / 50 / 135.
+- Sort and page turn: Seasons 36 and 41; Transactions 20 and 20; Award history by player 38 and 34; Draft history 36
+  and 42; News 20 and 18; Power rankings 34 and 34; League money 37 and 37; Standings sort 53 (the middles).
+- First visit after a reload (nothing read yet), first frame and the whole page once Loading is gone: normal speed,
+  Seasons 36 / 36, Award history 18 / 35, Head-to-head 20 / 20, a season's page 11 / 35; slowed six times 103 / 103,
+  75 / 181, 157 / 162, 71 / 177.
+- Against the targets (a page under 100 ms, a sort or page turn under 60): every page's middle but Standings meets them;
+  Standings' own drawing is 4 ms of script, the rest is the browser laying out two tables of fifteen rows and thirteen
+  columns with a badge each (the shell's re-check measured the same page at 85 / 99 / 151 before this stage). Highest
+  single runs go over on a busy machine.
+- Page lengths at 390 px (screens): Seasons 1.0, a season's page with its cards closed 1.24 to 1.5 (a card adds its own
+  list), Standings 2.4 (two tables of fifteen, as before), Playoffs 1.2 to 1.7, Scores 2.1 (fifteen games), Power
+  rankings 1.3, Award history 1.0 to 1.2, Draft history 1.3, Transactions 1.5, News 1.0 to 2.0, Head-to-head 2.2
+  (twenty-nine opponents), League money 1.3, History 1.6 (with the stories' sections).
+
+**Tests** (in `tests/run-all.mjs`, 148 now: the 144 before plus four, each failing on `pg-base-2`: served from a copy
+on the same ports, none prints `ERRORS []`, each stops at its first call into the new pages).
+- `pg-league-seasons` (about 35 s): a new league (the list, the season under way and History say nothing has been
+  played); three seasons on: the list (one row a season, champion and runner-up against the teams' own histories and
+  `G.poHist`, the Finals in games, MVP, your record and result against `G.history`), a row opens the season; two
+  seasons' pages (the champion and Finals, nine closed cards with their key facts, every award winner and team by
+  name, the MVP's line, the All-Star score and MVP, the points leader counted from the raw rows, the top of each
+  conference, your season, every retiree, the first ten picks, the count of big games and the best scoring game from
+  the raw highs, the stories slot, the see-also line with the season); the arrow keeps open cards open; the season under
+  way; the season pop-up of before shows everything it showed; `data-a="hist"` goes to the page with Stories open; a
+  reload stays; History's rows; Awards after the season; the chip row; 390 and 320 px.
+- `pg-league-tables` (about 30 s): a past season's standings (every team's W–L from its own history; home, road, last
+  ten and streak counted from the raw results; points a game; the order and the playoff line; six divisions of five; the
+  whole league), this season's standings in order; every series of a past season against `G.poHist`, the Finals MVP,
+  every game of every series against the raw results, a Finals box score; the day picker against the raw results'
+  days, three days game by game (scores, overtime), last season's box scores, two seasons back only your games and big
+  games, this season's days, the arrow, `scday`; Power rankings this season against the order formula, a past season
+  by point difference with records and results, the old League › Teams address; the playoffs under way; 390 and 320 px.
+- `pg-league-history` (about 35 s): a league of three seasons with a trade forced on day 10: MVP by season with his
+  numbers summed here from the raw rows; awards by player against `G.history`'s names; All-League first teams in vote
+  order; a draft's every pick, ratings then, games and points a game since (from the players' own season rows), your
+  picks, the best of the class, the lottery; trades (one row each, both sides, links), signings, retirements and
+  injuries against the raw moves, one team's moves; a past season's news against the kept lines, the Trades and
+  Injuries chips; head-to-head all seasons and this season against the team's results pop-up and its series table, one
+  season against one team and all seasons against one team against the raw results; payrolls now (players' salaries and
+  money owed) and of a past season (the raw salaries); no revenue column; menu rows; 390 and 320 px.
+- `pg-league-edge` (about 45 s): 30 views (every page, several pickers, every card of a season opened) in a brand-new
+  league (each says plainly that nothing has been played), the play-in or the start of the playoffs, the playoffs,
+  the draft (Draft history points to the draft being held; Awards shows the winners), re-signing, free agency, the
+  next season, 320 px dark, without IndexedDB, and a save made on old/v20 two seasons in (a rebuilt season's page and
+  standings say what was kept). No view throws, prints "undefined", "NaN" or "Player 123", stays on Loading, has a
+  picker row of more than two lines (three at 320 px) or is wider than the screen.
+- Changed because a screen moved (what each protects is kept): `rec-shell-links` (History's season table → Seasons:
+  champion and MVP links with the season, a tap opens the team, elsewhere the season; the past season's pop-up →
+  the season's page: champion, winners, All-League teams and the draft are links, no comma starts a line, a winner opens
+  his page, Back returns; the pop-up of before still has links; the Hall of Fame names → Players › Hall of Fame; the
+  bracket's teams are in `.lp-sers`), `fix-office-words` (History's You column → Seasons' You column: the team you ran
+  each season, the record alone for a row without it), `fix-nav-pages` (League has eight chips; every League page at
+  390 px), `rec-shell-pages` (the League chips in their new order with a feature's chip after them).
+
+**Runs.** Full regression on `f64d213` (`CHROME=… PORT=4300 JOBS=2 RETRY=1 node tests/run-all.mjs`, the other builder's
+tests on the same four processors): 147 of 148 in 16.6 minutes, `office-teams` passing on its second try (on Stage 26's
+list of checks that depend on a random league; nothing in it touches League pages); `rec-shell-links` failed both tries
+on a line of the test itself (a comment I added cut its line short: a syntax error), fixed in `85068e0`. Then
+`ONLY=rec-shell-links,mig,t26,t27,office-teams`: 5 of 5. The engine and the save were not touched (no `tests/test.mjs`
+run needed: pages, actions and the season pop-up only).
+
+**Known limits.**
+- Lottery odds are not shown (not stored; the rule can change between seasons).
+- Records set in a season compare single games with every earlier season kept; seasons rebuilt from older saves have no
+  single-game records, and `G.rec`'s season marks are shown only while they still stand.
+- Head-to-head all seasons counts the regular season since the league began (`G.h2h`), but playoff games and each
+  season's record only from the season the full records start; the page says so. The season-by-season rows of an older
+  league therefore add up to less than the all-time regular-season record.
+- A past season's payrolls leave out money owed to released players (not kept), and its cap is not kept either.
+- The scores' top scorer line shows for this season and the last (the box scores on the device), not for older seasons.
+- Standings take about 115 ms to draw on a processor slowed six times (two big tables), as they did before.
+- Not seen on a real iPhone or in Safari.
+
+**For the merge** (lines touched outside `pg-league.js`, `pg-league.css`, `tests/pg-league-*` and these notes, by the
+tag `pg-base-2`'s line numbers):
+- `app.js`: `vLeague` (2783 to 2814: the body replaced by a four-line fallback), `vRecords` (2815 to 2818, removed),
+  `vSheet`'s `season` branch (2966 to 2970, removed), `act()` (the `scday` line 3345 and the `hist` line 3374, removed).
+  Nothing else; the Team builder's `vRoster`, `sched`, `tlog` and `viewteam` are untouched.
+- `pages.js`: the `addPage({ id: "league/standings" … })` block (619 to 638) moved out; `PG_DIVS`, `PG_divs`, `PG_SPL`,
+  `PG_splits` and the comment over them stay.
+- `index.html`: `pg-league.css` after `pg-players.css`, `pg-league.js` after `pg-players.js` (the Team builder adds its
+  own next to them: keep both).
+- `tests/run-all.mjs`: four names at the end of `LIST`. Changed tests: `rec-shell-links`, `fix-office-words`,
+  `fix-nav-pages`, `rec-shell-pages`.
+- `CLAUDE.md` (a file bullet, the test count 144 to 148, a Testing bullet, a paragraph at the end), `NOTES.md` (one line).
+- No `kit:` and no `archive:` commit; history.js, archive.js, pg-stats.js and pg-players.js are untouched.
+- `viewteam` taps from League pages carry `data-s` (the season) for the Team builder's pages to use.
+
+**How Dustin checks it.** League in the bottom bar: chips Standings, Scores, Playoffs, Awards, Rankings, Moves, Seasons,
+History. Standings: tap ‹ next to the season for last season's table, then By division. Playoffs: pick a past season,
+tap Games next to the Finals, tap a game. Scores: the second picker steps day by day. Seasons: every season in one
+table; tap one, then tap Awards, Leaders or The draft to open it. History: Award history, Draft history, Head-to-head.

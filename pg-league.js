@@ -102,8 +102,12 @@ const LP_DIVN = [["Atlantic", "Central", "Midwest", "Pacific"], ["Atlantic", "Ce
 // divs: division names | null, live, pin (a play-in that season) } or { wait } or { none }.
 function LP_stand(S) {
 	if (S === G.season) {
-		const P = PG_splits(), div = PG_divs(), rk = {}; for (const cid of [0, 1]) standings(cid).forEach((t, i) => { rk[t.tid] = i + 1; });
-		return { rows: G.teams.map((t) => { const x = P && P[t.tid]; return { tid: t.tid, t, w: t.w, l: t.l, pf: t.pf, pa: t.pa, rank: rk[t.tid], cid: t.cid, dv: div ? div.of[t.tid] : -1, sp: x ? [...x.h, ...x.a, ...x.c, ...x.d] : null, seq: x ? x.seq : null }; }), divs: div ? div.names : null, live: true };
+		// (made once per day of the league: the page's pickers and its drawing both ask)
+		const P = PG_splits(), key = [G.id, G.season, G.phase, G.day, G.teams.reduce((a, t) => a + t.w + t.l, 0), opt("timeline") ? 1 : 0, G.teams.map((t) => t.ab + t.cid).join()].join("|");
+		if (LP.c.has("stand") && LP.c.get("stand").key === key && LP.c.get("stand").P === P) return LP.c.get("stand").v;
+		const div = PG_divs(), rk = {}; for (const cid of [0, 1]) standings(cid).forEach((t, i) => { rk[t.tid] = i + 1; });
+		const v = { rows: G.teams.map((t) => { const x = P && P[t.tid]; return { tid: t.tid, t, w: t.w, l: t.l, pf: t.pf, pa: t.pa, rank: rk[t.tid], cid: t.cid, dv: div ? div.of[t.tid] : -1, sp: x ? [...x.h, ...x.a, ...x.c, ...x.d] : null, seq: x ? x.seq : null }; }), divs: div ? div.names : null, live: true };
+		LP.c.set("stand", { key, P, v }); return v;
 	}
 	const rec = LP_rec(S); if (rec === undefined) return { wait: true }; if (!rec || !rec.T) return { none: true };
 	const g = LP_games(S);

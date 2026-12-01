@@ -64,7 +64,8 @@ await ev((t) => { const s = document.querySelector('main select[data-a="pgpick"]
 a = await at(); check(a.hash === `#/stats/players?t=${other}&v=tot` && a.n === n1, "two pickers: both in the address, in the page's own order", a.hash);
 await ev(() => { location.hash = "#/stats/players?v=p36"; }); await sleep(200);
 const pk = await ev(() => ({ v: document.querySelector('main select[data-k="v"]').value, t: document.querySelector('main select[data-k="t"]').value, shown: document.querySelector('main select[data-k="v"]').closest(".pk").innerText.trim() }));
-check(pk.v === "p36" && pk.t === "all" && /Per 36/.test(pk.shown), "an address sets the pickers; one it does not name is back on its default", JSON.stringify(pk));
+// (Stage 29: the t picker's default is "q", the regulars of every team: one picker says whose numbers)
+check(pk.v === "p36" && pk.t === "q" && /Per 36/.test(pk.shown), "an address sets the pickers; one it does not name is back on its default", JSON.stringify(pk));
 
 // ---------- a pop-up: one entry; Back closes it; Close removes the entry ----------
 await ev(() => window.HG.go("team/roster")); await settle(page); await ev(() => window.scrollTo(0, 380)); await sleep(450);

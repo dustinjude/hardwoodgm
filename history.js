@@ -606,49 +606,7 @@ function HI_rank(A, x, id, dir) {
 }
 const HI_fx = (v, d, u) => (v == null || !isFinite(v) ? "–" : v.toFixed(d == null ? 1 : d) + (u || ""));
 const HI_sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1);
-// The table's views: [key, chip, note, columns]; a column is [head, id, sort direction (1: biggest first), decimals, suffix, show the rank].
-const HI_TSV = [
-	["eff", "Pace and efficiency", "Pace is trips down the floor (possessions) a game; Real is the real team's pace that season. Offense and Defense are points scored and allowed per 100 trips, with the league rank (1 is best). 3PA% is the share of shots taken from three, FT rate free throws per 100 shots, TOV% turnovers per 100 trips, OReb% the share of their own misses a team gets back.",
-		[["Pace", "pace", 1], ["Real", "real", 1], ["Off", "me.rtg", 1, 1, "", 1], ["Def", "op.rtg", -1, 1, "", 1], ["Net", "net", 1, 1], ["3PA%", "me.tpr", 1, 1], ["FT rate", "me.ftr", 1, 1], ["TOV%", "me.tovp", -1, 1], ["OReb%", "me.orbp", 1, 1]]],
-	["pg", "Per game", "Per game, counted for the team each game was played for: a traded player's games stay with his old team.",
-		[["G", "g", 1, 0], ["Pts", "me.pts", 1], ["Opp", "op.pts", -1], ["FG%", "me.fg", 1], ["3P%", "me.p3", 1], ["FT%", "me.ft", 1], ["Reb", "me.reb", 1], ["Ast", "me.ast", 1], ["Stl", "me.stl", 1], ["Blk", "me.blk", 1], ["TO", "me.tov", -1]]],
-	["opp", "Opponents", "What opponents did against each team, per game. Lower is better for the defense, except turnovers.",
-		[["Pts", "op.pts", -1], ["FG%", "op.fg", -1], ["2P%", "op.p2", -1], ["3P%", "op.p3", -1], ["3PA", "op.tpa", -1], ["FTA", "op.fta", -1], ["Reb", "op.reb", -1], ["OReb", "op.orb", -1], ["TO", "op.tov", 1]]],
-	["plan", "Game plans", "How many games each team played with each plan. Inside is attack the rim, Star is run the offense through one player, Press is pressure the ball, Pack is pack the paint. Computer teams' coaches pick a plan for each opponent; yours follow your Team strategy.",
-		[["Balanced", "pl0", 1, 0], ["Inside", "pl1", 1, 0], ["Threes", "pl2", 1, 0], ["Star", "pl3", 1, 0], ["Normal D", "pl4", 1, 0], ["Press", "pl5", 1, 0], ["Pack", "pl6", 1, 0]]]
-];
-function HI_tsVal(A, x, id) {
-	if (id === "real") return HI_realPace(x.t.tid, G.season);
-	if (/^pl\d$/.test(id)) return x.c.plan[+id.slice(2)];
-	return HI_get(id)(x.c);
-}
-function HI_tsGames(A) {
-	// Games counted against games played, for saves from before this page (regular season only).
-	if (A.po) return null; const want = A.rows.reduce((s, x) => s + x.t.w + x.t.l, 0), got = A.rows.reduce((s, x) => s + x.c.g, 0);
-	return got < want ? [got / 2, want / 2] : null;
-}
-function HI_tsTable() {
-	const T = G.tstat; if (!T || T.s !== G.season) return "";
-	const hasPo = T.p.some((x) => x && x[0]), po = hasPo && HI.tsPo, A = HI_tsAll(po); if (!A) return "";
-	const V = HI_TSV.find((v) => v[0] === HI.tsMode) || HI_TSV[0], cols = V[3].filter((c) => c[1] !== "real" || A.rows.some((x) => HI_realPace(x.t.tid, G.season)));
-	const st = HI.tsSort && HI.tsSort.m === V[0] ? HI.tsSort : { m: V[0], k: V[0] === "eff" ? cols.findIndex((c) => c[1] === "net") : V[0] === "opp" ? 0 : 1, rev: false };
-	const k = Math.min(st.k, cols.length - 1), sc = cols[k], dir = (sc[2] || 1) * (st.rev ? -1 : 1);
-	const rows = A.rows.slice().sort((a, b) => { const va = HI_tsVal(A, a, sc[1]), vb = HI_tsVal(A, b, sc[1]); return (vb == null ? -1e9 : vb) * dir - (va == null ? -1e9 : va) * dir || a.t.tid - b.t.tid; });
-	const cell = (x, c) => { const v = HI_tsVal(A, x, c[1]); return `<td>${c[1] === "net" ? (v == null ? "–" : HI_sg(v)) : HI_fx(v, c[3], c[4])}${c[5] ? `<small class="hi-rk">${HI_rank(A, x, c[1], c[2])}</small>` : ""}</td>`; };
-	const gm = HI_tsGames(A), planGap = V[0] === "plan" && A.rows.some((x) => x.c.planN < x.c.g);
-	return `<section class="hi-ts"><h2 class="d">Team stats <small>${seasonName(G.season)} · ${po ? "playoffs" : "regular season"}</small></h2>
-	<div class="chips">${HI_TSV.map((v) => `<button class="chip" aria-pressed="${v[0] === V[0]}" data-a="hitsm" data-k="${v[0]}">${v[1]}</button>`).join("")}</div>
-	${hasPo ? `<div class="chips">${[[0, "Regular season"], [1, "Playoffs"]].map(([v, l]) => `<button class="chip" aria-pressed="${!!po === !!v}" data-a="hitspo" data-k="${v}">${l}</button>`).join("")}</div>` : ""}
-	<p class="note">${cols.some((c) => c[1] === "real") ? V[2] : V[2].replace("; Real is the real team's pace that season.", ".")} Tap a column to sort, or a team for its full line.</p>
-	${T.part === 1 ? '<p class="note">Adding this season\'s earlier games from the box scores on this device…</p>' : gm ? `<p class="note">These numbers count ${gm[0]} of the ${gm[1]} games played: games from before this page arrived were not all kept on this device.</p>` : ""}
-	${planGap ? '<p class="note">Game plans are counted from when this page arrived.</p>' : ""}
-	<div class="scroll"><table class="hi-tst"><tr><th>Team</th>${cols.map((c, i) => `<th><button class="thb" data-a="hitssort" data-k="${i}" aria-pressed="${i === k}">${c[0]}</button></th>`).join("")}</tr>${rows.map((x) => `<tr data-a="hits" data-tid="${x.t.tid}" class="${x.t.tid === G.userTid ? "me" : ""}"><td>${tname(x.t)}</td>${cols.map((c) => cell(x, c)).join("")}</tr>`).join("")}</table></div></section>`;
-}
-// Above the old table that added up current players' stats (hidden by history.css while this one shows).
-addSlot("league-teams", () => HI_tsTable());
-ACTS.hitsm = (d) => { HI.tsMode = d.k; };
-ACTS.hitspo = (d) => { HI.tsPo = d.k === "1"; };
-ACTS.hitssort = (d) => { const m = HI.tsMode || "eff", k = +d.k; HI.tsSort = HI.tsSort && HI.tsSort.m === m && HI.tsSort.k === k ? { m, k, rev: !HI.tsSort.rev } : { m, k, rev: false }; };
+// The team stats table itself is a page of its own now: Stats > Team stats (pg-stats.js, stats/teams, Stage 29).
 
 /* ---------- F12: one team's full line (sheet), the team page and coach mode ---------- */
 // Strengths and weak spots: [field, words when it ranks near the top, near the bottom], ranked the way the full line is.
@@ -667,9 +625,9 @@ const HI_paceWord = (r, n) => (r === 1 ? "the fastest" : r === n ? "the slowest"
 function HI_tsSummary(A, x) { return { off: HI_rank(A, x, "me.rtg", 1), def: HI_rank(A, x, "op.rtg", -1), pace: HI_rank(A, x, "pace", 1) }; }
 SHEETS.hits = (s) => {
 	const tid = +s.tid, t = team(tid), T = G.tstat; if (!t || !T || T.s !== G.season) return "";
-	// The playoff numbers when the table shows the playoffs, unless this team has played no playoff games (its team page
-	// links here too): then the regular season.
-	let po = !!HI.tsPo && T.p.some((y) => y && y[0]), A = HI_tsAll(po), x = A && A.rows.find((y) => y.t.tid === tid);
+	// The playoff numbers when the team stats page shows the playoffs (s.po, Stats > Team stats), unless this team has
+	// played no playoff games (its team page links here too): then the regular season.
+	let po = (s.po != null ? !!+s.po : !!HI.tsPo) && T.p.some((y) => y && y[0]), A = HI_tsAll(po), x = A && A.rows.find((y) => y.t.tid === tid);
 	if (!x && po) { po = false; A = HI_tsAll(false); x = A && A.rows.find((y) => y.t.tid === tid); }
 	if (!x) return "";
 	const c = x.c, sm = HI_tsSummary(A, x), w = HI_tsWords(A, x), rp = HI_realPace(tid, G.season), cap = (z) => z.charAt(0).toUpperCase() + z.slice(1);
@@ -713,5 +671,4 @@ addNav({ id: "teamstats", area: "roster", ord: 50, label: "Team stats", hint: "Y
 addNav({ id: "realteam", area: "roster", ord: 55, label: "The real team that season", hint: "Where your team's real players are in your league", words: "real life actual roster history what happened", when: () => !!HI_realRoster(G.userTid) || "Only for seasons with a real roster to compare.", to: { sec: ".hi-rr" } });
 addNav({ id: "legends", area: "roster", ord: 60, label: "Franchise legends", hint: "Your team's all-time leaders, and retired numbers", words: "legends all time leaders retired numbers honor milestones", when: () => !!HI_legendsHtml(G.userTid) || "Shows once your players have played for you.", to: { sec: ".hi-leg" } });
 addNav({ id: "pohist", area: "roster", ord: 65, label: "Playoff history", hint: "Every playoff series your team has played, and its rivals", words: "playoffs series rivals rivalry past", when: () => !!HI_phHtml(G.userTid) || "Shows after your league's first playoffs.", to: { sec: ".hi-ph" } });
-addNav({ id: "league-teamstats", area: "league", ord: 22, label: "Team stats for every team", hint: "Pace, efficiency, shooting and game plans, side by side", words: "team stats pace offense defense efficiency four factors plans table compare", when: () => !!HI_tsTable() || "Shows once this season's games have been played.", to: { league: "teams", sec: ".hi-ts" } });
 addNav({ id: "review", area: "league", ord: 61, label: "Season in review", hint: () => (G.history[0] ? `The ${seasonName(G.history[0].s)} season on one page` : ""), words: "review recap summary last season champions awards retiring draft", when: () => G.history.length > 0 || "Ready when your first season ends.", to: { sheet: () => ({ k: "review", s: G.history[0].s }) } });

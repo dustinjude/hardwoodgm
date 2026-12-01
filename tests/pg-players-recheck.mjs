@@ -7,6 +7,8 @@
 //     from a box score still finds it.
 //  4. All players, sorted by team either way: players with no team to show come after every team.
 //  5. The career line counts the season under way (a rookie's first games make one).
+//  6. Compare at 320 px: the labels and both players' numbers fit the screen.
+//  7. An older league's Hall of Fame members known by name only: listed and said so; All players does not claim none.
 // node tests/pg-players-recheck.mjs (server on PORT). Fails on the code before the re-check.
 import { GAME, launch, phonePage, watchErrors, settle, sleep } from "./lib.mjs";
 
@@ -79,6 +81,21 @@ if (L.rook) {
 	const m = /Career: ([\d,]+) games/.exec(t);
 	check(m && +m[1].replace(/,/g, "") === L.rookGP, "a rookie 20 days into his first season has a career line, his games so far", [m && m[0], L.rookGP]);
 } else check(false, "the league has a rookie who has played");
+
+// ---------- 6. Compare at 320 px: both players' columns in view ----------
+await page.setViewport({ width: 320, height: 700, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+await ev((a, b) => { const H = window.HG; H.UI.sheet = null; H.go("players/compare", { a, b }); }, L.A, L.B); await settle(page);
+const cw = await ev(() => { const t = document.querySelector('main .tb[data-tb="pp-cmp"] table'), r = t.rows[1]; return { w: innerWidth, right: [...r.cells].map((c) => Math.round(c.getBoundingClientRect().right)), page: document.documentElement.scrollWidth }; });
+check(cw.right.every((x) => x <= cw.w) && cw.page <= cw.w, "Compare at 320 px: the labels and both players' numbers are on screen without sliding the table", cw);
+await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+
+// ---------- 7. an older league's Hall of Fame members known by name only ----------
+// (a new league, where nobody has retired yet, with one member from before the records as an older save has them)
+await ev(() => { const H = window.HG; H.newGame(2016, 0); H.G.hof = [{ n: "Somebody Before Records", y: 2015, gp: 900, pts: 17500, mvp: 1 }]; H.UI.sheet = null; H.go("players/hof"); }); await sleep(300); await settle(page);
+const hof = await ev(() => document.querySelector("main").innerText.replace(/\s+/g, " "));
+await ev(() => { window.HG.go("players/all", { w: "hof" }); }); await settle(page);
+const hofAll = await ev(() => (document.querySelector("main .tb-none") || {}).innerText || "");
+check(/Somebody Before Records 2015 900/.test(hof) && /show what it kept then/.test(hof) && /Hall of Fame page lists them/.test(hofAll), "a Hall of Fame member known only by name: listed with what was kept, said so; All players does not say nobody is in", [hof.slice(0, 200), hofAll]);
 
 console.log("FAILS", JSON.stringify(fails));
 console.log("ERRORS", JSON.stringify([...errors, ...fails.map((f) => "CHECK " + f)]));

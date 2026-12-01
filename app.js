@@ -1,7 +1,7 @@
 "use strict";
 const MINSAL = 1, MAXSAL = 26, RMAX = 15, RMIN = 12, KEY = "hardwoodgm1", K_MARGIN = 1.5, NOISE = 11.5;
 // League rules the player can change in Office. Anything not set falls back to these.
-const SDEF = { games: 82, pot: 8, po1: 7, po: 7, playin: "auto", cap: 80, capType: "soft", taxOver: 20, inj: 1, lot: "top3", deadline: 1, hca: 3, timeline: 1 };
+const SDEF = { games: 82, pot: 8, po1: 7, po: 7, playin: "auto", cap: 80, capType: "soft", taxOver: 20, inj: 1, lot: "top3", deadline: 1, hca: 3, timeline: 1, drift: 1 };
 const opt = (k) => (G && G.set && G.set[k] != null ? G.set[k] : SDEF[k]);
 const NG = () => (G && G.ng) || 82, TAXL = () => (opt("taxOver") >= 999 ? 1e9 : opt("cap") + opt("taxOver")), AIMAX = () => opt("cap") + Math.min(20, opt("taxOver")), hardCap = () => opt("capType") === "hard", capFree = () => G.noCap || opt("capType") === "none", NEED = (round) => ((round === 1 ? opt("po1") : opt("po")) + 1) / 2;
 let HIST = null, PIDX = null, DATA = {}, G = null, cloud = null, toastT = 0;
@@ -28,7 +28,9 @@ const roster = (tid) => (RC ? rcRoster(tid) : G.players.filter((p) => p.tid === 
 const payroll = (tid) => roster(tid).reduce((s, p) => s + p.sal, 0) + deadPay(tid);
 const byId = (id) => G.players.find((p) => p.id === id);
 const imp = (o) => (o <= 50 ? 0 : Math.pow((o - 50) / 10, 1.6));
-const lg = () => DATA.lg[Math.min(G.season, 2026)];
+// The era's targets: [points a team a game, made threes a team a game, teams]. After real history they carry the
+// league's own trends (eraNow, below).
+const lg = () => { const L = DATA.lg[Math.min(G.season, 2026)], e = eraNow(); return e ? [L[0] * (1 + e.p) * (1 + e.e), L[1] * (1 + e.p) * (1 + e.t), ...L.slice(2)] : L; };
 const fair = (ovr, a) => { let s = Math.pow(Math.max(0, ovr - 60) / 38, 2.1) * 38; if (a >= 33) s *= 0.75; return Math.min(MAXSAL, Math.max(MINSAL, Math.round(s * 10) / 10)); };
 const news = (t) => { G.news.unshift({ s: G.season, t }); G.news.length = Math.min(G.news.length, 150); emit("news", t); };
 
@@ -471,7 +473,28 @@ const PACE = { 1990: 98.3, 1991: 97.8, 1992: 96.6, 1993: 96.8, 1994: 95.1, 1995:
 const DRIFT = 1.3, BAND = .0054, PF = .04;
 // A real team's possessions per game against the league average (1000), as a pace setting from -1 (slow) to 1 (fast).
 const paceV = (x) => (x ? clamp((x - 1000) / 60, -1, 1) : 0);
-const eraOf = () => { const y = Math.min(G.season, 2026), d = y - 1990; return { pace: (PACE[y] || 98) * 1.025, tov: clamp(.17 - .001 * d, .13, .17), orb: clamp(.305 - .0022 * d, .245, .32), foul: clamp(.137 - .0009 * d, .1, .14), blk: .16 + .0012 * d }; };
+/* League trends after real history (Stage 33). Every season after the last real one (2025-26; in an invented league,
+   every season after its first) used to be played to the same targets, so League > Averages read 115.6 points and a
+   pace of 100.5 for ever. Now three things wander from season to season: how fast teams play (G.era.p), how many
+   threes they take for that pace (t) and how well they score per possession (e), each a fraction added to the real
+   level: 0.03 is 3% more. Each has a trend that carries over (ERA.keep of last year's step plus a random one of size
+   sd), a small pull back toward the real level (ERA.back) and a limit it never passes: pace within 8%, threes within
+   18%, scoring per possession within 3%. Over ten seasons that is typically 3% in pace, 7% in threes and 4 points a
+   game. Seasons that follow real history are never touched, and the setting "League trends" switches it off (the
+   targets are then the last real season's again, and the trend waits where it is).
+   G.era = { p, t, e, mp, mt, me, s }: the three levels, their trends, and the season they are for. It is made when the
+   first free season starts (eraStep, from startSeason); a save without it plays at the real level. */
+const ERA = { pace: [.005, .08], three: [.012, .18], eff: [.003, .03], keep: .6, back: .06 };
+const eraFree = (S) => (G.fake ? S > G.start : S > 2026);
+const eraNow = () => (G && G.era && opt("drift") && eraFree(G.season) ? G.era : null);
+function eraStep() {
+	if (!opt("drift") || !eraFree(G.season)) return; const e = G.era || (G.era = { p: 0, t: 0, e: 0, mp: 0, mt: 0, me: 0, s: 0 });
+	for (const [k, m, [sd, max]] of [["p", "mp", ERA.pace], ["t", "mt", ERA.three], ["e", "me", ERA.eff]]) { e[m] = ERA.keep * e[m] + gauss() * sd; e[k] = clamp(e[k] * (1 - ERA.back) + e[m], -max, max); if (Math.abs(e[k]) === max) e[m] = 0; }
+	e.s = G.season;
+}
+// A save with a damaged G.era (not six finite numbers within the limits) plays at the real level and starts over.
+MIGRATIONS.push((g) => { const e = g.era; if (e == null) return; const ok = e && typeof e === "object" && [["p", ERA.pace], ["t", ERA.three], ["e", ERA.eff]].every(([k, [, max]]) => Number.isFinite(e[k]) && Math.abs(e[k]) <= max + 1e-9) && ["mp", "mt", "me"].every((k) => Number.isFinite(e[k])); if (!ok) delete g.era; });
+const eraOf = () => { const y = Math.min(G.season, 2026), d = y - 1990, e = eraNow(); return { pace: (PACE[y] || 98) * 1.025 * (e ? 1 + e.p : 1), tov: clamp(.17 - .001 * d, .13, .17), orb: clamp(.305 - .0022 * d, .245, .32), foul: clamp(.137 - .0009 * d, .1, .14), blk: .16 + .0012 * d }; };
 /* How unevenly steals and blocks are shared out among the players on the floor (the power their rating is raised to).
    Knobs, so a harness can change them. */
 const SPREAD = { stl: .9, blk: 1.35 };
@@ -513,9 +536,12 @@ const HOT = { p: .1, mean: .36, max: 1.2, use: .8, use3: .3, ft: 1.3, eff: .18, 
    - a shooter who has already put up `t3at` threes is passed over for the next one more and more often (chance
      `t3k` for each three from there on, at most `t3max`): nobody takes 30 threes, the team takes as many as before;
    - in the last minute a team down 3 shoots the three to tie (`late3` of its shots), and a team down 1 or 2 goes for
-     two (its threes x `late2`): more games reach overtime.
-   Knobs, so a harness can change them; f4 = f5 = 1, t3k = 0 and late3 = 0 switch each one off. */
-const CARE = { f4: .6, f5: .3, t3at: 11, t3k: .15, t3max: .8, late3: .85, late2: .35 };
+     two (its threes x `late2`): more games reach overtime;
+   - in the last two minutes of regulation or of an overtime, a team behind by `closeN` points or fewer scores `close`
+     more easily and a team ahead by that little `close` less (the leader runs clock and guards the three, the trailer
+     gets the looks it needs): games finish closer, and about 6% reach overtime as in the real league (3.9% without).
+   Knobs, so a harness can change them; f4 = f5 = 1, t3k = 0, late3 = 0 and close = 0 switch each one off. */
+const CARE = { f4: .6, f5: .3, t3at: 11, t3k: .15, t3max: .8, late3: .85, late2: .35, close: .3, closeN: 4 };
 function hotNights(T) {
 	for (const t of T) for (const x of t.pl) {
 		const u = Math.random(), r = Math.random(); x.hot = 0;
@@ -616,7 +642,9 @@ function makeGame(h, a, ctx, userSide, opts) {
 		const clutch = slice >= 45 && lateLeft() <= 3 && Math.abs(o.pts - d.pts) <= 6;
 		if (Math.random() < tov) { const x = star && Math.random() < .3 ? star : pickBy(o.on, "wt"); x.L[12]++; if (Math.random() < stlP) { const z = pickBy(d.on, "ws"); z.L[3]++; if (rec) say(d, 0, `${short(z)} steals it from ${short(x)}`); } else { const w = rnd(0, PBP.tov.length - 1); if (rec) say(o, 0, `${short(x)} ${PBP.tov[w]}`); } return; }
 		if (Math.random() < nsf) { const z = fouler(d.on); z.L[13]++; if (rec) say(d, 0, `Foul on ${short(z)}`); }
-		const lam = o.lam * lamX * clamp(1 - BAND * (o.pts - d.pts), .8, 1.2);
+		let lam = o.lam * lamX * clamp(1 - BAND * (o.pts - d.pts), .8, 1.2);
+		// The last two minutes of a close game: the team ahead protects the lead, the team behind gets what it needs.
+		if (CARE.close && slice >= 46 && lateLeft() <= 2) { const df = o.pts - d.pts; if (df < 0 && df >= -CARE.closeN) lam *= 1 + CARE.close; else if (df > 0 && df <= CARE.closeN) lam *= 1 - CARE.close; }
 		for (let c = 0; c < 5; c++) {
 			if (Math.random() < foulP) { const x = star && Math.random() < .45 ? star : pickBy(o.on, "wfd"), z = fouler(d.on); let m = 0; z.L[13]++; for (let k = 0; k < 2; k++) if (Math.random() < x.pf) m++; x.L[10] += 2; x.L[9] += m; if (m) score(o, d, x, m); { const w = rnd(0, PBP.fd.length - 1); if (rec) say(o, m, `${short(x)} ${PBP.fd[w]} ${short(z)} and makes ${m} of 2`); } if (m < 2 && Math.random() < .5) { const y = Math.random() < .13 ? pickBy(o.on, "wo") : pickBy(d.on, "wd"); y.L[1]++; if (o.on.includes(y)) y.L[11]++; } return; }
 			const three = Math.random() < q3; let x = star ? pickStar(o.on, three ? "w3" : "w2", star) : clutch ? pickW(o.on, (y) => (three ? y.w3 : y.w2) * y.uf * y.uf) : pickBy(o.on, three ? "w3" : "w2"); if (three && x.L[8] >= CARE.t3at && Math.random() < Math.min(CARE.t3max, CARE.t3k * (x.L[8] - CARE.t3at + 1))) x = pickBy(o.on, "w3", x); x.L[7]++; if (three) x.L[8]++;
@@ -1647,7 +1675,7 @@ function develop() {
 function startSeason() {
 	const bad = rosterProblem(); if (bad) return toast(bad);
 	aiFreeAgency(); fillRosters(false); for (let i = 0; i < 3; i++) if (Math.random() < .5) aiTrade(); if (MKT.on) aiMarket(MKT.summer);
-	if (G.devSkip) delete G.devSkip; else develop(); G.season++; delete G.faDay; for (const p of G.players) delete p.prevTid;
+	if (G.devSkip) delete G.devSkip; else develop(); G.season++; eraStep(); delete G.faDay; for (const p of G.players) delete p.prevTid;
 	const keep = poolKeep();
 	emit("drop", G.players.filter((p) => p.tid < 0 && !keep.has(p.id)), "unsigned"); // they leave the league: told first, so nobody is deleted unrecorded
 	G.players = G.players.filter((p) => p.tid >= 0 || keep.has(p.id));
@@ -3081,7 +3109,8 @@ const SOPT = [
 		["inj", "Injuries", [[0, "Off"], [.5, "Fewer"], [1, "Normal"], [2, "More"]], "Switching injuries off stops achievements in this league."],
 		["hca", "Home-court edge", [[0, "None"], [3, "Normal"], [5, "Strong"]]],
 		["deadline", "Trade deadline", [[1, "On"], [0, "Off"]], "When on, trading closes about 70% of the way through the season."],
-		["timeline", "Follow real league history", [[1, "On"], [0, "Off"]], "Team moves, new names and expansion teams arrive in their real years."]]],
+		["timeline", "Follow real league history", [[1, "On"], [0, "Off"]], "Team moves, new names and expansion teams arrive in their real years."],
+		["drift", "League trends", [[1, "Change slowly"], [0, "Stay the same"]], () => (G && G.fake ? "From this league's second season on" : "After the last real season (2025-26)") + ", how fast teams play, how many threes they take and how well they score change a little every year, a few percent over ten years, so your league gets eras of its own (League, Averages shows them). Stay the same plays every such season like " + (G && G.fake ? "the first" : "2025-26") + ". Seasons that follow real history are never changed."]]],
 	["Playoffs", [
 		["pot", "Teams per conference", [[8, "8"], [4, "4"], [2, "2"]], "Changed during the playoffs or the play-in, it counts from next season's playoffs."],
 		["po1", "First round", BESTOF, "Only used when eight teams per conference qualify."],

@@ -3305,7 +3305,7 @@ addNav({ id: "ach", area: "more", ord: 54, label: "Achievements", hint: () => `$
 addNav({ id: "about", area: "more", ord: 60, page: true, label: "About the game", hint: "Where the rosters and ratings come from", words: "how it works help real players info", to: { more: "about" } });
 
 function render() {
-	if (UI.simHold) return; // a long sim is playing a stretch of days; its progress sheet is painted in place (phone.js)
+	if (UI.simHold) { UI.popOnly = false; return; } // a long sim is playing a stretch of days; its progress sheet is painted in place (phone.js)
 	const app = $("#app");
 	if (!G) { UI.dw = null; app.innerHTML = vStart(); PG_sync(); return; }
 	const t = team(G.userTid); setAccent(t.c1);

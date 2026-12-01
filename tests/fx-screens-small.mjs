@@ -77,6 +77,11 @@ await ev(async () => { const H = window.HG, S = H.G.season, d = await H.ARCH.loa
 const old = await ev(() => { const t = document.querySelector('main [data-tb="lp-lot"]'); return { heads: t ? [...t.querySelectorAll("th")].map((h) => h.innerText.replace(/[▲▼]/g, "").trim().toUpperCase()) : [], note: (document.querySelector("main section p.note") || {}).innerText || "" }; });
 check(old.heads.length >= 5 && !old.heads.includes("1ST PICK") && /were not kept for this draft/.test(old.note), "a draft kept before this shows its lottery as before and says its chances were not kept", old);
 
+// (re-check) A tap on a player that is not drawn (a long sim holds the screen) must not make the NEXT drawing a
+// pop-up-only one: the page behind would stay as it was while the league had moved on.
+await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+const held = await ev(() => { const H = window.HG, G = H.G, UI = H.UI; UI.sheet = null; H.go("home"); const m0 = document.querySelector("#app > main"); m0.dataset.fx2 = "old"; UI.simHold = true; H.act("player", { id: String(G.players.find((p) => p.tid === G.userTid).id) }); UI.simHold = false; H.render(); const fresh = document.querySelector("#app > main").dataset.fx2 !== "old"; UI.sheet = null; H.render(); return fresh; });
+check(held, "a tap swallowed while a long sim holds the screen does not leave the next drawing half done");
 console.log("ERRORS", JSON.stringify(errors.slice(0, 8)));
 await browser.close();
 process.exit(fails.length ? 1 : 0);

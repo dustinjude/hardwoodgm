@@ -177,3 +177,70 @@ the offseason extras, named by the row at the top), `history-teamstats` (the pag
   controls of that screen.
 - Find is a word in the first heading; on a narrow first column it makes that column about 55 px wider.
 - `playDays()` called without the Play pop-up still says "1–0 over the last 1 game."
+
+### Re-check (an independent pass after the build)
+
+Done on the branch against the tag `fx-base` (both served side by side), by scripts of its own: every registered page
+in every phase (regular, playoffs, draft, re-sign, free agency) at 390 and 320 px, measured on both; real finger taps
+(not scripted clicks) on everything that moved; saves made by the tag's code in each of the five phases opened on the
+branch; leagues from 1990 (eleven seasons auto-played), 2016 (five), 2026 without IndexedDB at 320 px (two), an
+invented league (three) and a fantasy-draft league from 2010; dark mode; Back and reload with a pop-up open.
+
+What held, with the re-check's own numbers (390 px, a 2026 Lakers league, another seed than the builder's):
+
+- A1: free agents day 0, first free agent 1190 -> 542 (320 px: 1275 -> 536); the draft's clock 763 -> 280, Next pick
+  940 -> 457 (320 px: 880 -> 325, 1077 -> 522); Scouting's first prospect 652 -> 390; the trade's first tick box
+  474 -> 454. Every Claude button is still on its screen in every phase, and what each sends is the same to the byte:
+  the bodies of `draftboard`, `fashop`, `tradefind` and `summer` were caught on the tag and on the branch for the same
+  seeded league and compared.
+- A2: draft page 8.95 -> 4.26 screens, Scouting 6.38 -> 1.68. The table keeps its sort and page through a pick; a
+  prospect opened from it shows Draft on your pick and drafting from the pop-up works.
+- A4: of the pages with a kit table, at 390 px all gain 98 px or more except All players, Head-to-head, Team picks
+  and Team money (48, as the builder said) and, **from the playoffs on, Leaders** (48: a fourth picker, Season or
+  Playoffs, appears and the pickers take two lines). At 320 px the same five, plus Records and Team records (48, three
+  pickers on two lines) and Standings (79). No page is wider than the screen, no control in the head, the table or
+  the foot is under 44 px, at either width, in any phase.
+- A5, A6, A8: as reported. The lottery's chances were checked against the draw (`startDraft`): 14 teams, 19.3% for the
+  worst record, the 1st-pick column adds up to 100 and Top 3 to 300; a draft kept without them says so. Pop-up from
+  the roster at six times slowdown 128 -> 52 ms (Home 68 -> 41, Player stats 86 -> 52, free agents 72 -> 36).
+- Old saves: the tag's saves open in every phase with no error; a draft started on the tag and finished on the
+  branch keeps its chances (the setting is read at the end when the start was not seen).
+- The eight new tests all fail on the tag's code with real failed checks.
+
+What the re-check fixed (one commit each, checks added to the builder's tests; each new check fails on the code
+before it):
+
+1. **The result message could not be tapped by a finger** (`1a74769`). `button.toast-tap` inherited
+   `pointer-events: none` from phone.css (a plain message lets taps through on purpose); the builder's test used a
+   scripted click, which ignores that. `.toast.toast-tap { pointer-events: auto }` (pages.css);
+   `fx-screens-result` taps it with `page.touchscreen.tap`.
+2. **An injury pushed the roster down 51 px** (`5a3e6af`): the sentence `p.tp-rate` sat over the roster (first row
+   578 -> 629 with one player hurt). Now the Rating figure has a small `span.tp-now` under it ("35 now") and the
+   sentence is drawn by `TP_key(false, tid)` under the roster (first row 591). `fx-screens-rating`.
+3. **`UI.popOnly` could outlive a drawing that was skipped** (`46ae921`): `render()` returns early while a long sim
+   holds the screen (`UI.simHold`) and left the flag set, so the next drawing could have kept an old page behind a
+   pop-up. Cleared there too. `fx-screens-small`.
+4. **A double tap acted on what slid under the finger** (`39c371e`). On Player stats' first row the second tap of a
+   double tap pressed Add to watch list in the pop-up the first tap had opened (on the tag it pressed a chip of the
+   pop-up: an older hazard, in another place). `PG_slid(e, el)` (pages.js, called by boot.js's click listener): a
+   real tap (`isTrusted`) within `PG_DBL_MS` = 400 ms and `PG_DBL_PX` = 24 px of the one before is dropped when its
+   action (`data-a`) is another one. Two quick taps on the same button still count twice (a page turn, Next pick);
+   scripted clicks are never dropped. A test that taps two different things in the same place must wait 0.4 s
+   between them (the rule tests already follow). `fx-screens-small`.
+5. **Power rankings had two lines of links, Team stats in both** (`dca86d2`): See also, moved under the table, landed
+   right below the line pg-stats.js drew in the slot `league-teams`. That line is gone (the slot stays, empty);
+   Power rankings' See also names Team stats and Injuries. `fx-screens-top` now checks every page for two lines of
+   links or a repeated link.
+
+Left as is after the re-check:
+
+- The trade screen's first tick box (454): under the head are the other team's record and direction, the verdict and
+  the three buttons, which are that screen's controls. The tool row under the two lists is at the end of a long page
+  (about 2600 px); the row above the lists jumps to it.
+- The pages that gain 48 px (above). Hiding more page names would win the rest, at the price of pages that do not
+  say what they are.
+- `playDays()` called without the Play pop-up (only when phone.js did not load) still says "1–0 over the last 1 game."
+- Not seen on a real iPhone: the keyboard coming up on Find, and three pickers fitting one line at 390 px with 2 px to
+  spare. `:has()` (the trade rows' tint and grid, the radio row, a hidden page head) needs Safari 15.4 or later; an
+  older one shows those three as they were before.
+- Team > Roster is not a kit table; its first row is at 591 px (summary, four buttons and the Show chips above it).

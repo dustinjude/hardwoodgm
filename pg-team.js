@@ -449,3 +449,15 @@ addPage({ id: "team/money", name: "Money", ord: 70, hint: "A team's payroll by s
 	pickers: () => [TP_PT0],
 	also: (P) => [["league/money", "Every team's money"], ...(+P.t === G.userTid ? [["office/money", "Your finances"]] : [])],
 	draw: TP_moneyDraw });
+
+/* ---------- Home: one line of the team's main numbers with their league rank, and its payroll ----------
+   Drawn by app.js's homeTeamLines under the team rating (one short line): points scored and allowed a game with their
+   rank among the league's teams (1st: the most scored, the fewest allowed), and the payroll with its rank (1st: the
+   highest). Before the season's first game only the payroll is shown. */
+function TP_homeLine(t) {
+	const ts = G.teams.filter((x) => x.w + x.l > 0), g = t.w + t.l, rk = (v, all, low) => 1 + all.filter((x) => (low ? x < v : x > v)).length;
+	const pays = G.teams.map((x) => payroll(x.tid)), pay = payroll(t.tid), bits = [];
+	if (g && ts.length) { const pf = t.pf / g, pa = t.pa / g; bits.push(`scores <b>${f1(pf)}</b> (${ORD(rk(pf, ts.map((x) => x.pf / (x.w + x.l))))})`, `allows <b>${f1(pa)}</b> (${ORD(rk(pa, ts.map((x) => x.pa / (x.w + x.l)), true))})`); }
+	bits.push(`payroll <b>${money(pay)}</b> (${ORD(rk(pay, pays))})`);
+	const s = bits.join(" · "); return `<p class="note tp-home">${s.charAt(0).toUpperCase() + s.slice(1)}</p>`;
+}

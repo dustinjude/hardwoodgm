@@ -133,6 +133,16 @@ check(o && at.s === o.s && (at.v === null ? o.tid === L.me : at.v === o.tid) && 
 await ev(() => { history.back(); }); await sleep(400); await ready();
 check(await ev(() => location.hash.startsWith("#/stats/players")), "Back returns to the page before");
 
+// ---------- Home: one line of the team's numbers with their ranks, and its payroll ----------
+await ev(() => { window.HG.go("home"); }); await ready();
+o = await ev(() => {
+	const G = window.HG.G, t = G.teams[G.userTid], g = t.w + t.l, ts = G.teams.filter((x) => x.w + x.l), pf = t.pf / g, pa = t.pa / g, pays = G.teams.map((x) => payroll(x.tid)), pay = payroll(t.tid), e = document.querySelector("main .tp-home");
+	return { txt: e ? e.innerText : "", h: e ? e.offsetHeight : 0, pf: pf.toFixed(1), pa: pa.toFixed(1), rpf: 1 + ts.filter((x) => x.pf / (x.w + x.l) > pf).length, rpa: 1 + ts.filter((x) => x.pa / (x.w + x.l) < pa).length, pay: "$" + Math.round(pay * 10) / 10 + "M", rpay: 1 + pays.filter((x) => x > pay).length };
+});
+const on = (n) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
+check(o.txt === `Scores ${o.pf} (${on(o.rpf)}) · allows ${o.pa} (${on(o.rpa)}) · payroll ${o.pay} (${on(o.rpay)})`, "Home: points scored and allowed a game and the payroll, each with its rank in the league, recounted from the teams", o);
+check(o.h > 0 && o.h <= 40, "one short line (two at most on a narrow phone)", String(o.h));
+
 // ---------- 320 px, no IndexedDB, a brand-new league ----------
 await page.setViewport({ width: 320, height: 700, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 for (const q of [{}, { s: 2017 }, { t: L.other }]) {

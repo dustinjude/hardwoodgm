@@ -236,3 +236,13 @@ Fix (`PG_back` in pages.js): when the 0.6 s are up and `history.state` still car
   page that chooses a value in its own way (Compare finds each player by typing a name). Example:
   `pickers: [{ k: "a", hide: true, opts: () => [["", "Nobody"], [12, "Player 12"]], def: "" }]`. Test:
   `tests/pg-players-kit.mjs` part 2.
+
+### Kit change made by Stage 31's re-check (League; `notes/stage-31-league-pages.md`)
+
+- **The same page with other choices as a step of its own** (`go`, `ACTS.pg`, `PG_sync`). A choice on a page rewrites
+  its history entry, so Back leaves the page: right for pickers, wrong for a list whose row opens one of its items on
+  the same page (Seasons: the list is `league/seasons`, a season `league/seasons?s=2031`; Head-to-head: an opponent is
+  `league/h2h?o=7`). Now `go(id, q, { push: true })` and a tap carrying `data-push="1"` next to `data-a="pg"` (a `tbl`
+  row: `tap: (r) => ({ a: "pg", p: "league/seasons", q: "s=" + r.s, push: 1 })`) make the next drawing add an entry
+  (`PG.push`, read and cleared once by `PG_sync`), with the list's scroll kept in the entry it leaves, so Back returns
+  to the list where it was. Without `push` nothing changes for any caller. Test: `tests/pg-league-recheck.mjs` part 1.

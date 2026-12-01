@@ -75,7 +75,7 @@ check((await ev(() => { const H = window.HG; H.UI.more = "nonsense"; H.render();
 const rowInfo = () => ev(() => { const s = document.querySelector("main > .subnav .subnav-s"), sub = s.parentElement, cs = [...s.querySelectorAll(".chip")], r = (e) => e.getBoundingClientRect(), on = s.querySelector('[aria-pressed="true"]'), top = document.querySelector(".top");
 	return { n: cs.length, tops: [...new Set(cs.map((c) => Math.round(r(c).top)))].length, minH: Math.min(...cs.map((c) => Math.round(r(c).height))), rowH: Math.round(r(sub).height), sw: s.scrollWidth, cw: s.clientWidth, x: Math.round(s.scrollLeft), l: s.classList.contains("more-l"), r: s.classList.contains("more-r"), mask: getComputedStyle(s).maskImage || getComputedStyle(s).webkitMaskImage,
 		on: on ? on.dataset.k : null, onIn: on ? r(on).left >= 0 && r(on).right <= 390 : null, stuck: Math.round(r(sub).top - r(top).bottom), pos: getComputedStyle(sub).position, y: Math.round(window.scrollY), wide: document.documentElement.scrollWidth }; });
-for (const [tab, a, lastK, nChips] of [["league", "league", "history", 6], ["more", "more", "about", 7]]) {
+for (const [tab, a, lastK, nChips] of [["league", "league", "history", 8], ["more", "more", "about", 7]]) { // (League: eight chips since Stage 31)
 	await click(`[data-a="tab"][data-k="${tab}"]`); await ev((a) => { const c = document.querySelector(`main > .subnav .chip`); c.click(); }, a); await settle(page);
 	const r0 = await rowInfo();
 	check(r0.n === nChips && r0.tops === 1 && r0.minH >= 44 && r0.rowH <= 62 && r0.wide <= 390, `${tab}: its ${nChips} page chips in ONE row (no wrap), each at least 44 px tall`, JSON.stringify({ n: r0.n, rows: r0.tops, minH: r0.minH, rowH: r0.rowH }));
@@ -124,7 +124,7 @@ check(sortbar.length === 2 && sortbar.every((s) => s.over === s.r && !s.l) && so
 // No page scrolls sideways.
 const widths = await ev(() => { const H = window.HG, U = H.UI, out = []; const w = (n) => { U.sheet = null; H.render(); if (document.documentElement.scrollWidth > 390) out.push(n + " " + document.documentElement.scrollWidth); };
 	for (const t of ["home", "roster"]) { U.tab = t; w(t); }
-	for (const l of ["standings", "scores", "teams", "leaders", "awards", "playoffs", "history"]) { U.tab = "league"; U.league = l; w("league/" + l); }
+	for (const l of ["standings", "scores", "teams", "leaders", "awards", "playoffs", "history", "power", "moves", "seasons", "awardlist", "drafts", "news", "h2h", "money"]) { U.tab = "league"; U.league = l; w("league/" + l); }
 	for (const k of ["players", "ratings"]) { U.tab = "stats"; U.stats = k; w("stats/" + k); }
 	for (const g of ["div", "all"]) { H.go("league/standings", { g }); w("standings by " + g); } H.go("league/standings", { g: "conf" });
 	for (const v of ["tot", "p36", "adv"]) { H.go("stats/players", { v }); w("player stats " + v); } H.go("stats/players", { v: "pg" });

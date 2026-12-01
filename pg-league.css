@@ -1,0 +1,50 @@
+/* The League pages (Stage 31, pg-league.js). Built on the shell's kit (pages.css) and the game's own tokens, so they
+   follow the team's colour and light and dark mode. */
+
+/* A season's champion (or the season under way), at the top of its page. */
+.lp-champ { gap: 8px; padding-bottom: 12px; border-bottom: 2px solid var(--rule-strong); }
+.lp-ch-top { display: flex; align-items: center; gap: 12px; }
+.lp-ch-top > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lp-ch-top b.d { font-size: 30px; overflow-wrap: anywhere; }
+.lp-kick { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+/* The season's cards: rows that open (the look of Home's cards), one after another without gaps. */
+.lp-cards { gap: 0; }
+.lp-card .hc-body { padding-top: 2px; }
+.lp-card .hc-row .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 78vw; }
+.lp-h3 { margin: 6px 0 0; font: 700 11px var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.lp-r { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.lp-aw > div, .lp-ld > div { align-items: flex-start; }
+.lp-aw > div > .mute, .lp-ld > div > .mute { flex: none; max-width: 42%; }
+/* Your team's rows in the League pages' lists (scoped, so the draft board and the play-in keep their own look). */
+.lp-card .list > div.me, .lp-pop .list > div.me, .lp-day > div.me { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
+/* A line of links under a part ("Full standings of 2017–18"): each a full-height tap. */
+.lp-more { color: var(--mute); }
+.lp-more .lk { display: inline-block; padding: 11px 0; }
+/* The pop-up of a season: every card a plain section. */
+.lp-pop h2 { font-size: 22px; }
+/* Playoffs: a series on one line, its games under it when opened. */
+.lp-sers { display: flex; flex-direction: column; }
+.lp-ser { border-bottom: 1px solid var(--rule); }
+.lp-ser.me { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); }
+.lp-sr { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; }
+.lp-st { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.lk.lp-tm { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
+.lp-sd { display: inline-block; min-width: 1.1em; font-size: 11.5px; color: var(--mute); text-align: right; }
+.lp-sc { font-variant-numeric: tabular-nums; padding: 0 4px; }
+.lp-gb { flex: none; min-height: 44px; padding: 0 4px 0 10px; color: var(--mute); }
+.lp-games { margin: 0 0 8px 12px; }
+.lp-games > div { font-size: 14px; }
+/* History: the ways into the league's past, as big rows. */
+.lp-gos { display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+.lp-gos .hc-row { border-bottom: 1px solid var(--rule); }
+.lp-gos .hc-row b { font-size: 16px; }
+/* A table cell of words that wraps (a move, a line of news) instead of sliding sideways. */
+.tb-t td.lp-wrap, .tb-t th.lp-wrap { white-space: normal; text-align: left; min-width: 0; width: 100%; line-height: 1.3; padding-top: 7px; padding-bottom: 7px; }
+.tb-t td.lp-wrap { height: auto; }
+.tb-t td.lp-tms { line-height: 1.6; vertical-align: top; padding-top: 9px; }
+/* The best of a draft class: a gold mark at the start of its row, explained under the table. */
+.tb-t tr.lp-best td:first-child { box-shadow: inset 5px 0 0 #c9a227, inset -1px 0 0 var(--rule); }
+.lp-bkey { display: inline-block; width: 5px; height: 14px; background: #c9a227; vertical-align: -2px; margin-right: 4px; }
+.lp-side { display: inline-flex; align-items: center; gap: 4px; }
+.lp-won .lk { font-weight: 800; }
+.lp-won::after { content: "✓"; color: var(--good); font-weight: 800; }

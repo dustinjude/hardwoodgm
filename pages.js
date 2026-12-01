@@ -33,7 +33,7 @@ const PG_GROUPS = [
 	{ k: "stats", tab: "stats", name: "Stats", f: "stats", def: "players" },
 	{ k: "office", tab: "more", name: "Office", f: "more", def: "owner" } ];
 const PAGES = [];
-const PG = { addr: null, pid: "", i: 0, over: false, wait: 0, waitT: 0, fix: false, lg: "standings", pm: "stat", y: 0, chk: false, off: false, tap: false };
+const PG = { addr: null, pid: "", i: 0, over: false, wait: 0, waitT: 0, fix: false, lg: "standings", pm: "stat", y: 0, chk: false, off: false, tap: false, push: false };
 const PG_group = (k) => PG_GROUPS.find((g) => g.k === k) || null, PG_tab = (tab) => PG_GROUPS.find((g) => g.tab === tab) || null;
 const PG_page = (id) => PAGES.find((p) => p.id === id) || null;
 const PG_txt = (o, k) => { try { const v = typeof o[k] === "function" ? o[k]() : o[k]; return v == null ? "" : String(v); } catch (e) { featureFailed("page " + o.id, e); return ""; } };
@@ -152,10 +152,12 @@ function PG_show(pg, q) {
 	if (pg.draw && q) { const st = (PG_Q[pg.id] = PG_Q[pg.id] || {}); for (const k of Object.keys(q)) if (q[k] != null) st[k] = q[k]; }
 	if (pg.id === "stats/players" || pg.id === "stats/ratings") PG.pm = UI.pmode = pg.id === "stats/ratings" ? "rat" : { pg: "stat", tot: "tot", p36: "p36", adv: "adv" }[(PG_Q["stats/players"] || {}).v] || "stat";
 }
+// o.push: the same page with other choices is a step of its own (a list's row that opens one of its items on the same
+// page, as Seasons opens a season): Back returns to the list instead of leaving the page.
 function go(id, q, o) {
 	const pg = PG_page(id); if (!pg || !G || PG_locked()) return false;
 	stopLive(); stopCoach(); if (UI.sheet && UI.sheet.k === "coach") UI.coach = null;
-	UI.sheet = null; UI.dw = null; UI.navTo = null; UI.keepScroll = false;
+	UI.sheet = null; UI.dw = null; UI.navTo = null; UI.keepScroll = false; PG.push = !!(o && o.push);
 	PG_show(pg, q);
 	if (!(o && o.quiet)) render();
 	return true;
@@ -163,7 +165,7 @@ function go(id, q, o) {
 // A tap or a choice made on screen (boot.js's listeners call this): the action runs with PG.tap set, so the drawing it
 // asks for knows a person asked for it (render() keeps a table's search box in the keyboard only through other redraws).
 function PG_tapAct(el) { const was = PG.tap; PG.tap = true; try { act(el.dataset.a, el.dataset, el); } finally { PG.tap = was; } }
-ACTS.pg = (d) => { go(d.p, PG_qDec(d.q), { quiet: true }); };
+ACTS.pg = (d) => { go(d.p, PG_qDec(d.q), { quiet: true, push: !!d.push }); };
 ACTS.pgpick = (d, el) => { PG_set(d.p, d.k, el.value); };
 ACTS.pgstep = (d) => {
 	const pg = PG_page(d.p) || PG_ADHOC[d.p]; if (!pg) return false;
@@ -259,7 +261,7 @@ function PG_sync() {
 	// address in line.
 	if (typeof AUTO !== "undefined" && AUTO.on) return;
 	if (PG.chk) { PG.chk = false; if (UI.sheet && typeof document.querySelector === "function" && !document.querySelector(".sheet")) UI.sheet = null; } // a pop-up from an address that draws nothing is not open
-	const now = PG_now(), full = now.page + now.over, has = !!now.over;
+	const now = PG_now(), full = now.page + now.over, has = !!now.over, push = PG.push; PG.push = false;
 	if (PG.bootBack) { PG.bootBack = false; return PG_back(); }
 	if (PG.addr === full && PG.over === has) { PG.fix = false; return; }
 	if (PG.addr == null || PG.fix) { // the entry we are on is to be rewritten (the first drawing, after a Back, an address put on screen)
@@ -270,7 +272,7 @@ function PG_sync() {
 		if (now.pid !== PG.pid) PG_hist("replace", full, false, now.pid); // a row of the menu, a button in a pop-up that goes to a page: its entry becomes the page's
 		else PG_back();
 	} else if (!PG.over && has) { if (now.pid !== PG.pid) PG_hist("push", now.page, false, now.pid); PG_hist("push", full, true, now.pid); }
-	else if (!has && now.pid !== PG.pid) PG_hist("push", full, false, now.pid);
+	else if (!has && (now.pid !== PG.pid || push)) PG_hist("push", full, false, now.pid);
 	else PG_hist("replace", full, has, now.pid);
 }
 function PG_pop() {
@@ -616,25 +618,4 @@ function PG_splits() {
 	const want = G.teams.reduce((s, t) => s + t.w + t.l, 0) / 2;
 	PG_SPL.key = key; PG_SPL.v = games === want && games > 0 ? T : null; return PG_SPL.v;
 }
-addPage({ id: "league/standings", nav: "standings", name: "Standings", ord: 0, hint: "Every team's record, and who is in the playoff places", words: "table ranking east west conference division seeds",
-	pickers: () => [{ pick: "group", opts: [["conf", "By conference"], ...(PG_divs() ? [["div", "By division"]] : []), ["all", "Whole league"]], def: "conf" }],
-	also: [["league/playoffs", "Playoffs"], ["league/scores", "Scores"], ["league/teams", "Power rankings"], ["stats/players", "Player stats"]],
-	draw: (P) => {
-		const S = PG_splits(), div = P.g === "div" ? PG_divs() : null, rec = (x) => ({ v: (r) => (x(r)[0] + x(r)[1] ? x(r)[0] / (x(r)[0] + x(r)[1]) : null), fmt: (v, r) => `${x(r)[0]}–${x(r)[1]}` });
-		const groups = P.g === "all" ? [["", standings()]] : div ? div.names.map((nm, i) => [nm + " division", standings().filter((t) => div.of[t.tid] === i)]) : [0, 1].map((cid) => [cid ? "Western conference" : "Eastern conference", standings(cid)]);
-		const cols = [{ k: "team", t: "Team", dir: 1, sv: (r) => r.rank, html: (r) => `<span class="team"><span class="tb-rk">${r.rank}</span>${badge(r.t, 22)}<span>${esc(r.t.ab)}</span></span>` }, { k: "w", t: "W", v: (r) => r.t.w }, { k: "l", t: "L", v: (r) => r.t.l }, { k: "pct", t: "Pct", v: (r) => pct(r.t), fmt: (v) => (v >= 1 ? "1.000" : v.toFixed(3).slice(1)) }, { k: "gb", t: "GB", v: (r) => r.gb, fmt: (v) => (v ? f1(v) : "–"), tip: "Games behind the leader" },
-			...(S ? [Object.assign({ k: "home", t: "Home", tip: "Record at home" }, rec((r) => S[r.t.tid].h)), Object.assign({ k: "road", t: "Road", tip: "Record away" }, rec((r) => S[r.t.tid].a)), Object.assign({ k: "conf", t: "Conf", tip: "Record against its own conference" }, rec((r) => S[r.t.tid].c)), ...(div ? [Object.assign({ k: "div", t: "Div", tip: "Record against its own division" }, rec((r) => S[r.t.tid].d))] : [])] : []),
-			{ k: "pf", t: "Pts", v: (r) => (r.g ? r.t.pf / r.g : null), dp: 1, tip: "Points scored a game" }, { k: "pa", t: "Opp", v: (r) => (r.g ? r.t.pa / r.g : null), dp: 1, tip: "Points allowed a game" }, { k: "diff", t: "Diff", v: (r) => (r.g ? (r.t.pf - r.t.pa) / r.g : null), fmt: (v) => (v >= 0 ? "+" : "") + f1(v), tip: "Average margin" },
-			...(S ? [{ k: "l10", t: "L10", v: (r) => { const q = S[r.t.tid].seq.slice(-10); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : null; }, fmt: (v, r) => { const q = S[r.t.tid].seq.slice(-10), w = q.reduce((a, b) => a + b, 0); return `${w}–${q.length - w}`; }, tip: "Last ten games" },
-				{ k: "strk", t: "Strk", v: (r) => { const q = S[r.t.tid].seq; if (!q.length) return null; let n = 0; for (let i = q.length - 1; i >= 0 && q[i] === q[q.length - 1]; i--) n++; return q[q.length - 1] ? n : -n; }, fmt: (v) => (v > 0 ? "W" + v : "L" + -v), tip: "Wins or losses in a row" }] : [])];
-		const tables = groups.map(([title, st], gi) => {
-			if (!st.length) return ""; const lead = st[0], cut = P.g === "conf" ? poCut(st.length) : null, id = "stand-" + P.g + "-" + gi, rows = st.map((t, i) => ({ t, rank: i + 1, g: t.w + t.l, gb: ((lead.w - t.w) + (t.l - lead.l)) / 2 }));
-			const cfg = { id, cols, rows, sort: "team", dir: 1, pager: false, find: false, tap: (r) => ({ a: "viewteam", tid: r.t.tid }), tint: (r) => (r.t.tid === G.userTid ? "me" : ""),
-				rowCls: (r) => { const s = tblState(id); return cut && s && s.k === "team" && s.dir === 1 && r.rank < st.length ? (r.rank === cut.top ? "cut" : r.rank === cut.pi ? "picut" : "") : ""; } };
-			return `<section>${title ? `<h2 class="d">${title}</h2>` : ""}${tbl(cfg)}</section>`;
-		}).join("");
-		const c = poCut(standings(0).length);
-		return `${tables}<p class="note ph-key"><span class="ph-k1"></span> ${c.pi ? `The top ${c.top} in each conference go to the playoffs. <span class="ph-k2"></span> 7th to 10th play in for the last two places.` : `The top ${c.top} in each conference go to the playoffs.`}${P.g === "conf" ? "" : " The lines show in the view by conference."}</p><p class="note">GB is games behind the leader. ${S ? `Home and Road are the records at home and away, Conf ${div ? "and Div the records against the team's own conference and division" : "the record against the team's own conference"}. ` : ""}Pts and Opp are points scored and allowed a game, Diff the gap between them.${S ? " L10 is the last ten games, Strk the wins or losses in a row." : ""} Tap a column to sort by it; tap Team to put the standings back in order.</p>${slot("standings-bottom")}${slot("league-bottom", "standings")}`;
-	} });
-
 Object.assign(window.HG, { PAGES, PG_GROUPS, PG_rowPage, addPage, go, tbl, tblState, pickRow, seeAlso, plink, tlink, tbadge, pglink, pname, pnames, PG_can, PG, PG_Q, PG_here, PG_now, PG_sync, PG_params, PG_chips, PG_names, PG_linkText, TB, TB_S });

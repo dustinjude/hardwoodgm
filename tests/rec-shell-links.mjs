@@ -58,35 +58,41 @@ await ev((id) => { document.querySelector(`main .list .lk[data-a="player"][data-
 sh = await sheet(); check(sh && sh.k === "player" && sh.id === news.sample.links[0][1], "a tap on a name in the news opens that player", JSON.stringify(sh));
 await shut();
 
-// ---------- History, Records, Career points, the past season's pop-up ----------
+// ---------- Seasons, Records, Career points, the past season's page ----------
+// (Stage 31: History's season-by-season table is League › Seasons; a row opens the season's page, which replaced the
+// season's pop-up; History keeps the ways into Records and the career lists.)
+await ev(() => window.HG.go("league/seasons", { s: "all" })); await settle(page); await sleep(300); await settle(page);
+const hist = await ev(() => { const G = window.HG.G, tr = document.querySelector('main tr[data-a="pg"][data-q="s=2021"]'), champ = tr.children[1].querySelector('.lk[data-a="viewteam"]'), mvp = tr.children[4].querySelector('.lk[data-a="player"]'), H = G.history[0];
+	return { champ: champ ? [champ.innerText, +champ.dataset.tid, +champ.dataset.s] : null, champWant: H.champ, mvp: mvp ? [mvp.innerText, +mvp.dataset.id] : null, mvpWant: H.mvp, mvpIn: G.players.some((p) => p.n === H.mvp) }; });
+check(hist.champ && hist.champ[0] === hist.champWant && hist.champ[2] === 2021 && (!hist.mvpIn || (hist.mvp && hist.mvp[0] === hist.mvpWant)), "Seasons, one row a season: the champion is a link to that team (with the season), the MVP to the player", JSON.stringify(hist));
 await ev(() => window.HG.go("league/history")); await settle(page);
-const hist = await ev(() => { const G = window.HG.G, tr = document.querySelector('main tr[data-a="hist"]'), champ = tr.children[1].querySelector('.lk[data-a="viewteam"]'), mvp = tr.children[3].querySelector('.lk[data-a="player"]'), H = G.history[0];
-	return { champ: champ ? [champ.innerText, +champ.dataset.tid, +champ.dataset.s] : null, champWant: H.champ, mvp: mvp ? [mvp.innerText, +mvp.dataset.id] : null, mvpWant: H.mvp, mvpIn: G.players.some((p) => p.n === H.mvp), recLine: !!document.querySelector('main .lk[data-a="pg"][data-p="stats/records"]') && !!document.querySelector('main .lk[data-a="pg"][data-p="stats/alltime"]') }; });
-check(hist.champ && hist.champ[0] === hist.champWant && hist.champ[2] === 2021 && (!hist.mvpIn || (hist.mvp && hist.mvp[0] === hist.mvpWant)), "History, season by season: the champion is a link to that team (with the season), the MVP to the player", JSON.stringify(hist));
-// (Stage 29: Records and Career points are pages of their own; History keeps a line of links to them. The holders and
-// their teams are links there.)
-check(hist.recLine, "History links to Records and to the career points list (All-time leaders)");
-await ev(() => document.querySelector('main .lk[data-a="pg"][data-p="stats/records"]').click()); await settle(page); await sleep(450);
+check(await ev(() => !!document.querySelector('main [data-a="pg"][data-p="stats/records"]') && !!document.querySelector('main [data-a="pg"][data-p="stats/alltime"]')), "History links to Records and to the career points list (All-time leaders)");
+await ev(() => document.querySelector('main [data-a="pg"][data-p="stats/records"]').click()); await settle(page); await sleep(450);
 const recs = await ev(() => { const rows = [...document.querySelectorAll("main .tb table tr")].slice(1); return { hash: location.hash, n: rows.length, players: rows.filter((r) => r.querySelector('.lk[data-a="player"]')).length, teams: rows.filter((r) => r.querySelector('.lk[data-a="viewteam"]')).length }; });
 check(recs.hash === "#/stats/records" && recs.n >= 10 && recs.players >= 7 && recs.teams >= 7, "Records: each holder is a link, and so is his team", JSON.stringify(recs));
-await ev(() => history.back()); await sleep(300); await settle(page);
-await ev(() => document.querySelector('main .lk[data-a="pg"][data-p="stats/alltime"]').click()); await settle(page); await sleep(450);
+await ev(() => window.HG.go("stats/alltime", { k: "pts", c: "all" })); await settle(page); await sleep(450);
 const cps = await ev(() => { const rows = [...document.querySelectorAll("main .tb table tr")].slice(1); return { hash: location.hash, n: rows.length, links: rows.filter((r) => r.querySelector('.nm .lk[data-a="player"]')).length, now: rows.filter((r) => /Now /.test(r.innerText)).length, scope: (document.querySelector("main .sp-scope") || {}).innerText || "" }; });
 check(/^#\/stats\/alltime/.test(cps.hash) && /real seasons before this league are counted too/.test(cps.scope) && cps.n === 10 && cps.links === cps.n && cps.now >= 1, "Career points, real seasons too: every name is a link, players still in the league are marked", JSON.stringify(cps));
+await ev(() => window.HG.go("league/seasons", { s: "all" })); await settle(page); await sleep(300);
+await click('main tr[data-a="pg"][data-q="s=2021"] td:nth-child(2) .lk');
+check((await ev(() => window.HG.UI.tab + ":" + window.HG.UI.viewTid + ":" + !!window.HG.UI.sheet)) === `roster:${hist.champ[1] === (await ev(() => window.HG.G.userTid)) ? "null" : hist.champ[1]}:false`, "a tap on the champion opens that team, not the season");
 await ev(() => history.back()); await sleep(300); await settle(page);
-await click('main tr[data-a="hist"] td:nth-child(2) .lk');
-check((await ev(() => window.HG.UI.tab + ":" + window.HG.UI.viewTid + ":" + !!window.HG.UI.sheet)) === `roster:${hist.champ[1] === (await ev(() => window.HG.G.userTid)) ? "null" : hist.champ[1]}:false`, "a tap on the champion opens that team, not the season's pop-up");
-await ev(() => history.back()); await sleep(300);
-await click('main tr[data-a="hist"] td:first-child');
-sh = await sheet(); check(sh && sh.k === "season", "a tap elsewhere on the row still opens the season's pop-up");
-const season = await ev(() => { const G = window.HG.G, rows = [...document.querySelectorAll(".sheet .list > div")], H = G.history[0], known = (n) => G.players.filter((p) => p.n === n).length === 1;
-	const by = Object.fromEntries(rows.map((r) => [r.children[0].innerText.trim(), { text: r.children[1].innerText.replace(/\s+/g, " ").trim(), links: [...r.children[1].querySelectorAll(".lk")].map((b) => b.innerText) }]));
-	const all = [...(H.all || []), ...(H.all2 || []), ...(H.all3 || [])], got = [...by["All-League first team"].links, ...by["Second team"].links, ...by["Third team"].links];
-	return { champ: by.Champion.links.join(), mvp: by.MVP.links.join(), mvpText: by.MVP.text, want: H.mvp + (H.line ? " · " + H.line : ""), allWant: all.filter(known).length, allGot: got.length, allText: by["All-League first team"].text === (H.all || []).join(", "), draft: by["Top of the draft"] ? by["Top of the draft"].links.length : -1, commaAlone: rows.some((r) => /^\s*,/m.test(r.children[1].innerText)) }; });
-check(season.champ && season.mvpText === season.want && (REAL ? season.allGot >= season.allWant : season.allGot === season.allWant) && season.allWant >= 12 && season.allText && season.draft >= 3 && !season.commaAlone, "the past season's pop-up: the champion, the award winners, the All-League teams and the top of the draft are links; the words are unchanged and no comma starts a line", JSON.stringify(season));
-const awardId = await ev(() => { const b = document.querySelector('.sheet .list .lk[data-a="player"]'); b.click(); return +b.dataset.id; }); await settle(page);
-sh = await sheet(); check(sh && sh.k === "player" && sh.id === awardId && sh.back, "a tap on a winner opens his page, with Back to the season", JSON.stringify(sh));
-await click('.shbar [data-a="shback"]'); sh = await sheet(); check(sh && sh.k === "season", "and Back returns to it");
+await click('main tr[data-a="pg"][data-q="s=2021"] td:first-child'); await sleep(450); await settle(page);
+check(await ev(() => location.hash === "#/league/seasons?s=2021" && !window.HG.UI.sheet), "a tap elsewhere on the row opens the season's page", await ev(() => location.hash));
+await ev(() => { window.HG.LP.open = { aw: true, dr: true }; window.HG.UI.keepScroll = true; window.HG.render(); }); await sleep(300); await settle(page);
+const season = await ev(() => { const G = window.HG.G, rows = [...document.querySelectorAll("main .lp-aw > div")], H = G.history[0], known = (n) => G.players.filter((p) => p.n === n).length === 1;
+	const by = Object.fromEntries(rows.map((r) => [r.children[0].innerText.trim(), { text: r.children[1].innerText.replace(/\s+/g, " ").trim(), links: [...r.children[1].querySelectorAll('.lk[data-a="player"]')].map((b) => b.innerText) }]));
+	const all = [...(H.all || []), ...(H.all2 || []), ...(H.all3 || [])], got = [...by["All-League first team"].links, ...by["All-League second team"].links, ...by["All-League third team"].links];
+	const champ = document.querySelector('main .lp-champ .lk[data-a="viewteam"]'), dr = document.querySelector('main [data-lpc="dr"]');
+	return { champ: champ ? champ.innerText : "", mvp: by.MVP.links.join(), mvpText: by.MVP.text, want: H.mvp, line: H.line || "", allWant: all.filter(known).length, allGot: got.length, allText: (H.all || []).every((n) => by["All-League first team"].text.includes(n)), draft: dr ? dr.querySelectorAll('.lk[data-a="player"]').length : -1, commaAlone: rows.some((r) => /^\s*,/m.test(r.children[1].innerText)) }; });
+check(season.champ && season.mvp === season.want && season.mvpText.includes(season.want) && season.mvpText.includes(season.line) && (REAL ? season.allGot >= season.allWant : season.allGot === season.allWant) && season.allWant >= 12 && season.allText && season.draft >= 3 && !season.commaAlone, "the past season's page: the champion, the award winners, the All-League teams and the top of the draft are links; the words are unchanged and no comma starts a line", JSON.stringify(season));
+const awardId = await ev(() => { const b = document.querySelector('main .lp-aw .lk[data-a="player"]'); b.click(); return +b.dataset.id; }); await settle(page);
+sh = await sheet(); check(sh && sh.k === "player" && sh.id === awardId, "a tap on a winner opens his page", JSON.stringify(sh));
+await ev(() => history.back()); await sleep(400); await settle(page);
+check(await ev(() => !window.HG.UI.sheet && location.hash === "#/league/seasons?s=2021"), "and Back returns to the season's page");
+// The season's pop-up of before (an old address, a story that opens it) draws the same season: still links.
+await ev(() => { const H = window.HG; H.UI.sheet = { k: "season", s: 2021 }; H.render(); }); await sleep(300); await settle(page);
+check(await ev(() => { const s = document.querySelector(".sheet"); return !!s.querySelector('.lp-champ .lk[data-a="viewteam"]') && s.querySelectorAll('.lp-aw .lk[data-a="player"]').length >= 12; }), "the season's pop-up of before: the champion and the winners are links");
 await shut();
 
 // ---------- Awards: the All-Stars ----------
@@ -101,11 +107,13 @@ check(box.n >= 16 && box.taps === box.n && box.links === box.n, "a box score: ev
 const left = await ev((id) => { const H = window.HG, G = H.G, i = G.players.findIndex((p) => p.id === id); window.__gone = G.players.splice(i, 1)[0]; H.render(); const r = [...document.querySelectorAll(".sheet table tr")].find((x) => x.querySelector(".nm") && x.querySelector(".nm").innerText === window.__gone.n); return { tap: r.dataset.a || "", link: !!r.querySelector(".lk"), text: r.querySelector(".nm").innerText }; }, box.id);
 check(left.tap === "" && !left.link && left.text === box.name, "a player who has left the league is plain text there: no tap that leads nowhere", JSON.stringify(left));
 if (REAL) {
-	// The archive itself: every Hall of Fame name it lists once is a link to that player.
+	// The archive itself: every Hall of Fame name it lists once is a link to that player. (Stage 31: History's list of
+	// the Hall of Fame is Players › Hall of Fame.)
 	await ev(() => { const H = window.HG; H.G.players.push(window.__gone); H.render(); });
-	await shut(); await ev(() => window.HG.go("league/history")); await settle(page); await sleep(500); await settle(page);
-	const hofReal = await ev(() => { const H = window.HG, gone = H.ARCH.gone() || [], s = [...document.querySelectorAll("main section")].find((x) => /^Hall of Fame/i.test((x.querySelector("h2") || {}).innerText || "")), want = (H.G.hof || []).slice(0, 40).filter((h) => gone.filter((g) => g.n === h.n).length === 1).length; return { want, links: s ? s.querySelectorAll('.lk[data-a="player"]').length : 0, hof: (H.G.hof || []).length }; });
-	check(hofReal.links === hofReal.want && (hofReal.hof === 0 || hofReal.want > 0), "the Hall of Fame: every retired great the archive lists is a link", JSON.stringify(hofReal));
+	await shut(); await ev(() => window.HG.go("players/hof")); await settle(page); await sleep(500); await settle(page);
+	await ev(() => { const s = document.querySelector('main select[data-a="tbper"]'); if (s) { s.value = "0"; s.dispatchEvent(new Event("change", { bubbles: true })); } }); await settle(page);
+	const hofReal = await ev(() => { const H = window.HG, gone = H.ARCH.gone() || [], want = (H.G.hof || []).filter((h) => gone.filter((g) => g.n === h.n).length === 1).length; return { want, links: document.querySelectorAll('main .tb table .lk[data-a="player"]').length, hof: (H.G.hof || []).length }; });
+	check(hofReal.links >= hofReal.want && (hofReal.hof === 0 || hofReal.want > 0), "the Hall of Fame: every retired great the archive lists is a link", JSON.stringify(hofReal));
 } else {
 const back = await ev(() => { const H = window.HG, g = window.__gone; window.ARCH = { who: (id) => (id === g.id ? { id, n: g.n, pos: g.pos } : id === 900001 ? { id, n: "Old Legend", pos: "SG", hof: 1 } : null), gone: () => [{ id: g.id, n: g.n, first: 2021, last: 2022, c: [10, 100, 0, 0] }, { id: 900001, n: "Old Legend", first: 2005, last: 2015, hof: 1, c: [900, 21000, 0, 0] }], seasons: () => [] };
 	H.G.hof = [{ n: "Old Legend", y: 2015, gp: 900, pts: 21000, mvp: 1 }, ...(H.G.hof || [])]; H.render(); const r = [...document.querySelectorAll(".sheet table tr")].find((x) => x.querySelector(".nm") && x.querySelector(".nm").innerText === g.n); return { tap: r.dataset.a + ":" + r.dataset.id, link: !!r.querySelector(".lk"), want: "player:" + g.id }; });
@@ -125,10 +133,11 @@ check((await ev(() => window.HG.UI.viewTid + ":" + window.HG.UI.tab + ":" + !!wi
 
 // ---------- the playoff bracket; the season review ----------
 await ev(() => { const H = window.HG; H.playDays(999); H.UI.sheet = null; H.playPlayoffs("day"); H.UI.sheet = null; H.UI.toast = ""; H.go("league/playoffs"); }); await settle(page);
-const br = await ev(() => { const G = window.HG.G, ls = [...document.querySelectorAll('main .list .lk.team[data-a="viewteam"]')], pin = !!(G.po && G.po.pin); return { n: ls.length, series: G.po.series.length, pin, first: ls[0] ? +ls[0].dataset.tid : -1, badge: ls[0] ? !!ls[0].querySelector("svg, .bdg") : false }; });
+const br = await ev(() => { const G = window.HG.G, ls = [...document.querySelectorAll('main .lp-sers .lk.team[data-a="viewteam"]')], pin = !!(G.po && G.po.pin); return { n: ls.length, series: G.po.series.length, pin, first: ls[0] ? +ls[0].dataset.tid : -1, badge: ls[0] ? !!ls[0].querySelector("svg, .bdg") : false }; });
 if (br.pin) console.log("     (the play-in is on: the bracket shows after it)");
 else { check(br.n === 2 * br.series && br.badge, "the playoff bracket: both teams of every series are links, badge and short name together", JSON.stringify(br));
-	await click('main .list .lk.team[data-a="viewteam"]'); check((await ev(() => window.HG.UI.tab)) === "roster" && (await ev((t) => { const U = window.HG.UI, me = window.HG.G.userTid; return (U.viewTid == null ? me : U.viewTid) === t; }, br.first)), "a tap on one opens that team"); }
+	// (Stage 31: the bracket's series are rows of their own, .lp-sers)
+	await click('main .lp-sers .lk.team[data-a="viewteam"]'); check((await ev(() => window.HG.UI.tab)) === "roster" && (await ev((t) => { const U = window.HG.UI, me = window.HG.G.userTid; return (U.viewTid == null ? me : U.viewTid) === t; }, br.first)), "a tap on one opens that team"); }
 await ev(() => { const H = window.HG; H.playPlayoffs("all"); H.UI.sheet = null; H.UI.toast = ""; H.go("home"); H.UI.sheet = { k: "review", s: 2022 }; H.render(); }); await settle(page); await sleep(400); await settle(page);
 const rev = await ev(() => { const s = document.querySelector(".sheet"), G = window.HG.G; return s ? { links: [...s.querySelectorAll('.lk[data-a="player"]')].map((b) => [b.innerText, +b.dataset.id]), bad: [...s.querySelectorAll('.lk[data-a="player"]')].filter((b) => { const p = G.players.find((x) => x.id === +b.dataset.id) || (window.HG.ARCH && window.HG.ARCH.who(+b.dataset.id)); return !p || p.n !== b.innerText; }).length, title: (s.querySelector("h2") || {}).innerText } : null; });
 check(rev && /review/i.test(rev.title) && rev.links.length >= 10 && rev.bad === 0, "the season review: award winners are links to the right players", JSON.stringify(rev && { n: rev.links.length, bad: rev.bad }));

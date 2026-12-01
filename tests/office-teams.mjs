@@ -96,8 +96,11 @@ await shot("ask-about-him");
 const ai = await ev(() => {
 	const H = window.HG, G = H.G, seen = []; const off = H.on("trade", (x) => { if (!x.user) { const m = teamDirs(); seen.push([m[x.a].d, m[x.b].d]); } });
 	for (let i = 0; i < 40; i++) H.aiTrade();
-	off(); // (since Stage 33 the days that follow also bring swaps between teams of any kind: tests/fx-league-market.mjs)
-	const D = Math.floor(G.sched.length * .7); H.playDays(Math.max(0, D - 2 - G.day)); H.UI.toast = "";
+	// (Since Stage 33 the days that follow also bring swaps between teams of any kind, which have their own test,
+	// tests/fx-league-market.mjs. They are switched off here so that every trade heard up to deadline week is one of the
+	// buyer and seller deals this check is about, the weekly and deadline-week ones included, as before Stage 33.)
+	const mkt = typeof MKT !== "undefined" ? MKT.on : null; if (mkt != null) MKT.on = false;
+	const D = Math.floor(G.sched.length * .7); H.playDays(Math.max(0, D - 2 - G.day)); off(); if (mkt != null) MKT.on = mkt; H.UI.toast = "";
 	return { seen, deadline: G.news.filter((n) => /^Deadline week: the .+ are buying, and the .+ are listening to offers for their veterans\.$/.test(n.t)).map((n) => n.t), trades: G.news.filter((n) => /^Trade: the /.test(n.t)).length };
 });
 console.log("AI trades", ai.seen.length, "season trades so far", ai.trades, "|", ai.deadline[0] || "");

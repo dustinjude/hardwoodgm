@@ -34,6 +34,8 @@ try {
 					core: toB.some((p) => wa.indexOf(p) < 2) || toA.some((p) => wb.indexOf(p) < 2), cap: capBad(x.a, sal(toB), sal(toA)) || capBad(x.b, sal(toA), sal(toB)), over: n(x.a) > 15 || n(x.b) > 15, picks: x.picksToA.length + x.picksToB.length, np: [toA.length, toB.length] });
 			});
 			let G = fresh(), off = watch(out.swaps); out.made = aiMarket(200); off();
+			// (added by the re-check) a young player with a star's potential is kept out like a star
+			{ const st = { ids: new Set() }, star = MKT.star, pl = (ovr, pot, a) => ({ id: -5, ovr, pot, born: G.season - a, exp: G.season + 3 }); MKT.star = 0; out.hope = [mktFree(pl(74, 90, 20), st), mktFree(pl(74, 90, 26), st), mktFree(pl(74, 80, 20), st), mktFree(pl(92, 92, 28), st)]; MKT.star = star; }
 			out.sizes = G.teams.map((t) => G.players.filter((p) => p.tid === t.tid).length); out.news = G.news.filter((n) => /^Trade: the /.test(n.t)).slice(0, 3).map((n) => n.t);
 			// (3) the cost of the market: 300 tries on a fresh league
 			G = fresh(); const t0 = performance.now(); for (let i = 0; i < 300; i++) aiMarket(1); out.ms = (performance.now() - t0) / 300;
@@ -48,6 +50,7 @@ try {
 		check(d.swaps.every((x) => !x.cap && !x.over) && d.sizes.every((n) => n >= 13 && n <= 15), "the cap rule and the roster limit hold, and every roster is 13 to 15 afterwards");
 		check(dup(d.swaps) === 0 && per(d.swaps) <= 4, `a player is traded once and a team makes at most four deals (most: ${per(d.swaps)})`);
 		check(d.swaps.filter((x) => x.ovr.some((o) => o >= 90)).length <= 2, "stars rated 90+ rarely move", JSON.stringify(d.swaps.filter((x) => x.ovr.some((o) => o >= 90)).map((x) => x.ovr)));
+		check(d.hope.join() === "false,true,true,false", "a player of 23 or younger with a potential of 88 or more is kept out of the market like a star (two rebuilding teams used to swap last summer's first two picks)", d.hope.join());
 		check(d.swaps.every((x) => Math.abs(x.main[0] - x.main[1]) <= 3), "the two players swapped are within three points of each other in overall", JSON.stringify(d.swaps.filter((x) => Math.abs(x.main[0] - x.main[1]) > 3).slice(0, 3).map((x) => x.main)));
 		console.log(`     one try of the market costs ${d.ms.toFixed(2)} ms`);
 		check(d.ms < 5, "a try of the market costs a few milliseconds at most");

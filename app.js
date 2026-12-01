@@ -1866,14 +1866,16 @@ function aiTradeOnce() {
    the standings (from 1996, the spread of wins went from 12.0 to 13.9 with nothing but such deals, and 70-win teams
    came more often); swaps of players within three points of each other leave it where it was. Measured numbers:
    notes/stage-33-review-league.md. MKT.on = false switches the market off. */
-const MKT = { on: true, day: { early: .08, mid: .35, late: 1.2, last: 2.4 }, draft: 7, summer: 5, max: 4, starAt: 90, star: .12, min: .9, spare: 66, gap: 2, deep: 6, even: 3, up: 1, slots: [2, 1, 2], noFill: false };
+const MKT = { on: true, day: { early: .08, mid: .35, late: 1.2, last: 2.4 }, draft: 7, summer: 5, max: 4, starAt: 90, star: .12, hope: 88, hopeAge: 23, min: .9, spare: 66, gap: 2, deep: 6, even: 3, up: 1, slots: [2, 1, 2], noFill: false };
 // This season's deals so far: who was traded, how many deals each team has made, how many veterans each has sold.
 function mktState() {
 	const st = { ids: new Set(), n: new Map() }, seen = new Set();
 	for (const r of (G.ar && G.ar.tx) || []) { if (r[2] !== 5 && r[2] !== 11) continue; if (r[2] === 5) st.ids.add(r[3]); const g = (r[8] || r[0]) + ":" ; for (const t of [r[4], r[5]]) if (t >= 0 && !seen.has(g + t)) { seen.add(g + t); st.n.set(t, (st.n.get(t) || 0) + 1); } }
 	return st;
 }
-const mktFree = (p, st) => !st.ids.has(p.id) && p.fresh !== G.season && !(off() && G.phase !== "fa" && p.exp <= G.season) && (p.ovr < MKT.starAt || Math.random() < MKT.star);
+// (hope: a player of 23 or younger whose potential is MKT.hope or more counts as a star here too. Before the re-check two
+// rebuilding teams would swap the first two picks of the last draft for each other in their first season.)
+const mktFree = (p, st) => !st.ids.has(p.id) && p.fresh !== G.season && !(off() && G.phase !== "fa" && p.exp <= G.season) && ((p.ovr < MKT.starAt && !(age(p) <= MKT.hopeAge && p.pot >= MKT.hope)) || Math.random() < MKT.star);
 function mktNote(st, tids, ps) { for (const t of tids) st.n.set(t, (st.n.get(t) || 0) + 1); for (const p of ps) st.ids.add(p.id); }
 const mktGroup = (p) => { const k = posKey(p.pos, p.hgt); return k === "PG" || k === "SG" ? 0 : k === "SF" ? 1 : 2; };
 function aiSwapOnce(st, why) {

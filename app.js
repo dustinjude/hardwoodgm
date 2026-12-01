@@ -867,7 +867,7 @@ function simGame(h, a, ctx, playoff) {
 	}
 	// Records, head-to-head and the big-game news are for the regular season only.
 	if (!playoff) {
-		for (const [ln, tid] of [[bh, h], [ba, a]]) for (const r of ln) { if (r[2] >= 50) news(`${r[0]} scores ${r[2]} for the ${team(tid).name}.`); else if (tid === G.userTid && r[2] >= 10 && r[3] >= 10 && r[4] >= 10) news(`${r[0]} has a triple-double: ${r[2]} points, ${r[3]} rebounds, ${r[4]} assists.`); }
+		for (const [ln, tid] of [[bh, h], [ba, a]]) for (const r of ln) { if (r[2] >= 60 || (r[2] >= 50 && tid === G.userTid)) news(`${r[0]} scores ${r[2]} for the ${team(tid).name}.`); /* Stage 33a: 50 is news for your own players, 60 for anyone (Stats > Big games lists them all) */ else if (tid === G.userTid && r[2] >= 10 && r[3] >= 10 && r[4] >= 10) news(`${r[0]} has a triple-double: ${r[2]} points, ${r[3]} rebounds, ${r[4]} assists.`); }
 		const th = team(h), ta = team(a); th.pf += hs; th.pa += as; ta.pf += as; ta.pa += hs; if (hs > as) { th.w++; ta.l++; } else { ta.w++; th.l++; }
 		{ const lo = Math.min(h, a), hk = lo + "_" + Math.max(h, a), hh = (G.h2h = G.h2h || {})[hk] = G.h2h[hk] || [0, 0]; hh[(hs > as ? h : a) === lo ? 0 : 1]++; }
 	}
@@ -2777,7 +2777,7 @@ function vHome() {
 	${askHtml()}
 	<section><h2 class="d">News</h2><div class="chips">${[["", "All"], ["trade", "Trades"], ["sign", "Signings"], ["inj", "Injuries"], ["big", "Big games"]].map(([k, l]) => `<button class="chip" aria-pressed="${(UI.nf || "") === k}" data-a="nfilter" data-k="${k}">${l}</button>`).join("")}</div><div class="list">${G.news.filter((n) => !UI.nf || { trade: /^Trade|offer for/, sign: /sign|draft|Expansion/i, inj: /will miss about/, big: /scores \d|triple-double|All-Star|Achievement|title|retires|lottery|deadline/ }[UI.nf].test(n.t)).slice(0, UI.nf ? 30 : 10).map((n) => `<div><span>${PG_linkText(n.t)}</span><span class="mute" style="white-space:nowrap">${n.s !== G.season ? seasonName(n.s) : ""}</span></div>`).join("") || '<div class="mute">Nothing yet.</div>'}</div></section>
 	${slot("home-bottom")}
-	${leaguesBox()}`;
+	${homeLeagues()}`;
 }
 // The roster screen. Team > Roster (pg-team.js) draws it under its own summary of the team, with { bare: true }: the
 // team's name, the payroll line and the franchise history table are then left to that page (the name and payroll are in
@@ -2871,6 +2871,12 @@ function vMore() {
 	return subNav("more", k, PG_chips("more")) + body;
 }
 // Start a new league or switch to another saved one. Shown on Home and on Office › Leagues.
+// Home's last line (Stage 33a): one row to Office > Leagues, where the whole box is. The warning about room and the
+// auto-play line stay on Home.
+function homeLeagues() {
+	const n = leagues().filter((l) => l.id !== G.id).length, more = roomLine(false) + slot("leagues-box");
+	return `<section class="home-lg"><button class="lowjump" data-a="pg" data-p="office/leagues"><span>Leagues: start a new one, switch or back up${n ? ` (${n} other${n === 1 ? "" : "s"})` : ""}</span><i aria-hidden="true">›</i></button>${more}</section>`;
+}
 function leaguesBox() {
 	const others = leagues().filter((l) => l.id !== G.id);
 	return `<section><h2 class="d">Leagues</h2><p class="note">Every league is saved on its own in this browser. Starting a new one keeps this one, and you can switch back any time.</p><button class="btn go" data-a="newleague">Start a new league</button><button class="btn alt" data-a="leagues">All leagues: switch, delete or import</button>${others.length ? `<p class="note"><b>Your other leagues</b></p><div class="list">${others.map((l) => `<div><span><b>${esc(l.name)}</b><span class="sub">${seasonName(l.season)} · ${mb(leagueBytes(l))}${arSize(l)}</span></span><button class="btn alt" style="flex:none" data-a="openleague" data-id="${esc(l.id)}">Play</button></div>`).join("")}</div>` : ""}${roomLine(false)}${slot("leagues-box")}</section>`;

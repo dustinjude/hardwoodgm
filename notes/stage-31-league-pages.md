@@ -359,7 +359,8 @@ tests on the same four processors): 147 of 148 in 16.6 minutes, `office-teams` p
 list of checks that depend on a random league; nothing in it touches League pages); `rec-shell-links` failed both tries
 on a line of the test itself (a comment I added cut its line short: a syntax error), fixed in `85068e0`. Then
 `ONLY=rec-shell-links,mig,t26,t27,office-teams`: 5 of 5. The engine and the save were not touched (no `tests/test.mjs`
-run needed: pages, actions and the season pop-up only).
+run needed: pages, actions and the season pop-up only). A slip to own up to: once, `tests/servers.mjs` was started without `PORT` and
+listened on 3400, 3420 and 3421 for about two seconds before it was stopped by its own process id.
 
 **Known limits.**
 - Lottery odds are not shown (not stored; the rule can change between seasons).

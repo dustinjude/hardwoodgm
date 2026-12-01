@@ -232,6 +232,9 @@ box score).
   in another league of the walk), 579 px now, with the Team chip row (59 px) and the pickers added above it; 699 → 686 px
   at 320 px (the pickers take two lines there). The roster page was 4.69 screens long and is 2.50 (the legends, playoff
   history, story and franchise history table are on History); at 320 px 5.41 → 2.88.
+- Page lengths at 390 px, in screens (a 2016 league ten seasons on, 2025-26 day 31): Roster this season 2.6, a past season
+  1.8, Games 1.3, History 3.5 (its table 1.3; the legends, playoff history and story cards under it the rest), Players 1.4,
+  Records 1.2, Draft picks 1.7, Moves 1.1, Money 2.7 (contracts, the seasons ahead, past seasons).
 - Home: the team card 260 → 282 px at 390 (one line), 273 → 314 at 320 (two lines); Home 3,085 → 3,108 px.
 - Drawing a whole page, the processor slowed six times, a 2016 league auto-played thirty seasons (2045-46 day 41), from
   the call to the next painted frame, lowest / middle / highest of five: Roster this season 70 / 81 / 98 ms, another

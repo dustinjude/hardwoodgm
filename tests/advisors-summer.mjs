@@ -36,9 +36,10 @@ await page.evaluate(() => { const H = window.HG, G = H.G; H.UI.sheet = null; H.p
 	const mine = G.players.filter((p) => p.tid === G.userTid && !p.ext).sort((a, b) => a.exp - b.exp || a.ovr - b.ovr), n = mine.filter((p) => p.exp <= G.season).length;
 	for (const p of mine.filter((q) => q.exp > G.season).slice(0, Math.max(0, 2 - n))) p.exp = G.season;
 	H.UI.tab = "moves"; H.UI.moves = "draft"; H.render(); });
-const inBanner = await page.evaluate(() => { const b = document.querySelector('.steps'); const s = b && b.closest("section"); return !!(s && s.querySelector('[data-a="ai"][data-k^="summer:"]')); });
-console.log("phase:", await page.evaluate(() => window.HG.G.phase), "plan button in the steps banner:", inBanner);
-if (!inBanner) fail("plan button not in the steps banner");
+// (Stage 33a: what the steps banner used to hold besides the steps is at the bottom of the screen, in .off-extras; one row at the top names it and jumps there)
+const inBanner = await page.evaluate(() => { const b = document.querySelector('.steps'), x = document.querySelector("main .off-extras"), j = document.querySelector("main .lowjump"); return !!(b && x && x.querySelector('[data-a="ai"][data-k^="summer:"]') && j && /summer plan/.test(j.innerText) && (b.compareDocumentPosition(j) & 4) && (j.compareDocumentPosition(x) & 4)); });
+console.log("phase:", await page.evaluate(() => window.HG.G.phase), "plan button with the offseason steps (under the screen's list, named at the top):", inBanner);
+if (!inBanner) fail("plan button not with the offseason steps");
 plan = (f) => {
 	const up = f.roster.filter((p) => p.up && !p.no), notUp = f.roster.find((p) => !p.up), mine = f.roster.map((p) => p.id);
 	return { summary: "Keep the core, add a guard.", items: [

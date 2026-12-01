@@ -3320,6 +3320,7 @@ function render() {
 	const popOnly = UI.popOnly; UI.popOnly = false;
 	if (popOnly && UI.sheet && !UI.dw && !G.fired && $("#app > main") && !$("#app > .dw")) {
 		const old = $("#app > .veil"); if (old) old.remove();
+		const ae = document.activeElement; if (ae && ae.blur && ae !== document.body && !(ae.closest && ae.closest(".veil"))) ae.blur(); // a search box on the page lets go of the keyboard, as a full drawing made it
 		app.insertAdjacentHTML("beforeend", vSheet()); UI.keepScroll = false;
 		const nsh = $(".sheet"); if (nsh && backY != null) nsh.scrollTop = backY; else if (nsh && shk && shk === UI.shk && ost) nsh.scrollTop = ost; UI.shk = shk;
 		swipeRows(); PG_sync(); return;

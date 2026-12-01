@@ -74,7 +74,7 @@ function TP_sumNow(tid) {
 	const mine = tid === G.userTid, c = mine && G.fin && G.fin.cur, prof = c ? c.gate + c.merch + c.tv - c.sal - c.bud : null;
 	const figs = [TP_fig(`${t.w}–${t.l}`, "Record"), TP_fig(g ? ORD(rank) : "–", t.cid ? "West" : "East"), TP_fig(g && gb > 0 ? f1(gb).replace(/\.0$/, "") : "–", "Behind"), TP_fig(rt != null ? rt : "–", "Rating"), TP_fig(g ? TP_sign((t.pf - t.pa) / g) : "–", "Margin"),
 		TP_fig(ageAvg != null ? f1(ageAvg) : "–", "Avg age"), TP_fig(`${ps.length}/${RMAX}`, "Players"), TP_fig(money(pay), "Payroll"), TP_fig(room >= 0 ? money(room) : money(-room), room >= 0 ? "Cap room" : "Over cap", room < 0 ? "bad" : ""),
-		mine ? TP_fig((prof >= 0 ? "+" : "") + money(prof), "Profit", prof < 0 ? "bad" : "good") : TP_fig(t.titles || 0, t.titles === 1 ? "Title" : "Titles")];
+		mine && prof != null ? TP_fig((prof >= 0 ? "+" : "") + money(prof), "Profit", prof < 0 ? "bad" : "good") : TP_fig(t.titles || 0, t.titles === 1 ? "Title" : "Titles")];
 	const tip = `${g ? `${ORD(rank)} in the ${t.cid ? "West" : "East"}${gb > 0 ? `, ${f1(gb).replace(/\.0$/, "")} games behind the leader` : ", leading it"}; ` : ""}rating ${rt != null ? rt : "–"} of 99, as in the power rankings; margin is the average points won by; ${RMAX - ps.length > 0 ? `${RMAX - ps.length} roster spot${RMAX - ps.length === 1 ? "" : "s"} open` : "no roster spot open"}; payroll against a ${money(opt("cap"))} cap${mine ? "; profit this season so far (Office › Money has the books)" : ""}.`;
 	return `<section class="tp-top"><div class="tp-tn"><b>${esc(t.region)} ${esc(t.name)}</b><span>${esc(seasonName(G.season))}${t.titles ? ` · ${t.titles} title${t.titles === 1 ? "" : "s"}` : ""}</span></div><div class="tp-sum" title="${esc(tip)}">${figs.join("")}</div></section>`;
 }
@@ -131,10 +131,12 @@ function TP_rosterPast(tid, S) {
 		{ k: "min", t: "Min", v: per(1), dp: 1, sv: (r) => (r.s ? r.s[1] : 0), tip: "Minutes a game (the list starts with whoever played the most minutes in all)" }, { k: "pts", t: "Pts", v: per(2), dp: 1, tip: "Points a game" }, { k: "reb", t: "Reb", v: per(3), dp: 1, tip: "Rebounds a game" }, { k: "ast", t: "Ast", v: per(4), dp: 1, tip: "Assists a game" }];
 	const t = tbl({ id: "tp-ros-past", cols, rows: D.rows, sort: "min", pager: false, find: false, tint: (r) => (r.hof ? "hof" : ""), empty: "Nobody played for this team that season." });
 	const kept = D.part ? TP_kept() : "";
-	return `${head}<section>${t}<p class="note">Everyone who played for the team that season: a player traded during it shows only his games here. Ovr and Pot are his ratings at the season's end; a dash where they were not kept.${kept ? " " + esc(kept) : ""}</p><p class="note">${pglink("stats/players", "Every number of these players", { t: tid, s: S, ph: "r" })}</p></section>`;
+	return `${head}<section>${t}<p class="note">Everyone who played for the team that season: a player traded during it shows only his games here. Ovr and Pot are his ratings at the season's end; a dash where they were not kept.${kept ? " " + esc(kept) : ""}</p><p class="note">${pglink("stats/players", "Every number of these players", { t: tid, s: S, ph: "r" })}</p></section>${TP_key(true)}`;
 }
+// The figures at the top in words (a phone shows no tips): under the roster, where its other notes are.
+const TP_key = (past) => `<section><p class="note"><b>At the top:</b> Behind is games behind the conference's leader; Margin, the points a game the team wins or loses by${past ? "; Played, the players who played for it that season" : "; Rating, from 1 to 99, is how the power rankings rate the team (50 is average)"}.</p></section>`;
 function TP_rosterNow(tid) {
-	return TP_sumNow(tid) + vRoster({ bare: true });
+	return TP_sumNow(tid) + vRoster({ bare: true }) + TP_key(false);
 }
 // The links under the roster (the chips above it name the other Team pages): head-to-head once the League pages have
 // it, this team's player stats and every team's numbers.

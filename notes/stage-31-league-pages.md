@@ -134,3 +134,158 @@ games), `LP_games(S, a, b)` (the games between two teams in a season), and `go("
 - No change to what any Claude feature sends: the story buttons move with their slots, untouched.
 - No team pages (Stage 32), no Stats or Players pages (link to them). The rivals card stays on the team page.
 - Computer teams' revenue, attendance and profit are not invented.
+
+### What was built (the record)
+
+Commits on `pg/league`, cut from the tag `pg-base-2`: `17aa721` (the design above), `d0dddeb` (Standings moved out of
+pages.js unchanged), `6c0dea4` (every League page), `ea8bc1c` (tests; older tests follow the screens that moved),
+`f64d213` (standings made once a day, badges in the bracket), then these notes.
+
+**Decisions that differ from the design, and why.**
+- *Standings' helpers stay in pages.js.* Only the page's registration moved; `PG_divs` and `PG_splits` are the shell's
+  names and the Team builder (working at the same time) may call them, so they were not renamed or moved.
+- *The season pop-up is not deleted.* `{ k: "season", s }` (old addresses; ai-stories opens it after a yearbook is
+  written from Home) draws the same cards as the page, every card open as a plain section, with a link "Open this
+  season as a page". Every tap on a season (`data-a="hist"`: the Seasons list, Home's yearbook card, the yearbook list,
+  "Back to the season" of the preseason preview) goes to the page instead, with Stories open and in view.
+- *The season review stays a pop-up* (history.js unchanged): it opens by itself at the draft with "On to the draft",
+  contracts ending and Honor him; the season page reaches it from Your season and from Stories. Everything it shows
+  for a past season is also on the page (champion and Finals, your season and the owner's verdict, awards with your
+  players marked, retirements).
+- *League › Teams* keeps its address as a quiet second registration of Power rankings (`league/teams`: same drawing,
+  no menu row). While it is the page on screen its chip ("Rankings", key `teams`) stands in Rankings' place, so
+  `UI.league = "teams"` and every old link (pg-stats' see-also "Power rankings") still land on a marked chip.
+- *News* uses the kit table (one wrapped column, ten lines a page, search) under Home's filter chips, rather than a
+  list of its own, so it pages and searches like every other table.
+- *Lottery odds* are not shown: they are not stored and the lottery rule can change between seasons (Office ›
+  Settings › Draft); the page shows each team's place by record before the draw, the pick it won and how far it moved.
+  Storing the rule at the draft (an additive `archive:` change to `ar-d`) would allow exact odds from then on; left out.
+
+**Where the code is.** `pg-league.js` (sections: shared; Standings; Seasons and the season page; Playoffs; Scores;
+Awards; History; Power rankings; Award history; Draft history; Transactions; News; Head-to-head; League money) and
+`pg-league.css`. Outside them: `app.js` `vLeague` (now only a fallback that shows Standings for an unknown League key),
+`vRecords` removed (History links to Records and All-time leaders itself), `vSheet`'s `season` branch removed
+(`SHEETS.season` draws it), `act()` lines `hist` and `scday` removed (`ACTS.hist`, `ACTS.scday` here); `pages.js` (the
+Standings page's registration moved out); `index.html` (two lines).
+
+**Pages, as built.** Picker keys: the shell's `s`, `t`, `v`, `g`, plus `d` (day), `k` (kind, award or filter), `o`
+(opponent, hidden). Every name is `plink`, every team `tlink(tid, ab then, S)` or a badge and short name as one link
+(`LP_tchip`); "Loading…" while a record is read; `ARCH.keptLine()` where a season predates the full records.
+1. `league/seasons` **Seasons** (chip). Picker `s`: every season, then "Every season" (`all`, the default).
+   - List: one row a season, newest first (the season under way on top, once it has a game): Season, Champion,
+     Runner-up, Finals (games), MVP, You (your team then, record, how it ended). Rows from `G.history` (names) and every
+     season's `ar-s` (`ARCH.all("ar-s")`: champion and runner-up from `finals`, MVP from `aw` code 1, as ids); a season
+     without a record takes the runner-up and Finals from `G.poHist`. Your title seasons tinted. Ten a page; search
+     finds a season, team or player. A row opens the season.
+   - A season: the champion card (badge in its colours then, name then, "They beat the X 4–2 in the Finals", Finals MVP,
+     link to the bracket) or, for the season under way, the day and the leader of each conference. Then nine cards,
+     closed, each with its key fact on the closed line, open ones remembered while the game is open (card by card, so
+     the season arrows keep them open): Standings (best record of each conference / top five each with how far it went,
+     `LP_stand`), Awards (MVP / every award from `ar-s.aw` with team and "yours", the MVP's line from `G.history`; names
+     from `G.history` for a season without ids), All-Star Game (score and MVP / both teams by conference from `aw` code
+     12 and the team's conference that season, contests 14 and 15), Leaders (points leader / top three a game in points,
+     rebounds, assists, steals, blocks, threes from `ar-s.ld`, 60% of the games), Your season (record and result /
+     team, record and conference place, how far, money from `ar-s.fin`, the owner's verdict `HI_ownerLine({ total:
+     own[0] })`, fired, front office of the year, Season in review), Retired and Hall of Fame (count / everyone in
+     `ar-s.ret` with age, last team, career points with real seasons, MVPs, the Hall of Fame class marked; `G.hof` names
+     for a season without the list), The draft (No. 1 / the first ten of `ARCH.draft(S)`, or `G.drafts` by name), Records
+     and big games (count of `ARCH.notable(S)` / single-game league records the season set: its best game beat every
+     earlier season's best (`ar-s.hi` over `ARCH.all("ar-s")`), "still the league record" or "broken since"; season
+     marks of `G.rec` from that season that still stand; its best game per stat; links to Big games of S and Records),
+     Stories and more (slot `history-season`, unchanged). The see-also line links every page of that season with `s`.
+2. `league/standings` **Standings** (chip). Pickers: season, grouping. This season as before (`PG_splits`, `PG_divs`,
+   `poCut`). Another season from `ar-s.T` (W, L, points, its stored conference place, home / road / conference /
+   division records `T[16..23]`, division codes `T[5]`) with last ten and streak from `ARCH.gameRows(S)`; the playoff
+   line under that season's playoff teams (`T[13]`), at 6 and the play-in line at 10 when the season had play-in games
+   (day 999). A rebuilt season without split records leaves those columns out and says so. A row opens the team with
+   the season (`data-s`).
+3. `league/playoffs` **Playoffs** (chip). Picker: season. Rounds newest first; each series one row: seed (conference
+   place), badge and short name as one link, games won, a ✓ on the winner, and "Games" which opens its games (Game 1…,
+   the score with the winner in bold, overtime, the day, home team, Box score when kept). Finals MVP under the Finals
+   (`aw` code 2). The play-in games of that season (day 999). The season under way: the play-in tab while it is on;
+   before the playoffs the old sentence and a link to last season's bracket; the stories' series previews under it
+   (slot `league-bottom` "playoffs", this season only). From `ar-s.po` (live for the season under way) and
+   `ARCH.gameRows(S)`; a season without a bracket from `G.poHist` (scores only, said so).
+4. `league/scores` **Scores** (chip). Pickers: season, day (`d`, the days with games only, arrows; the newest day by
+   default). Each game: away and home with scores, the winner bold, overtimes, the top scorer of each side (this
+   season's box scores, as before; last season's from the box database), your games tinted. A game opens `gbox` (this
+   season) or `spbox`, only when its box score is kept: every game of this season and the last; older seasons your
+   team's games, the Finals and big games (worked out from `ar-s.user`, `ar-s.finals` and `ar-g.nb`, no box record
+   read). `ACTS.scday` keeps Earlier / Later of before working.
+5. `league/awards` **Awards** (chip). The races as before (MVP, Defensive Player, Rookie, All-Stars, slot
+   `awards-bottom`: Sixth Man, Most Improved, the race column). In the offseason, the season's winners (it said "Last
+   season's winners are in History").
+6. `league/history` **History** (chip). Big rows to Every season (with the last champion), Award history, Draft
+   history, Hall of Fame (Players › Hall of Fame, with the count of members), Records, All-time leaders, Big games,
+   Transactions, Head-to-head; then slot `league-bottom` "history" (Yearbooks, Hall of Fame plaques, Scrapbook).
+7. `league/power` **Power rankings** (chip "Rankings"; menu row `teams`). This season: the old order (`(g >= 10 ?
+   margin × 2.5 : 0) + rating × 0.3`) with Rating, W, L, Diff, L10, Pts, Opp, Payroll, Age. Another season: by point
+   difference a game (then win share), with W, L, Diff, Pts, Opp, L10, conference place, how far it went. Slot
+   `league-teams` (Stats' line to Team stats and Injuries) under it.
+8. `league/moves` **Transactions** (chip "Moves"). Pickers: season (the cycle: opening day to the next, its draft and
+   summer included), team, kind (every move, trades, signings, re-signings and extensions, releases and contracts
+   ended (including left unsigned), the draft, retirements, injuries, other: expansion and commissioner). Newest first,
+   ten a page, search. A trade is one row: "Trade: BOS get X and the 2027 first-round pick (MIA's); LAL get Y" (`tx`
+   rows grouped by `group`); any other move is the player and `ARCH.txWords`; injuries from `inj`. A season whose moves
+   were kept only from the archive's arrival says so.
+9. `league/awardlist` **Award history** (drawer, see-also). View `v`: by award (`k`: MVP, Finals MVP, Defensive Player
+   of the Year, Rookie of the Year, Sixth Man, Most Improved, All-Star MVP; one row a season: winner, team, his points,
+   rebounds, assists a game that season from his `ar-p` rows summed, through `SP_over("lp-awlines", ["ar-p"])`), by
+   player (every index entry with an award: All (every award and team, All-Star games and contests not counted), MVP,
+   FMVP, DPOY, ROY, 6MOY, MIP, 1st, 2nd, 3rd, Def, AS; sorted by All; Hall of Fame tinted), All-League teams (`k`: first,
+   second, third, All-Defensive, All-Rookie; five names a season in vote order). Seasons without ids by name.
+10. `league/drafts` **Draft history** (drawer, see-also). Pickers: draft year (every draft kept; the one being held
+   during the draft, which points to Players › Draft), view (every pick, the lottery). Picks (ten a page, search): the
+   player (No., position, age), team (and whose pick it was), Ovr and Pot then, and from the index: Seasons (first to
+   last here), GP, Pts a game, Best (best overall), Awards (count, All-Star games under it), Now (plays for X, free
+   agent, retired, Hall of Fame…). Your picks tinted, the best of the class (highest best overall) marked with a gold bar
+   explained under the table. Lottery: pick won, team, record, place before the draw, moved. A draft kept by name only
+   (older saves' `G.drafts`) says so.
+11. `league/news` **News** (drawer, see-also). Season, and Home's chips (All, Trades, Signings, Injuries, Big games;
+   key `k`, a hidden picker, so a chip rides in the address). `ARCH.news(S)` newest first, names linked
+   (`PG_linkText`), Home's own patterns for the chips; Injuries lists the season's injuries from its moves.
+12. `league/h2h` **Head-to-head** (drawer, see-also). Team `t` (your team by default), season (`all` or one), opponent
+   `o` (hidden; a tap on a row). The table: every opponent with Regular (wins–losses), Playoffs (games), Series; a line
+   above adds them up. All seasons: Regular from `G.h2h` (the same count as the team's results pop-up), Playoffs from
+   `ARCH.h2h(t).vs[o].p`, Series from `G.poHist` (as the rivals card and the pop-up's series table). One season: that
+   season's `by` row and series. An opponent all-time: three totals and one row a season (tap: that season); one
+   season: the games between them, each with its box score when kept.
+13. `league/money` **League money** (drawer, see-also). This season: Payroll (`payroll()`: contracts and money owed to
+   released players, for `capYear()`), Room (cap minus payroll, red when over; none without a cap), To tax (red "over
+   by"; none without a tax), Players, next season's committed money (`committed(capYear() + 1, tid)`), Biggest contract.
+   A line names the cap, its kind and the tax line. Another season: the salaries on each team at its end (`ar-q.P`,
+   rebuilt rows without salaries left out), players, biggest contract; your own money that season (`ar-s.fin`). No
+   revenue, crowd or profit for computer teams: the game keeps none.
+
+**League's chip row** (eight): Standings, Scores, Playoffs, Awards, Rankings, Moves, Seasons, History. The five others
+(`chipWhen: () => false`) are in the drawer and on see-also lines: Award history (from Awards, Seasons, History),
+Draft history (Seasons, the season's draft card, History, Moves), News (Moves, a season), Head-to-head (Playoffs,
+Rankings, History), League money (Rankings).
+
+**Slots, where each landed.** `league-bottom` (key): Standings ("standings"), Scores ("scores", this season), Playoffs
+("playoffs", this season), Awards ("awards"), History ("history"), Power rankings ("power"). `awards-bottom`: Awards.
+`league-teams`: Power rankings. `standings-bottom`: Standings. `history-season`: the season page's Stories card (and
+the pop-up). `review-bottom`, `draft-top`, `draft-bottom`: unchanged.
+
+**Menu rows.** Pages added with `addPage` replace the old rows by id: `standings`, `scores`, `playoffs`, `awards`,
+`history`, `teams` (now Power rankings), and new `seasons`, `moves`, `awardlist`, `drafts`, `news`, `h2h`,
+`leaguemoney`. `allstars` (Awards, "h:All-Stars"), `review`, `yearbooks`, `plaques`, `scrapbook`, `serprev`,
+`serstory`, `racecol` still land where they did.
+
+**Functions other builders may call.**
+- `LP_seasonLink(S, words)`: a link to a season's page (`LP_seasonLink(2031)` → "2030–31").
+- `LP_h2hLink(t, o, words)`: a link to two teams' head-to-head over all seasons (`LP_h2hLink(3, 7, "Against Boston")`).
+- `LP_series(S)`: every series of a season with its games: `{ list: [{ r, a, b, wa, wb, need, games: [{ dk, i, h, a,
+  hs, as, ot }] }], pin, rec, old }` or `{ wait: true }`.
+- `LP_games(S)`: a season's results `[{ dk, i, h, a, hs, as, ot }]` (undefined while read, null when not kept).
+- `LP_stand(S)`: a season's standings rows (see the code's comment) or `{ wait }` / `{ none }`.
+- `LP_awards(S, rec, H)`: a season's awards `[[code, label, [{ id, tid, n }]]]`.
+- Pages: `go("league/seasons", { s })`, `go("league/standings", { s, g })`, `go("league/playoffs", { s })`,
+  `go("league/scores", { s, d })`, `go("league/moves", { s, t, k })`, `go("league/drafts", { s, v })`,
+  `go("league/awardlist", { v, k })`, `go("league/news", { s, k })`, `go("league/h2h", { t, s, o })`,
+  `go("league/power", { s })`, `go("league/money", { s })`. Every one is also on `window.HG` for tests (`LP`,
+  `LP_seasonLink`, `LP_h2hLink`, `LP_series`, `LP_games`, `LP_stand`, `LP_awards`).
+
+**Stored state: nothing new in the league.** No save-shape change, no `MIGRATIONS` step, no KEEP kind, no archive
+or kit change. Memory only: `LP.open` (which cards of the season page are open), `LP.ser` (which series show their
+games), `LP.wm` (worked-out rows per record object), `LP.c` (this season's standings); all emptied when a league loads.

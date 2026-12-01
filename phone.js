@@ -314,13 +314,22 @@ function PH_simEnd(S) {
 			if (S.why) { UI.sheet = { k: "lsim" }; UI.keepScroll = true; return render(); }
 			UI.longSim = null; if (UI.sheet && UI.sheet.k === "lsim") UI.sheet = null;
 			const msg = PH_simSummary(S); UI.keepScroll = S.k !== "fa" || G.phase === "fa";
-			if (msg) toast(msg); else { UI.toast = ""; render(); } // the days' own messages ("Day 29 of free agency…") are not the summary
+			// One game of your own in the stretch (Play one day): its result in plain words, and a tap opens the box score.
+			const one = S.k === "days" && typeof lastGameSay === "function" && team(G.userTid).w - S.w0 + team(G.userTid).l - S.l0 === 1 && !(S.season === G.season && G.phase !== "regular") ? lastGameSay() : null;
+			if (one) toast(one[0] + PH_simTail(S), one[1]); else if (msg) toast(msg); else { UI.toast = ""; render(); } // the days' own messages ("Day 29 of free agency…") are not the summary
 		} catch (e) { featureFailed("long sim", e); UI.longSim = null; UI.sheet = null; UI.simHold = false; render(); }
 	};
 	if (UI.sheet && UI.sheet.k === "lsim") { try { PH_simPaint(); } catch (e) { /* drawn again below */ } }
 	// The next screen comes a moment later, and the stretch counts as running until then: taps made while the days played
 	// (a week played at once freezes the page for a moment too) land on the screen they were aimed at, and are refused.
 	setTimeout(fin, 0);
+}
+// What follows the result of one game: that the stretch was stopped, and who got hurt in it (as PH_simSummary says it).
+function PH_simTail(S) {
+	const out = S.hurt.map(byId).filter((p) => p && p.tid === G.userTid && p.inj > 0), bits = [];
+	if (S.stop && G.phase === "regular" && S.did < S.n) bits.push("Stopped."); if (S.err) bits.push("Stopped early: tap Play to carry on.");
+	for (const p of out.slice(0, 2)) bits.push(`${p.n} has a ${p.injN || "injury"}: out about ${p.inj} game${p.inj === 1 ? "" : "s"}.`); if (out.length > 2) bits.push(`${out.length - 2} more hurt.`);
+	return bits.length ? "\n" + bits.join(" ") : "";
 }
 // P3: the message when a stretch ends: the record since, and who got hurt (still out).
 function PH_simSummary(S) {

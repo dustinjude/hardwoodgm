@@ -2727,7 +2727,21 @@ function simGo(k, v) { if (typeof PH_simStart === "function") return PH_simStart
 // How long a message stays: 3.2 s for a short one, longer for a long one (about 200 words a minute after a moment to
 // notice it), at most 10 s.
 const toastMs = (t) => Math.min(10000, Math.max(3200, 1200 + 300 * String(t || "").split(/\s+/).filter(Boolean).length));
-function toast(t) { UI.toast = t; clearTimeout(toastT); toastT = setTimeout(() => { UI.toast = ""; const e = $(".toast"); if (e) e.remove(); }, toastMs(t)); render(); }
+// toast(text) is a message that goes by itself. toast(text, tap) (Stage 33a) is one that can be tapped: tap is what the
+// tap does, as { a: action, ...data, go: the words of the hint }; it stays three seconds longer. Lines are split at "\n".
+function toast(t, tap) { UI.toast = t; UI.toastTap = t && tap ? tap : null; clearTimeout(toastT); toastT = setTimeout(() => { UI.toast = ""; UI.toastTap = null; const e = $(".toast"); if (e) e.remove(); }, toastMs(t) + (UI.toastTap ? 3000 : 0)); render(); }
+function toastHtml() {
+	if (!UI.toast) return ""; const tp = UI.toastTap, ls = esc(UI.toast).split("\n"), body = ls.length > 1 ? `<b>${ls[0]}</b><span>${ls.slice(1).join("<br>")}</span>` : ls[0];
+	return tp ? `<button class="toast toast-tap" role="status" data-a="toastgo">${body}<span class="toast-go">${esc(tp.go || "Open")} ›</span></button>` : `<div class="toast" role="status">${body}</div>`;
+}
+ACTS.toastgo = () => { const tp = UI.toastTap; UI.toast = ""; UI.toastTap = null; clearTimeout(toastT); if (tp && tp.a) { act(tp.a, tp, null); return false; } };
+// Your team's last game in plain words (Stage 33a), for the message after a day: [text, what a tap opens] or null.
+// "Won 118–109 at Memphis" / "Luka Dončić 34 points"; the tap opens its box score.
+function lastGameSay() {
+	const g = G.log[G.log.length - 1]; if (!g) return null;
+	const o = team(g.o), won = g.us > g.them, top = g.b && g.b[0] ? g.b[0].slice().sort((a, b) => b[2] - a[2])[0] : null, ot = g.q && g.q[0] && g.q[0].length > 4 ? (g.q[0].length > 5 ? ` in ${g.q[0].length - 4} overtimes` : " in overtime") : "";
+	return [`${won ? "Won" : "Lost"} ${g.us}–${g.them} ${g.home ? "against" : "at"} ${g.home ? "the " + o.name : o.region}${ot}\n${top ? `${top[0]} ${top[2]} points` : ""}`.trim(), g.b ? { a: "box", i: G.log.length - 1, go: "Box score" } : null];
+}
 const tname = (t, s) => `<span class="team">${badge(t, s || 22)}<span>${esc(t.ab)}</span></span>`;
 const pc = (m, a) => (a ? (100 * m / a).toFixed(1) + "%" : "–");
 const pg = (p, k) => { const s = off() && p.ls ? p.ls : p.s; return s[0] ? f1(s[k] / s[0]) : "–"; };
@@ -3307,7 +3321,7 @@ function render() {
 	// Top bar: Menu on the left (the drawer slides in from there), the record and the phase, Office (one tap from every
 	// page, now that the bottom bar follows the groups), Play. Bottom bar: the five groups a thumb goes to most.
 	app.innerHTML = `<header class="top"><button class="menu" data-a="menu" aria-label="Menu: every page, and search"><span class="menu-i" aria-hidden="true"></span><span>Menu</span></button><div class="who"><div class="d rec">${t.w}–${t.l}</div><div class="ph">${ph.split(" · ").map((x) => `<span>${x}</span>`).join(" · ")}</div></div><button class="tob" data-a="tab" data-k="more" aria-current="${UI.tab === "more"}" aria-label="Office: the owner, money, leagues and settings">${badge(t, 26)}<span>Office</span></button><button class="play" data-a="play">${off() ? "Next" : "Play"}</button>${slot("top-bar")}</header><main>${v}</main>
-	<nav class="tabs" aria-label="Sections"><div>${PG_GROUPS.filter((g) => g.tab !== "more").map((g) => `<button data-a="tab" data-k="${g.tab}" aria-current="${UI.tab === g.tab}">${g.name}</button>`).join("")}</div></nav>${UI.toast ? `<div class="toast" role="status">${esc(UI.toast)}</div>` : ""}${vSheet()}${UI.dw ? PG_drawer(true) : ""}`;
+	<nav class="tabs" aria-label="Sections"><div>${PG_GROUPS.filter((g) => g.tab !== "more").map((g) => `<button data-a="tab" data-k="${g.tab}" aria-current="${UI.tab === g.tab}">${g.name}</button>`).join("")}</div></nav>${toastHtml()}${vSheet()}${UI.dw ? PG_drawer(true) : ""}`;
 	window.scrollTo(0, UI.keepScroll ? y : 0); UI.keepScroll = false;
 	const nsh = $(".sheet"); if (nsh && backY != null) nsh.scrollTop = backY; else if (nsh && shk && shk === UI.shk && ost) nsh.scrollTop = ost; UI.shk = shk;
 	if (UI.dw) { const ndw = $(".dw-p"); if (ndw && dwY) ndw.scrollTop = dwY; UI.dw.y = 0; PG_dwTouch(); }

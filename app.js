@@ -2828,7 +2828,7 @@ function vMoves() {
 		<div class="kv"><div><b class="${room > 0 ? "good" : ""}">${room > 0 ? money(room) : "$0"}</b><span>cap room</span></div><div><b>${n} / ${RMAX}</b><span>players</span></div><div><b>${money(1.5)}</b><span>min deal</span></div></div><div class="row"><button class="btn alt" style="flex:1" data-a="cap">Your cap and contracts</button></div>
 		<p class="note">${open ? `Sign anyone whose yearly price fits in your cap room, or anyone asking ${money(1.5)} or less even over the cap. Players you can sign are marked.` : "You can look now. Signing opens once you finish re-signing your own players."}${fa ? " Each day other teams sign players, best ones first, and the rest get a little cheaper." : ""}</p>
 		${open && short > 0 ? `<p class="bad"><b>You need ${short} more player${short === 1 ? "" : "s"} before the season can start.</b></p><button class="btn alt" data-a="fillmine">Sign the best players asking the minimum</button>` : ""}
-		${PP_faList(pool, can, shortBy)}</section>`; // every free agent, on the kit (pg-players.js)
+		${typeof PP_faList === "function" ? PP_faList(pool, can, shortBy) : ""}</section>`; // every free agent, on the kit (pg-players.js)
 	}
 	else if (UI.moves === "resign") {
 		const rs = G.resign.map(byId).filter((p) => p && p.tid === G.userTid && p.ask != null).sort((a, b) => b.ovr - a.ovr), under = roster(G.userTid).filter((p) => p.ask == null), payU = under.reduce((a, p) => a + p.sal, 0), keepAll = payU + rs.filter((p) => !mood(p).no).reduce((a, p) => a + userAsk(p), 0);

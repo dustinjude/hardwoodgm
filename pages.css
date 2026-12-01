@@ -130,3 +130,12 @@ main section > .lowjump { margin: -4px 0; }
 /* A page's name that only repeats the pressed chip above it: out of sight, still read out. */
 .pg-name.pg-dup { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
 .pg-head:has(.pg-dup):not(:has(.pk)) { display: none; }
+/* Stage 33a: the trade screen's rows. The whole row is the tap target (it is the tick box's label), at least 48 px tall;
+   the box itself is 24 px, and a ticked row is tinted, so what is in the deal shows at a glance. */
+main .list > label:has(input[data-a="tsel"]), main .list > label:has(input[data-a="tpick"]) { min-height: 48px; cursor: pointer; padding-left: 4px; padding-right: 4px; margin: 0 -4px; -webkit-tap-highlight-color: transparent; }
+main .list > label > span:first-child:has(> input[data-a="tsel"]), main .list > label > span:first-child:has(> input[data-a="tpick"]) { display: grid; grid-template-columns: 24px 1fr; column-gap: 10px; align-items: center; flex: 1; min-width: 0; }
+main .list > label input[data-a="tsel"], main .list > label input[data-a="tpick"] { grid-row: 1 / span 2; width: 24px; height: 24px; margin: 0; accent-color: var(--ink); }
+main .list > label > span:first-child:has(> input[data-a="tsel"]) > .sub, main .list > label > span:first-child:has(> input[data-a="tpick"]) > .sub { grid-column: 2; }
+main .list > label:has(input:checked) { background: color-mix(in srgb, var(--accent) 14%, var(--paper)); }
+main .list > label:active { background: var(--rule); }
+main .list > label.of-off { cursor: default; }

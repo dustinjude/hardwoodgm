@@ -302,11 +302,24 @@ on("drop", (ps, why) => {
 	for (const p of ps) { if (un) AR_tx(9, p.id, -1); A.x.push(AR_entry(p, un ? 2 : why === "undrafted" ? 3 : 4, S)); }
 	AR.act = null;
 });
+// Stage 33a: the chances each lottery team had before the draw, kept with the draft from now on (an added field of
+// ar-d: odds = { how: "top3" | "flat" | "none", p1, p3 }, per mille, by place before the draw, worst record first; p1
+// the first pick, p3 a top-three pick). The draw is startDraft's: three picks, one after another, without putting a
+// team back, each team weighted (n - place)^2 ("top3") or 1 ("flat"). Drafts kept before this have no odds.
+function AR_lotOdds(n, how) {
+	if (!(n > 0) || how === "none") return { how: "none", p1: [], p3: [] };
+	const w = Array.from({ length: n }, (_, i) => (how === "flat" ? 1 : Math.pow(n - i, 2))), W = w.reduce((a, b) => a + b, 0), p1 = w.map((x) => x / W), p3 = w.map(() => 0), k = Math.min(3, n);
+	const go = (left, prob, depth, used) => { for (let i = 0; i < n; i++) { if (used[i]) continue; const q = prob * w[i] / left; p3[i] += q; if (depth + 1 < k) { used[i] = 1; go(left - w[i], q, depth + 1, used); used[i] = 0; } } };
+	go(W, 1, 0, new Array(n).fill(0));
+	return { how: how === "flat" ? "flat" : "top3", p1: p1.map((x) => Math.round(x * 1000)), p3: p3.map((x) => Math.round(Math.min(1, x) * 1000)) };
+}
+on("draftStart", (d) => { if (d && !d.fantasy) AR.lotHow = [G.id, G.season, opt("lot")]; }); // the setting the draw was made with (memory only)
 // The draft is over: every pick with the player's id, and the prospects nobody picked (they are still in the league here).
 on("draftEnd", (d) => {
 	const A = G && G.ar; if (!A || !d || d.fantasy) return; const S = G.season;
 	const picks = (d.log || []).slice().reverse().map((r) => { const p = r.id != null ? byId(r.id) : G.players.find((q) => q.n === r.name && q.tid === r.tid); return [r.n, r.tid, (d.orig || [])[r.n - 1] != null ? d.orig[r.n - 1] : r.tid, p ? p.id : r.id || 0, r.ovr, r.pot, p ? S - p.born : -1, r.name]; });
-	AR_put("ar-d", S, { v: 1, s: S, part: 0, lot: (d.lot || []).map((r) => r.slice(0, 5)), picks, und: prospects().map((p) => [p.id, p.n, p.ovr, p.pot]) });
+	const lh = AR.lotHow && AR.lotHow[0] === G.id && AR.lotHow[1] === S ? AR.lotHow[2] : opt("lot");
+	AR_put("ar-d", S, { v: 1, s: S, part: 0, lot: (d.lot || []).map((r) => r.slice(0, 5)), odds: AR_lotOdds((d.lot || []).length, lh), picks, und: prospects().map((p) => [p.id, p.n, p.ovr, p.pot]) });
 	A.d = S;
 });
 // A new season starts: the cycle that ended (season S, its playoffs and its summer) hands over its transactions,

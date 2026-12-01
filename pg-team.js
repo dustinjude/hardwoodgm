@@ -414,16 +414,29 @@ function TP_movesDraw(P) {
 	const M = TP_get("moves " + S, () => A.moves(S)); if (M === undefined) return TP_loading();
 	if (!M) return TP_say("mute", `No moves are kept for ${esc(seasonName(S))}.`);
 	const kinds = P.k === "all" ? null : TP_MK[P.k] || null;
-	const rows = [];
+	// Stage 33a: a trade is one row (as on League > Transactions): every player and pick of the deal, told from this
+	// team's side ("Trade with BOS: gets …; sends …"). The archive keeps one row a player or pick, tied by a group id.
+	const rows = [], deals = new Map(), isTr = (r) => r[2] === 5 || r[2] === 11;
 	for (const r of M.tx || []) {
 		if (!(r[4] === tid || r[5] === tid || (r[2] === 11 && r[7] === tid))) continue;
 		if (kinds && !kinds.includes(r[2])) continue;
 		let w = null; if (r[3]) { w = TP_who(r[3]); if (w === undefined) return TP_loading(); }
-		rows.push({ r, n: r[3] ? (w ? w.n : "Player " + r[3]) : "" });
+		const n = r[3] ? (w ? w.n : "Player " + r[3]) : "";
+		if (isTr(r) && (r[4] === tid || r[5] === tid)) {
+			const g = r[8] || r[0]; let d = deals.get(g);
+			if (!d) { d = { r, n: "", deal: { get: [], send: [], with: [] } }; deals.set(g, d); rows.push(d); }
+			const mine = r[5] === tid, o = mine ? r[4] : r[5], y = Math.floor(r[6] / 10), rd = r[6] % 10 === 1 ? "first" : "second";
+			const what = r[2] === 5 ? plink(r[3], n) : `${r[7] === tid ? (mine ? "its own" : "its") : tlink(r[7], TP_ab(S, r[7]), S) + "'s"} ${y} ${rd}-round pick${mine && r[7] === tid ? " back" : ""}`;
+			(mine ? d.deal.get : d.deal.send).push(what); if (o >= 0 && !d.deal.with.includes(o)) d.deal.with.push(o); if (n) d.n += (d.n ? " " : "") + n;
+			continue;
+		}
+		rows.push({ r, n });
 	}
+	const and = (l) => (l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l[l.length - 1] : l[0] || "nothing"), tls = (l) => and(l.map((x) => tlink(x, TP_ab(S, x), S)));
+	const dealHtml = (x) => `<span class="nm">Trade with ${tls(x.deal.with)}</span><span class="sub tp-wh"><b>Gets</b> ${and(x.deal.get)}. <b>Sends</b> ${and(x.deal.send)}.</span>`;
 	const dn = (d) => TP_get("day", () => A.dayName(d), "");
 	const cols = [{ k: "d", t: "When", dir: 1, v: (x) => x.r[0], fmt: (v, x) => `<span class="nm">${esc(x.r[2] === 10 ? "Expansion draft" : dn(x.r[1]))}</span>`, tip: "When it happened" },
-		{ k: "n", t: "Move", text: true, cls: "tp-w", sv: (x) => x.n, html: (x) => `${x.r[3] ? `<span class="nm">${plink(x.r[3], x.n)}</span>` : '<span class="nm mute">A draft pick</span>'}<span class="sub tp-wh">${TP_txWords(x.r, tid, S)}${x.r[8] ? " (part of a trade)" : ""}</span>`, tip: "Who, and what happened" }];
+		{ k: "n", t: "Move", text: true, cls: "tp-w", sv: (x) => (x.deal ? "Trade " + x.n : x.n), html: (x) => x.deal ? dealHtml(x) : `${x.r[3] ? `<span class="nm">${plink(x.r[3], x.n)}</span>` : '<span class="nm mute">A draft pick</span>'}<span class="sub tp-wh">${TP_txWords(x.r, tid, S)}${x.r[8] ? " (part of a trade)" : ""}</span>`, tip: "Who, and what happened" }];
 	const t = tbl({ id: "tp-moves", cols, rows, sort: "d", dir: 1, find: (x) => x.n, findWord: "Find a player", empty: M.live ? "No moves yet this season." : "No moves of this kind that season." });
 	const kept = M.part === 2 ? ` In ${seasonName(S)} moves were kept only from when the full records began.` : M.part === 1 ? " Moves from before the full records are not kept." : "";
 	return `<section>${t}<p class="note">A season's moves run from its opening day to the next one: the draft and the summer's signings count with the season before them.${esc(kept)}</p></section>`;

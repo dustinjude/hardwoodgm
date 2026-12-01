@@ -87,6 +87,8 @@ check(cs.every((p) => p.includes("C")), "the position chips filter the list", JS
 const askId = await ev(() => { const b = document.querySelector(".of-sell [data-a='of_ask']") || null; return b ? +b.dataset.id : null; });
 if (askId == null) { await page.tap(".of-sell [data-a='of_sellpos'][data-k='']"); await sleep(100); }
 const id2 = await ev(() => +document.querySelector(".of-sell [data-a='of_ask']").dataset.id);
+// (Stage 33a: Who's selling is under the two lists now, so its rows can sit behind the trade's bar at the bottom of the screen: scroll the row up first, as a thumb would)
+await ev((id) => document.querySelector(`.of-sell [data-a='of_ask'][data-id='${id}']`).scrollIntoView({ block: "center" }), id2); await sleep(100);
 await page.tap(`.of-sell [data-a='of_ask'][data-id='${id2}']`); await sleep(150);
 const asked = await ev((id) => { const H = window.HG, p = H.G.players.find((x) => x.id === id); return { moves: H.UI.moves, tid: H.UI.tradeTid === p.tid, b: H.UI.tradeB.slice(), checked: !!document.querySelector(`#tB${id}:checked`), sell: !!document.querySelector(".of-sell h2") }; }, id2);
 check(asked.moves === "trade" && asked.tid && asked.b[0] === id2 && asked.checked && !asked.sell, "Ask about him opens the trade with him ticked", JSON.stringify(asked));

@@ -106,14 +106,18 @@ function PH_installTip(first) {
 // First visit to the website with no leagues: how to bring leagues over from the Claude version.
 function PH_moveBox() {
 	if (window.claude || UI.newLeague || leagues().length || PH_flag("move")) return "";
-	return `<section class="ph-move"><h2 class="d">Moving from the Claude version?</h2><p>Bring your leagues over in three steps.</p>
+	// Stage 33a: under the new-league steps, folded to one row; a tap unfolds the three steps (UI.phMove).
+	if (!UI.phMove) return `<section class="ph-move ph-move-shut"><button class="lowjump" data-a="phmove" aria-expanded="false"><span>Moving from the Claude version? Bring your leagues over</span><i aria-hidden="true">›</i></button></section>`;
+	return `<section class="ph-move"><h2 class="d">Moving from the Claude version? <button class="linkbtn" style="font-size:14px" data-a="phmove" aria-expanded="true">Hide</button></h2><p>Bring your leagues over in three steps.</p>
 	<ol class="ph-steps"><li>In the Claude app, open Hardwood GM and your league, then go to <b>Office › Your league › Export this league to a file</b>.</li><li>Save the file to <b>Files</b> (iCloud Drive is fine). Do the same for each league you want.</li><li>Here, tap <b>Import league files</b> and pick the files. The game says which league arrived and where it stands.</li></ol>
 	<label class="btn go" for="imp-top" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Import league files</label><input type="file" id="imp-top" accept=".json,application/json" data-a="import" multiple hidden>
 	${PH_ios() && !PH_standalone() ? '<p class="note"><b>On iPhone, do this in the Home Screen app, not in a Safari tab.</b> The two keep separate saved games, so a league imported in a tab would not show up in the app.</p>' : ""}
 	<p class="note">If Export shows an error in the Claude app, open Hardwood GM in Claude on a computer, export there, and send the file to your phone with AirDrop or iCloud Drive.</p>
 	<button class="btn alt" data-a="phtip" data-k="move">I'm starting fresh: hide this</button></section>`;
 }
-addSlot("start-top", () => PH_installTip(!leagues().length) + PH_moveBox());
+addSlot("start-top", () => PH_installTip(!leagues().length));
+addSlot("start-bottom", () => PH_moveBox()); // (it was above the steps of a new league: Stage 33a)
+ACTS.phmove = () => { UI.phMove = !UI.phMove; UI.keepScroll = true; };
 addSlot("home-top", () => PH_installTip(false));
 ACTS.phtip = (d) => { PH_flag(d.k, "1"); };
 // Ask the browser to keep the game's storage (harmless if refused; Safari decides on its own).

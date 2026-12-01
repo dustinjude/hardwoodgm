@@ -37,13 +37,17 @@ check(JSON.stringify(head.apple) === "[180,180]" && head.capable === "yes" && he
 const safe = await page.evaluate(() => { const rules = []; for (const sh of document.styleSheets) { let rs = []; try { rs = [...sh.cssRules]; } catch (e) { rs = []; } for (const r of rs) if (r.cssText && r.cssText.includes("safe-area-inset")) rules.push(r.selectorText); } return { rules, pad: getComputedStyle(document.querySelector("main")).paddingBottom }; });
 check(["main", ".top", ".toast", ".tabs", ".sheet", ".veil"].every((s) => safe.rules.includes(s)) && safe.pad === "96px", "tabs, header, main, toast and pop-ups keep clear of the home bar and notch (no change in a tab)", JSON.stringify(safe));
 check(await page.evaluate(() => !document.querySelector(".ph-tip")), "no install tip on a computer");
+// (Stage 33a: the moving-day box is under the steps of a new league, folded to one row; a tap unfolds it)
+const fold = await page.evaluate(() => { const m = document.querySelector(".ph-move"), b = m && m.querySelector('[data-a="phmove"]'), s = [...document.querySelectorAll("main h2")].find((h) => /Players/i.test(h.innerText)), st = document.querySelector('main [data-a="start"]'); return { text: m ? m.innerText : "", h: b ? Math.round(b.getBoundingClientRect().height) : 0, after: !!m && !!s && !!st && (s.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && (st.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) > 0, steps: !!document.querySelector(".ph-move .ph-steps") }; });
+check(/Moving from the Claude version/i.test(fold.text) && fold.h >= 44 && fold.after && !fold.steps, "first visit: the moving-day box is one row under the setup steps and the Start button", JSON.stringify(fold));
+await page.evaluate(() => document.querySelector('.ph-move [data-a="phmove"]').click()); await sleep(150);
 const move = await txt(page, ".ph-move");
-check(/Moving from the Claude version/i.test(move) && /Export this league to a file/.test(move) && /Import league files/.test(move) && !/Home Screen app, not in a Safari tab/.test(move), "first visit: the moving-day box is at the top of the start screen", move.slice(0, 120));
-check(await page.evaluate(() => { const m = document.querySelector(".ph-move"), s = [...document.querySelectorAll("main h2")].find((h) => /Players/i.test(h.innerText)); return !!m && !!s && (m.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; }), "above the setup steps");
+check(/Moving from the Claude version/i.test(move) && /Export this league to a file/.test(move) && /Import league files/.test(move) && !/Home Screen app, not in a Safari tab/.test(move), "a tap unfolds it: the three steps and Import league files", move.slice(0, 120));
 // import from the box: the league opens and says what came in
 const file = path.join(TMP, "league.json");
 fs.writeFileSync(file, await page.evaluate(() => { const H = window.HG; H.newGame(2010, 4); H.playDays(8); const s = JSON.stringify(H.G); localStorage.clear(); return s; }));
 await page.reload({ waitUntil: "networkidle2" }); await sleep(400);
+await page.evaluate(() => document.querySelector('.ph-move [data-a="phmove"]').click()); await sleep(150);
 await (await page.$("#imp-top")).uploadFile(file); await sleep(900);
 const imp = await page.evaluate(() => ({ g: !!window.HG.G, toast: document.querySelector(".toast")?.innerText || "" }));
 check(imp.g && /^Imported .+, 2009–10, day 9\.$/.test(imp.toast), "Import league files in the box imports and says which league arrived", JSON.stringify(imp));
@@ -58,6 +62,7 @@ await page.close();
 const ip = await open({ ua: IPHONE });
 const tip = await txt(ip, ".ph-tip");
 check(/put the game on your Home Screen/.test(tip) && /Add to Home Screen/.test(tip) && /about a week/.test(tip) && /start or import your leagues there/.test(tip), "iPhone, first visit: the install tip, with the steps for an empty game", tip.slice(0, 140));
+await ip.evaluate(() => document.querySelector('.ph-move [data-a="phmove"]').click()); await sleep(150); // (unfold it: Stage 33a)
 check(/Home Screen app, not in a Safari tab/.test(await txt(ip, ".ph-move")), "and the moving box says to import inside the Home Screen app");
 await shot(ip, "start-iphone");
 await ip.evaluate(() => { const H = window.HG; H.newGame(2016, 9); H.UI.tab = "home"; H.render(); });

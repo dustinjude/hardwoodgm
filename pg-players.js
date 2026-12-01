@@ -89,7 +89,7 @@ function PP_top(p, e, id, c) {
 			p.aw ? `${p.aw}× MVP` : "", p.tid >= -1 ? (p.inj ? `out ${p.inj} games${p.injN ? " (" + esc(p.injN) + ")" : ""}` : "healthy") : ""].filter(Boolean);
 		const mine = p.tid === G.userTid, b = [`<button class="btn alt" data-a="watch" data-id="${p.id}">${p.w ? "Stop watching" : "Add to watch list"}</button>`, `<button class="btn alt" data-a="cmp" data-id="${p.id}">${UI.cmp === p.id ? "Stop comparing" : "Compare with…"}</button>`];
 		if (t && !mine && !tradeShut()) b.push(`<button class="btn alt" data-a="pptrade" data-id="${p.id}">Trade for him</button>`);
-		return `<h2 class="d">${esc(p.n)} <small>${t ? tlink(p.tid, t.region) : p.tid === -1 ? "Free agent" : "Draft prospect"}</small></h2><p class="note pp-facts">${facts.join(" · ")}</p><div class="pp-btns">${b.join("")}</div>${mine && G.phase !== "playoffs" ? releaseBtn(p) : ""}`;
+		return `<h2 class="d">${esc(p.n)} <small>${t ? tlink(p.tid, t.region) : p.tid === -1 ? "Free agent" : "Draft prospect"}</small></h2><p class="note pp-facts">${facts.join(" · ")}</p><div class="pp-btns">${b.join("")}</div>`; // (Release is on the Moves part, under his contract: Stage 33a)
 	}
 	const yrs = e.first && e.last ? (e.first === e.last ? seasonName(e.first) : `${seasonName(e.first)} to ${seasonName(e.last)}`) : "", nS = c ? new Set(c.rs.map((r) => r.s)).size : 0;
 	const facts = [esc(e.pos || ""), e.born ? `born ${e.born}` : "", PP_ht(e.hgt), PP_draft(e, null), yrs ? `played ${yrs}${nS ? ` (${PP_n(nS, "season")})` : ""}` : "",
@@ -337,7 +337,7 @@ function PP_mm(p, e, id, c) {
 	let now = "";
 	if (p) now = p.tid >= 0 ? `${money(p.sal)} a year with ${tlink(p.tid, team(p.tid).ab)} through ${seasonName(p.exp)}${p.ext ? `, then ${money(p.ext.sal)} a year through ${seasonName(p.ext.exp)} (an extension he has signed)` : ""}.` : p.tid === -1 ? `A free agent${p.ask != null ? `, asking about ${money(p.ask)} a year` : ""}.` : "A draft prospect: no contract until a team drafts him.";
 	else now = `${esc((typeof AR_leftWords === "function" && AR_leftWords(e)) || "No longer in the league")}.`;
-	out.push(`<h2 class="d pg-name">Contract</h2><p class="pp-now">${now}</p>`);
+	out.push(`<h2 class="d pg-name">Contract</h2><p class="pp-now">${now}</p>${p && p.tid === G.userTid && G.phase !== "playoffs" ? `<div class="pp-rel">${releaseBtn(p)}</div>` : ""}`); // Release: here, not at the top of every part
 	if (c === undefined) return out.join("") + '<p class="note">Loading his contracts and moves…</p>';
 	if (!c) return out.join("") + '<p class="note">Nothing more is kept about him.</p>';
 	const sal = c.yr.filter((y) => y.sal != null && y.sal > 0).map((y) => ({ S: y.s, tid: y.tid, sal: y.sal, exp: y.exp }));

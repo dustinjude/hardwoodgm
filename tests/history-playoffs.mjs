@@ -3,6 +3,7 @@
 // rival) gets a Rival tag in Coming up and the schedule, and the news notices rematches, revenge and Finals rematches.
 // Old saves (old/v20) get G.poHist from MIGRATIONS, with the series still in their bracket.
 // Screenshots: set SHOTS=<folder> to save the 390x844 views.
+// (Since Stage 32 Playoff history is on Team > History, which the team-page checks open: UI.rpage = "history".)
 import { GAME, OLD20, launch, phonePage, watchErrors, sleep } from "./lib.mjs";
 
 const browser = await launch(), page = await phonePage(browser), errors = [], fails = [];
@@ -32,7 +33,7 @@ check(s1.P.l.every((x) => x[4] === 4 && x[5] >= 0 && x[5] <= 3 && x[2] !== x[3])
 
 // ---------- the team page: Playoff history ----------
 const mine = s1.P.l.filter((x) => x[2] === s1.u || x[3] === s1.u);
-const tp = await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.viewTid = null; H.render(); const s = document.querySelector(".hi-ph"); return s ? { h: s.querySelector("h2").innerText, rows: [...s.querySelectorAll(".list > div")].map((d) => d.innerText.replace(/\s+/g, " ")) } : null; });
+const tp = await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.rpage = "history"; H.UI.viewTid = null; H.render(); const s = document.querySelector(".hi-ph"); return s ? { h: s.querySelector("h2").innerText, rows: [...s.querySelectorAll(".list > div")].map((d) => d.innerText.replace(/\s+/g, " ")) } : null; });
 const won = mine.filter((x) => x[2] === s1.u).length;
 check(mine.length >= 1 && tp && tp.rows.length === mine.length && tp.h.includes(`${won}–${mine.length - won} in series`), "team page: your series and your series record", JSON.stringify(tp && tp.h));
 const first = mine[mine.length - 1], expect = await ev((r) => { const H = window.HG, G = H.G, w = r[2] === G.userTid, o = G.teams[w ? r[3] : r[2]]; return w ? `Beat the ${o.region} ${o.name} ${r[4]}–${r[5]}` : `Lost ${r[5]}–${r[4]} to the ${o.region} ${o.name}`; }, first);
@@ -79,7 +80,7 @@ await ev(() => { const s = [...document.querySelectorAll("section")].find((x) =>
 const sc = await ev((ab) => { const H = window.HG; H.UI.sheet = { k: "sched" }; H.render(); const rows = [...document.querySelectorAll(".sheet .list > div")].filter((d) => d.querySelector(".mute .team")); return { n: rows.length, tagged: rows.filter((d) => d.querySelector(".hi-riv")).map((d) => d.querySelector(".team span").textContent) }; }, rv.xab);
 const want = await ev((ids) => { const G = window.HG.G, u = G.userTid; let n = 0; for (let d = G.day; d < G.sched.length; d++) { const g = G.sched[d].find((y) => y.includes(u)); if (g && ids.includes(g[0] === u ? g[1] : g[0])) n++; } return n; }, [rv.x, rv.mate]);
 check(sc.n > 60 && sc.tagged.length === want && sc.tagged.every((a) => a === rv.xab || a === rv.mab), "schedule: every game left against a rival is tagged", `${sc.tagged.length} of ${sc.n}, want ${want}`);
-const tr = await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.viewTid = null; H.render(); const s = document.querySelector(".hi-ph"); return s ? [...s.querySelectorAll("p.note")].filter((p) => p.querySelector(".hi-riv")).map((p) => p.innerText) : []; });
+const tr = await ev(() => { const H = window.HG; H.UI.sheet = null; H.UI.tab = "roster"; H.UI.rpage = "history"; H.UI.viewTid = null; H.render(); const s = document.querySelector(".hi-ph"); return s ? [...s.querySelectorAll("p.note")].filter((p) => p.querySelector(".hi-riv")).map((p) => p.innerText) : []; });
 check(tr.length === 2 && tr[0].includes(`${rv.met} playoff meetings since 2013–14`) && /division rival/.test(tr[1]), "team page: who the rivals are and why", JSON.stringify(tr));
 await ev(() => { const s = document.querySelector(".hi-ph"); window.scrollTo(0, s.getBoundingClientRect().top + window.scrollY - 70); }); await shot("f8-team-rivals");
 
@@ -136,7 +137,7 @@ await old.close();
 check(sb.season === 2005 && !sb.has, "old/v20 save in its second season, without G.poHist");
 await ev((s) => { localStorage.clear(); localStorage.setItem("hardwoodgm1", s); }, sb.s);
 await page.reload({ waitUntil: "networkidle2" }); await sleep(800);
-const ob = await ev(() => { const H = window.HG, G = H.G; H.playDays(999); H.playPlayoffs("all"); H.UI.sheet = null; H.UI.tab = "roster"; H.UI.viewTid = G.poHist.l[G.poHist.l.length - 1][2]; H.render(); const s = document.querySelector(".hi-ph"); return { since: G.poHist.since, n: G.poHist.l.length, seasons: [...new Set(G.poHist.l.map((r) => r[0]))], note: s ? s.innerText : "" }; });
+const ob = await ev(() => { const H = window.HG, G = H.G; H.playDays(999); H.playPlayoffs("all"); H.UI.sheet = null; H.UI.tab = "roster"; H.UI.rpage = "history"; H.UI.viewTid = G.poHist.l[G.poHist.l.length - 1][2]; H.render(); const s = document.querySelector(".hi-ph"); return { since: G.poHist.since, n: G.poHist.l.length, seasons: [...new Set(G.poHist.l.map((r) => r[0]))], note: s ? s.innerText : "" }; });
 check(ob.since === 2005 && ob.n === 15 && ob.seasons.join() === "2005", "old save: counting starts with the season it was in", JSON.stringify(ob));
 check(/Series are counted from 2004–05, when this page arrived/.test(ob.note), "old save: the team page says when counting started (the champion's page)");
 

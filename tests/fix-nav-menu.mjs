@@ -258,7 +258,7 @@ await ev(() => { document.querySelector(".dw-p").scrollTop = 300; document.query
 check((await ev(() => Math.round(document.querySelector(".dw-p").scrollTop))) === 0, "Clear starts the full list at its top too");
 await type(who.team.q);
 await click(`.dw .nav-r[data-a="navteam"][data-tid="${who.team.tid}"]`);
-const tv = await ev(() => ({ tab: window.HG.UI.tab, view: window.HG.UI.viewTid, sheet: !!document.querySelector(".sheet, .dw:not(.out)"), h2: document.querySelector("main h2").innerText, bar: document.querySelector('.tabs button[aria-current="true"]').dataset.k }));
+const tv = await ev(() => ({ tab: window.HG.UI.tab, view: window.HG.UI.viewTid, sheet: !!document.querySelector(".sheet, .dw:not(.out)"), h2: (document.querySelector("main .tp-tn") || document.querySelector("main h2")).innerText, bar: document.querySelector('.tabs button[aria-current="true"]').dataset.k })); // (Stage 32: the team's name heads the roster's summary)
 check(tv.tab === "roster" && tv.view === who.team.tid && !tv.sheet && tv.bar === "roster" && tv.h2.toUpperCase().includes(who.team.name.toUpperCase()), "tapping a found team shows its roster, menu closed", JSON.stringify(tv));
 await click('.top [data-a="menu"]');
 const fresh = await ev(() => ({ q: document.querySelector("#navq").value, heads: document.querySelectorAll(".dw button.nav-h").length }));

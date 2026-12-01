@@ -279,8 +279,8 @@ function HI_legendsHtml(tid) {
 	${can.length ? `<p class="note"><b>Retired greats.</b> Honor one and he is marked on this page for good.</p><div class="list">${can.map((r) => `<div><span><b>${esc(r[1])}</b><span class="sub">${yrs({ from: r[6], to: r[7] })} · ${r[3].toLocaleString()} points for the team</span></span>${HI_honorBtn(r[0], all)}</div>`).join("")}</div>` : ""}</section>`;
 }
 ACTS.hileg = (d) => { HI.leg = Math.max(0, Math.min(HI_STATS.length - 1, +d.k || 0)); };
-addSlot("roster-mine", (tid) => HI_legendsHtml(tid));
-addSlot("roster-team", (tid) => HI_legendsHtml(tid));
+// On Team > History (pg-team.js draws slot "team-history" for the team chosen there); the roster page had it before.
+addSlot("team-history", (tid) => HI_legendsHtml(tid));
 
 /* ---------- P2: Season in review ---------- */
 // The owner's lines written while the season closes (ownerReview runs inside endSeason) are the verdict if there are any.
@@ -503,8 +503,7 @@ function HI_phHtml(tid) {
 	${L.since && L.since > G.start ? `<p class="note">Series are counted from ${seasonName(L.since)}, when this page arrived. Earlier playoff runs are in Franchise history.</p>` : ""}</section>`;
 }
 ACTS.hiphall = (d) => { HI.phAll = HI.phAll === +d.tid ? null : +d.tid; };
-addSlot("roster-mine", (tid) => HI_phHtml(tid));
-addSlot("roster-team", (tid) => HI_phHtml(tid));
+addSlot("team-history", (tid) => HI_phHtml(tid)); // Team > History, under Franchise legends
 // Results and head-to-head: series records against each team met in the playoffs.
 addSlot("tlog-bottom", (tid) => {
 	const L = HI_ph(), by = new Map();
@@ -646,7 +645,7 @@ SHEETS.hits = (s) => {
 	<button class="btn alt" data-a="hitsteam" data-tid="${tid}">${tid === G.userTid ? "Your team page" : "Their team page"}</button>`;
 };
 ACTS.hits = (d) => { UI.sheet = { k: "hits", tid: +d.tid, id: "hits" + d.tid }; };
-ACTS.hitsteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.tab = "roster"; UI.keepScroll = false; };
+ACTS.hitsteam = (d) => { UI.sheet = null; UI.viewTid = +d.tid === G.userTid ? null : +d.tid; UI.teamS = null; UI.tab = "roster"; UI.rpage = "roster"; UI.keepScroll = false; };
 // One line for the team page and coach mode: offense, defense and pace ranks, strengths and weak spots.
 const HI_TS_MIN = 5; // games before the ranks mean much
 function HI_tsLine(tid) {
@@ -669,6 +668,6 @@ addSlot("coach-side", (C) => {
 /* ---------- menu rows (addNav in app.js; notes/stage-26-navigation-and-verification.md lists every row) ---------- */
 addNav({ id: "teamstats", area: "roster", ord: 50, label: "Team stats", hint: "Your team's numbers, and where each ranks in the league", words: "pace efficiency offense defense four factors shooting rebounding rank", when: () => !!HI_tsCard(G.userTid) || "Shows once this season's games have been played.", to: { sheet: () => ({ k: "hits", tid: G.userTid, id: "hits" + G.userTid }) } });
 addNav({ id: "realteam", area: "roster", ord: 55, label: "The real team that season", hint: "Where your team's real players are in your league", words: "real life actual roster history what happened", when: () => !!HI_realRoster(G.userTid) || "Only for seasons with a real roster to compare.", to: { sec: ".hi-rr" } });
-addNav({ id: "legends", area: "roster", ord: 60, label: "Franchise legends", hint: "Your team's all-time leaders, and retired numbers", words: "legends all time leaders retired numbers honor milestones", when: () => !!HI_legendsHtml(G.userTid) || "Shows once your players have played for you.", to: { sec: ".hi-leg" } });
-addNav({ id: "pohist", area: "roster", ord: 65, label: "Playoff history", hint: "Every playoff series your team has played, and its rivals", words: "playoffs series rivals rivalry past", when: () => !!HI_phHtml(G.userTid) || "Shows after your league's first playoffs.", to: { sec: ".hi-ph" } });
+addNav({ id: "legends", area: "roster", ord: 60, label: "Franchise legends", hint: "Your team's all-time leaders, and retired numbers", words: "legends all time leaders retired numbers honor milestones", when: () => !!HI_legendsHtml(G.userTid) || "Shows once your players have played for you.", to: { page: "team/history", sec: ".hi-leg" } });
+addNav({ id: "pohist", area: "roster", ord: 65, label: "Playoff history", hint: "Every playoff series your team has played, and its rivals", words: "playoffs series rivals rivalry past", when: () => !!HI_phHtml(G.userTid) || "Shows after your league's first playoffs.", to: { page: "team/history", sec: ".hi-ph" } });
 addNav({ id: "review", area: "league", ord: 61, label: "Season in review", hint: () => (G.history[0] ? `The ${seasonName(G.history[0].s)} season on one page` : ""), words: "review recap summary last season champions awards retiring draft", when: () => G.history.length > 0 || "Ready when your first season ends.", to: { sheet: () => ({ k: "review", s: G.history[0].s }) } });

@@ -3,6 +3,7 @@
 // years before the league; each chapter is its own call, asked one after the other, with the game's heading (seasons,
 // record, titles from t.hist); chapters are kept as they finish (KEEP "franchise"), a failed chapter stops the run until
 // its Try again, the kept story is read back after a reload, and "Add the latest chapter" writes only the new seasons.
+// (Since Stage 32 the franchise story is on Team > History, which these checks open: UI.rpage = "history".)
 import fs from "node:fs";
 import { GAME, launch, phonePage, watchErrors, sleep, stubClaude } from "./lib.mjs";
 
@@ -47,13 +48,13 @@ check(eras.many.length <= 6 && cover(eras.many, 2000, 2017), "at most six eras",
 check(eras.split.length === 2 && eras.split[1].from === 2003, "a new era where you took over");
 
 // ---------- a league with four seasons ----------
-await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); for (let i = 0; i < 4; i++) { H.autoSeason(); H.G.fired = false; } H.UI.tab = "roster"; H.UI.viewTid = null; H.UI.sheet = null; H.render(); });
+await ev(() => { const H = window.HG; H.UI.season = 2016; H.newGame(2016, H.DATA.s2016.teams.findIndex((t) => t[0] === "BOS")); for (let i = 0; i < 4; i++) { H.autoSeason(); H.G.fired = false; } H.UI.tab = "roster"; H.UI.rpage = "history"; H.UI.viewTid = null; H.UI.sheet = null; H.render(); });
 const plan = await ev(() => { const H = window.HG, t = H.G.teams[H.G.userTid]; return { plan: window.STORIES.stFrPlan(t, null), hist: t.hist.map((x) => x[0]) }; });
 console.log("plan:", JSON.stringify(plan));
 const bs = plan.plan.filter((c) => c.before);
 check(bs.length === 3 && plan.plan.slice(0, 3).every((c) => c.before) && cover(bs, 1990, 2015) && bs.every((c) => c.to - c.from + 1 <= 10), "the real years before the league come first, in chapters of at most ten seasons (1989–90 to 2014–15 in three)");
 check(cover(plan.plan.filter((c) => !c.before), Math.min(...plan.hist), Math.max(...plan.hist)), "the other chapters cover every season played, in order");
-check(await until(() => /Franchise story/i.test(document.body.innerText) && !!document.querySelector('[data-a="stfr"]')), "the roster page offers 'Tell the franchise story'");
+check(await until(() => /Franchise story/i.test(document.body.innerText) && !!document.querySelector('[data-a="stfr"]')), "Team > History (where the franchise's past now is) offers 'Tell the franchise story'");
 
 // ---------- writing it, one chapter at a time; a failed chapter waits for Try again ----------
 failOn = 2;
@@ -81,7 +82,7 @@ await page.screenshot({ path: SHOTS + "/stories-franchise-writing.png" });
 // ---------- read back after a reload ----------
 const n0 = stub.calls.length;
 await page.reload({ waitUntil: "networkidle2" }); await sleep(800);
-await ev(() => { const H = window.HG; H.UI.tab = "roster"; H.UI.viewTid = null; H.UI.sheet = null; H.render(); });
+await ev(() => { const H = window.HG; H.UI.tab = "roster"; H.UI.rpage = "history"; H.UI.viewTid = null; H.UI.sheet = null; H.render(); });
 const back = await until(() => document.querySelectorAll(".st-chap").length >= 2);
 if (!back) console.log("after reload:", await ev(async () => { const H = window.HG, t = H.G.teams[H.G.userTid]; return JSON.stringify({ id: H.G.id, db: !!H.KEEP.db, kept: await H.KEEP.get("franchise", "BOS"), all: (await H.KEEP.list("season")).length, fr: t.fr, hist: t.hist.length }); }));
 check(back, "after a reload the kept chapters show, folded");
@@ -112,7 +113,7 @@ check(!added.before && added.earlier.length === before, "the new chapter knows e
 
 // ---------- another team ----------
 await ev(() => { const H = window.HG; H.UI.viewTid = H.G.teams.find((t) => t.tid !== H.G.userTid).tid; H.render(); });
-check(await until(() => !!document.querySelector('[data-a="stfr"]') && /Franchise story/i.test(document.body.innerText)), "another team's roster page has its own story");
+check(await until(() => !!document.querySelector('[data-a="stfr"]') && /Franchise story/i.test(document.body.innerText)), "another team's History page has its own story");
 
 console.log("calls:", stub.kinds().join(","));
 console.log(fails.length ? `FAILED: ${fails.join("; ")}` : "all checks passed");

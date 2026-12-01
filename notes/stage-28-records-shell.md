@@ -246,3 +246,14 @@ Fix (`PG_back` in pages.js): when the 0.6 s are up and `history.state` still car
   row: `tap: (r) => ({ a: "pg", p: "league/seasons", q: "s=" + r.s, push: 1 })`) make the next drawing add an entry
   (`PG.push`, read and cleared once by `PG_sync`), with the list's scroll kept in the entry it leaves, so Back returns
   to the list where it was. Without `push` nothing changes for any caller. Test: `tests/pg-league-recheck.mjs` part 1.
+
+### Kit change made by Stage 32 (Team; `notes/stage-32-team-pages.md`)
+
+- **The roster's address follows its pickers once a page draws it** (`PG_query`). The built-in roster had no pickers,
+  so its address carried only another team (`#/team/roster?t=5`). Stage 32 registers `team/roster` with a `draw` and a
+  team and a season picker; `PG_query` now writes only `t` for the roster while it has no `draw`, and otherwise the
+  pickers that are off their default, as for every page (`#/team/roster?t=5&s=2019`). Every other caller is unchanged
+  (`UI.viewTid` still decides the team: the Team pages keep the picker and `UI.viewTid` in step). Test:
+  `tests/pg-team-kit.mjs` (the built-in roster's address as before; a drawn roster's pickers in the address, changed by
+  a picker, brought back by an address; nothing after the address on its defaults). Three of its six checks fail on the
+  kit before.

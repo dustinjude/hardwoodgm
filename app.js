@@ -2750,11 +2750,27 @@ function healthyRating(tid) { const { m, avg } = teamNets(); return rateOf(net(r
 // Who makes the playoffs from the standings (P8): the first `top` places go straight in; with the play-in, 7th to 10th
 // play for the last two places. Mirrors startPlayoffs.
 function poCut(n) { const nT = opt("pot"), pi = nT === 8 && (opt("playin") === "on" || (opt("playin") === "auto" && (G.season >= 2021 || G.fake))) && n >= 10; return { top: pi ? 6 : nT, pi: pi ? 10 : 0 }; }
+// Stage 33a: the team rating in words. It leads with the rating at full strength (fullRatings: how good
+// the roster is) and says second what the injuries do to it today: "Team rating 78 at full strength. Playing like 56 now
+// (13th of 30) with Austin Reaves out." teamRating itself is unchanged (the rating today, injuries counted: the power
+// rankings, the owner and the trade rules read it). ratingNow(tid, rt) -> { now, full, rank, out }.
+const RATING_KEY = "Teams are rated from 1 to 99 and 50 is average: it is not a player rating.";
+// Every team with everyone healthy, on one scale (the league's average is of healthy teams too, so the number does not
+// move when somebody, here or elsewhere, gets hurt).
+function fullRatings() { const m = rosterMap(), all = G.teams.map((t) => net(rotation(m[t.tid].map((p) => (p.inj ? { ...p, inj: 0 } : p)), t.tid))), avg = all.reduce((a, b) => a + b, 0) / all.length; return all.map((v) => rateOf(v, avg)); }
+function ratingNow(tid, rt) {
+	rt = rt || allRatings(); const fr = fullRatings(), now = rt[tid], full = fr[tid], out = roster(tid).filter((p) => p.inj > 0).sort((a, b) => b.ovr - a.ovr);
+	return { now, full, rank: rt.filter((x) => x > now).length + 1, rankFull: fr.filter((x) => x > full).length + 1, of: rt.length, out };
+}
+function ratingWords(tid, rt) {
+	const x = ratingNow(tid, rt), o = x.out, who = o.length > 2 ? `${o[0].n}, ${o[1].n} and ${o.length - 2} more` : o.map((p) => p.n).join(" and ");
+	return o.length && x.full > x.now ? `Team rating ${x.full} at full strength. Playing like ${x.now} now (${x.rank}${ord(x.rank)} of ${x.of}) with ${esc(who)} out.` : `Team rating ${x.full}: ${x.rankFull}${ord(x.rankFull)} of ${x.of}.`;
+}
 // Under Home's team card (P3): where the rating ranks and what it would be at full strength, and who is out.
 function homeTeamLines(t, rt) {
-	const r = rt[t.tid], rk = rt.filter((x) => x > r).length + 1, out = roster(t.tid).filter((p) => p.inj > 0).sort((a, b) => b.ovr - a.ovr), hr = out.length ? healthyRating(t.tid) : r;
+	const out = roster(t.tid).filter((p) => p.inj > 0).sort((a, b) => b.ovr - a.ovr);
 	const who = out.slice(0, 3).map((p) => `<button class="linkbtn" data-a="player" data-id="${p.id}">${esc(p.n)}</button>, ${esc(p.injN || "injured")}, about ${p.inj} more game${p.inj === 1 ? "" : "s"}`);
-	return `<p class="note">Team rating ${r}: ${rk}${ord(rk)} of ${rt.length}${hr > r ? `, ${hr} when everyone is healthy` : ""}. 50 is an average team.</p>${typeof TP_homeLine === "function" ? TP_homeLine(t) : ""}${out.length ? `<p class="note ph-out"><b class="bad">Out:</b> ${who.join("; ")}${out.length > 3 ? `; and ${out.length - 3} more` : ""}.</p>` : ""}`;
+	return `<p class="note tr-line">${ratingWords(t.tid, rt)} ${RATING_KEY}</p>${typeof TP_homeLine === "function" ? TP_homeLine(t) : ""}${out.length ? `<p class="note ph-out"><b class="bad">Out:</b> ${who.join("; ")}${out.length > 3 ? `; and ${out.length - 3} more` : ""}.</p>` : ""}`;
 }
 function vHome() {
 	const t = team(G.userTid), conf = standings(t.cid), rank = conf.indexOf(t) + 1, rt = allRatings(), ps = roster(t.tid), top = (k) => ps.filter((p) => p.s[0]).sort((a, b) => b.s[k] / b.s[0] - a.s[k] / a.s[0])[0];
@@ -2765,7 +2781,7 @@ function vHome() {
 	const last = G.log.slice(-6).reverse(), up = [];
 	for (let d = G.day; G.phase === "regular" && d < G.sched.length && up.length < 5; d++) { const g = G.sched[d].find((x) => x.includes(t.tid)); if (g) up.push(g); }
 	return `<section><h1 class="d">${esc(t.region)}<br>${esc(t.name)}</h1><p class="mute">${next}</p>
-	<div class="kv"><div><b>${t.w}–${t.l}</b><span>Record</span></div><div><b>${rank}${ord(rank)}</b><span>${t.cid ? "West" : "East"}${G.phase === "regular" && t.w + t.l ? (() => { const c = poCut(conf.length); return c.pi && rank > c.top && rank <= c.pi ? " · play-in" : ""; })() : ""}</span></div><div><b>${rt[t.tid]}</b><span>Team rating</span></div></div>${homeTeamLines(t, rt)}</section>
+	<div class="kv"><div><b>${t.w}–${t.l}</b><span>Record</span></div><div><b>${rank}${ord(rank)}</b><span>${t.cid ? "West" : "East"}${G.phase === "regular" && t.w + t.l ? (() => { const c = poCut(conf.length); return c.pi && rank > c.top && rank <= c.pi ? " · play-in" : ""; })() : ""}</span></div><div><b>${ratingNow(t.tid, rt).full}</b><span>Team rating</span></div></div>${homeTeamLines(t, rt)}</section>
 	${slot("home-top")}${homeCards()}
 	${last.length ? `<section><h2 class="d">Last games</h2><div class="list">${last.map((g, j) => `<div ${g.b ? `data-a="box" data-i="${G.log.length - 1 - j}" style="cursor:pointer"` : ""}><span><b class="${g.us > g.them ? "good" : "bad"}">${g.us > g.them ? "W" : "L"}</b> ${g.home ? "vs" : "at"} ${tname(team(g.o))}${g.d === 999 ? ' <span class="sub">play-in</span>' : ""}</span><b>${g.us}–${g.them}${g.b || g.d != null ? " ›" : ""}</b></div>`).join("")}</div></section>` : ""}
 	${G.phase === "regular" || G.phase === "playoffs" ? `<section><h2 class="d">Team leaders</h2><div class="list">${[[2, "Points"], [3, "Rebounds"], [4, "Assists"]].map(([k, l]) => { const p = top(k); return p ? `<button class="chip" style="border-radius:0;border-width:0 0 1px;padding:0" data-a="player" data-id="${p.id}"><span>${l}</span><b>${esc(p.n)} · ${f1(p.s[k] / p.s[0])}</b></button>` : ""; }).join("") || '<div class="mute">No games played yet.</div>'}</div></section>` : ""}

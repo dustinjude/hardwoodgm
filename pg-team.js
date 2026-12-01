@@ -83,13 +83,13 @@ const TP_fig = (v, l, cls) => `<div${cls ? ` class="${cls}"` : ""}><b>${v}</b><s
 function TP_sumNow(tid) {
 	const t = team(tid), conf = standings(t.cid), rank = conf.indexOf(t) + 1, lead = conf[0], g = t.w + t.l, gb = ((lead.w - t.w) + (t.l - lead.l)) / 2;
 	const ps = roster(tid), plus = off() ? 1 : 0, ageAvg = ps.length ? ps.reduce((a, p) => a + age(p) + plus, 0) / ps.length : null, pay = payroll(tid), room = opt("cap") - pay;
-	let rt = null; try { rt = allRatings()[tid]; } catch (e) { rt = null; }
+	let rt = null, rn = null; try { rn = ratingNow(tid); rt = rn.full; } catch (e) { rt = null; } // the rating at full strength; what injuries do to it is said under the figures (Stage 33a)
 	const mine = tid === G.userTid, c = mine && G.fin && G.fin.cur, prof = c ? c.gate + c.merch + c.tv - c.sal - c.bud : null;
 	const figs = [TP_fig(`${t.w}–${t.l}`, "Record"), TP_fig(g ? ORD(rank) : "–", t.cid ? "West" : "East"), TP_fig(g && gb > 0 ? f1(gb).replace(/\.0$/, "") : "–", "Behind"), TP_fig(rt != null ? rt : "–", "Rating"), TP_fig(g ? TP_sign((t.pf - t.pa) / g) : "–", "Margin"),
 		TP_fig(ageAvg != null ? f1(ageAvg) : "–", "Avg age"), TP_fig(`${ps.length}/${RMAX}`, "Players"), TP_fig(money(pay), "Payroll"), TP_fig(room >= 0 ? money(room) : money(-room), room >= 0 ? "Cap room" : "Over cap", room < 0 ? "bad" : ""),
 		mine && prof != null ? TP_fig((prof >= 0 ? "+" : "") + money(prof), "Profit", prof < 0 ? "bad" : "good") : TP_fig(t.titles || 0, t.titles === 1 ? "Title" : "Titles")];
-	const tip = `${g ? `${ORD(rank)} in the ${t.cid ? "West" : "East"}${gb > 0 ? `, ${f1(gb).replace(/\.0$/, "")} games behind the leader` : ", leading it"}; ` : ""}rating ${rt != null ? rt : "–"} of 99, as in the power rankings; margin is the average points won by; ${RMAX - ps.length > 0 ? `${RMAX - ps.length} roster spot${RMAX - ps.length === 1 ? "" : "s"} open` : "no roster spot open"}; payroll against a ${money(opt("cap"))} cap${mine ? "; profit this season so far (Office › Money has the books)" : ""}.`;
-	return `<section class="tp-top"><div class="tp-tn"><b>${esc(t.region)} ${esc(t.name)}</b><span>${esc(seasonName(G.season))}${t.titles ? ` · ${t.titles} title${t.titles === 1 ? "" : "s"}` : ""}</span></div><div class="tp-sum" title="${esc(tip)}">${figs.join("")}</div></section>`;
+	const tip = `${g ? `${ORD(rank)} in the ${t.cid ? "West" : "East"}${gb > 0 ? `, ${f1(gb).replace(/\.0$/, "")} games behind the leader` : ", leading it"}; ` : ""}rating ${rt != null ? rt : "–"} of 99 at full strength; margin is the average points won by; ${RMAX - ps.length > 0 ? `${RMAX - ps.length} roster spot${RMAX - ps.length === 1 ? "" : "s"} open` : "no roster spot open"}; payroll against a ${money(opt("cap"))} cap${mine ? "; profit this season so far (Office › Money has the books)" : ""}.`;
+	return `<section class="tp-top"><div class="tp-tn"><b>${esc(t.region)} ${esc(t.name)}</b><span>${esc(seasonName(G.season))}${t.titles ? ` · ${t.titles} title${t.titles === 1 ? "" : "s"}` : ""}</span></div><div class="tp-sum" title="${esc(tip)}">${figs.join("")}</div>${rn && rn.out.length && rn.full > rn.now ? `<p class="note tp-rate">${ratingWords(tid)}</p>` : ""}</section>`;
 }
 // One season's record of a team from the archive: { w, l, rank, cid, gb, reached, po, pf, pa, champ, user, fin, s }.
 // undefined while it is read, null when the archive has nothing for it.
@@ -150,7 +150,7 @@ function TP_rosterPast(tid, S) {
 	return `${head}<section>${t}<p class="note">Everyone who played for the team that season, starting with whoever played the most minutes for it: a player traded during it shows only his games here. Ovr and Pot are his ratings at the season's end; a dash where they were not kept.${kept ? " " + esc(kept) : ""}</p><p class="note">${pglink("stats/players", "Every number of these players", { t: tid, s: S, ph: "r" })}</p></section>${TP_key(true)}`;
 }
 // The figures at the top in words (a phone shows no tips): under the roster, where its other notes are.
-const TP_key = (past) => `<section><p class="note"><b>At the top:</b> Behind is games behind the conference's leader; Margin, the points a game the team wins or loses by${past ? "; Played, the players who played for it that season" : "; Rating, from 1 to 99, is how the power rankings rate the team (50 is average)"}.</p></section>`;
+const TP_key = (past) => `<section><p class="note"><b>At the top:</b> Behind is games behind the conference's leader; Margin, the points a game the team wins or loses by${past ? "; Played, the players who played for it that season" : "; Rating is the team at full strength, from 1 to 99 (50 is an average team: it is not a player rating); the power rankings show it as it is today, injuries counted"}.</p></section>`;
 function TP_rosterNow(tid) {
 	return TP_sumNow(tid) + vRoster({ bare: true }) + TP_key(false);
 }

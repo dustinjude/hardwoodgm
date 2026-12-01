@@ -33,7 +33,7 @@ await ev(() => { window.HG.go("team/roster"); }); await ready();
 let o = await ev(() => {
 	const H = window.HG, G = H.G, t = G.teams[G.userTid], conf = standings(t.cid), c = G.fin.cur, ps = G.players.filter((p) => p.tid === G.userTid), pay = ps.reduce((a, p) => a + p.sal, 0) + deadPay(G.userTid);
 	const age = ps.reduce((a, p) => a + (G.season - p.born), 0) / ps.length, rows = [...document.querySelectorAll('main tr[data-a="player"]')].map((r) => +r.dataset.id), first = document.querySelector('main tr[data-a="player"]');
-	return { rec: `${t.w}–${t.l}`, rank: conf.indexOf(t) + 1, lead: conf[0], gb: ((conf[0].w - t.w) + (t.l - conf[0].l)) / 2, rating: allRatings()[t.tid], margin: (t.pf - t.pa) / (t.w + t.l), age, n: ps.length, pay, cap: opt("cap"), prof: c.gate + c.merch + c.tv - c.sal - c.bud, ids: ps.map((p) => p.id).sort((a, b) => a - b), rows: rows.slice().sort((a, b) => a - b), top: first ? Math.round(first.getBoundingClientRect().top + scrollY) : 0,
+	return { rec: `${t.w}–${t.l}`, rank: conf.indexOf(t) + 1, lead: conf[0], gb: ((conf[0].w - t.w) + (t.l - conf[0].l)) / 2, rating: (() => { const hurt = G.players.filter((p) => p.inj > 0), was = hurt.map((p) => p.inj); for (const p of hurt) p.inj = 0; const r = allRatings()[t.tid]; hurt.forEach((p, i) => { p.inj = was[i]; }); return r; })(), margin: (t.pf - t.pa) / (t.w + t.l), age, n: ps.length, pay, cap: opt("cap"), prof: c.gate + c.merch + c.tv - c.sal - c.bud, ids: ps.map((p) => p.id).sort((a, b) => a - b), rows: rows.slice().sort((a, b) => a - b), top: first ? Math.round(first.getBoundingClientRect().top + scrollY) : 0,
 		chips: [...document.querySelectorAll("main > .subnav .chip")].map((x) => x.innerText.trim()), name: document.querySelector("main .tp-tn b").innerText, hash: location.hash,
 		tools: ["cap", "prog", "strat", "auto", "phswap", "tlog"].filter((a) => document.querySelector(`main [data-a="${a}"]`)), sorts: document.querySelectorAll('main .sortbar [data-a="lsort"][data-l="rmine"]').length, pos: document.querySelectorAll('main [data-a="lpos"][data-l="rmine"]').length, cut: document.querySelectorAll("main tr.cut").length, style: [...document.querySelectorAll("main p.note")].some((p) => p.innerText.startsWith("Style:")) };
 });
@@ -44,7 +44,7 @@ const ordn = (n) => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ?
 check(f.RECORD === o.rec, "the record", [f.RECORD, o.rec]);
 check((f.WEST || f.EAST) === ordn(o.rank), "the place in the conference, from the standings", [f, o.rank]);
 check(f.BEHIND === (o.gb > 0 ? String(o.gb) : "–") || f.BEHIND === o.gb.toFixed(1), "games behind the leader", [f.BEHIND, o.gb]);
-check(+f.RATING === o.rating, "the team rating, as the power rankings have it", [f.RATING, o.rating]);
+check(+f.RATING === o.rating, "the team rating at full strength (what the power rankings would say with nobody in the league hurt)", [f.RATING, o.rating]);
 check(f.MARGIN === (o.margin > 0 ? "+" : o.margin < 0 ? "−" : "") + Math.abs(o.margin).toFixed(1), "the average margin", [f.MARGIN, o.margin]);
 check(Math.abs(+f["AVG AGE"] - o.age) <= 0.06, "the roster's average age", [f["AVG AGE"], o.age]);
 check(f.PLAYERS === `${o.n}/15`, "players on the roster, of 15", f.PLAYERS);

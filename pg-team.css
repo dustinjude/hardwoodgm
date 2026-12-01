@@ -43,3 +43,4 @@
 /* Home: the team's numbers with their ranks, one short line under the team rating. */
 .tp-home { margin-top: -4px; font-size: 13px; }
 .tp-home b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.tp-rate { margin: 6px 0 0; } /* Stage 33a: what injuries do to the rating today */

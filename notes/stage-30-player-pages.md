@@ -380,3 +380,120 @@ numbers):
 - `CLAUDE.md` (a file bullet, the test count 134 to 137, a Testing bullet), `NOTES.md` (one line),
   `notes/stage-28-records-shell.md` (the kit section), `notes/stage-28-records-data.md` (a note over the plain sheet).
 - Stage 29 renames `PG_statCols` to `SP_statCols`: `PP_statCols` takes either, whichever exists.
+
+### Re-check (an independent second pass over the finished stage)
+
+Done by a fresh reader who trusted nothing in the builder's report: the diff from `pg-base-1` read whole (`pg-players.js`
+and `.css`, every line touched in `app.js`, `archive.js`, `pages.js`, and each changed test line by line), then every
+page tried in the running game and every number recounted by another route than the page's own code. Two commits:
+`e2f2c16` and `a312c9f`, then these notes. Nothing in the save changed; no `MIGRATIONS` step; no archive or kit change.
+
+**Leagues used.** A 1990 Bulls league and a 2016 Warriors league, each auto-played thirteen seasons and 30 days into the
+fourteenth (1990: 562 players in the league, the archive from 1990 to 2002; 2016: 939 in All players, 34 in the Hall of
+Fame); the builder's thirty-season 2024 Celtics league (copied) for timings; new leagues from 1990, 2016 and an invented
+2026 league played through every phase; saves from old/v20, old/v21 and the starting code (below).
+
+**Recounted by another route, and right** (scripts kept outside the repository; what they found is in
+`tests/pg-players-recheck.mjs`):
+- Stats, all four views and both phases: 1,366 season rows of 34 players in the two leagues against the league's own
+  season lines (`p.h`, `p.hp`, and `p.s` for the season under way: not the archive the page reads): games, minutes and
+  every count equal in Totals; per game, per 36 minutes and the shooting percentages with their stated minimums (3 shots,
+  1 three, 1.5 free throws, 8 minutes a game) equal; the career row equals the sum of his seasons here. (Rounding is the
+  kit's, as on Stats > Player stats: 0.95 shows 0.9.)
+- Traded seasons: 20 players (ten a league): the Total row is the sum of the team rows, each team row equals its own
+  `ar-p` row, in the order he played for them; sorting every column both ways keeps each team row under its total, the
+  career row last and blanks last.
+- Advanced: PER, true shooting, usage and wins added of three retired, traded players, six seasons each, equal Stats >
+  Player stats for the same season (the same number in both places, as promised).
+- Ratings: every archived season of 16 players (age, overall, potential, three-point shot) against `ar-q`, and overall
+  against `p.h`. Moves: every move against `ar-t` and the season under way's `G.ar.tx` (in `ARCH.txWords`), every injury,
+  and salary by season against `ar-q`.
+- Games: this season's log against `gameLog()` and `p.s` + `p.ps` (count and points); last season's log against that
+  season's `ar-p` games (one more when he played the play-in game, which the log lists and labels, as the old log did);
+  an older season holds at least every game he played for your team; season bests against `ar-q`'s best games.
+- All players: every one of 939 rows' games, points, rebounds and assists against a sum of every season's `ar-p` rows
+  plus the season under way; the count; Everyone / In the league now / Gone / Hall of Fame; every column sorted both ways.
+- Hall of Fame: every member against `G.hof` (class, games, points, MVPs). Compare: career games, points, rebounds,
+  assists and shooting against the same independent sums. The trade picker: both arrows go round at both ends, record,
+  place and last ten as Standings has them.
+- Every part of nine kinds of player (yours, the longest career, another team's, a free agent, a prospect, a rookie, a
+  retired player, one nobody signed, one never drafted) and every Players page, in nine states (a new league on day 0,
+  opening day after two seasons, day 30 after a forced trade, the playoffs' first day and second round, the draft,
+  re-signing, free agency, the next opening day): 2016 at 390 px, 1990 at 320 px and an invented league; no page error,
+  no "NaN" or "undefined", nothing wider than the screen, no button or chip under 44 px.
+- Old saves: v20 and v21 saves of five phases moved in (as `tests/mig.mjs` does); five leagues made on the starting code
+  (`pg-base-1`), one per phase, then the same browser at the same address on this code (an upgrade in place); a v21
+  league of four seasons upgraded in place the same way. Every part and page opens; "Kept from …" and "Moves and
+  injuries are kept from … on" appear where the records start late.
+- A browser without IndexedDB (the name throws), new and after two seasons; a league exported, imported into a fresh
+  browser, a second league started, the first deleted: every part and page each time.
+- Back through page, player, part, box score; a reload on every page (its pickers come back) and on a player's part and
+  a past box score; Trade for him (the pop-up's entry becomes the trade page; Back returns to the roster) and a double
+  tap on it; the menu's search ("hall", "retired", "former", "everyone", "all time", "compare", "watch", a former
+  player's name) finds the new pages and players who left; dark mode; 320 px. No label the plan rules out, and the look
+  is the game's own.
+- The three builder's tests fail on the starting code; the eleven changed tests lead to where each screen now is and
+  keep every check (the chip counts follow the four new pages; nothing was loosened).
+
+**Found and fixed.**
+1. Advanced, a real-life season from before the league: true shooting and turnover rate showed "-1.0" (the game's "no
+   attempts" value: the real seasons have no free throws or turnovers). Now a dash, like the other unknown numbers.
+2. Choices followed you from one player to the next: the Playoffs choice on Stats, and the season chosen on Games (the
+   next player's page opened on, say, 2023–24 because it was in his list too). Each player now keeps his own (`PP_mine`);
+   another player opens on his regular season and his newest season; Back to the first finds his choice. The view (per
+   game, totals…) stays for everyone, as a way of reading.
+3. The Games season picker ran newest to oldest, so its arrows went the other way from every other season picker of the
+   game (‹ to a newer season). Now oldest to newest, opening on his newest: ‹ goes back in time.
+4. Sorted by team, All players put free agents (no team to show) first; now after every team, either way. The same for
+   the team columns of Ratings, Salary by season and Injuries.
+5. The career line on Overview left out the season under way (from `p.c`), while "In this league" next to it counted
+   it, and a rookie had no career line at all until his first season ended. Both now count it (the index's live line).
+6. Compare: the table of the two was wider than the screen: the second player's numbers were half cut at 390 px and gone
+   at 320. The names and the longer labels now wrap; both columns are in view at 320 px.
+7. An older league whose records start late: All players' "Gone" said "Nobody has left the league yet" and "Hall of
+   Fame" said nobody was in (a v21 league upgraded after four seasons had fourteen members). Now: nobody who left is on
+   record, with the "kept from" line; the Hall of Fame page lists the members from before. That page says those members
+   show what was kept then.
+8. Words: All players also lists everyone in the league now (it said "everyone who has played a game"); Best is "in a
+   season he played" (the index's best overall counts seasons he played: a fringe player's Ratings can show a higher
+   overall in a season he spent on a bench without a game); the Hall of Fame says Pts, Reb and Ast are a game and Points
+   the career total; a game log with a play-in game says so; a draft prospect's Moves no longer says earlier moves are
+   unknown; Compare's search shows no stray dot before a former player's status.
+9. The free-agent list's call in `app.js` is guarded like the trade screen's two calls (`typeof PP_faList`).
+
+**The new test, `tests/pg-players-recheck.mjs`** (about 15 s, last in `LIST`; 138 tests now): points 1 to 7 above, as a
+player meets them. On the builder's last commit (`0aabfb6`) eight of its ten checks fail (not the ‹ arrow moving one season,
+nor the first player's own choice after Back); on the starting code it stops at its first check.
+
+**Measured again** (headless Chrome, 390x844, the processor slowed six times, the thirty-season league, 2053-54 day 30;
+from the action to the next frame, lowest / middle / highest of seven; the machine shared with the other re-check):
+- Opening the player's page from Home: a 19-season player 90 / 140 / 175 ms (Overview) to 125 / 147 / 210 (Stats); a
+  22-season retired player 78 / 89 / 125 (Moves) to 136 / 152 / 239 (Stats). The starting code's pop-up for the same two
+  players, measured the same way on the same league: 99 / 123 / 140 and 87 / 99 / 128. Of the new page's time the page
+  itself is 4 to 7 ms of script; drawing Home behind it is 37 ms of script and about 58 to the frame (`render()` draws
+  the whole screen for every pop-up). The target of 100 ms is missed by the same margin the old pop-up missed it.
+- Another part: 68 / 80 / 127. Stats sorted by points: 52 / 60 / 118. The game log's next page: 21 / 34 / 76.
+- Pages from Home: All players 59 / 67 / 123, Hall of Fame 52 / 58 / 88, Compare 49 / 54 / 97, Watch list 21 / 39 / 50,
+  Free agents 34 / 76 / 134, Trade 55 / 115 / 145. All players sorted 30 / 42 / 79, its next page 15 / 36 / 47; Free
+  agents sorted by Ask 23 / 32 / 56.
+- These were taken on the builder's last commit while the machine was quiet. On the final code, later, with the other
+  re-check's tests running, every number was 10 to 40% higher, Home's own drawing included (58 then, 70 to 100 now); timed
+  in turns against the builder's last commit on the same league (the middle of nine, Home, then a 19-season and a
+  22-season player on Overview, Stats and Ratings), the two are within the noise of each other: builder 70 | 138 218 195
+  | 102 175 172 and 93 | 168 193 211 | 119 175 225; re-checked 100 | 177 202 235 | 131 166 217 and 73 | 150 145 157 | 99
+  138 215. The re-check's changes add no measurable time.
+
+**Checked and left as it is.**
+- Opening the player's page takes over 100 ms on a slowed processor because `render()` draws the screen behind every
+  pop-up; skipping that is a change to how the whole app draws, for a later stage (it would halve every pop-up).
+- Players who left before the records in a v20 or v21 league are not in the archive's index unless something kept their
+  id (a story's career record, a legends list): All players, Compare and the menu's search cannot find them; the Hall
+  of Fame page lists the members among them by name (the archive's stated limit, `notes/stage-28-records-data.md`).
+- The game log counts the play-in game (labelled), where Stats counts only the regular season and playoffs.
+- A quick second tap on a game in the log can land on a player's row of the box score it opened (the shell's known limit
+  for rows that open pop-ups).
+- Not seen on a real iPhone or in Safari.
+
+**For the merge, on top of the builder's list.** `app.js`: the free-agent line of `vMoves` (the `typeof` guard on the
+line the builder already changed). `tests/run-all.mjs`: one more name at the end of `LIST`. `CLAUDE.md`: the test count
+(138) and the Players testing bullet. Nothing in `pages.js`, `pages.css`, `archive.js` or `index.html`.

@@ -103,3 +103,12 @@ tr[data-a] .nm .lk, .list > [data-a] .lk { text-decoration: none; }
 .tb-key.me { background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
 .tb-key.hof { background: color-mix(in srgb, #c9a227 20%, var(--paper)); }
 .tb-none { padding: 10px 0; }
+/* Stage 33a: the main thing first. Advice cards sit under a screen's list (.lowhelp); one row at the top names them
+   and jumps there (.lowjump). */
+.lowjump { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; margin: -10px 0; padding: 0; background: none; border: 0; color: var(--mute); font: 600 13px/1.25 var(--f-body); text-align: left; }
+.lowjump span { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.lowjump i { flex: none; font-style: normal; font-size: 17px; color: var(--accent-text); }
+.lowjump:active { color: var(--ink); }
+main section > .lowjump { margin: -4px 0; }
+.lowhelp { display: flex; flex-direction: column; gap: 18px; scroll-margin-top: 150px; }
+.lowhelp > .tools { margin: 0; }

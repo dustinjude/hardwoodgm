@@ -1278,7 +1278,7 @@ addSlot("live-side", (L) => {
 	if (!L || !stRadioEv(L.i)) return "";
 	setTimeout(stRadioPaint, 0);
 	const key = stRadioKey(L.i), r = AI[key], done = L.done || L.pos >= L.ev.length;
-	if (!r) return done ? "" : `<div class="st-radiobox"><button class="btn alt" data-a="stradio" data-i="${L.i}">Radio call of the finish</button><p class="note">An announcer calls the last five minutes (or the biggest run) as the plays come up. Nothing is shown before it happens.</p></div>`;
+	if (!r) return done ? "" : `<div class="st-radiobox"><button class="btn alt" data-a="stradio" data-i="${L.i}">Radio call of the finish</button><p class="note">Claude calls the finish from this game's plays, as they come up.</p></div>`;
 	const C = r.st === "done" ? stRadioCheck(r.data, L.i) : null;
 	return `<div class="st-radiobox"><p class="note" id="st-radio-st" aria-live="polite">${esc(stRadioStatusText(L))}</p>${!aiBusy(r) && r.st !== "done" ? `<button class="btn alt" data-a="stradio" data-i="${L.i}">Try the radio call again</button>` : ""}${done && C && C.lines.length ? `<button class="btn alt" data-a="stradiocall" data-i="${L.i}">Read the whole call</button>` : ""}</div>`;
 });

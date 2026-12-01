@@ -1863,7 +1863,7 @@ function aiTradeOnce(st) {
      and up to two second-round picks. Salaries and rosters follow the trade screen's rules.
    Limits, for every deal the market makes: a team makes at most MKT.max deals a season and sells at most MKT.sell
    veterans; a player is traded at most once a season; a player rated MKT.starAt or more moves only on a MKT.star
-   chance; nobody whose contract has just run out. The season's deals are counted from the archive's list of
+   chance; nobody whose contract has just run out, and no rookie in the summer he was drafted. The season's deals are counted from the archive's list of
    transactions (G.ar.tx), so nothing new is saved.
    How often (MKT.day): `early` tries a day until three weeks before the deadline, `mid` until one week before, `late`
    in deadline week and `last` on its final two days; MKT.draft tries when the draft ends and MKT.summer before opening
@@ -1876,7 +1876,7 @@ function mktState() {
 	for (const r of (G.ar && G.ar.tx) || []) { if (r[2] !== 5 && r[2] !== 11) continue; if (r[2] === 5) st.ids.add(r[3]); const g = (r[8] || r[0]) + ":" ; for (const t of [r[4], r[5]]) if (t >= 0 && !seen.has(g + t)) { seen.add(g + t); st.n.set(t, (st.n.get(t) || 0) + 1); } }
 	return st;
 }
-const mktFree = (p, st) => !st.ids.has(p.id) && !(off() && G.phase !== "fa" && p.exp <= G.season) && (p.ovr < MKT.starAt || Math.random() < MKT.star);
+const mktFree = (p, st) => !st.ids.has(p.id) && p.fresh !== G.season && !(off() && G.phase !== "fa" && p.exp <= G.season) && (p.ovr < MKT.starAt || Math.random() < MKT.star);
 function mktNote(st, tids, ps) { for (const t of tids) st.n.set(t, (st.n.get(t) || 0) + 1); for (const p of ps) st.ids.add(p.id); }
 const mktGroup = (p) => { const k = posKey(p.pos, p.hgt); return k === "PG" || k === "SG" ? 0 : k === "SF" ? 1 : 2; };
 function aiSwapOnce(st, why) {

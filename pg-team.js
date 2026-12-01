@@ -447,5 +447,5 @@ function TP_moneyDraw(P) {
 }
 addPage({ id: "team/money", name: "Money", ord: 70, hint: "A team's payroll by season, every contract and the cap", words: "money payroll salary salaries cap room contracts luxury tax finances budget",
 	pickers: () => [TP_PT0],
-	also: (P) => [["league/money", "Every team's money"], ["office/money", "Your finances"]],
+	also: (P) => [["league/money", "Every team's money"], ...(+P.t === G.userTid ? [["office/money", "Your finances"]] : [])],
 	draw: TP_moneyDraw });

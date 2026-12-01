@@ -8,8 +8,12 @@
 /* ---------- shared: the archive, seasons, names ----------
    Every reader follows the archive's pattern: the value, undefined while it is being read (the screen is drawn again
    when it arrives: say "Loading…"), or null when nothing is kept. */
-const SP = { c: new Map(), p: new Map(), wm: new WeakMap(), ids: null };
-on("load", () => { SP.c.clear(); SP.p.clear(); SP.wm = new WeakMap(); SP.ids = null; });
+const SP = { c: new Map(), k: new Map(), p: new Map(), wm: new WeakMap(), ids: null };
+on("load", () => { SP.c.clear(); SP.k.clear(); SP.p.clear(); SP.wm = new WeakMap(); SP.ids = null; });
+// Keeps a worked-out list under key, in place of the last one of the same kind: lists of the league as it stands (their
+// keys carry the day, SP_now) or of the archive as it stands (its last season and size) are made again when those
+// move on, and the older ones must not pile up over a long visit (a day's lists of every career weigh about 1 MB).
+function SP_keep(kind, key, v) { const was = SP.k.get(kind); if (was != null && was !== key) SP.c.delete(was); SP.k.set(kind, key); SP.c.set(key, v); return v; }
 const SP_A = () => (typeof ARCH !== "undefined" && ARCH ? ARCH : null);
 // Calls into the archive: a throw is logged (tests count it) and the page goes on without that piece.
 function SP_get(where, f, dflt) { try { return f(); } catch (e) { featureFailed("stats " + where, e); return dflt === undefined ? null : dflt; } }
@@ -45,7 +49,7 @@ function SP_over(name, kinds, fn) {
 		SP.p.delete(key); if (!G || G.id !== id) return;
 		const by = {}; kinds.forEach((k, i) => { by[k] = got.slice(i * ss.length, (i + 1) * ss.length).filter((r) => r && typeof r === "object"); });
 		let v = null; try { v = fn(by); } catch (e) { featureFailed("stats " + name, e); v = null; }
-		SP.c.set(key, v); setTimeout(() => { if (G && G.id === id) keepRedraw(); }, 0);
+		SP_keep("over|" + name, key, v); setTimeout(() => { if (G && G.id === id) keepRedraw(); }, 0);
 	}));
 	return undefined;
 }
@@ -110,7 +114,7 @@ function SP_careerRows(po, t) {
 		const on = !!(e && e.on), tid = t === "all" ? (e ? e.tid : -1) : +t, last = x.to || (e && (on ? G.season : e.last)) || 0;
 		rows.push({ id: x.id, n: e ? e.n : "Player " + x.id, pos: (e && e.pos) || "", tid, ab: tid >= 0 ? (on && t === "all" ? team(tid).ab : (e && t === "all" && e.ab) || SP_ab(last, tid)) : "", s: x.s, gs: x.gs, on, hof: !!(e && e.hof), first: x.from || (e && e.first) || 0, last, car: true, e, p: (e && e.p) || SP_ids().get(x.id) || null, c: e && e.c });
 	}
-	const v = { rows }; SP.c.set(key, v); return v;
+	return SP_keep(["car", po ? 1 : 0, t].join("|"), key, { rows });
 }
 // Best single games: season S's (Map pid -> { all: [15], t: Map tid -> [15] }, from ARCH.ratings(S)), or whole careers.
 function SP_seasonHighs(S, po) {
@@ -136,7 +140,7 @@ function SP_careerHighs(po) {
 	const key = "highs-live|" + (po ? 1 : 0) + "|" + SP_now(); if (SP.c.has(key) && SP.c.get(key).b === M0) return SP.c.get(key).m;
 	const Q = SP_get("ratings live", () => A.ratings(G.season)); if (!Q) return M0;
 	const M = new Map(); for (const [id, x] of M0) M.set(id, { all: x.all.slice(), s: x.s.slice(), t: new Map([...x.t].map(([t, h]) => [t, h.slice()])) });
-	SP_highsOf((po ? Q.HO : Q.H) || [], M, G.season); SP.c.set(key, { b: M0, m: M }); return M;
+	SP_highsOf((po ? Q.HO : Q.H) || [], M, G.season); SP_keep("highs-live|" + (po ? 1 : 0), key, { b: M0, m: M }); return M;
 }
 
 /* ---------- Stats > Player stats ---------- */
@@ -348,7 +352,7 @@ function SP_everyone(po, t) {
 		const st = po ? e.o : e.t; if (!(st && st[1] > 0) && !(e.c && e.c[0] > 0)) continue;
 		rows.push({ id: e.id, n: e.n, pos: e.pos || "", tid: e.tid, ab: e.on && e.tid >= 0 ? team(e.tid).ab : e.ab || "", s: st && st[1] > 0 ? st.slice(1, 18) : null, gs: st ? st[0] : -1, on: !!e.on, hof: !!e.hof, first: e.first, last: e.on ? G.season : e.last, car: true, c: e.c || null, e, p: e.on ? SP_ids().get(e.id) || null : null });
 	}
-	const v = { rows }; SP.c.set(key, v); return v;
+	return SP_keep("every|" + (po ? 1 : 0), key, { rows });
 }
 // The all-time stats: SP_LD's counts as totals ("pts") and per game ("pts-g"), the percentages, games and a few more
 // totals, and the whole-career choices that count real seasons before this league ("c-pts": games, points, rebounds,
@@ -676,7 +680,7 @@ function SP_bigGames(S) {
 	if (W === undefined) return undefined; const base = W || [];
 	if (!SP_live(G.season)) return base;
 	const N = SP_get("notable live", () => A.notable(G.season)) || [], key = "bg-live|" + SP_now(); if (SP.c.has(key) && SP.c.get(key).b === base) return SP.c.get(key).v;
-	const v = base.concat(N.map(SP_nbRow(G.season))); SP.c.set(key, { b: base, v }); return v;
+	const v = base.concat(N.map(SP_nbRow(G.season))); SP_keep("bg-live", key, { b: base, v }); return v;
 }
 const SP_nbName = (x) => { if (x.n) return x.n; const w = SP_who(x.id); if (w) x.n = w.n; return w ? w.n : ""; };
 addPage({ id: "stats/games", name: "Big games", ord: 40, hint: "Every 50-point game, triple-double and other huge night, any season", words: "big games fifty 50 points triple double notable best performances feats huge night",

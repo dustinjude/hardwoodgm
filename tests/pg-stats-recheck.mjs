@@ -11,6 +11,7 @@
 // 6. The whole-career list holds only players with some of that stat.
 // 7. A quick second tap after choosing a stat in "Every stat's leader" does not open a player of the new list.
 // 8. The menu's search finds Player stats by "rookies".
+// 9. A long visit does not pile up worked-out lists in memory (each day's were kept: about 1 MB a day).
 import { GAME, launch, phonePage, watchErrors, sleep, settle, tblSort } from "./lib.mjs";
 
 const browser = await launch(), page = await phonePage(browser), errors = [], fails = [];
@@ -105,6 +106,10 @@ await ev(() => { window.HG.UI.sheet = null; window.HG.render(); });
 // ---------- 8. the menu's search ----------
 const found = await ev(() => { const H = window.HG, r = H.navSearch("rookies", H.navRows()); return [...r.pages, ...r.more].map((x) => (x.r.to && x.r.to.page) || x.r.id); });
 check(found.includes("stats/players") || found.includes("leaders"), "the menu's search finds Player stats by \"rookies\"", JSON.stringify(found));
+
+// ---------- 9. a long visit does not pile up worked-out lists ----------
+const mem = await ev(async () => { const H = window.HG, n = []; for (let d = 0; d < 5; d++) { for (const [id, q] of [["stats/players", { s: "car", t: "all" }], ["stats/players", { s: "car", t: "all", v: "best" }], ["stats/alltime", {}], ["stats/games", { s: "all" }]]) { H.UI.sheet = null; delete H.PG_Q[id]; H.go(id, q); for (let k = 0; k < 100 && /Loading…/.test(document.querySelector("main").innerText); k++) await new Promise((r) => setTimeout(r, 40)); } H.go("home"); H.playDays(1, true); n.push(SP.c.size); } return n; });
+check(mem[4] === mem[0], "five days of visits to the all-time pages keep the same number of worked-out lists (a day's lists of every career weigh about 1 MB)", JSON.stringify(mem));
 
 console.log("FAILS", JSON.stringify(fails));
 console.log("ERRORS", JSON.stringify([...errors, ...fails.map((f) => "FAIL " + f)]));

@@ -33,7 +33,11 @@ for (let i = 0; i < 14 && !seen.game; i++) {
 		check(r.toast.includes(`${g.top[0]} ${g.top[2]} points`), "and your top scorer with his points", [r.toast, g.top]);
 		check(!/over the last/.test(r.toast), "not \"1-0 over the last 1 game\"", r.toast);
 		check(r.tag === "BUTTON" && r.box >= 44 && /Box score/.test(r.toast) && r.left >= 0 && r.right <= 390, "the message is a button at least 44 px tall, inside the screen", r);
-		await ev(() => document.querySelector(".toast").click()); await sleep(250);
+		// (re-check: a real finger tap, in the middle of the message. A plain message lets taps through to the page
+		// under it; this one must take them.)
+		const mid = await ev(() => { const r = document.querySelector(".toast").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, getComputedStyle(document.querySelector(".toast")).pointerEvents]; });
+		check(mid[2] !== "none", "the message takes taps (a plain one lets them through)", mid);
+		await page.touchscreen.tap(mid[0], mid[1]); await sleep(450);
 		const b = await ev(() => ({ k: window.HG.UI.sheet && window.HG.UI.sheet.k, i: window.HG.UI.sheet && window.HG.UI.sheet.i, toast: !!document.querySelector(".toast"), text: (document.querySelector(".sheet") || { innerText: "" }).innerText.slice(0, 2000) }));
 		check(b.k === "box" && b.i === r.n - 1 && !b.toast && b.text.includes(g.top[0]) && b.text.includes(String(g.us)) && b.text.includes(String(g.them)), "a tap opens that game's box score and the message goes", b);
 		await ev(() => { window.HG.UI.sheet = null; window.HG.render(); });

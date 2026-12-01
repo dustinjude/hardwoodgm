@@ -20,9 +20,6 @@
 .ros-tools { flex-wrap: nowrap; gap: 6px; }
 .ros-tools .btn { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 14px; line-height: 1.2; white-space: normal; }
 
-/* A see-also line at the end of a page (the roster's: its chips already name the other Team pages). */
-.tp-foot { margin-top: -6px; }
-
 /* A tag next to a name: on the team now; your seasons as its GM. */
 .tp-tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: var(--accent-text); color: var(--card); margin-left: 6px; vertical-align: 1px; }
 .tp-mine td:first-child { box-shadow: inset 4px 0 0 var(--accent-text), inset -1px 0 0 var(--rule); }
@@ -31,7 +28,6 @@
 .tb-t td.tp-l, .tb-t th.tp-l { text-align: left; }
 .tb-t td.tp-w { text-align: left; white-space: normal; min-width: 10em; max-width: 58vw; line-height: 1.3; }
 .tp-lines { margin: 0; }
-.tp-totals b { white-space: nowrap; }
 
 /* The roster's name is in the summary under the pickers, so the pickers keep one line at 390 px: the page's name is
    still there for screen readers, unseen. */

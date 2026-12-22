@@ -103,7 +103,7 @@ const ai = await ev(() => {
 	for (const a of ais.slice(0, -1)) {
 		for (const t of G.teams) if (m[t.tid]) m[t.tid].d = t.tid === a.tid ? "win" : t.tid === B.tid ? "build" : "mid";
 		const k = G.picks.find((x) => x.t === a.tid && x.r === 1 && x.y === G.season); if (!k) continue;
-		for (let o = 74; o <= 94 && !ovr; o++) { target.ovr = o; const tvB = assetFor(target, B.tid), tvA = assetFor(target, a.tid); if (tvB >= 3 && pickFor(k, B.tid) >= tvB * .9 && pickFor(k, a.tid) <= tvA * 1.2) ovr = o; }
+		for (let o = 74; o <= 94 && !ovr; o++) { target.ovr = o; const tvB = assetFor(target, B.tid), tvA = assetFor(target, a.tid); if (tvB >= 3 && pickFor(k, B.tid) >= tvB * .9 && pickFor(k, a.tid) <= tvA * 1.2 && pickFor(k, B.tid) <= tvB * 1.4) ovr = o; }
 		if (ovr) { A = a; pick = k; break; }
 	}
 	if (!A) return { ovr: 0 };

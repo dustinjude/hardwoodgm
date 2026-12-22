@@ -22,7 +22,7 @@ Measured: 64 league seasons (starts 2026 twice, 1996, 2010; 16 each), every play
 - `coreMul`: what they ask for a 92+ or a 23-or-younger with 88+ potential is 25% more, and 15% more for either of a team's two best.
 - Difficulty: .98 / 1.1 / 1.3 (was .98 / 1.08 / 1.22). `AD_ctValue` in ai-advisors.js repeats both.
 - `SLOTV = 4 + 66 exp(-(slot - 1) / 7.5)`, close to what a class's prospects are worth to `playVal`.
-- Computer trades: `MKT.hope` 86 and never swapped (`mktHope`); the buyer pays at most 1.2 times the veteran's worth to him (was 1.6) and never adds a `mktHope` player for anyone under 88.
+- Computer trades: `MKT.hope` 86 and never swapped (`mktHope`); the buyer pays at most 1.2 times the veteran's worth to him (was 1.6) and never adds a `mktHope` player for anyone under 88. Age counts as of the season just played, so a 23-year-old is protected in the summer too. A first-round pick worth more than the veteran stays home and the buyer offers young reserves alone; these deals run at 6 to 8 a season (12.8 before, many of them lopsided).
 
 One-for-one bot on day one, up to six trades: 2010 on Hard, four bad teams, before 60-65 wins, after 19-39. 2026 on Normal after: 19-33 wins (Hard before: 53-58). A tougher bot that also spends every first-round pick and two-for-ones: Washington 2026 on Hard 35-49 wins, Orlando 2004 on Normal 49-63 wins (it starts at a rating of 38). Offers to you (`aiOffer`): what a team would pay counts 2.5 times, since opinions now sit closer together; callers value the player within 0 to 4% of the best price, and offers are about a quarter rarer (259 in 800 tries, was 335).
 

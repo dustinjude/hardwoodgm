@@ -1758,7 +1758,7 @@ function assetParts(p, dir = "mid") {
 }
 // Nobody lets a cornerstone go at the going rate: a 92 or better, or a player of 23 or younger who could be an 88, costs
 // a quarter more than he is worth, and either of a team's two best 15% more.
-const isHope = (p) => age(p) + (off() ? 1 : 0) <= 23 && p.pot >= 88;
+const isHope = (p) => age(p) <= 23 && p.pot >= 88;
 function coreMul(p) { if (p.ovr >= 92 || isHope(p)) return 1.25; const v = asset(p); return roster(p.tid).filter((x) => x !== p && asset(x) > v).length < 2 ? 1.15 : 1; }
 function asset(p) { const [v, c] = assetParts(p); return v - c; }
 /* Where each computer team is headed: "win" (chasing a title), "build" (building for later) or "mid" (in between).
@@ -1889,8 +1889,9 @@ function aiTradeOnce() {
 	if (!buy.length || !sell.length) return; const A = buy[rnd(0, buy.length - 1)], B = sell[rnd(0, sell.length - 1)];
 	const vets = roster(B.tid).filter((p) => age(p) + (off() ? 1 : 0) >= 27 && p.ovr >= 74).sort((a, b) => b.ovr - a.ovr), target = vets[rnd(0, Math.min(1, vets.length - 1))]; if (!target) return;
 	const tvB = assetFor(target, B.tid), tvA = assetFor(target, A.tid); if (tvB < 3) return;
-	const pool = roster(A.tid).sort((a, b) => b.ovr - a.ovr).slice(3), pick = G.picks.find((k) => k.t === A.tid && k.r === 1 && k.y === G.season + (off() ? 1 : 0));
-	const give = []; let gv = pick ? pickFor(pick, B.tid) : 0, ga = pick ? pickFor(pick, A.tid) : 0;
+	const pool = roster(A.tid).sort((a, b) => b.ovr - a.ovr).slice(3), pk1 = G.picks.find((k) => k.t === A.tid && k.r === 1 && k.y === G.season + (off() ? 1 : 0));
+	// A first-round pick worth more than the veteran stays home: the buyer offers young reserves alone.
+	const pick = pk1 && pickFor(pk1, A.tid) <= tvA * 1.2 && pickFor(pk1, B.tid) <= tvB * 1.4 ? pk1 : null, give = []; let gv = pick ? pickFor(pick, B.tid) : 0, ga = pick ? pickFor(pick, A.tid) : 0;
 	for (const p of pool.filter((x) => age(x) <= 25 && !(mktHope(x) && target.ovr < 88)).sort((a, b) => assetFor(b, B.tid) - assetFor(a, B.tid))) { if (gv >= tvB * .9) break; if (gv + assetFor(p, B.tid) > tvB * 1.25) continue; give.push(p); gv += assetFor(p, B.tid); ga += assetFor(p, A.tid); }
 	if (gv < tvB * .85 || ga > tvA * 1.2) return;
 	let out = give.reduce((s, p) => s + p.sal, 0); const fill = pool.filter((p) => !give.includes(p)).sort((a, b) => asset(a) - asset(b));
@@ -1943,7 +1944,7 @@ function mktState() {
 }
 // (hope: a player of 23 or younger whose potential is MKT.hope or more is never swapped (Stage 34; before, one time in eight). Before the re-check two
 // rebuilding teams would swap the first two picks of the last draft for each other in their first season.)
-const mktHope = (p) => age(p) + (off() ? 1 : 0) <= MKT.hopeAge && p.pot >= MKT.hope;
+const mktHope = (p) => age(p) <= MKT.hopeAge && p.pot >= MKT.hope;
 const mktFree = (p, st) => !st.ids.has(p.id) && p.fresh !== G.season && !(off() && G.phase !== "fa" && p.exp <= G.season) && !mktHope(p) && (p.ovr < MKT.starAt || Math.random() < MKT.star);
 function mktNote(st, tids, ps) { for (const t of tids) st.n.set(t, (st.n.get(t) || 0) + 1); for (const p of ps) st.ids.add(p.id); }
 const mktGroup = (p) => { const k = posKey(p.pos, p.hgt); return k === "PG" || k === "SG" ? 0 : k === "SF" ? 1 : 2; };

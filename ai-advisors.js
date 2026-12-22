@@ -1305,7 +1305,7 @@ function AD_ctValue(d) {
 	const c = AD_withTrade(d, tradeCheck);
 	if (c && typeof c.get === "number" && typeof c.need === "number" && c.need > 0) return { get: AD_r1(c.get), need: AD_r1(c.need), short: AD_r1(Math.max(0, c.need - c.get)) };
 	const A = d.A.map(byId).filter(Boolean), B = d.B.map(byId).filter(Boolean), PA = d.PA.map(pkFind).filter(Boolean), PB = d.PB.map(pkFind).filter(Boolean);
-	const get = packageVal([...A.map(asset), ...PA.map(pickVal)]), give = B.reduce((s, p) => s + asset(p) * (p.ovr >= 92 ? 1.25 : 1), 0) + PB.reduce((s, k) => s + pickVal(k), 0), need = give * [.98, 1.08, 1.22][G.diff == null ? 1 : G.diff] + .5;
+	const get = packageVal([...A.map(asset), ...PA.map(pickVal)]), give = B.reduce((s, p) => s + asset(p) * (asset(p) > 0 ? coreMul(p) : 1), 0) + PB.reduce((s, k) => s + pickVal(k), 0), need = give * [.98, 1.1, 1.3][G.diff == null ? 1 : G.diff] + .5;
 	return { get: AD_r1(get), need: AD_r1(need), short: AD_r1(Math.max(0, need - get)) };
 }
 AIF.counter = (key) => {

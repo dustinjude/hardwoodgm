@@ -66,12 +66,12 @@ check(bal.broker == null || bal.broker < 1.45, "a contender pays at most about 4
 
 // ---------- offers come from teams that want the player ----------
 const off = await ev(() => {
-	const H = window.HG, G = H.G, picks = [], lines = [];
-	for (let i = 0; i < 60; i++) { G.offers = []; const n0 = G.news.length; H.aiOffer(); const o = G.offers[0]; if (!o) continue; const p = G.players.find((x) => x.id === o.A[0]); const all = G.teams.filter((t) => t.tid !== G.userTid).map((t) => assetFor(p, t.tid)).sort((a, b) => b - a); picks.push(all.indexOf(assetFor(p, o.tid)) + 1); if (lines.length < 3) lines.push(G.news[0].t); }
-	G.offers = []; return { n: picks.length, avgRank: picks.length ? +(picks.reduce((a, b) => a + b, 0) / picks.length).toFixed(1) : null, lines };
+	const H = window.HG, G = H.G, picks = [], share = [], lines = []; // share: his worth to the caller over his worth to the team that values him most (most teams stand within a few percent, so a rank says little)
+	for (let i = 0; i < 60; i++) { G.offers = []; const n0 = G.news.length; H.aiOffer(); const o = G.offers[0]; if (!o) continue; const p = G.players.find((x) => x.id === o.A[0]); const all = G.teams.filter((t) => t.tid !== G.userTid).map((t) => assetFor(p, t.tid)).sort((a, b) => b - a); picks.push(all.indexOf(assetFor(p, o.tid)) + 1); share.push(assetFor(p, o.tid) / all[0]); if (lines.length < 3) lines.push(G.news[0].t); }
+	G.offers = []; return { n: picks.length, share: share.length ? +(share.reduce((a, b) => a + b, 0) / share.length).toFixed(3) : 0, avgRank: picks.length ? +(picks.reduce((a, b) => a + b, 0) / picks.length).toFixed(1) : null, lines };
 });
 console.log("offers", JSON.stringify(off));
-check(off.n > 0 && off.avgRank < 10, "offers come from teams that value the player highly (average rank of 29)", JSON.stringify(off.avgRank));
+check(off.n > 0 && off.share > .94, "offers come from teams that value the player highly (within 6% of the best price)", JSON.stringify(off.share));
 check(off.lines.length > 0 && off.lines.every((l) => /^The .+ (are chasing a title and want|are building for later and like|want) your .+\. Their offer is on your Home screen\.$/.test(l)), "the news line says why they want him", off.lines[0] || "");
 
 // ---------- Who's selling ----------

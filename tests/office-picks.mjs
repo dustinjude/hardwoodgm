@@ -24,7 +24,7 @@ await ev(() => {
 // ---------- R9: in the season ----------
 const day0 = await ev(() => { const S = window.HG.G.season; return { now: window.__ends(S), next: window.__ends(S + 1), later: window.__ends(S + 2) }; });
 console.log("opening day", JSON.stringify(day0));
-check(day0.now.worst[1] > 25 && day0.now.best[1] < 12, "this season's picks: a weak team's is worth far more than a strong team's", JSON.stringify(day0.now));
+check(day0.now.worst[1] > 25 && day0.now.best[1] < day0.now.worst[1] / 2.5, "this season's picks: a weak team's is worth far more than a strong team's", JSON.stringify(day0.now));
 check(day0.next.worst[1] > day0.next.best[1] + 5 && day0.next.worst[1] < day0.now.worst[1], "next season's picks are priced by team, pulled toward the middle", JSON.stringify(day0.next));
 check(day0.later.worst[1] - day0.later.best[1] < day0.next.worst[1] - day0.next.best[1], "picks two drafts away are pulled further toward the middle", JSON.stringify(day0.later));
 const label = await ev(() => { const G = window.HG.G, P = pickOrders(), k = G.picks.find((x) => x.y === G.season && x.r === 1 && x.o === P.now[0]), k2 = G.picks.find((x) => x.y === G.season + 2 && x.r === 1 && x.o === P.later[P.later.length - 1]); return [pkProj(k), pkProj(k2)]; });
@@ -39,7 +39,7 @@ check(lines.some((l) => /likely|too early|could be high/.test(l)), "the trade sc
 // ---------- R9: summer price = opening-day price ----------
 const summer = await ev(() => { const H = window.HG; H.playDays(999); H.playPlayoffs("all"); H.simDraft(false); if (H.G.phase === "resign") H.finishResign(); H.UI.toast = ""; const S = H.G.season, v = window.__pv(S + 1), m = {}; v.forEach(([ab, x]) => { m[ab] = x; }); return { S, phase: H.G.phase, ends: window.__ends(S + 1), m, two: window.__ends(S + 2) }; });
 console.log("free agency", summer.S, JSON.stringify(summer.ends), "two out", JSON.stringify(summer.two));
-check(summer.ends.worst[1] > 25 && summer.ends.best[1] < 12, "in the summer, next season's picks are priced by team (no flat 10)", JSON.stringify(summer.ends));
+check(summer.ends.worst[1] > 25 && summer.ends.best[1] < summer.ends.worst[1] / 2.5, "in the summer, next season's picks are priced by team (no flat 10)", JSON.stringify(summer.ends));
 // Same rosters, the day the season starts: the price must not jump. (Development and free agency change rosters, so
 // compare the formula on unchanged rosters: price the picks as if it were opening day.)
 const open = await ev(() => { const G = window.HG.G, ph = G.phase, S = G.season, day = G.day; const m0 = {}; window.__pv(S + 1).forEach(([ab, x]) => { m0[ab] = x; }); G.phase = "regular"; G.season = S + 1; G.day = 0; PV.key = ""; const m1 = {}; window.__pv(S + 1).forEach(([ab, x]) => { m1[ab] = x; }); G.phase = ph; G.season = S; G.day = day; PV.key = ""; let worst = 0; for (const k in m0) worst = Math.max(worst, Math.abs(m1[k] / m0[k] - 1)); return { worst, a: m0, b: m1 }; });

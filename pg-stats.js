@@ -198,7 +198,7 @@ const SP_keepT = (P) => ({ t: typeof P.t === "number" ? P.t : "" });
 function SP_once(pid, tid) { const q = PG_Q[pid]; if (!q || !q.o) return null; const k = String(q.o); delete q.o; const st = tblState(tid); if (st) { st.k = k; st.dir = -1; st.page = 0; } return k; }
 addPage({ id: "stats/players", nav: "leaders", name: "Player stats", ord: 0, hint: "Every player's numbers, any season or whole careers: tap a column to sort", words: "stats leaders points rebounds assists scoring per game totals career best games highs rookies rookie",
 	pickers: () => { SP_fold("stats/players"); const S = SP_season("stats/players"); return [{ pick: "season", opts: () => [...PG_seasons().map((s) => [s, seasonName(s)]), ["car", "Whole careers"]] }, SP_whose(S), SP_phase(SP_hasPO(S)), { pick: "view", opts: SP_VIEWS, def: "pg" }]; },
-	also: (P) => [["stats/ratings", "Player ratings", SP_keepT(P)], ["stats/leaders", "Leaders"], ["stats/teams", "Team stats"], ["stats/alltime", "All-time leaders", { s: "" }], ["league/standings", "Standings"]],
+	also: (P) => [...(hid() ? [] : [["stats/ratings", "Player ratings", SP_keepT(P)]]), ["stats/leaders", "Leaders"], ["stats/teams", "Team stats"], ["stats/alltime", "All-time leaders", { s: "" }], ["league/standings", "Standings"]],
 	draw: (P) => {
 		const car = P.s === "car", S = car ? null : +P.s, po = P.ph === "p", tm = typeof P.t === "number" ? P.t : null, w = tm == null ? P.t : "all";
 		const D = car ? SP_careerRows(po, tm == null ? "all" : tm) : SP_seasonRows(S, po);
@@ -242,7 +242,7 @@ function SP_ratRows(S) {
 	for (const x of Q.P || []) { const w = SP_who(x[0]); if (w === undefined) return { wait: true }; rows.push({ id: x[0], n: w ? w.n : "Player " + x[0], pos: (w && w.pos) || "", tid: x[1], age: x[2], ovr: x[3], pot: x[4] >= 0 ? x[4] : null, r: x.length > 7 ? x.slice(7) : null, rook: !!(w && w.dy === S - 1), hof: !!(w && w.hof), p: (w && w.p) || null, S }); }
 	return (m.rat = { rows, part: Q.part || 0 });
 }
-addPage({ id: "stats/ratings", nav: "stats-rat", name: "Player ratings", ord: 10, hint: "Every player's ratings, any season; type a name to find him", words: "overall potential ovr pot ratings skills find player search",
+addPage({ id: "stats/ratings", nav: "stats-rat", name: "Player ratings", ord: 10, when: () => !hid(), hint: "Every player's ratings, any season; type a name to find him", words: "overall potential ovr pot ratings skills find player search",
 	pickers: () => { const S = SP_season("stats/ratings"), now = S === G.season; return [{ pick: "season" }, { pick: "team", all: "All teams", arrows: false, opts: () => SP_teamOpts(S, true) }, { k: "w", label: "Which players", opts: [["any", "Everyone"], ["team", "On a team"], ["fa", "Free agents"], ...(now ? [["pro", "Draft prospects"]] : []), ["rook", "Rookies"], ["watch", "Watch list"]], def: "any" }]; },
 	also: [["stats/players", "Player stats"], ["players/fa", "Free agents"], ["players/draft"]],
 	draw: (P) => {
@@ -739,7 +739,7 @@ addPage({ id: "stats/injuries", nav: "injuries", name: "Injuries", ord: 60, hint
 		const S = +P.s, tm = P.t === "all" ? null : +P.t, A = SP_A();
 		if (P.v === "now") {
 			const rows = G.players.filter((p) => p.tid >= 0 && p.inj > 0 && (tm == null || p.tid === tm));
-			const cols = [{ k: "name", t: "Player", text: true, sv: (p) => p.n, html: (p, n) => `<span class="nm">${plink(p.id, n + ". " + p.n)}</span><span class="sub">${tlink(p.tid)} · ${esc(p.pos)}</span>` }, { k: "what", t: "Injury", text: true, cls: "sp-l", v: (p) => p.injN || "injury" }, { k: "inj", t: "Out", v: (p) => p.inj, tip: "Games he is still expected to miss" }, { k: "ovr", t: "Ovr", v: (p) => p.ovr, tip: "Overall" }];
+			const cols = [{ k: "name", t: "Player", text: true, sv: (p) => p.n, html: (p, n) => `<span class="nm">${plink(p.id, n + ". " + p.n)}</span><span class="sub">${tlink(p.tid)} · ${esc(p.pos)}</span>` }, { k: "what", t: "Injury", text: true, cls: "sp-l", v: (p) => p.injN || "injury" }, { k: "inj", t: "Out", v: (p) => p.inj, tip: "Games he is still expected to miss" }, hid() ? hrCol() : { k: "ovr", t: "Ovr", v: (p) => p.ovr, tip: "Overall" }];
 			return `<section>${tbl({ id: "inj-now", cols, rows, sort: "ovr", findWord: "Find a player", tap: (p) => ({ a: "player", id: p.id }), tint: (p) => (p.tid === G.userTid ? "me" : ""), empty: "Nobody is hurt right now." })}<p class="note">Out is how many more games he is expected to miss.</p></section>`;
 		}
 		if (!A) return SP_say("mute", "Past injuries are kept by the archive, which this league does not have yet.");

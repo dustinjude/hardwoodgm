@@ -26,6 +26,7 @@ function PP_statCols(v, A) {
 }
 const PP_VIEWS = [["pg", "Per game"], ["tot", "Totals"], ["p36", "Per 36 minutes"], ["adv", "Advanced"]];
 const PP_SECS = [["ov", "Overview"], ["st", "Stats"], ["rt", "Ratings"], ["gm", "Games"], ["mm", "Moves"]];
+const PP_secName = (k, l) => (k === "rt" && hid() ? "Scouts" : l);
 const PP_secOf = (s) => (s && PP_SECS.some((x) => x[0] === s.sec) ? s.sec : "ov");
 // Every rating the game has a name for: [key, short heading, index in the ratings, words].
 const PP_RAT = [["cre", "Cre", 0, "Shot creation"], ["ins", "Ins", 7, "Inside scoring"], ["tp", "3pt", 8, "Three-point shot"], ["tpv", "3vol", 1, "Three-point volume"], ["ft", "FT", 9, "Free throws"], ["pas", "Pas", 2, "Passing"], ["hnd", "Hnd", 10, "Ball security"], ["orb", "OReb", 11, "Offensive rebounding"], ["drb", "DReb", 12, "Defensive rebounding"], ["def", "Def", 4, "Defense"], ["rim", "Rim", 13, "Rim protection"], ["stl", "Stl", 14, "Steals"], ["sta", "Sta", 5, "Stamina"], ["vol", "Vol", 16, "Shot volume"], ["line", "Line", 15, "Getting to the line"]];
@@ -62,7 +63,7 @@ function PP_page(s) {
 	if (!p && !e) { const k = PP_ar((A) => A.keptLine()) || ""; return `<div class="pp"><h2 class="d">Player</h2><p class="note">This player is not in the league's records.${k ? " " + esc(k) : ""}</p></div>`; }
 	const sec = PP_secOf(s), c = sec === "ov" && p ? null : PP_ar((A) => A.career(id)), body = { ov: PP_ov, st: PP_st, rt: PP_rt, gm: PP_gm, mm: PP_mm }[sec];
 	let h = ""; try { h = body(p, e, id, c); } catch (x) { featureFailed("player page " + sec, x); h = '<p class="note">This part of his page could not be shown. Choose another part, or close the page and carry on.</p>'; }
-	return `<div class="pp">${p ? PP_cmp(p) : ""}${PP_top(p, e, id, c)}<i class="pp-mark" aria-hidden="true"></i><div class="pp-secs"><div class="chips sw" role="tablist" aria-label="Parts of his page">${PP_SECS.map(([k, l]) => `<button class="chip" role="tab" aria-pressed="${k === sec}" aria-selected="${k === sec}" data-a="ppsec" data-k="${k}">${l}</button>`).join("")}</div></div><div class="pp-body" data-sec="${sec}">${h}</div></div>`;
+	return `<div class="pp">${p ? PP_cmp(p) : ""}${PP_top(p, e, id, c)}<i class="pp-mark" aria-hidden="true"></i><div class="pp-secs"><div class="chips sw" role="tablist" aria-label="Parts of his page">${PP_SECS.map(([k, l]) => `<button class="chip" role="tab" aria-pressed="${k === sec}" aria-selected="${k === sec}" data-a="ppsec" data-k="${k}">${PP_secName(k, l)}</button>`).join("")}</div></div><div class="pp-body" data-sec="${sec}">${h}</div></div>`;
 }
 // Another part of his page: the chip row stays under the finger; scrolled past the top, the new part starts at its top.
 ACTS.ppsec = (d) => {
@@ -73,7 +74,7 @@ ACTS.ppsec = (d) => {
 	// Only the page inside the pop-up is drawn again (not the screen behind it, as a full render would): the part
 	// changes in about half the time. The address follows (PG_sync); a full render later finds the same pop-up.
 	const sh0 = $(".sheet"), old = sh0 && sh0.querySelector(":scope > .pp");
-	if (old) { const y = sh0.scrollTop; let h = ""; try { h = PP_page(n); } catch (e) { featureFailed("player page", e); h = ""; } if (h) { old.outerHTML = h; sh0.scrollTop = y; UI.shPrev = n; if (typeof swipeRows === "function") swipeRows(); PG_sync(); } else render(); } // (shPrev: what a full render's sheetNav would note, so Back from a box score opened next still finds this page)
+	if (old) { const y = sh0.scrollTop; let h = ""; try { h = look("u", () => PP_page(n)); } catch (e) { featureFailed("player page", e); h = ""; } if (h) { old.outerHTML = h; sh0.scrollTop = y; UI.shPrev = n; if (typeof swipeRows === "function") swipeRows(); PG_sync(); } else render(); } // (shPrev: what a full render's sheetNav would note, so Back from a box score opened next still finds this page)
 	else render();
 	const sh = $(".sheet"), m = sh && sh.querySelector(".pp-mark"), bar = sh && sh.querySelector(".shbar");
 	if (m) { const t0 = sh.getBoundingClientRect().top, at = m.getBoundingClientRect().top - t0 + sh.scrollTop, under = bar ? bar.getBoundingClientRect().bottom - t0 : 0; if (sh.scrollTop > at - under) sh.scrollTop = Math.max(0, at - under); }
@@ -98,7 +99,7 @@ function PP_top(p, e, id, c) {
 }
 // The draft in words: in this league when he was drafted here, else his real-life pick, else the year he came in.
 function PP_draft(e, p) {
-	const dp = e.dp || (p && p.dp) || null, slot = p ? (p.slot && p.slot < 61 && !p.gen ? p.slot : 0) : e.slot, dy = p ? p.dy : e.dy;
+	const dp = e.dp || (p && p.dp) || null, slot = p ? realNo(p) : e.slot, dy = p ? p.dy : e.dy;
 	if (dp) return `drafted ${ORD(dp[1])} by ${tlink(dp[2], PP_ab(dp[0], dp[2]), dp[0])} in ${dp[0]}`;
 	if (slot) return dy ? `drafted in ${dy}, pick ${slot} in real life` : `pick ${slot} in real life`;
 	return dy ? `entered ${dy}` : "";
@@ -112,8 +113,8 @@ function PP_cmp(p) {
 // better of each pair in bold.
 function PP_cmpTable(o, p) {
 	const st = (x) => (off() && x.ls ? x.ls : x.s), pgv = (x, k) => (st(x)[0] ? st(x)[k] / st(x)[0] : 0);
-	const rows = [["Overall", o.ovr, p.ovr], ["Potential", o.pot, p.pot], ["Age", age(o), age(p), 1], ["Points", pgv(o, 2), pgv(p, 2), 0, 1], ["Rebounds", pgv(o, 3), pgv(p, 3), 0, 1], ["Assists", pgv(o, 4), pgv(p, 4), 0, 1], ...RLAB.map(([l, k]) => [l, o.r[k], p.r[k]])];
-	return `<div class="scroll"><table><tr><th></th><th>${esc(o.n)}</th><th>${esc(p.n)}</th></tr>${rows.map(([l, a, b, low, dec]) => { const wa = low ? a < b : a > b, wb = low ? b < a : b > a, f = (v) => (dec ? f1(v) : v); return `<tr><td>${l}</td><td>${wa ? "<b>" : ""}${f(a)}${wa ? "</b>" : ""}</td><td>${wb ? "<b>" : ""}${f(b)}${wb ? "</b>" : ""}</td></tr>`; }).join("")}</table></div>`;
+	const H = hid(), rows = [...(H ? [] : [["Overall", o.ovr, p.ovr], ["Potential", o.pot, p.pot]]), ["Age", age(o), age(p), 1], ["Points", pgv(o, 2), pgv(p, 2), 0, 1], ["Rebounds", pgv(o, 3), pgv(p, 3), 0, 1], ["Assists", pgv(o, 4), pgv(p, 4), 0, 1], ...(H ? [] : RLAB.map(([l, k]) => [l, o.r[k], p.r[k]]))];
+	return `<div class="scroll"><table><tr><th></th><th>${esc(o.n)}</th><th>${esc(p.n)}</th></tr>${H ? `<tr><td>Scouts</td><td>${sayCell(o)}</td><td>${sayCell(p)}</td></tr>` : ""}${rows.map(([l, a, b, low, dec]) => { const wa = low ? a < b : a > b, wb = low ? b < a : b > a, f = (v) => (dec ? f1(v) : v); return `<tr><td>${l}</td><td>${wa ? "<b>" : ""}${f(a)}${wa ? "</b>" : ""}</td><td>${wb ? "<b>" : ""}${f(b)}${wb ? "</b>" : ""}</td></tr>`; }).join("")}</table></div>`;
 }
 // Trade for him: the trade screen with this team chosen and him ticked.
 ACTS.pptrade = (d) => {
@@ -127,22 +128,24 @@ function PP_ov(p, e, id) {
 	const parts = [];
 	if (p) {
 		const st = off() && p.ls ? p.ls : p.s, mine = p.tid === G.userTid, idx = G.order.indexOf(p.id);
-		const r = progRow(p); if (r) parts.push(`<p class="note"><b>Before ${seasonName(G.prog.s)}:</b> overall ${r[1]} → ${r[2]} (${r[2] >= r[1] ? "+" : "−"}${Math.abs(r[2] - r[1])}${progSplit(r) ? ": " + progSplit(r) : ""}), potential ${r[3]} → ${r[4]}.${(r[8] || []).length ? " " + esc(r[8].join(", ").replace(/^./, (ch) => ch.toUpperCase())) + "." : ""}${progBits(r) ? " Biggest changes: " + esc(progBits(r)) + "." : ""}</p>`);
+		const r = progRow(p); if (r && hid()) { if (hrMine(p)) parts.push(`<p class="note"><b>Before ${seasonName(G.prog.s)}:</b> your coaches saw him come back ${{ "Much better": "much better", Better: "better", "About the same": "about the same", "A step back": "a step back from where he was", "Much worse": "much worse" }[hrDv(r[2] - r[1])]}.${progBits(r) ? " Most of it: " + esc(progBits(r)) + "." : ""}</p>`); }
+		else if (r) parts.push(`<p class="note"><b>Before ${seasonName(G.prog.s)}:</b> overall ${r[1]} → ${r[2]} (${r[2] >= r[1] ? "+" : "−"}${Math.abs(r[2] - r[1])}${progSplit(r) ? ": " + progSplit(r) : ""}), potential ${r[3]} → ${r[4]}.${(r[8] || []).length ? " " + esc(r[8].join(", ").replace(/^./, (ch) => ch.toUpperCase())) + "." : ""}${progBits(r) ? " Biggest changes: " + esc(progBits(r)) + "." : ""}</p>`);
 		parts.push(slot("player-top", p));
 		if (p.tid === -2) parts.push(prospectBox(p));
 		parts.push(p.tid === -1 ? dealBox(p, false) : mine && G.phase === "resign" && p.ask != null ? dealBox(p, true) : mine ? extBox(p) : "");
 		if (mine) parts.push(`<p class="note">Playing time</p><div class="chips">${[[-1, "Fewer minutes"], [0, "Coach decides"], [1, "More minutes"]].map(([k, l]) => `<button class="chip" aria-pressed="${(p.pt || 0) === k}" data-a="pt" data-id="${p.id}" data-k="${k}">${l}</button>`).join("")}</div>`);
 		if (mine && !G.auto) parts.push(`<div class="row"><button class="btn alt" style="flex:1" data-a="move" data-id="${p.id}" data-k="-1" ${idx <= 0 ? "disabled" : ""}>Move up</button><button class="btn alt" style="flex:1" data-a="move" data-id="${p.id}" data-k="1" ${idx < 0 || idx >= G.order.length - 1 ? "disabled" : ""}>Move down</button></div>`);
-		if (G.god) parts.push(`<p class="note">Commissioner edits</p>${[["Overall", "ovr", p.ovr], ["Potential", "pot", p.pot], ["Age", "age", age(p) + (off() ? 1 : 0)], ["Salary", "sal", money(p.sal)], ["Contract ends", "exp", p.exp || "–"]].map(([l, k, v]) => `<div class="row"><span style="flex:1">${l}: <b>${v}</b></span><button class="btn alt" style="width:auto" data-a="god" data-id="${p.id}" data-k="${k}" data-v="-1" aria-label="Lower ${l}">−</button><button class="btn alt" style="width:auto" data-a="god" data-id="${p.id}" data-k="${k}" data-v="1" aria-label="Raise ${l}">+</button></div>`).join("")}<div class="row">${p.inj ? `<button class="btn alt" style="flex:1" data-a="god" data-id="${p.id}" data-k="heal" data-v="0">Heal him</button>` : ""}${p.tid !== G.userTid ? `<button class="btn alt" style="flex:1" data-a="god" data-id="${p.id}" data-k="take" data-v="0">Move to my team</button>` : ""}</div>`);
-		parts.push(`<div class="kv"><div><b>${p.ovr}</b><span>Overall</span></div><div><b>${p.pot}</b><span>Potential</span></div><div><b>${st[0] ? f1(st[2] / st[0]) : "–"}</b><span>Points</span></div><div><b>${st[0] ? f1(st[3] / st[0]) : "–"}</b><span>Rebounds</span></div><div><b>${st[0] ? f1(st[4] / st[0]) : "–"}</b><span>Assists</span></div><div><b>${st[0] ? f1(st[1] / st[0]) : "–"}</b><span>Minutes</span></div></div>`);
-		parts.push(PP_BARS.filter((x) => p.r[x[2]] != null).map(([, , k, l]) => PP_bar(l, p.r[k])).join(""));
-		if (p.r.length >= 17) { const sy = styleOf(p); parts.push(`<h2 class="d" style="font-size:22px">How he plays</h2>${sy.length ? sy.map(([l, w]) => `<p class="note"><b>${esc(l)}:</b> ${esc(w)}.</p>`).join("") : '<p class="note">A role player with no strong tendencies: takes the shots that come to him.</p>'}${PP_RAT.slice(13).map(([, , k, l]) => PP_bar(l, p.r[k])).join("")}<p class="note">Shot volume is how many of his team's plays he uses (shots, trips to the line and turnovers); getting to the line is how often he draws fouls. ${p.gen || p.est ? "Both are estimates, not real stats," : "Both come from his real stats"} and decide what he does in games.</p>`); }
+		if (G.god) parts.push(`<p class="note">Commissioner edits</p>${[...(hid() ? [] : [["Overall", "ovr", p.ovr], ["Potential", "pot", p.pot]]), ["Age", "age", age(p) + (off() ? 1 : 0)], ["Salary", "sal", money(p.sal)], ["Contract ends", "exp", p.exp || "–"]].map(([l, k, v]) => `<div class="row"><span style="flex:1">${l}: <b>${v}</b></span><button class="btn alt" style="width:auto" data-a="god" data-id="${p.id}" data-k="${k}" data-v="-1" aria-label="Lower ${l}">−</button><button class="btn alt" style="width:auto" data-a="god" data-id="${p.id}" data-k="${k}" data-v="1" aria-label="Raise ${l}">+</button></div>`).join("")}<div class="row">${p.inj ? `<button class="btn alt" style="flex:1" data-a="god" data-id="${p.id}" data-k="heal" data-v="0">Heal him</button>` : ""}${p.tid !== G.userTid ? `<button class="btn alt" style="flex:1" data-a="god" data-id="${p.id}" data-k="take" data-v="0">Move to my team</button>` : ""}</div>`);
+		if (hid()) parts.push(`<div class="hr-say"><b>${esc(say2(p))}</b><span class="sub">${hrMine(p) ? "What your coaches say, day after day with him" : hrWho(p) ? `What ${esc(hrBy(p))} says` : "What your scouts say together"}. ${PP_secLink(id, "rt", "All the opinions")}</span></div>`);
+		parts.push(`<div class="kv${hid() ? " hr-4" : ""}">${hid() ? "" : `<div><b>${p.ovr}</b><span>Overall</span></div><div><b>${p.pot}</b><span>Potential</span></div>`}<div><b>${st[0] ? f1(st[2] / st[0]) : "–"}</b><span>Points</span></div><div><b>${st[0] ? f1(st[3] / st[0]) : "–"}</b><span>Rebounds</span></div><div><b>${st[0] ? f1(st[4] / st[0]) : "–"}</b><span>Assists</span></div><div><b>${st[0] ? f1(st[1] / st[0]) : "–"}</b><span>Minutes</span></div></div>`);
+		if (!hid()) parts.push(PP_BARS.filter((x) => p.r[x[2]] != null).map(([, , k, l]) => PP_bar(l, p.r[k])).join(""));
+		if (p.r.length >= 17) { const sy = styleOf(p); parts.push(`<h2 class="d" style="font-size:22px">How he plays</h2>${sy.length ? sy.map(([l, w]) => `<p class="note"><b>${esc(l)}:</b> ${esc(w)}.</p>`).join("") : '<p class="note">A role player with no strong tendencies: takes the shots that come to him.</p>'}${hid() ? "" : `${PP_RAT.slice(13).map(([, , k, l]) => PP_bar(l, p.r[k])).join("")}<p class="note">Shot volume is how many of his team's plays he uses (shots, trips to the line and turnovers); getting to the line is how often he draws fouls. ${p.gen || p.est ? "Both are estimates, not real stats," : "Both come from his real stats"} and decide what he does in games.</p>`}`); }
 		if (st[9]) parts.push(`<p class="note">Shooting: ${pc(st[8], st[9])} from the field, ${pc(st[7], st[10])} on threes, ${pc(st[11], st[12])} at the line.</p>`);
 		if (st[1] >= 8 * st[0] && st[0] >= 5) { const A = advCtx(G.players.map((x) => (off() && x.ls ? x.ls : x.s))); if (A.ok) parts.push(`<p class="note">Advanced: PER ${f1(ADV.per(st, A))}, true shooting ${f1(ADV.ts(st))}%, usage ${f1(ADV.usg(st, A))}%, ${f1(ADV.ewa(st, A))} wins added. Per 36 minutes: ${f1(36 * st[2] / st[1])} points, ${f1(36 * st[3] / st[1])} rebounds, ${f1(36 * st[4] / st[1])} assists.</p>`); }
 	} else {
 		// A player who has left: his ratings at the end of his last stored season, when the archive has them.
 		const c = PP_ar((A) => A.career(id));
-		if (c === undefined) parts.push('<p class="note">Loading his ratings…</p>');
+		if (c === undefined) parts.push(hid() ? "" : '<p class="note">Loading his ratings…</p>');
 		else if (c) { const y = c.yr.slice().reverse().find((x) => x.r); if (y) parts.push(`<div class="kv"><div><b>${y.ovr}</b><span>Overall</span></div><div><b>${y.pot != null ? y.pot : "–"}</b><span>Potential</span></div><div><b>${e.peak || y.ovr}</b><span>Best overall</span></div></div><p class="note">His ratings at the end of ${seasonName(y.s)}, his last season on record.</p>${PP_RAT.map(([, , k, l]) => PP_bar(l, y.r[k])).join("")}`); }
 	}
 	const w = p ? e || PP_who(id) : e, aws = p ? (p.aws || []).map((x) => [x[0], x[1]]) : (w && w.aws) || [];
@@ -188,7 +191,7 @@ function PP_advOf(S, po) {
 // His real seasons from before this league (the same rows the old page showed), as stat rows; unknown numbers are NaN.
 function PP_real(p, e, c) {
 	let real = []; try { real = realRows(p || { n: e.n, born: e.born, gen: e.gen, h: (c ? c.rs : []).map((r) => [r.s]) }); } catch (x) { real = []; }
-	return real.map((x) => ({ S: x[0], real: true, ab: realAb(x[0], x[1]), ovr: x[2] || null, s: [x[3], x[4], x[5], x[6], x[7], NaN, NaN, x[8], x[9], x[10], x[11], NaN, NaN, NaN, NaN, NaN, NaN] }));
+	return real.map((x) => ({ S: x[0], real: true, ab: realAb(x[0], x[1]), ovr: hid() ? null : x[2] || null, s: [x[3], x[4], x[5], x[6], x[7], NaN, NaN, x[8], x[9], x[10], x[11], NaN, NaN, NaN, NaN, NaN, NaN] }));
 }
 const PP_AK = new Set(["per", "ewa", "usg", "astp", "rebp", "stlp", "blkp"]); // advanced numbers measured against the league
 const PP_NEG = new Set(["ts", "efg", "tovp"]); // shooting and turnover rates: -1 is the game's "no attempts" (or, for a real season, not known)
@@ -241,6 +244,7 @@ function PP_st(p, e, id, c) {
 
 /* ---------- Ratings: one row per season, and the chart ---------- */
 function PP_rt(p, e, id, c) {
+	if (hid()) return typeof SC_player === "function" ? SC_player(p, e, id) : "";
 	if (c === undefined) return '<p class="note">Loading his ratings…</p>';
 	if (!c) return '<p class="note">Nothing is kept about his ratings.</p>';
 	const rows = c.yr.map((y) => ({ S: y.s, tid: y.tid, ab: y.tid >= 0 ? PP_ab(y.s, y.tid) : "", age: y.age, ovr: y.ovr, pot: y.pot, r: y.r }));
@@ -390,9 +394,9 @@ addPage({ id: "players/all", name: "All players", ord: 40, hint: "Everyone who h
 		const cols = [{ k: "n", t: "Player", text: true, sv: (r) => r.n, html: (r, n) => `<span class="nm">${plink(r.id, n + ". " + r.n)}</span><span class="sub">${esc(r.pos)}${r.yrs ? " · " + esc(r.yrs) : ""}</span>` },
 			{ k: "tm", t: "Team", text: true, sv: (r) => r.ab || null, html: (r) => (r.tid >= 0 && r.ab ? tlink(r.tid, r.ab, r.last) : r.ab ? esc(r.ab) : "–"), tip: "His team now, or the last he played for" }, // (no team to show, a free agent now for one: after every team, both ways)
 			{ k: "gp", t: "GP", v: (r) => r.gp || null, tip: "Games played in this league" }, { k: "pts", t: "Pts", v: v(3), dp: tot ? 0 : 1, tip: "Points" }, { k: "reb", t: "Reb", v: v(4), dp: tot ? 0 : 1, tip: "Rebounds" }, { k: "ast", t: "Ast", v: v(5), dp: tot ? 0 : 1, tip: "Assists" },
-			{ k: "peak", t: "Best", v: (r) => r.peak || null, tip: "His best overall rating in a season he played" }, { k: "now", t: "Now", text: true, v: (r) => r.now }];
+			...(hid() ? [] : [{ k: "peak", t: "Best", v: (r) => r.peak || null, tip: "His best overall rating in a season he played" }]), { k: "now", t: "Now", text: true, v: (r) => r.now }];
 		const k = PP_ar((A) => A.keptLine()) || "";
-		return `<section>${tbl({ id: "pp-all-" + P.v, qid: "pp-all", cols, rows, sort: tot ? "pts" : "gp", findWord: "Find a player by name", findOpen: true, tap: (r) => ({ a: "player", id: r.id }), tint: (r) => (r.hof ? "hof" : r.on && r.tid === G.userTid ? "me" : ""), empty: P.w === "hof" ? ((G.hof || []).length ? "Its members all played before the league kept every player's records: the Hall of Fame page lists them." : "Nobody is in the Hall of Fame yet.") : P.w === "gone" ? (k ? "Nobody who has left is on record yet. " + k : "Nobody has left the league yet.") : "Nobody has played a game yet." })}<p class="note">Everyone who has played a game in this league, and everyone in it now, with his numbers here (regular season)${tot ? ", added up" : ", per game"}. Best is his best overall rating in a season he played; Now says where he is. Tap a column to sort, or a player for his page.${k ? " " + esc(k) : ""}</p></section>`;
+		return `<section>${tbl({ id: "pp-all-" + P.v, qid: "pp-all", cols, rows, sort: tot ? "pts" : "gp", findWord: "Find a player by name", findOpen: true, tap: (r) => ({ a: "player", id: r.id }), tint: (r) => (r.hof ? "hof" : r.on && r.tid === G.userTid ? "me" : ""), empty: P.w === "hof" ? ((G.hof || []).length ? "Its members all played before the league kept every player's records: the Hall of Fame page lists them." : "Nobody is in the Hall of Fame yet.") : P.w === "gone" ? (k ? "Nobody who has left is on record yet. " + k : "Nobody has left the league yet.") : "Nobody has played a game yet." })}<p class="note">Everyone who has played a game in this league, and everyone in it now, with his numbers here (regular season)${tot ? ", added up" : ", per game"}. ${hid() ? "" : "Best is his best overall rating in a season he played; "}Now says where he is. Tap a column to sort, or a player for his page.${k ? " " + esc(k) : ""}</p></section>`;
 	} });
 
 /* ---------- Players > Hall of Fame ----------
@@ -414,7 +418,7 @@ addPage({ id: "players/hof", nav: "hof", name: "Hall of Fame", ord: 50, hint: "T
 		const pg = (i) => (r) => (r.c[0] && r.c[i] != null ? r.c[i] / r.c[0] : null);
 		const cols = [{ k: "n", t: "Player", text: true, sv: (r) => r.n, html: (r) => `<span class="nm">${r.id != null ? plink(r.id, r.n) : pname(r.n)}</span><span class="sub">${esc(r.pos)}${r.yrs ? (r.pos ? " · " : "") + esc(r.yrs) : ""}</span>` },
 			{ k: "cls", t: "Class", v: (r) => r.cls, tip: "The season after which he went in" }, { k: "gp", t: "GP", v: (r) => r.c[0] || null, tip: "Career games" }, { k: "ppg", t: "Pts", v: pg(1), dp: 1, tip: "Points a game" }, { k: "rpg", t: "Reb", v: pg(2), dp: 1, tip: "Rebounds a game" }, { k: "apg", t: "Ast", v: pg(3), dp: 1, tip: "Assists a game" },
-			{ k: "pts", t: "Points", v: (r) => r.c[1] || null, tip: "Career points", fmt: (x) => x.toLocaleString() }, { k: "mvp", t: "MVP", v: (r) => r.mvp, tip: "MVP awards in this league" }, { k: "peak", t: "Best", v: (r) => r.peak, tip: "His best overall rating in a season he played" }];
+			{ k: "pts", t: "Points", v: (r) => r.c[1] || null, tip: "Career points", fmt: (x) => x.toLocaleString() }, { k: "mvp", t: "MVP", v: (r) => r.mvp, tip: "MVP awards in this league" }, ...(hid() ? [] : [{ k: "peak", t: "Best", v: (r) => r.peak, tip: "His best overall rating in a season he played" }])];
 		return `<section><p class="note pp-rule"><b>How a player gets in.</b> ${PP_HOFRULE}</p>${tbl({ id: "pp-hof", cols, rows: all, sort: "cls", findWord: "Find a member", tap: (r) => (r.id != null && PG_can(r.id) ? { a: "player", id: r.id } : null), empty: "Nobody is in the Hall of Fame yet. The first class comes in when a great player retires." })}<p class="note">Pts, Reb and Ast are a game, Points his career total; career numbers count his real seasons before this league, as the rule does.${all.some((r) => r.old) ? " Members who retired before the league kept every player's records show what it kept then: name, class, games, points and MVPs." : ""} Tap a column to sort, or a member for his page.</p></section>`;
 	} });
 
@@ -424,9 +428,9 @@ addPage({ id: "players/watch", name: "Watch list", ord: 60, hint: "The players y
 	also: [["players/all", "All players"], ["players/compare", "Compare"], ["stats/players", "Player stats", { w: "watch" }]],
 	draw: () => {
 		const plus = off() ? 1 : 0, rows = G.players.filter((p) => p.w && p.tid >= -2), st = (p) => (off() && p.ls ? p.ls : p.s), pgv = (i) => (p) => (st(p)[0] ? st(p)[i] / st(p)[0] : null);
-		if (!rows.length) return '<section><p class="mute">Nobody is on your watch list yet.</p><p class="note">Open any player\'s page (tap his name anywhere) and tap <b>Add to watch list</b>. He shows up here with his team, ratings, this season\'s numbers and his contract.</p></section>';
+		if (!rows.length) return '<section><p class="mute">Nobody is on your watch list yet.</p><p class="note">Open any player\'s page (tap his name anywhere) and tap <b>Add to watch list</b>. He shows up here with his team, this season\'s numbers and his contract.</p></section>';
 		const cols = [{ k: "n", t: "Player", text: true, sv: (p) => p.n, html: (p) => `<span class="nm">${plink(p.id, p.n)}</span><span class="sub">${p.tid >= 0 ? tlink(p.tid) : p.tid === -1 ? "Free agent" : "Prospect"} · ${esc(p.pos)}</span>` },
-			{ k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1 }, { k: "ovr", t: "Ovr", v: (p) => p.ovr, tip: "Overall" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "Potential" },
+			{ k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1 }, ...(hid() ? [hrCol()] : [{ k: "ovr", t: "Ovr", v: (p) => p.ovr, tip: "Overall" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "Potential" }]),
 			{ k: "gp", t: "GP", v: (p) => st(p)[0] || null }, { k: "pts", t: "Pts", v: pgv(2), dp: 1 }, { k: "reb", t: "Reb", v: pgv(3), dp: 1 }, { k: "ast", t: "Ast", v: pgv(4), dp: 1 },
 			{ k: "sal", t: "Contract", v: (p) => (p.tid >= 0 ? p.sal : null), html: (p) => (p.tid >= 0 ? `${money(p.sal)}<span class="sub">to ${seasonName(p.exp)}</span>` : p.tid === -1 ? '<span class="sub">free agent</span>' : '<span class="sub">prospect</span>') },
 			{ k: "x", t: "", sort: false, html: (p) => `<button class="btn alt pp-rm" data-a="ppunwatch" data-id="${p.id}" aria-label="Take ${esc(p.n)} off the watch list">Remove</button>` }];
@@ -447,12 +451,12 @@ const PP_CQ = { a: "", b: "" }; // what is typed in each search box (memory)
 function PP_find(text, max) {
 	const ws = navNorm(text).trim().split(/[\s\-.']+/).filter(Boolean); if (!ws.length) return [];
 	const hit = (n) => { const parts = navNorm(n).split(/[\s\-.']+/); return ws.every((w) => parts.some((x) => x.startsWith(w))); };
-	const now = G.players.filter((p) => p.tid >= -2 && hit(p.n)).sort((a, b) => b.ovr - a.ovr).slice(0, max).map((p) => ({ id: p.id, n: p.n, sub: `${p.tid >= 0 ? team(p.tid).ab : p.tid === -1 ? "Free agent" : "Prospect"} · ${p.pos} · ${p.ovr} overall` }));
+	const now = G.players.filter((p) => p.tid >= -2 && hit(p.n)).sort((a, b) => b.ovr - a.ovr).slice(0, max).map((p) => ({ id: p.id, n: p.n, sub: `${p.tid >= 0 ? team(p.tid).ab : p.tid === -1 ? "Free agent" : "Prospect"} · ${p.pos} · ${hid() ? say(p) : p.ovr + " overall"}` }));
 	const gone = (PP_ar((A) => A.find(text, max)) || []).map((e) => ({ id: e.id, n: e.n, sub: [PP_yrs(e), PP_status(e), e.ab ? "last " + e.ab : ""].filter(Boolean).join(" · ") }));
 	return [...now, ...gone].slice(0, max);
 }
 function PP_findList(k) { const q = PP_CQ[k] || ""; if (!q.trim()) return ""; const l = PP_find(q, 8); return l.length ? `<div class="list pp-hits">${l.map((x) => `<button class="pp-hit" data-a="ppcmpset" data-k="${k}" data-id="${x.id}"><b>${esc(x.n)}</b><span class="sub">${esc(x.sub)}</span></button>`).join("")}</div>` : `<p class="mute">Nobody by that name${PP_A() && PP_ar((A) => A.gone()) === undefined ? " yet (still reading the records)" : ""}.</p>`; }
-if (typeof document !== "undefined" && typeof document.addEventListener === "function") document.addEventListener("input", (e) => { const i = e.target, k = i && i.dataset ? i.dataset.ppq : null; if (k !== "a" && k !== "b") return; PP_CQ[k] = String(i.value || "").slice(0, 30); const box = document.querySelector(`[data-pphits="${k}"]`); if (box) box.innerHTML = PP_findList(k); });
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") document.addEventListener("input", (e) => { const i = e.target, k = i && i.dataset ? i.dataset.ppq : null; if (k !== "a" && k !== "b") return; PP_CQ[k] = String(i.value || "").slice(0, 30); const box = document.querySelector(`[data-pphits="${k}"]`); if (box) box.innerHTML = look("u", () => PP_findList(k)); });
 ACTS.ppcmpset = (d) => { const k = d.k === "b" ? "b" : "a"; PG_set(PP_CMPID, k, d.id == null ? "" : String(d.id)); PP_CQ[k] = ""; UI.keepScroll = true; };
 function PP_cmpSlot(k, v) {
 	const id = v === "" || v == null ? null : +v, w = id != null ? byId(id) || PP_who(id) : null, label = k === "a" ? "First player" : "Second player";
@@ -489,12 +493,12 @@ addPage({ id: PP_CMPID, name: "Compare", ord: 70, hint: "Two players side by sid
 		const g = (o, i) => (o.s && o.s[0] ? o.s[i] / o.s[0] : null), pc = (o, m, t) => (o.s && o.s[t] ? 100 * o.s[m] / o.s[t] : null);
 		const lines = [["Games", (o) => (o.s ? o.s[0] : null), 0], ["Minutes", (o) => g(o, 1), 1], ["Points", (o) => g(o, 2), 1], ["Rebounds", (o) => g(o, 3), 1], ["Assists", (o) => g(o, 4), 1], ["Steals", (o) => g(o, 5), 1], ["Blocks", (o) => g(o, 6), 1], ["Threes made", (o) => g(o, 7), 1], ["Turnovers", (o) => g(o, 14), 1, true],
 			["Field goals", (o) => pc(o, 8, 9), 1, false, "%"], ["Threes", (o) => pc(o, 7, 10), 1, false, "%"], ["Free throws", (o) => pc(o, 11, 12), 1, false, "%"],
-			["Overall", (o) => o.ovr, 0], ["Potential", (o) => o.pot, 0], ...(P.y === "c" ? [["Best overall", (o) => o.peak, 0], ["MVP", (o) => o.mvp, 0], ["All-League teams", (o) => o.all, 0], ["All-Star", (o) => o.star, 0]] : []), ["Age", (o) => o.age, 0, true],
-			...PP_RAT.map(([, , i, l]) => [l, (o) => (o.r && o.r[i] != null ? o.r[i] : null), 0])];
+			...(hid() ? [] : [["Overall", (o) => o.ovr, 0], ["Potential", (o) => o.pot, 0]]), ...(P.y === "c" ? [...(hid() ? [] : [["Best overall", (o) => o.peak, 0]]), ["MVP", (o) => o.mvp, 0], ["All-League teams", (o) => o.all, 0], ["All-Star", (o) => o.star, 0]] : []), ["Age", (o) => o.age, 0, true],
+			...(hid() ? [] : PP_RAT).map(([, , i, l]) => [l, (o) => (o.r && o.r[i] != null ? o.r[i] : null), 0])];
 		const rows = lines.map(([l, f, dp, low, unit]) => ({ l, a: f(x), b: f(y), dp, low, unit })).filter((r) => r.a != null || r.b != null);
 		const cell = (r, me, them) => { const v = r[me], o = r[them]; if (v == null) return "–"; const best = o != null && (r.low ? v < o : v > o) && !["Age", "Games", "Minutes"].includes(r.l); const t = (r.dp ? v.toFixed(1) : String(v)) + (r.unit || ""); return best ? `<b>${t}</b>` : t; };
 		const cols = [{ k: "l", t: P.y === "c" ? "Career" : seasonName(+P.y), sort: false, html: (r) => esc(r.l) }, { k: "a", t: x.n, sort: false, html: (r) => cell(r, "a", "b") }, { k: "b", t: y.n, sort: false, html: (r) => cell(r, "b", "a") }];
-		out.push(`<section>${tbl({ id: "pp-cmp", cols, rows, pager: false, find: false })}<p class="note">${P.y === "c" ? "His numbers in this league, per game (regular season), and his ratings now or at the end of his last season." : `${seasonName(+P.y)}, per game (regular season), and ratings at that season's end.`} The better of each pair is in bold. Choose a season above to compare one year.</p></section>`);
+		out.push(`<section>${tbl({ id: "pp-cmp", cols, rows, pager: false, find: false })}<p class="note">${P.y === "c" ? "His numbers in this league, per game (regular season)" + (hid() ? "." : ", and his ratings now or at the end of his last season.") : `${seasonName(+P.y)}, per game (regular season)${hid() ? "" : ", and ratings at that season's end"}.`} The better of each pair is in bold. Choose a season above to compare one year.</p></section>`);
 		return top + out.join("");
 	} });
 
@@ -529,9 +533,9 @@ function PP_prospects(l, ps) {
 	try {
 		const P = poolInfo(), plus = off() ? 1 : 0, st = listOpts(l, ["rank", "ovr", "pot", "young"], "rank"), pos = st.pos || "", rows = ps.filter((p) => !pos || p.pos.includes(pos)), rk = (p) => P.rank.get(p.id);
 		const show = `<div class="sortbar"><span>Show</span>${POSF.map(([k, t]) => `<button class="chip" aria-pressed="${pos === k}" data-a="lpos" data-l="${l}" data-k="${k}">${t}</button>`).join("")}</div>`;
-		const cols = [{ k: "n", t: "Prospect", text: true, sv: (p) => p.n, html: (p) => { const s = P.str(p); return `<span class="nm">${esc(p.n)}</span><span class="sub">${esc(p.pos)} · ${ht(p)}${s.length ? " · " + esc(s.join(", ")) : ""}</span><span class="sub">${projLabel(rk(p))}${p.slot && p.slot < 61 && !p.gen ? ` · really went #${p.slot}` : ""}</span>`; } },
-			{ k: "rank", t: "Rank", v: rk, dir: 1, tip: "Your scouts' rank: it mixes how good he is now and how good he could become" }, { k: "ovr", t: "Ovr", v: (p) => p.ovr, fmt: (v) => `<b class="pp-ovr">${v}</b>`, tip: "How good he is now" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "How good he could become" }, { k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1, tip: "Youngest first" }];
-		return `${show}${tbl({ id: "pp-pr-" + l, cols, rows, sort: "rank", dir: 1, findWord: "Find a prospect", tap: (p) => ({ a: "player", id: p.id }), rowCls: () => "fit", empty: "Nobody here." })}<p class="note">Ovr is how good he is now; Pot is how good he could become. Rank is your scouts' order, which mixes the two. Tap a heading to sort; tap a prospect to see him.</p>`;
+		const cols = [{ k: "n", t: "Prospect", text: true, sv: (p) => p.n, html: (p) => { const s = P.str(p); return `<span class="nm">${esc(p.n)}</span><span class="sub">${esc(p.pos)} · ${ht(p)}${s.length ? " · " + esc(s.join(", ")) : ""}</span><span class="sub">${projLabel(rk(p))}${realNo(p) ? ` · really went #${p.slot}` : ""}</span>`; } },
+			{ k: "rank", t: "Rank", v: rk, dir: 1, tip: "Your scouts' rank: it mixes how good he is now and how good he could become" }, ...(hid() ? [hrCol()] : [{ k: "ovr", t: "Ovr", v: (p) => p.ovr, fmt: (v) => `<b class="pp-ovr">${v}</b>`, tip: "How good he is now" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "How good he could become" }]), { k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1, tip: "Youngest first" }];
+		return `${show}${tbl({ id: "pp-pr-" + l, cols, rows, sort: "rank", dir: 1, findWord: "Find a prospect", tap: (p) => ({ a: "player", id: p.id }), rowCls: () => "fit", empty: "Nobody here." })}<p class="note">${hid() ? "Scouts is what they think he is now, and what he could become; they can be wrong." : "Ovr is how good he is now; Pot is how good he could become."} Rank is your scouts' order, which mixes the two. Tap a heading to sort; tap a prospect to see him.</p>`;
 	} catch (e) { featureFailed("prospects", e); return '<p class="note">The list could not be shown. Close and open this page again.</p>'; }
 }
 
@@ -543,13 +547,13 @@ function PP_prospects(l, ps) {
    him or how much room you lack. app.js's free-agent screen calls this with its own rules for can and shortBy. */
 function PP_faList(ps, can, shortBy) {
 	try {
-		const plus = off() ? 1 : 0, l = (UI.ls = UI.ls || {}), st = (l.fa = l.fa || { k: "ovr", pos: "", rev: false }), pos = st.pos || "";
-		const rows = ps.filter((p) => !pos || p.pos.includes(pos)), s = (p) => (off() && p.ls ? p.ls : p.s), pgv = (k) => (p) => (s(p)[0] ? s(p)[k] / s(p)[0] : null);
+		const plus = off() ? 1 : 0, l = (UI.ls = UI.ls || {}), st = (l.fa = l.fa || { k: "ovr", pos: "", rev: false }), last = hid() && !off(), pos = st.pos || "";
+		const rows = ps.filter((p) => !pos || p.pos.includes(pos)), s = (p) => (off() && p.ls ? p.ls : last && !(p.s && p.s[0] >= 10) ? hrLast(p) : p.s), pgv = (k) => (p) => (s(p)[0] ? s(p)[k] / s(p)[0] : null);
 		const show = `<div class="sortbar"><span>Show</span><button class="chip" aria-pressed="${!!UI.faOnly}" data-a="faonly" data-k="${UI.faOnly ? "" : "1"}">Only ones I can sign</button>${POSF.map(([k, t]) => `<button class="chip" aria-pressed="${pos === k}" data-a="lpos" data-l="fa" data-k="${k}">${t}</button>`).join("")}</div>`;
 		const cols = [{ k: "n", t: "Player", text: true, sv: (p) => p.n, html: (p) => { const sb = shortBy ? shortBy(p) : 0; return `<span class="nm">${plink(p.id, p.n)}${p.inj ? `<span class="tag">OUT ${p.inj}</span>` : ""}${p.aw ? ' <span class="mute">★</span>' : ""}</span><span class="sub">${esc(p.pos)} · ${age(p) + plus}${tags(p) ? " · " + tags(p) : ""} · <b style="color:var(--ink)">${money(userAsk(p))}</b> a year, ${p.askY} yr${p.askY > 1 ? "s" : ""}</span>${can(p) ? '<span class="sub good">✓ You can sign him</span>' : sb > .05 ? `<span class="sub">Needs ${money(sb)} more cap room</span>` : ""}`; } },
-			{ k: "ovr", t: "Ovr", v: (p) => p.ovr, fmt: (v) => `<b class="pp-ovr">${v}</b>`, tip: "Overall" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "Potential" }, { k: "pts", t: "Pts", v: pgv(2), dp: 1, tip: "Points a game" }, { k: "reb", t: "Reb", v: pgv(3), dp: 1, tip: "Rebounds a game" }, { k: "ast", t: "Ast", v: pgv(4), dp: 1, tip: "Assists a game" },
+			...(hid() ? [hrCol()] : [{ k: "ovr", t: "Ovr", v: (p) => p.ovr, fmt: (v) => `<b class="pp-ovr">${v}</b>`, tip: "Overall" }, { k: "pot", t: "Pot", v: (p) => p.pot, tip: "Potential" }]), { k: "pts", t: "Pts", v: pgv(2), dp: 1, tip: "Points a game" }, { k: "reb", t: "Reb", v: pgv(3), dp: 1, tip: "Rebounds a game" }, { k: "ast", t: "Ast", v: pgv(4), dp: 1, tip: "Assists a game" },
 			// (price and age are in each row's second line too; their columns, after the numbers, are there to sort by)
 			{ k: "ask", t: "Ask", v: (p) => userAsk(p), fmt: (v) => money(v), dir: 1, tip: "His price to you, a year" }, { k: "age", t: "Age", v: (p) => age(p) + plus, dir: 1, tip: "Youngest first" }, { k: "min", t: "Min", v: pgv(1), dp: 1, tip: "Minutes a game" }];
-		return `${show}${tbl({ id: "pp-fa", cols, rows, sort: "ovr", findWord: "Find a free agent", tap: (p) => ({ a: "player", id: p.id }), rowCls: () => "fit", empty: UI.faOnly ? "Nobody you can sign right now." : "Nobody here." })}<p class="note">Every free agent${pos ? ` at that position` : ""}${UI.faOnly ? " you can sign" : ""}: ${PP_n(rows.length, "player")}. Tap a column to sort (Ask: cheapest first; Age: youngest first); tap it again to turn the order round. Tap a player to see his price and sign him.</p>`;
+		return `${show}${tbl({ id: "pp-fa", cols, rows, sort: "ovr", findWord: "Find a free agent", tap: (p) => ({ a: "player", id: p.id }), rowCls: () => "fit", empty: UI.faOnly ? "Nobody you can sign right now." : "Nobody here." })}<p class="note">Every free agent${pos ? ` at that position` : ""}${UI.faOnly ? " you can sign" : ""}: ${PP_n(rows.length, "player")}.${last ? " Numbers are a game: this season's once he has played ten games, else last season's." : ""} Tap a column to sort (Ask: cheapest first; Age: youngest first); tap it again to turn the order round. Tap a player to see his price and sign him.</p>`;
 	} catch (e) { featureFailed("free agents", e); return '<p class="note">The list could not be shown. Close and open this page again.</p>'; }
 }

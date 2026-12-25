@@ -57,15 +57,15 @@ function HI_realPlayer(p) {
 	const lastReal = all.reduce((m, x) => Math.max(m, x[0]), 0), seasons = [...new Set([...here.keys(), ...real.keys(), ...(live ? [G.season] : [])])].filter((s) => s <= end).sort((a, b) => b - a);
 	const head = `<h2 class="d">Real life <small>next to this league</small></h2><div class="chips"><button class="chip" aria-pressed="${HI.realOn}" data-a="hireal">What really happened</button></div>`;
 	if (!HI.realOn) return `${head}<p class="note">Tap to see his real seasons next to the ones he has played in this league.</p>`;
-	const pg = (v, g) => (g ? f1(v / g) : "–"), line = (x, real) => [real ? realAb(x[0], x[1]) : x[1], x[3], pg(x[5], x[3]), pg(x[6], x[3]), pg(x[7], x[3]), x[2] || "–"];
+	const pg = (v, g) => (g ? f1(v / g) : "–"), line = (x, real) => [real ? realAb(x[0], x[1]) : x[1], x[3], pg(x[5], x[3]), pg(x[6], x[3]), pg(x[7], x[3]), x[2] || "–"].slice(0, hid() ? 5 : 6);
 	const tr = (lab, cells, cls) => `<tr class="${cls || ""}"><td>${lab}</td>${cells.map((c, k) => `<td>${k === 2 ? `<b>${esc(c)}</b>` : esc(c)}</td>`).join("")}</tr>`;
 	const gap = (lab, why, cls) => `<tr class="${cls || ""}"><td>${lab}</td><td colspan="6" class="hi-gap"><span class="mute">${why}</span></td></tr>`;
 	const body = seasons.map((s) => {
 		const h = here.get(s), r = real.get(s), now = (live || yet) && s === G.season, lab = `${seasonName(s)}<span class="sub">${now ? "here, so far" : "here"}</span>`;
-		const hRow = now && live ? tr(lab, [team(p.tid).ab, p.s[0], pg(p.s[2], p.s[0]), pg(p.s[3], p.s[0]), pg(p.s[4], p.s[0]), p.ovr]) : now ? gap(lab, yet) : h ? tr(lab, line(h)) : gap(lab, "Did not play in this league");
+		const hRow = now && live ? tr(lab, [team(p.tid).ab, p.s[0], pg(p.s[2], p.s[0]), pg(p.s[3], p.s[0]), pg(p.s[4], p.s[0]), p.ovr].slice(0, hid() ? 5 : 6)) : now ? gap(lab, yet) : h ? tr(lab, line(h)) : gap(lab, "Did not play in this league");
 		return hRow + (r ? tr('<span class="sub">Real</span>', line(r, true), "hi-rl") : gap('<span class="sub">Real</span>', s > lastReal ? "Retired in real life" : "Did not play", "hi-rl"));
 	}).join("");
-	return `${head}${HI_realChart(p, here, real, live)}<div class="scroll"><table class="hi-rt"><tr><th>Season</th><th>Tm</th><th>GP</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Ovr</th></tr>${body}</table></div><p class="note">"Here" is this league and "Real" is what he really did that season, per game.${lastReal && lastReal < end ? ` His last real season was ${seasonName(lastReal)}.` : ""} Real seasons go up to ${seasonName(2026)}.</p>`;
+	return `${head}${hid() ? "" : HI_realChart(p, here, real, live)}<div class="scroll"><table class="hi-rt"><tr><th>Season</th><th>Tm</th><th>GP</th><th>Pts</th><th>Reb</th><th>Ast</th>${hid() ? "" : "<th>Ovr</th>"}</tr>${body}</table></div><p class="note">"Here" is this league and "Real" is what he really did that season, per game.${lastReal && lastReal < end ? ` His last real season was ${seasonName(lastReal)}.` : ""} Real seasons go up to ${seasonName(2026)}.</p>`;
 }
 // Real rows name the team the way it was that season: realAb (app.js) turns hist.json's franchise codes ("OKC" for the
 // 1997-98 Sonics) into that season's abbreviation (SEA).
@@ -113,7 +113,7 @@ function HI_realRoster(tid) {
 	const n = (k) => list.filter((x) => x.w[2] === k).length;
 	const head = `<section class="hi-rr"><h2 class="d">The real ${seasonName(G.season)} ${esc(d[2])} <small>${rows.length} players</small></h2><p class="note">In your league, ${n("same")} of them ${n("same") === 1 ? "plays" : "play"} for the ${esc(t.name)}, ${n("else")} ${n("else") === 1 ? "is" : "are"} on other teams or free agents, and ${n("out")} ${n("out") === 1 ? "is" : "are"} out of the league.</p><div class="chips"><button class="chip" aria-pressed="${HI.rosterOn}" data-a="hiroster">${HI.rosterOn ? "Hide the real roster" : "Show the real roster"}</button></div>`;
 	if (!HI.rosterOn) return head + "</section>";
-	return `${head}<div class="list">${list.map(({ r, b, w, hs }) => `<div ${w[0] ? `data-a="player" data-id="${w[0].id}" style="cursor:pointer"` : ""}><span><b>${esc(b[0])}</b><span class="sub">${esc(b[2])} · real overall ${r[2]}${hs && hs[3] ? ` · ${f1(hs[5] / hs[3])} pts a game` : ""}</span></span><span class="hi-r ${w[2] === "same" ? "good" : "mute"}">${esc(w[1])}${w[0] ? " ›" : ""}</span></div>`).join("")}</div><p class="note">That season's real roster, best first, and where each player is in your league now.</p></section>`;
+	return `${head}<div class="list">${list.map(({ r, b, w, hs }) => `<div ${w[0] ? `data-a="player" data-id="${w[0].id}" style="cursor:pointer"` : ""}><span><b>${esc(b[0])}</b><span class="sub">${esc(b[2])}${hid() ? "" : ` · real overall ${r[2]}`}${hs && hs[3] ? ` · ${f1(hs[5] / hs[3])} pts a game` : ""}</span></span><span class="hi-r ${w[2] === "same" ? "good" : "mute"}">${esc(w[1])}${w[0] ? " ›" : ""}</span></div>`).join("")}</div><p class="note">That season's real roster, best first, and where each player is in your league now.</p></section>`;
 }
 ACTS.hiroster = () => { HI.rosterOn = !HI.rosterOn; };
 addSlot("roster-mine", (tid) => HI_realRoster(tid));
@@ -356,7 +356,7 @@ function HI_review(S) {
 	// Contracts ending and the draft: only for the season that just ended
 	if (cur && (G.phase === "draft" || G.phase === "resign")) {
 		const ex = roster(G.userTid).filter((p) => p.exp <= S).sort((a, b) => b.ovr - a.ovr);
-		out.push(`<section><h2 class="d hi-h3">Contracts ending</h2>${ex.length ? `<div class="list">${ex.map((p) => `<div><span><b>${plink(p.id, p.n)}</b><span class="sub">${esc(p.pos)} · age ${age(p) + 1} next season · ${money(p.sal)} a year</span></span><span class="ovr">${p.ovr}</span></div>`).join("")}</div><p class="note">${G.phase === "resign" ? "Re-sign them now in Players &gt; Re-sign." : "You can re-sign them after the draft."} Anyone you don't keep becomes a free agent.</p>` : '<p class="note">None of your contracts end this summer.</p>'}</section>`);
+		out.push(`<section><h2 class="d hi-h3">Contracts ending</h2>${ex.length ? `<div class="list">${ex.map((p) => `<div><span><b>${plink(p.id, p.n)}</b><span class="sub">${esc(p.pos)} · age ${age(p) + 1} next season · ${money(p.sal)} a year</span></span>${ovrTag(p)}</div>`).join("")}</div><p class="note">${G.phase === "resign" ? "Re-sign them now in Players &gt; Re-sign." : "You can re-sign them after the draft."} Anyone you don't keep becomes a free agent.</p>` : '<p class="note">None of your contracts end this summer.</p>'}</section>`);
 	}
 	if (cur) { const dl = HI_draftLine(S, x); if (dl) out.push(`<section><h2 class="d hi-h3">The draft</h2><p>${dl}</p></section>`); }
 	out.push(HI_realHtml(S));

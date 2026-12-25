@@ -216,7 +216,8 @@ function AR_put(kind, S, rec, quiet) {
 // This season's rows for every player, from the league as it stands. live: the season is still being played (totals
 // from p.s and p.ps); otherwise it has just ended (endSeason moved the totals to p.ls and the playoff row to p.hp).
 // part: gs is stored as -1 (not recorded) when the archive did not see the whole season.
-function AR_rows(S, live, part) {
+function AR_rows(S, live, part) { return look("", () => AR_rows0(S, live, part)); }
+function AR_rows0(S, live, part) {
 	const R = [], O = [], P = [], H = [], HO = [];
 	for (const p of G.players) {
 		if (p.tid === -2) continue;
@@ -877,22 +878,30 @@ function AR_find(q, max) {
 /* ---------- ARCH: what pages call ----------
    Every getter answers at once: the value, undefined while it is being read (the screen is drawn again when it has
    arrived), or null when nothing is stored. Treat what you get as read-only. */
+/* A league with hidden ratings (Stage 35): the archive keeps the true ratings, as always (they show again when the ratings
+   are shown for good), but nothing that reads it through ARCH gets them: they read as "not kept", which every page knows
+   from older leagues. The copies are made once per record. */
+const AR_HM = new WeakMap(), AR_hide1 = (x, f) => { let y = AR_HM.get(x); if (!y) { y = f(x); AR_HM.set(x, y); } return y; };
+const AR_hide = (f, mk) => (...a) => { const x = f(...a); return hid() && x && typeof x === "object" ? AR_hide1(x, mk) : x; };
+const AR_noPeak = (e) => ({ ...e, peak: 0 }), AR_noPick = (k) => { const x = k.slice(); x[4] = x[5] = -1; return x; };
+const AR_noRow = (y) => ({ ...y, ovr: null, pot: null, r: null }), AR_noOvr = (y) => ({ ...y, ovr: null });
+const AR_noQ = (Q) => ({ ...Q, P: (Q.P || []).map((r) => r.map((v, i) => (i === 3 || i === 4 ? -1 : i > 6 ? null : v))) });
 const ARCH = {
 	ST: AR_ST, HI: AR_HI, AW: AR_AW, TX: AR_TX, NB: AR_NB, NBW: AR_NBW, WHY: AR_WHY, INJ: AR_INJ, KINDS: AR_KINDS,
 	// the season's tables (S = 2016 for 2015-16; the season under way is answered from the league itself)
 	players: AR_season("ar-p", "p"),      // { s, part, live?, R, O }: rows [pid, tid, gs, ...17 stats]
-	ratings: AR_season("ar-q", "q"),      // { s, part, P: [pid, tid, age, ovr, pot, sal x 10, exp, ...17 ratings], H, HO: [pid, tid, ...15 highs] }
+	ratings: AR_hide(AR_season("ar-q", "q"), AR_noQ),      // { s, part, P: [pid, tid, age, ovr, pot, sal x 10, exp, ...17 ratings], H, HO: [pid, tid, ...15 highs] }
 	season: (S) => AR_unret(AR_season("ar-s", "s")(S)),       // teams, standings, splits, team stats, bracket, awards, leaders, bests
 	games: AR_season("ar-g", "g"),        // { g: flat x 6 [day, home, away, hs, as, ot], nb: notable games }
-	draft: (S) => AR_get("ar-d", S),      // { lot, picks: [n, tid, original tid, pid, ovr, pot, age, name], und }
+	draft: AR_hide((S) => AR_get("ar-d", S), (d) => ({ ...d, picks: (d.picks || []).map(AR_noPick), und: (d.und || []).map((u) => [u[0], u[1], -1, -1]) })),      // { lot, picks: [n, tid, original tid, pid, ovr, pot, age, name], und }
 	moves: (S) => (G && S === G.season ? { v: 1, s: S, part: G.ar.mid === S ? 2 : AR_partOf(S), live: true, tx: G.ar.tx, inj: G.ar.inj } : AR_unret(AR_get("ar-t", S))),  // { tx, inj }
 	news: (S) => { if (G && typeof SNEWS !== "undefined" && SNEWS.id === G.id && SNEWS.s === S && S === G.season && AR_isLive(S)) return SNEWS.a.slice(); const x = AR_get("season", S); return x === undefined ? undefined : x && Array.isArray(x.news) ? x.news : null; },
 	get: AR_get, load: AR_load, all: AR_all, allLoad: AR_allLoad,
 	seasons: AR_seasons, since: AR_since, keptLine: AR_keptLine, isLive: AR_isLive,
 	// players
-	index: AR_index, gone: () => { const g = AR_goneMap(); if (!g) return undefined; const m = new Map(g); for (const e of G.ar.x) m.set(e[0], AR_obj(e)); return [...m.values()]; },
-	indexLoad: () => AR_goneLoad().then(() => AR_index()),
-	who: AR_who, name: AR_name, career: AR_career, franchise: AR_franchise, gameLog: AR_gameLog,
+	index: AR_hide(AR_index, (m) => new Map([...m].map(([k, e]) => [k, AR_noPeak(e)]))), gone: () => { const g = AR_goneMap(); if (!g) return undefined; const m = new Map(g); for (const e of G.ar.x) m.set(e[0], AR_obj(e)); const a = [...m.values()]; return hid() ? a.map(AR_noPeak) : a; },
+	indexLoad: () => AR_goneLoad().then(() => ARCH.index()),
+	who: AR_hide(AR_who, AR_noPeak), name: AR_name, career: AR_hide(AR_career, (c) => ({ ...c, yr: (c.yr || []).map(AR_noRow), rs: (c.rs || []).map(AR_noOvr), po: (c.po || []).map(AR_noOvr) })), franchise: AR_franchise, gameLog: AR_gameLog,
 	// teams and games
 	ab: AR_ab, h2h: AR_h2h, bests: AR_bests, leaders: AR_leaders2, box: AR_box, splits: () => AR_splits().sp,
 	dayName: AR_dayName, awLabel: AR_awLabel, flagsOf: AR_flags, gameRows: AR_gameRows, notable: AR_notable, whyWords: AR_whyWords, txWords: AR_txWords, find: AR_find,

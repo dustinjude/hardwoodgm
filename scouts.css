@@ -1,0 +1,15 @@
+/* Words where the ratings would be, in a league with hidden ratings (Stage 35, scouts.js). */
+.hr-w { font-weight: 700; font-size: 14px; line-height: 1.2; white-space: nowrap; }
+.hr-tag { display: block; flex: none; max-width: 46%; text-align: right; }
+.hr-tag .sub, .hr-tc .sub { white-space: normal; line-height: 1.2; }
+.hr-tc { display: inline-block; max-width: 104px; }
+td.hr-c { min-width: 84px; max-width: 108px; white-space: normal; }
+.hr-say { padding: 8px 0; border-top: 1px solid var(--rule-strong); }
+.hr-say > b { font-family: var(--f-display); font-weight: 900; font-size: 24px; line-height: 1.1; }
+.list > .sc-on { box-shadow: inset 4px 0 0 var(--accent-text); padding-left: 12px; }
+.sc-q { margin-bottom: 4px; }
+.sc-l { display: block; font-size: 14px; padding: 4px 0; }
+.sc-cl summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; border-top: 1px solid var(--rule); }
+.sc-cl summary::after { content: "›"; margin-left: auto; font-size: 20px; }
+.sc-cl[open] summary::after { transform: rotate(90deg); }
+.kv.hr-4 { grid-template-columns: repeat(4, 1fr); }

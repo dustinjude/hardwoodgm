@@ -98,7 +98,7 @@ function AD_cmpP(p) {
 		...pInfo(p, p.tid === -1 && p.ask != null ? userAsk(p) : null), id: p.id, where: AD_where(p),
 		r: RLAB.filter(([, k]) => p.r[k] != null).map(([l, k]) => [l, p.r[k]]),
 		style: styleOf(p).map(([l]) => l), adv: AD_adv(p),
-		dev: r ? { from: r[1], to: r[2], potFrom: r[3], potTo: r[4], why: r[8] || [], split: AD_asc(progSplit(r)) } : null,
+		dev: r && !hid() ? { from: r[1], to: r[2], potFrom: r[3], potTo: r[4], why: r[8] || [], split: AD_asc(progSplit(r)) } : null,
 		range: AD_devText(p), inj: p.inj ? { g: p.inj, n: p.injN || "injury" } : null, value: AD_r1(asset(p)),
 		real: real.map((x) => ({ s: seasonName(x[0]), tm: realAb(x[0], x[1]), gp: x[3], pts: x[3] ? AD_r1(x[5] / x[3]) : 0, reb: x[3] ? AD_r1(x[6] / x[3]) : 0, ast: x[3] ? AD_r1(x[7] / x[3]) : 0 })),
 	};
@@ -127,7 +127,7 @@ function AD_cmpShow(key, r) {
 addSlot("compare-bottom", (o, p) => {
 	if (!G || !o || !p) return "";
 	const key = `compare:${o.id}:${p.id}:${G.season}:${G.phase}`;
-	return `<div class="adv">${aiBox(key, { btn: "Which one helps us more?", about: "Sends both players' ratings, stats, contracts and your lineup to Claude, which picks the one who helps your team more and says why. The numbers in the table stay the game's.", wait: "Weighing them up…", by: "Claude's view, from the game's ratings, stats and contracts.", show: (r) => AD_cmpShow(key, r) })}</div>`;
+	return `<div class="adv">${aiBox(key, { btn: "Which one helps us more?", about: `Sends ${hid() ? "what your scouts think of both players, their" : "both players' ratings,"} stats, contracts and your lineup to Claude, which picks the one who helps your team more and says why. The numbers in the table stay the game's.`, wait: "Weighing them up…", by: "Claude's view, from the game's ratings, stats and contracts.", show: (r) => AD_cmpShow(key, r) })}</div>`;
 });
 
 /* ---------- C11 progress: explain this year's development report ----------
@@ -153,7 +153,7 @@ function AD_ages() {
 }
 const AD_evWords = () => { const Y = AD_EV.young, M = AD_EV.mid; return `${Y.to} and under: ${AD_pc(Y.up[0])} breakout year (+${Y.up[1]} to +${Y.up[2]}), ${AD_pc(Y.down[0])} setback year (-${Y.down[1]} to -${Y.down[2]}); ${Y.to + 1} to ${M.to}: ${AD_pc(M.up[0])} late bloomer (+${M.up[1]} to +${M.up[2]}), ${AD_pc(M.down[0])} rough year (-${M.down[1]} to -${M.down[2]}); over ${M.to}: ${AD_pc(AGE.sd)} sudden decline (-${AD_EV.old[0]} to -${AD_EV.old[1]}). Players who just entered the league start a year later`; };
 AIF.progress = (key) => {
-	const [, id, s, pid] = key.split(":"); if (!G.prog || String(G.prog.s) !== s || String(G.id) !== id) return null;
+	const [, id, s, pid] = key.split(":"); if (!G.prog || hid() || String(G.prog.s) !== s || String(G.id) !== id) return null;
 	const lv = (G.fin && G.fin.lv && G.fin.lv[0]) || 3;
 	const base = { season: seasonName(G.prog.s), team: tFull(team(AD_me())), coach: lv, coachRule: AD_coachRule(lv), ages: AD_ages(), events: AD_evWords() };
 	if (pid) { const p = byId(+pid), r = p && progRow(p); return r ? { ...base, one: AD_progRow(r, p) } : null; }
@@ -174,12 +174,12 @@ function AD_progSeed(key) {
 	}).catch((e) => featureFailed("advisors progress keep", e));
 }
 addSlot("prog-top", () => {
-	if (!G || !G.prog || !progSummary()) return "";
+	if (!G || hid() || !G.prog || !progSummary()) return "";
 	const key = `progress:${G.id}:${G.prog.s}`; AD_progSeed(key);
 	return `<div class="adv">${aiBox(key, { btn: "Explain this for my team", about: "Sends your players' changes and the game's reasons to Claude, which explains in plain words who went up or down, why, and what it means for your lineup and contracts.", wait: "Reading the report…", by: "Claude, from the game's development report. Kept for this season.", head: true })}</div>`;
 });
 addSlot("player-top", (p) => {
-	if (!G || !p || !G.prog || !progRow(p)) return "";
+	if (!G || hid() || !p || !G.prog || !progRow(p)) return "";
 	return `<div class="adv adv-small">${aiBox(`progress:${G.id}:${G.prog.s}:${p.id}`, { btn: "Why did he change?", about: "", wait: "Reading the report…", by: "Claude, from the game's development report." })}</div>`;
 });
 addSlot("ai-actions", (key, r) => {
@@ -330,7 +330,7 @@ AIF.tradefind = (key) => {
 		deals: c.deals.map((d, i) => ({ deal: i + 1, team: tFull(team(d.tid)), w: team(d.tid).w, l: team(d.tid).l, send: d.A.map(AD_pp).filter(Boolean), sendPicks: d.PA.map(AD_pkL).filter(Boolean), get: d.B.map(AD_pp).filter(Boolean), getPicks: d.PB.map(AD_pkL).filter(Boolean), pay: d.after.pay, next: d.after.next, rating: d.after.rating })),
 		earlier: AD_TF.earlier.slice(-6) };
 };
-const AD_side = (ids, ks) => [...ids.map((id) => { const p = byId(id); return p ? `${plink(p.id, p.n)} <span class="sub" style="display:inline">${esc(p.pos)} · ${p.ovr} · ${money(p.sal)} to ${p.exp}</span>` : ""; }), ...ks.map((k) => esc(AD_pkL(k)))].filter(Boolean).join(", ") || "nothing";
+const AD_side = (ids, ks) => [...ids.map((id) => { const p = byId(id); return p ? `${plink(p.id, p.n)} <span class="sub" style="display:inline">${esc(p.pos)} · ${ovrIn(p)} · ${money(p.sal)} to ${p.exp}</span>` : ""; }), ...ks.map((k) => esc(AD_pkL(k)))].filter(Boolean).join(", ") || "nothing";
 // Claude's picks, checked: only deal numbers from the game's own list, each once, three at most.
 function AD_tfPicks(key, r) {
 	const c = AD_TFC[key], d = (r && r.data) || {}, raw = Array.isArray(d.picks) ? d.picks : [], seen = new Set(), out = [];
@@ -350,7 +350,7 @@ function AD_tfShow(key, r) {
 		return `<div class="adcard"><p class="adhead">With the <strong>${esc(t.region)} ${esc(t.name)}</strong> <span class="sub" style="display:inline">${t.w}–${t.l}</span></p>
 		<p><span class="adl">You send</span>${AD_side(d.A, d.PA)}</p><p><span class="adl">You get</span>${AD_side(d.B, d.PB)}</p>
 		<p class="${j.ok ? "good" : "bad"}"><strong>The game says: ${esc(j.msg)}</strong></p>
-		${a ? `<p class="note">Payroll ${money(a.pay[0])} → ${money(a.pay[1])} · next season ${money(a.next[0])} → ${money(a.next[1])} · team rating ${a.rating[0]} → ${a.rating[1]}</p>` : ""}
+		${a ? `<p class="note">Payroll ${money(a.pay[0])} → ${money(a.pay[1])} · next season ${money(a.next[0])} → ${money(a.next[1])}${hid() ? "" : ` · team rating ${a.rating[0]} → ${a.rating[1]}`}</p>` : ""}
 		${why ? `<p>${esc(why)}</p>` : ""}${j.gone ? "" : `<button class="btn ${j.ok ? "go" : "alt"}" data-a="adtfload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>`}</div>`;
 	}).join("");
 	const gets = [...new Set(out.flatMap(({ d }) => d.B))].map(byId).filter(Boolean);
@@ -396,7 +396,7 @@ addSlot("trade-top", () => {
 	<p class="note"><b>Position</b></p><div class="chips">${AD_POSL.map(([k, l]) => ch("adtfpos", k, l, AD_TF.pos === k)).join("")}</div>
 	<p class="note"><button class="linkbtn" data-a="adtfkeepopen">${AD_TF.keepOpen ? "Done choosing" : "Choose players you won't trade"}</button>${AD_TF.keep.size ? ` · ${AD_TF.keep.size} kept` : ""}${AD_TF.not.size ? ` · leaving out ${esc([...AD_TF.not].map((id) => (byId(id) || {}).n).filter(Boolean).join(", "))}` : ""}</p>
 	${AD_TF.keepOpen ? `<div class="chips">${mine.map((p) => `<button class="chip" aria-pressed="${AD_TF.keep.has(p.id)}" data-a="adtfkeep" data-id="${p.id}">${esc(p.n)}</button>`).join("")}</div>` : ""}
-	${r ? aiBox(key, { btn: "Try again", wait: "Your front office is working the phones…", by: "Claude picked these from offers the game built. The verdict, payroll and rating are the game's.", show: (x) => AD_tfShow(key, x) }) : `<button class="btn go" data-a="adtfgo">Find trades</button>${AD_TF.msg ? AD_note(esc(AD_TF.msg)) : ""}`}</section>`;
+	${r ? aiBox(key, { btn: "Try again", wait: "Your front office is working the phones…", by: "Claude picked these from offers the game built. The verdict and payroll are the game's.", show: (x) => AD_tfShow(key, x) }) : `<button class="btn go" data-a="adtfgo">Find trades</button>${AD_TF.msg ? AD_note(esc(AD_TF.msg)) : ""}`}</section>`;
 });
 
 /* ---------- C17 pregame: tonight's opponent, a scouting report and a plan tested in practice games ----------
@@ -708,7 +708,7 @@ function AD_lkFlags() {
 		add(p, "minutes", `wants more minutes: ${f1(st[1] / Math.max(1, st[0]))} a game${st === last && inSeason ? " last season" : ""}`);
 	}
 	if (reg || G.phase === "playoffs") for (const p of ros) if ((p.inj || 0) >= 5) add(p, "inj", `out about ${p.inj} games (${p.injN || "injured"})`);
-	if (G.prog && reg && G.season === G.prog.s && G.day < 14) for (const p of ros) { const r = progRow(p); if (r && Math.abs(r[2] - r[1]) >= 4) add(p, r[2] > r[1] ? "devup" : "devdown", `his overall went ${r[2] > r[1] ? "up" : "down"} from ${r[1]} to ${r[2]} in the development report${(r[8] || []).length ? ` (${r[8].join(", ")})` : ""}`); }
+	if (G.prog && reg && G.season === G.prog.s && G.day < 14) for (const p of ros) { const r = progRow(p); if (r && Math.abs(r[2] - r[1]) >= 4) add(p, r[2] > r[1] ? "devup" : "devdown", hid() ? `he came back ${hrDv(r[2] - r[1]).toLowerCase()} after the summer` : `his overall went ${r[2] > r[1] ? "up" : "down"} from ${r[1]} to ${r[2]} in the development report${(r[8] || []).length ? ` (${r[8].join(", ")})` : ""}`); }
 	if (half) for (const p of ros) if (p.exp === G.season && !p.ext && p.ovr >= 70) add(p, "contract", `in the last year of his contract (${money(p.sal)} a year)`);
 	if (off()) for (const p of ros) if (p.mine && p.fresh === G.season) add(p, "pick", "your new draft pick");
 	// At most two of the players you let go, the best of them, so free agency is not all goodbyes.
@@ -796,7 +796,7 @@ on("load", () => { AD_OW.evt = null; AD_OW.ans = {}; });
 on("trade", (e) => { if (!G || !e || !e.user) return; const star = (e.toB || []).map(byId).filter((p) => p && p.ovr >= 85).sort((a, b) => b.ovr - a.ovr)[0]; if (star) AD_OW.evt = { id: star.id, n: star.n, ovr: star.ovr, s: G.season, t: AD_lkT() }; });
 function AD_owEvent() {
 	const e = AD_OW.evt, me = AD_me(), pay = payroll(me), tax = TAXL();
-	if (e && e.s === G.season && AD_lkT() - e.t <= 14) return { key: "star" + e.id, line: `The owner wants to talk about trading away ${e.n}.`, topic: `you traded away ${e.n}, a player rated ${e.ovr}` };
+	if (e && e.s === G.season && AD_lkT() - e.t <= 14) return { key: "star" + e.id, line: `The owner wants to talk about trading away ${e.n}.`, topic: `you traded away ${e.n}${hid() ? ", one of the league's stars" : `, a player rated ${e.ovr}`}` };
 	if (broke()) return { key: "debt", line: "The owner wants to talk about the team's debt.", topic: `the team is ${money(-G.fin.cash)} in debt, so only minimum contracts are allowed until that changes` };
 	if (tax < 1e8 && pay > tax) return { key: "tax", line: "The owner wants to talk about your payroll.", topic: `payroll is ${money(pay)}, ${money(pay - tax)} over the luxury tax line, which costs about ${money(1.5 * (pay - tax))} in tax after the season` };
 	return null;
@@ -964,7 +964,7 @@ function AD_dbShow(key, r) {
 	const rows = pl.board.map((x, i) => {
 		const p = byId(x.id); if (!p) return "";
 		const s = AD_dbStatus(p, od, next), rk = p.tid === -2 ? P.rank.get(p.id) : null;
-		return `<div class="addb${s.live ? "" : " gone"}${onClock && p === first ? " me" : ""}"><strong>${i + 1}.</strong> ${nm(p)} <span class="sub" style="display:inline">${esc(p.pos)} · ${p.ovr}/${p.pot}${rk ? ` · scouts' #${rk}` : ""}</span>${s.t ? `<span class="sub">${esc(s.t)}</span>` : ""}${x.why ? `<span class="adwhy">${esc(x.why)}</span>` : ""}</div>`;
+		return `<div class="addb${s.live ? "" : " gone"}${onClock && p === first ? " me" : ""}"><strong>${i + 1}.</strong> ${nm(p)} <span class="sub" style="display:inline">${esc(p.pos)} · ${ovrIn2(p)}${rk ? ` · scouts' #${rk}` : ""}</span>${s.t ? `<span class="sub">${esc(s.t)}</span>` : ""}${x.why ? `<span class="adwhy">${esc(x.why)}</span>` : ""}</div>`;
 	}).join("");
 	const plan = pl.picks.map(({ n, ch }) => {
 		const ps = ch.map(byId).filter(Boolean), mark = (p) => (p.tid === -2 ? nm(p) : `<s>${esc(p.n)}</s> <span class="sub" style="display:inline">(${esc(AD_dbStatus(p, od, n).t)})</span>`);
@@ -1009,7 +1009,7 @@ addSlot("draft-top", (live) => {
 		const first = pl.board.map((x) => byId(x.id)).find((p) => p && p.tid === -2), d = G.phase === "draft" ? G.draft : null, clock = !!d && !d.fantasy && d.order[d.i] === AD_me();
 		return `<section class="adv">${head}<p class="note">${first ? `Best left on your board: <strong>${esc(first.n)}</strong>.` : "Nobody on your board is left."}</p>${clock && first ? `<div class="adbtns"><button class="btn go" data-a="draft" data-id="${first.id}">Draft ${esc(first.n)} with pick #${d.i + 1}</button></div>` : ""}<p><button class="linkbtn" data-a="adbdfold">Show the whole board</button></p></section>`;
 	}
-	return `<section class="adv">${head}${aiBox(key, { btn: "Build my draft board", about: `Your scouts rank the class and the game works out the odds that each prospect is still there at your picks. Claude sees their ratings but not their names, ranks the ones that fit your team and names a first choice and backups for each pick.${live ? "" : " A board built before the draft lottery may need building again once the order is set."}`, wait: "Your scouts are meeting…", by: "Claude ranked these from the game's ratings and your needs. The odds, ranks and picks are the game's. Kept for this draft.", show: (x) => AD_dbShow(key, x) })}</section>`;
+	return `<section class="adv">${head}${aiBox(key, { btn: "Build my draft board", about: `Your scouts rank the class and the game works out the odds that each prospect is still there at your picks. Claude sees ${hid() ? "what your scouts think of them" : "their ratings"} but not their names, ranks the ones that fit your team and names a first choice and backups for each pick.${live ? "" : " A board built before the draft lottery may need building again once the order is set."}`, wait: "Your scouts are meeting…", by: "Claude ranked these from the game's ratings and your needs. The odds, ranks and picks are the game's. Kept for this draft.", show: (x) => AD_dbShow(key, x) })}</section>`;
 });
 // The board's word on a prospect's page.
 addSlot("player-top", (p) => {
@@ -1108,14 +1108,14 @@ function AD_dlShow(key, r) {
 	const d = (r && r.data) || {}, st = AD_STANCE[d.stance];
 	if (!st) return AD_unusable(key, "Claude's answer wasn't buy, sell or hold, so the game left it out.");
 	const race = AD_race(), rest = AD_rest(), { out, bad } = AD_dlMoves(r), o = G.owner, tot = AD_owTot(o), days = AD_dlDay() - G.day;
-	const facts = `${AD_raceText(race)} · team rating ${ORD(rest.rank)} of ${G.teams.length} · ${days} day${days === 1 ? "" : "s"} to the ${opt("deadline") ? "deadline" : "last trading days"}${rest.avg != null ? ` · ${rest.n} games left against teams rated ${rest.avg} on average (the league average is 50)` : ""}`;
+	const facts = `${AD_raceText(race)} · ${hid() ? "roster strength, by your scouts," : "team rating"} ${ORD(rest.rank)} of ${G.teams.length} · ${days} day${days === 1 ? "" : "s"} to the ${opt("deadline") ? "deadline" : "last trading days"}${rest.avg != null ? ` · ${rest.n} games left${hid() ? "" : ` against teams rated ${rest.avg} on average (the league average is 50)`}` : ""}`;
 	const moves = out.map((m, i) => {
 		const n = m.note ? `<p>${esc(m.note)}</p>` : "";
-		if (m.kind === "shop") return `<div class="adcard"><p class="adhead"><strong>Shop ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr} · ${money(m.p.sal)} to ${m.p.exp}</span></p>${n}<button class="btn alt" data-a="addlshop" data-id="${m.p.id}">See what every team would give</button></div>`;
-		if (m.kind === "keep") return `<div class="adcard"><p class="adhead"><strong>Keep ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr}</span></p>${n}${AD_TF.keep.has(m.p.id) ? AD_note("Marked as not for trade in Find me a trade.") : `<button class="btn alt" data-a="addlkeep" data-id="${m.p.id}">Mark him as not for trade</button>`}</div>`;
+		if (m.kind === "shop") return `<div class="adcard"><p class="adhead"><strong>Shop ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${ovrIn(m.p)} · ${money(m.p.sal)} to ${m.p.exp}</span></p>${n}<button class="btn alt" data-a="addlshop" data-id="${m.p.id}">See what every team would give</button></div>`;
+		if (m.kind === "keep") return `<div class="adcard"><p class="adhead"><strong>Keep ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${ovrIn(m.p)}</span></p>${n}${AD_TF.keep.has(m.p.id) ? AD_note("Marked as not for trade in Find me a trade.") : `<button class="btn alt" data-a="addlkeep" data-id="${m.p.id}">Mark him as not for trade</button>`}</div>`;
 		if (m.pos) return `<div class="adcard"><p class="adhead"><strong>Look for ${esc(AD_POSL.find((x) => x[0] === m.pos)[1].toLowerCase())}</strong></p>${n}<button class="btn alt" data-a="addlfind" data-k="${m.pos}" data-g="${d.stance === "sell" ? "young" : "now"}">Find me a trade for one</button></div>`;
 		const deal = AD_dlPrice(m.p), j = deal ? AD_judge(deal) : null, t = team(m.p.tid);
-		return `<div class="adcard"><p class="adhead"><strong>Get ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${m.p.ovr} · ${money(m.p.sal)} to ${m.p.exp} · ${esc(t.ab)} ${t.w}–${t.l}</span></p>${n}
+		return `<div class="adcard"><p class="adhead"><strong>Get ${plink(m.p.id, m.p.n)}</strong> <span class="sub" style="display:inline">${esc(m.p.pos)} · ${ovrIn(m.p)} · ${money(m.p.sal)} to ${m.p.exp} · ${esc(t.ab)} ${t.w}–${t.l}</span></p>${n}
 		${deal && j && j.ok ? `<p><span class="adl">The game's price</span>${AD_side(deal.A, deal.PA)}</p><p class="good"><strong>The game says: ${esc(j.msg)}</strong></p><button class="btn go" data-a="addlload" data-k="${esc(key)}" data-i="${i}">Load this trade</button>` : `${AD_note("Nothing you have gets this done right now, by the game's numbers.")}<button class="btn alt" data-a="addltick" data-id="${m.p.id}">Open the trade screen with him picked</button>`}</div>`;
 	}).join("");
 	return `<p class="adstance"><strong>${st[0]}: ${esc(st[1])}</strong></p>${d.headline ? `<p><strong>${esc(AD_cut(d.headline, 160))}</strong></p>` : ""}${d.why ? `<p>${esc(AD_cut(d.why, 900))}</p>` : ""}
@@ -1247,11 +1247,11 @@ function AD_faShow(key, r) {
 		const rows = pp.rows.map((x) => {
 			if (x.gone) return `<p><s>${x.p ? esc(x.p.n) : "A player"}</s> <span class="sub" style="display:inline">(${esc(x.why)})</span></p>`;
 			const can = canSignAt(x.p, x.y);
-			return `<div class="adsign"><p>${nm(x.p)} <span class="sub" style="display:inline">${esc(x.p.pos)} · ${x.p.ovr} · ${age(x.p) + (off() ? 1 : 0)}</span><br><strong>${x.y} year${x.y > 1 ? "s" : ""} at ${money(x.a)}</strong>${x.ok ? "" : ` <span class="bad">· doesn't fit: ${esc(x.why)}</span>`}</p>
+			return `<div class="adsign"><p>${nm(x.p)} <span class="sub" style="display:inline">${esc(x.p.pos)} · ${ovrIn(x.p)} · ${age(x.p) + (off() ? 1 : 0)}</span><br><strong>${x.y} year${x.y > 1 ? "s" : ""} at ${money(x.a)}</strong>${x.ok ? "" : ` <span class="bad">· doesn't fit: ${esc(x.why)}</span>`}</p>
 			<p class="note">${esc(AD_oddsText(AD_faOdds(x.p), x.p))}</p>${x.ok && can ? `<button class="btn alt" data-a="sign" data-id="${x.p.id}" data-y="${x.y}">Sign him: ${x.y} yr${x.y > 1 ? "s" : ""} · ${money(x.a)}</button>` : ""}</div>`;
 		}).join("");
 		return `<div class="adcard"><p class="adhead"><strong>${esc(l.name)}</strong></p>${rows}
-		<p class="${pp.fits ? "good" : "bad"}"><strong>${!pp.rows.some((x) => x.ok) ? "Doesn't fit: none of these can be signed right now." : `${pp.fits ? `Fits: ${money(pp.total)} a year` : `Doesn't all fit: the ones that fit cost ${money(pp.total)} a year`}. Room left ${money(Math.max(0, pp.room))}${pp.room < 0 ? ` (${money(-pp.room)} over the cap)` : ""}. ${pp.n} players. Team rating ${pp.rating[0]} → ${pp.rating[1]}.`}</strong></p>
+		<p class="${pp.fits ? "good" : "bad"}"><strong>${!pp.rows.some((x) => x.ok) ? "Doesn't fit: none of these can be signed right now." : `${pp.fits ? `Fits: ${money(pp.total)} a year` : `Doesn't all fit: the ones that fit cost ${money(pp.total)} a year`}. Room left ${money(Math.max(0, pp.room))}${pp.room < 0 ? ` (${money(-pp.room)} over the cap)` : ""}. ${pp.n} players.${hid() ? "" : ` Team rating ${pp.rating[0]} → ${pp.rating[1]}.`}`}</strong></p>
 		${l.why ? `<p>${esc(l.why)}</p>` : ""}</div>`;
 	}).join("");
 	const wait = pl.wait.map((w) => { const p = byId(w.id); return p.tid === -1 ? `<p>${nm(p)}: ${esc(w.why)} <span class="sub">${esc(AD_oddsText(AD_faOdds(p), p))}</span></p>` : `<p><s>${esc(p.n)}</s> <span class="sub" style="display:inline">(${p.tid === AD_me() ? "you signed him" : p.tid >= 0 ? `signed with ${team(p.tid).ab}` : "gone"})</span></p>`; }).join("");
@@ -1322,7 +1322,7 @@ function AD_ctShow(key, r) {
 	const d = (r && r.data) || {}, k = Number(d.pick), ok = Number.isInteger(k) && k >= 1 && k <= c.length, x = c[ok ? k - 1 : 0], j = AD_judge(x.d), a = j.gone ? null : AD_after(x.d), t = team(x.d.tid);
 	return `<div class="adcard"><p class="adhead"><strong>Their counter: ${esc(AD_ctText(AD_ctDiff(d0, x.d)))}.</strong></p>
 	<p><span class="adl">You send</span>${AD_side(x.d.A, x.d.PA)}</p><p><span class="adl">The ${esc(t.name)} send</span>${AD_side(x.d.B, x.d.PB)}</p>
-	<p class="${j.ok ? "good" : "bad"}"><strong>The game says: ${esc(j.msg)}</strong></p>${a ? `<p class="note">Payroll ${money(a.pay[0])} → ${money(a.pay[1])} · team rating ${a.rating[0]} → ${a.rating[1]}</p>` : ""}
+	<p class="${j.ok ? "good" : "bad"}"><strong>The game says: ${esc(j.msg)}</strong></p>${a ? `<p class="note">Payroll ${money(a.pay[0])} → ${money(a.pay[1])}${hid() ? "" : ` · team rating ${a.rating[0]} → ${a.rating[1]}`}</p>` : ""}
 	${d.gm_says ? `<p>${esc(AD_cut(d.gm_says, 400))}</p>` : ""}${ok ? "" : AD_note("Their GM's choice wasn't one of the counters the game found, so this is the game's own answer.")}
 	${j.gone ? "" : `<button class="btn ${j.ok ? "go" : "alt"}" data-a="adctload" data-k="${esc(key)}" data-i="${ok ? k - 1 : 0}">Load their counter</button>`}</div>`;
 }
@@ -1355,7 +1355,7 @@ const AD_atBase = (ak) => { const p = byId(+ak.split(":")[1]); return p && p.ask
 // The game's answer to a follow-up, as a line for the screen and for Claude.
 function AD_atFact(p, q, re) {
 	if (/^y\d$/.test(q)) { const y = +q.slice(1), a = askFor(p, y), ok = re ? canResignAt(p, y) : canSignAt(p, y); return `${y} year${y > 1 ? "s" : ""}: ${money(a)} a year, ${money(a * y)} in all. He wants ${p.askY}; every year away from that adds 5%.${ok ? "" : re ? " The hard cap leaves no room for it." : " You couldn't sign him at that today."}`; }
-	if (q === "why") { const m = mood(p); return `Market value ${money(p.ask)} a year (what other teams would pay a player of his rating and age). ${m.f.length ? m.f.map(([t, d]) => `He ${t}: ${d > 0 ? "+" : "-"}${Math.round(Math.abs(d) * 100)}%`).join("; ") + "." : ""} His price to you: ${money(userAsk(p))}.`; }
+	if (q === "why") { const m = mood(p); return `Market value ${money(p.ask)} a year (what other teams would pay a player of his ${hid() ? "standing" : "rating"} and age). ${m.f.length ? m.f.map(([t, d]) => `He ${t}: ${d > 0 ? "+" : "-"}${Math.round(Math.abs(d) * 100)}%`).join("; ") + "." : ""} His price to you: ${money(userAsk(p))}.`; }
 	if (q === "others") { const ts = G.teams.filter((t) => t.tid !== AD_me() && canSign(t.tid, p)); return re ? "He is yours to re-sign until you finish re-signing; then he becomes a free agent if you don't." : `${ts.length ? `${ts.length} other team${ts.length === 1 ? "" : "s"} could sign him now${ts.length <= 5 ? ` (${ts.map((t) => t.name).join(", ")})` : ""}.` : "No other team could sign him right now."}${G.phase === "fa" ? ` ${AD_dropLine(p)}; ${FA_DAYS - (G.faDay || 0)} days of free agency are left.` : ""}`; }
 	return "";
 }
@@ -1567,7 +1567,7 @@ const AD_suUp = () => { const me = AD_me(); return G.phase === "resign" ? G.resi
 // season's age, with your mood multiplier).
 function AD_suPrice(p, y) {
 	if (p.ask != null) return { a: askFor(p, y || p.askY), est: false, y: y || p.askY };
-	const base = fair(p.ovr, age(p) + 1), a = clamp(Math.round(base * mood(p).k * 10) / 10, MINSAL, MAXSAL);
+	const base = fair(ovrM(p), age(p) + 1), a = clamp(Math.round(base * mood(p).k * 10) / 10, MINSAL, MAXSAL);
 	return { a: y ? clamp(Math.round(a * 1.05 * 10) / 10, MINSAL, MAXSAL) : a, est: true, y: y || null };
 }
 const AD_STEPS = [["resign", "Re-sign"], ["let_go", "Let go"], ["draft", "Draft"], ["sign", "Free agency"], ["trade", "Trades"], ["keep", "Keep"]];
@@ -1845,8 +1845,8 @@ function AD_gmShow(key) {
 		if (!d) return aiText(r && r.text, false);
 		const cs = AD_GM.checks[key] || AD_gmChecks(key, r), look = AD_GM.look[key] || [];
 		const cards = cs.map((c, i) => {
-			if (c.kind === "player") return `<div class="adcard"><p><strong>${plink(c.p.id, c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${c.p.ovr}/${c.p.pot} · ${esc(c.t)}</span></p><button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button></div>`;
-			if (c.kind === "sign") return `<div class="adcard"><p><strong>Sign ${plink(c.p.id, c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${c.p.ovr}</span></p><p class="${c.ok ? "good" : "bad"}"><strong>The game says: ${esc(c.t)}</strong></p>${c.ok ? `<button class="btn go" data-a="sign" data-id="${c.p.id}" data-y="${c.y}">Sign him: ${c.y} yr${c.y > 1 ? "s" : ""} · ${money(c.a)}</button>` : `<button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button>`}</div>`;
+			if (c.kind === "player") return `<div class="adcard"><p><strong>${plink(c.p.id, c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${ovrIn2(c.p)} · ${esc(c.t)}</span></p><button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button></div>`;
+			if (c.kind === "sign") return `<div class="adcard"><p><strong>Sign ${plink(c.p.id, c.p.n)}</strong> <span class="sub" style="display:inline">${esc(c.p.pos)} · ${ovrIn(c.p)}</span></p><p class="${c.ok ? "good" : "bad"}"><strong>The game says: ${esc(c.t)}</strong></p>${c.ok ? `<button class="btn go" data-a="sign" data-id="${c.p.id}" data-y="${c.y}">Sign him: ${c.y} yr${c.y > 1 ? "s" : ""} · ${money(c.a)}</button>` : `<button class="btn alt" data-a="player" data-id="${c.p.id}">See him</button>`}</div>`;
 			if (c.bad) return `<div class="adcard">${AD_note(esc(c.t))}</div>`;
 			const t = team(c.d.tid);
 			return `<div class="adcard"><p class="adhead"><strong>Trade with the ${esc(t.region)} ${esc(t.name)}</strong></p><p><span class="adl">You send</span>${AD_side(c.d.A, c.d.PA)}</p><p><span class="adl">You get</span>${AD_side(c.d.B, c.d.PB)}</p>

@@ -585,7 +585,7 @@ function tblState(id) { return TB_S[id] || null; }
 function TB_paint(id, top) {
 	const cfg = TB[id], st = TB_S[id], el = cfg && st && typeof document.querySelector === "function" ? document.querySelector(`[data-tb="${String(id).replace(/"/g, "")}"] .tb-box`) : null; if (!el) return;
 	const sc = el.querySelector(".scroll"), x = sc ? sc.scrollLeft : 0, pg0 = top ? el.querySelector(".tb-pg") : null, y0 = pg0 ? pg0.getBoundingClientRect().top : null;
-	try { el.innerHTML = TB_box(cfg, st); } catch (e) { featureFailed("table " + id, e); return; }
+	try { el.innerHTML = look("u", () => TB_box(cfg, st)); } catch (e) { featureFailed("table " + id, e); return; }
 	const ns = el.querySelector(".scroll"); if (ns && x) ns.scrollLeft = x;
 	const row = el.querySelector("table tr + tr"); if (row && row.offsetHeight) st.rh = row.offsetHeight; // a row's height, for the space under a short last page
 	// After a page turn. A short table (ten rows) stays where it is: the page buttons stay under the finger, so tapping

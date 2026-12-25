@@ -486,5 +486,6 @@ check("kinds registered", ["agent", "ask", "news", "recap", "scout", "trade"].ev
 }
 
 api.close();
+{ const a = fn.request("scout", {}), h = fn.request("scout", { hid: true }), n = fn.request("scout", { hid: 1 }); check("hidden ratings: the prompt says to use words, never the numbers", h.system.startsWith(a.system) && /ratings are hidden/.test(h.system) && !/ratings are hidden/.test(a.system) && n.system === a.system, h.system.slice(-200)); }
 console.log("ERRORS", JSON.stringify(errors));
 process.exit(errors.length ? 1 : 0);

@@ -297,7 +297,7 @@ function stYearFacts(S) {
 		const u = snap.user || {}, fin = u.fin;
 		f.you = { team: name(u.tid), w: u.w, l: u.l, res: u.res || (H && H.res) || "", money: fin ? `${money(fin.rev)} in, ${money(fin.exp)} out, ${fin.rev - fin.exp >= 0 ? "a profit of " + money(fin.rev - fin.exp) : "a loss of " + money(fin.exp - fin.rev)}` : "", owner: stOwnerWord(snap.owner) };
 		const dp = snap.draft && snap.draft.picks;
-		if (dp && dp.length) f.draft = dp.slice(0, 5).map((p) => ({ n: p.n, t: p.ab, name: p.name, ovr: p.ovr, pot: p.pot }));
+		if (dp && dp.length) f.draft = dp.slice(0, 5).map((p) => { const q = hid() ? byId(p.id) : p; return { n: p.n, t: p.ab, name: p.name, ovr: q ? q.ovr : 0, pot: q ? q.pot : 0 }; });
 	} else {
 		const ct = G.teams.find((t) => row(t.tid, S) && row(t.tid, S)[3] === 5);
 		f.champ = ct ? stFull(ct.tid) : H.champ;
@@ -406,7 +406,7 @@ function stSummer(S) {
 AIF.preseason = (key) => {
 	const S = +key.split(":")[1]; if (S !== G.season || stKept("summer", S) === undefined) return null;
 	const P = ST.pv[S] = stProjection(), rows = G.prog && G.prog.s === S ? G.prog.rows : null;
-	const dev = (tid) => { if (!rows) return ""; const rs = rows.map((r) => [r, byId(r[0])]).filter(([, p]) => p && p.tid === tid); if (!rs.length) return ""; const d = rs.reduce((a, [r]) => a + r[2] - r[1], 0) / rs.length; return (d >= 0 ? "+" : "") + f1(d) + " a player"; };
+	const dev = (tid) => { if (!rows || hid()) return ""; const rs = rows.map((r) => [r, byId(r[0])]).filter(([, p]) => p && p.tid === tid); if (!rs.length) return ""; const d = rs.reduce((a, [r]) => a + r[2] - r[1], 0) / rs.length; return (d >= 0 ? "+" : "") + f1(d) + " a player"; };
 	const best = (tid) => roster(tid).sort((a, b) => b.ovr - a.ovr).slice(0, 3).map((p) => `${p.n} (${p.pos}, ${age(p)}, overall ${p.ovr})`);
 	let plan = ""; try { plan = stratSummary(); } catch (e) { plan = ""; }
 	const order = P.tiers.flatMap((t) => t.tids), u = G.userTid;
@@ -433,11 +433,11 @@ function stPvNotes(text) {
 function stPvHtml(P, N, finals) {
 	const L = stLinker("preseason:" + P.s), u = G.userTid, row = (tid, rank) => {
 		const fin = finals && finals[tid];
-		return `<div class="st-team${tid === u ? " me" : ""}"><div><span><span class="mute">${rank}.</span> <button class="linkbtn" data-a="stteam" data-tid="${tid}">${esc(stFull(tid))}</button></span><span class="mute" style="white-space:nowrap">${fin ? `finished ${esc(fin)}` : `rating ${P.ratings[tid]}`}</span></div>${P.last[tid] ? `<span class="sub">Last season ${esc(P.last[tid])}</span>` : ""}<p>${N.notes[tid] != null ? L(N.notes[tid]) : '<span class="mute">No note for this team.</span>'}</p></div>`;
+		return `<div class="st-team${tid === u ? " me" : ""}"><div><span><span class="mute">${rank}.</span> <button class="linkbtn" data-a="stteam" data-tid="${tid}">${esc(stFull(tid))}</button></span><span class="mute" style="white-space:nowrap">${fin ? `finished ${esc(fin)}` : hid() ? "" : `rating ${P.ratings[tid]}`}</span></div>${P.last[tid] ? `<span class="sub">Last season ${esc(P.last[tid])}</span>` : ""}<p>${N.notes[tid] != null ? L(N.notes[tid]) : '<span class="mute">No note for this team.</span>'}</p></div>`;
 	};
 	let rank = 0; const tiers = P.tiers.map((t, i) => { const rows = t.tids.map((tid) => row(tid, ++rank)).join(""); return i === 0 ? `<div class="st-tier"><b class="st-h">${esc(t.name)}</b>${rows}</div>` : `<details class="st-fold"><summary>${esc(t.name)} (${t.tids.length})</summary><div class="st-tier">${rows}</div></details>`; }).join("");
 	const ur = P.tiers.flatMap((t) => t.tids).indexOf(u) + 1;
-	return `${N.title ? `<b>${L(N.title)}</b>` : ""}${N.intro.map((x) => `<p>${L(x)}</p>`).join("")}<p class="note">The order and tiers are the game's projection from its team ratings. Claude wrote the notes.</p>${N.yours ? `<div class="st-team me"><div><b class="st-h">Your team</b><span class="mute">projected ${ur}${ord(ur)} of ${rank || G.teams.length}</span></div><p>${L(N.yours)}</p></div>` : ""}${tiers}`;
+	return `${N.title ? `<b>${L(N.title)}</b>` : ""}${N.intro.map((x) => `<p>${L(x)}</p>`).join("")}<p class="note">The order and tiers are the game's projection${hid() ? " from what your scouts think of every roster" : " from its team ratings"}. Claude wrote the notes.</p>${N.yours ? `<div class="st-team me"><div><b class="st-h">Your team</b><span class="mute">projected ${ur}${ord(ur)} of ${rank || G.teams.length}</span></div><p>${L(N.yours)}</p></div>` : ""}${tiers}`;
 }
 const stPvKey = (S) => `preseason:${S}`;
 function stPvKeep(key, r) {
@@ -448,7 +448,7 @@ function stPvKeep(key, r) {
 ST_DONE.preseason = stPvKeep;
 ST_INFO.preseason = (key, r) => { const S = +key.split(":")[1], P = ST.pv[S]; return P ? { data: { tiers: P.tiers, ratings: P.ratings, last: P.last, s: S } } : {}; };
 ST_SHOW.preseason = (piece) => (piece.data && piece.data.tiers ? stPvHtml(piece.data, stPvNotes(piece.text)) : "");
-const stPvOpts = (S) => ({ btn: "Read the preview", wait: `Writing the preview of all ${G.teams.length} teams. It takes about half a minute…`, by: "Written by Claude from the game's ratings, last season and the summer's moves.", head: true, show: (r) => (ST.pv[S] ? stPvHtml(ST.pv[S], stPvNotes(r.text)) : aiText(r.text, true)) });
+const stPvOpts = (S) => ({ btn: "Read the preview", wait: `Writing the preview of all ${G.teams.length} teams. It takes about half a minute…`, by: hid() ? "Written by Claude from your scouts' view, last season and the summer's moves." : "Written by Claude from the game's ratings, last season and the summer's moves.", head: true, show: (r) => (ST.pv[S] ? stPvHtml(ST.pv[S], stPvNotes(r.text)) : aiText(r.text, true)) });
 addHomeCard("preview", 60, () => {
 	if (G.phase !== "regular" || G.day >= 14) return null;
 	const S = G.season, key = stPvKey(S), kept = stKept("preseason", S); stKept("summer", S);
@@ -456,7 +456,7 @@ addHomeCard("preview", 60, () => {
 	if (AI[key]) body = aiBox(key, stPvOpts(S));
 	else if (kept === undefined) body = '<p class="note">Looking for the preview…</p>';
 	else if (kept) body = `<div class="recap">${stPvHtml(kept, kept)}<p class="note">Written by Claude. Kept on this phone; the season's page in History opens it again.</p></div>`;
-	else body = `<button class="btn" data-a="stpv">Read the season preview</button><p class="note">Sends every team's rating, last season, best players and the summer's moves to Claude, which writes a preview of each team. The order and tiers come from the game's team ratings.</p>`;
+	else body = `<button class="btn" data-a="stpv">Read the season preview</button><p class="note">Sends ${hid() ? "what your scouts think of every team" : "every team's rating"}, last season, best players and the summer's moves to Claude, which writes a preview of each team. The order and tiers come from ${hid() ? "your scouts' view of each roster" : "the game's team ratings"}.</p>`;
 	return { title: "Season preview", small: seasonName(S), body, line: AI[key] && aiBusy(AI[key]) ? "Claude is writing it now" : kept || (AI[key] && AI[key].st === "done") ? `Every team's outlook for ${seasonName(S)}, kept on this phone` : `Claude previews all ${G.teams.length} teams for ${seasonName(S)}` };
 });
 ACTS.stpv = () => { const S = G.season, key = stPvKey(S), id = G.id; stNeed([["summer", S], ["preseason", S]]).then(() => { if (!G || G.id !== id || G.season !== S) return; stAsk(key); stWatch(key, (r) => stPvKeep(key, r)); stRender(); }); };
@@ -686,7 +686,7 @@ function stDesk() {
 			const top8 = roster(e.tid).filter((q) => q.id !== id).sort((a, b) => b.ovr - a.ovr).slice(0, 8), cnt = { guards: 0, forwards: 0, centers: 0 };
 			for (const q of top8) { if (/G/.test(q.pos)) cnt.guards++; if (/F/.test(q.pos)) cnt.forwards++; if (/C/.test(q.pos)) cnt.centers++; }
 			const need = Object.entries(cnt).sort((a, b) => a[1] - b[1])[0];
-			out.push({ n: e.n, tid: e.tid, t: stFull(e.tid), ab: team(e.tid).ab, id, name: e.name, pos: p ? p.pos : "", age: p ? age(p) + (off() ? 1 : 0) : 0, ovr: e.ovr, pot: e.pot, rk: rk || 0, av, proj: rk ? stRankLabel(rk, d.n) : "", grade: stGrade(e.n, rk, av), need: need[1] <= 1 ? `is thin at ${need[0]} (${need[1]} in its top eight)` : "", real: p && p.slot && p.slot < 61 && !p.gen ? `#${p.slot}` : "", mine: e.tid === G.userTid });
+			out.push({ n: e.n, tid: e.tid, t: stFull(e.tid), ab: team(e.tid).ab, id, name: e.name, pos: p ? p.pos : "", age: p ? age(p) + (off() ? 1 : 0) : 0, ovr: hid() ? (p ? p.ovr : 0) : e.ovr, pot: hid() ? (p ? p.pot : 0) : e.pot, rk: rk || 0, av, proj: rk ? stRankLabel(rk, d.n) : "", grade: stGrade(e.n, rk, av), need: need[1] <= 1 ? `is thin at ${need[0]} (${need[1]} in its top eight)` : "", real: p && p.slot && p.slot < 61 && !p.gen ? `#${p.slot}` : "", mine: e.tid === G.userTid });
 		}
 		if (id != null) picked.add(id);
 	}
@@ -714,7 +714,7 @@ function stDeskCheck(data, D) {
 }
 const stChip = (g) => (g ? `<span class="st-grade ${g[0] === "A" ? "g-a" : g === "D" ? "g-d" : ""}" title="The game's grade">${esc(g)}</span>` : "");
 function stDeskHtml(D, C) {
-	const L = stLinker("draftdesk:" + D.s), pick = (x) => `<div class="st-pick${x.mine ? " me" : ""}"><div><span><span class="mute">#${x.n}</span> ${esc(x.ab)} · ${x.id != null && byId(x.id) ? `<button class="linkbtn" data-a="player" data-id="${x.id}">${esc(x.name)}</button>` : `<b>${esc(x.name)}</b>`} <span class="sub" style="display:inline">${x.ovr}/${x.pot}${x.rk ? ` · scouts' #${x.rk}` : ""}</span></span>${stChip(x.grade)}</div>${C && C.notes[x.n] ? `<p>${L(C.notes[x.n])}</p>` : ""}</div>`;
+	const L = stLinker("draftdesk:" + D.s), pick = (x) => `<div class="st-pick${x.mine ? " me" : ""}"><div><span><span class="mute">#${x.n}</span> ${esc(x.ab)} · ${x.id != null && byId(x.id) ? `<button class="linkbtn" data-a="player" data-id="${x.id}">${esc(x.name)}</button>` : `<b>${esc(x.name)}</b>`} <span class="sub" style="display:inline">${hid() ? (x.id != null && byId(x.id) ? ovrIn2(byId(x.id)) : esc(x.pos)) : `${x.ovr}/${x.pot}`}${x.rk ? ` · scouts' #${x.rk}` : ""}</span></span>${stChip(x.grade)}</div>${C && C.notes[x.n] ? `<p>${L(C.notes[x.n])}</p>` : ""}</div>`;
 	const who = (x) => (x ? `#${x.n} ${esc(x.name)} to the ${esc(team(x.tid).name)} (scouts' #${x.rk})` : "");
 	const first = D.picks.slice(0, 10).map(pick).join(""), rest = D.picks.slice(10).map(pick).join("");
 	return `${C && C.title ? `<b>${L(C.title)}</b>` : ""}${C && C.lede ? `<p>${L(C.lede)}</p>` : ""}<p class="note">${D.ranks ? "Grades are the game's: where each player went against his scouts' rank among the players still on the board." : "The scouts' ranks from before this draft were not kept, so there are no grades."}</p>
@@ -786,9 +786,9 @@ function stLadders(n) {
 const stPg = (p, k) => f1(p.s[k] / (p.s[0] || 1));
 function stLine(a, p) {
 	const base = `${stPg(p, 2)} pts, ${stPg(p, 3)} reb, ${stPg(p, 4)} ast`, x = p.h && p.h.length ? p.h[p.h.length - 1] : null;
-	if (a === "Defensive Player of the Year") return `${stPg(p, 5)} stl, ${stPg(p, 6)} blk, defense rating ${p.r[4]}`;
+	if (a === "Defensive Player of the Year") return `${stPg(p, 5)} stl, ${stPg(p, 6)} blk${hid() ? "" : `, defense rating ${p.r[4]}`}`;
 	if (a === "Sixth Man") return `${base} off the bench, ${f1(p.s[1] / (p.s[0] || 1))} minutes`;
-	if (a === "Most Improved" && x) return `${base}; last season ${f1(x[5] / x[3])} pts, overall ${x[2]} then and ${p.ovr} now`;
+	if (a === "Most Improved" && x) return `${base}; last season ${f1(x[5] / x[3])} pts${hid() ? "" : `, overall ${x[2]} then and ${p.ovr} now`}`;
 	return base;
 }
 const stRacePeriod = () => Math.floor(G.day / 14);
@@ -802,7 +802,7 @@ function stRaceFacts(S, period) {
 AIF.awardrace = (key) => { const [, s, per] = key.split(":"); if (+s !== G.season || G.phase !== "regular" || +per !== stRacePeriod() || G.day < 14) return null; return stFit("awardrace", stRaceFacts(+s, +per)); };
 ST_INFO.awardrace = (key) => ({ about: `Week ${+key.split(":")[2] * 2 + 1}` });
 ST_SHOW.awardrace = (piece) => stFolded(piece.text, stLinker(piece.key));
-const stRaceList = (a, ps) => `<section><h2 class="d">${a === "Sixth Man" ? "Sixth Man race" : "Most Improved race"}</h2><div class="list">${ps.map((p, i) => `<div data-a="player" data-id="${p.id}" style="cursor:pointer"><span>${i + 1}. <b>${esc(p.n)}</b> <span class="sub">${esc(team(p.tid).ab)} · ${esc(stLine(a, p))}</span></span><span class="ovr">${p.ovr}</span></div>`).join("") || `<div class="mute">${a === "Most Improved" && G.season === G.start ? "Nobody yet: Most Improved compares players with their last season in this league, so it starts in your second season." : "Too early to say."}</div>`}</div></section>`;
+const stRaceList = (a, ps) => `<section><h2 class="d">${a === "Sixth Man" ? "Sixth Man race" : "Most Improved race"}</h2><div class="list">${ps.map((p, i) => `<div data-a="player" data-id="${p.id}" style="cursor:pointer"><span>${i + 1}. <b>${esc(p.n)}</b> <span class="sub">${esc(team(p.tid).ab)} · ${esc(stLine(a, p))}</span></span>${hid() ? "" : `<span class="ovr">${p.ovr}</span>`}</div>`).join("") || `<div class="mute">${a === "Most Improved" && G.season === G.start ? "Nobody yet: Most Improved compares players with their last season in this league, so it starts in your second season." : "Too early to say."}</div>`}</div></section>`;
 addSlot("awards-bottom", () => {
 	if (off() || G.phase !== "regular") return "";
 	const L = stLadders(5), S = G.season, per = stRacePeriod(), key = `awardrace:${S}:${per}`; stKept("awardrace", S);
@@ -854,13 +854,13 @@ function stCareerSum(r) {
 	return { teams, titles, awards, best };
 }
 function stCareerFacts(r, plaque) {
-	const real = stRealOf(r), S = stCareerSum(r), row = (x) => ({ s: seasonName(x[0]), t: x[1], ovr: x[2], gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) });
+	const real = stRealOf(r), S = stCareerSum(r), row = (x) => ({ s: seasonName(x[0]), t: x[1], ovr: hid() ? null : x[2], gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) });
 	const f = { n: r.n, pos: r.pos, age: r.age, gen: !!r.gen, status: r.y != null ? `retired after the ${seasonName(r.y)} season, at ${r.age}` : r.tid >= 0 ? `still playing, age ${r.age}, for the ${stFull(r.tid)}` : `still playing, age ${r.age}, a free agent`,
 		entered: r.dy || 0, slot: r.slot || 0, mine: !!r.mine, real: real.slice(-12).map((x) => ({ s: seasonName(x[0]), t: realAb(x[0], x[1]), gp: x[3], line: stPg3(x[3], x[5], x[6], x[7]) })), realN: real.length,
 		league: (r.h || []).slice(-22).map(row), playoffs: (r.hp || []).slice(-22).map((x) => ({ s: seasonName(x[0]), t: x[1], gp: x[2], line: stPg3(x[2], x[4], x[5], x[6]) })),
 		teams: S.teams.map((t) => `${t.ab} ${t.from === t.to ? seasonName(t.from) : seasonName(t.from) + " to " + seasonName(t.to)} (${t.n} season${t.n > 1 ? "s" : ""})`),
 		titles: S.titles.map((t) => `${seasonName(t.s)} with ${t.ab}`), awards: S.awards, mvp: r.aw || 0,
-		best: S.best ? `${seasonName(S.best[0])} with ${S.best[1]}: ${stPg3(S.best[3], S.best[5], S.best[6], S.best[7])}, overall ${S.best[2]}` : "",
+		best: S.best ? `${seasonName(S.best[0])} with ${S.best[1]}: ${stPg3(S.best[3], S.best[5], S.best[6], S.best[7])}${hid() ? "" : `, overall ${S.best[2]}`}` : "",
 		career: { gp: r.c[0], pts: r.c[1], reb: r.c[2], ast: r.c[3], withReal: real.length > 0 }, hof: !!r.hof, plaque: !!plaque,
 		now: r.now ? { s: seasonName(r.now.s), t: r.now.ab, gp: r.now.gp, line: stPg3(r.now.gp, r.now.pts, r.now.reb, r.now.ast), po: r.now.po ? { gp: r.now.po[0], line: stPg3(...r.now.po) } : null } : null };
 	return stFit(plaque ? "plaque" : "career", f, [(x) => { x.playoffs = x.playoffs.slice(-8); }, (x) => { x.league = x.league.slice(-12); }, (x) => { x.real = x.real.slice(-5); }]);
@@ -1526,7 +1526,7 @@ addSlot("coach-side", (C) => {
 	const g = C.game, us = g.T[C.side];
 	if (!STCO || STCO.game !== g) {
 		// (only from tip-off: a log that starts late cannot be replayed)
-		STCO = g.slice === 0 && !C.started && !C.done ? { game: g, id: G.id, s: G.season, h: C.h, a: C.a, side: C.side, ctx: dayCtx(), start: stCoSnap(us), log: [], i: null, res: null } : { game: g, bad: true };
+		STCO = g.slice === 0 && !C.started && !C.done ? { game: g, id: G.id, s: G.season, h: C.h, a: C.a, side: C.side, ctx: look("", dayCtx), start: stCoSnap(us), log: [], i: null, res: null } : { game: g, bad: true };
 	}
 	if (STCO.bad) return "";
 	const now = stCoSnap(us), last = STCO.log.length ? STCO.log[STCO.log.length - 1] : STCO.start;
@@ -1670,7 +1670,7 @@ AIF.voice = (key) => {
 	return { n: p.n, pos: p.pos, age: age(p) + (off() ? 1 : 0), ovr: p.ovr, pot: p.pot, team: p.tid >= 0 ? tFull(team(p.tid)) : "", rec: p.tid >= 0 ? `${team(p.tid).w}-${team(p.tid).l}, ${confRank(team(p.tid))}` : "", role, mine: p.tid === G.userTid,
 		line: gp ? `${f1(st[2] / gp)} pts, ${f1(st[3] / gp)} reb, ${f1(st[4] / gp)} ast in ${f1(st[1] / gp)} minutes over ${gp} games, ${stPct1(st[8], st[9])} shooting, ${st[7]} threes` : "", lineWhen: off() && p.ls ? "last season" : "this season",
 		styles: styleOf(p).slice(0, 3).map(([l]) => l), best: rs.slice(0, 3).map(([l, v]) => `${l} ${v}`), worst: rs.slice(-3).map(([l, v]) => `${l} ${v}`),
-		dev: pr ? `overall ${pr[1]} to ${pr[2]} before ${seasonName(G.prog.s)}${(pr[8] || []).length ? "; " + pr[8].join(", ") : ""}` : "", awards: Object.entries(by).map(([l, ys]) => `${l} (${ys.join(", ")})`),
+		dev: pr ? hid() ? (hrMine(p) ? `${hrDv(pr[2] - pr[1]).toLowerCase()} after the summer before ${seasonName(G.prog.s)}` : "") : `overall ${pr[1]} to ${pr[2]} before ${seasonName(G.prog.s)}${(pr[8] || []).length ? "; " + pr[8].join(", ") : ""}` : "", awards: Object.entries(by).map(([l, ys]) => `${l} (${ys.join(", ")})`),
 		seasons: (p.h || []).slice(-6).map((x) => `${seasonName(x[0])} ${x[1]}: ${f1(x[5] / x[3])} pts in ${x[3]} games`), inj: p.inj ? `out about ${p.inj} more games${p.injN ? " (" + p.injN + ")" : ""}` : "",
 		contract: p.tid >= 0 ? `${money(p.sal)} a year through ${seasonName(p.exp)}` : p.ask != null ? `asking about ${money(p.ask)} a year` : "", mood: mo.slice(0, 5) };
 };

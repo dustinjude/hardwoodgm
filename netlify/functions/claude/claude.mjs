@@ -31,12 +31,16 @@ export const settings = (kind) => ({ ...DEFAULTS, ...KINDS[kind], ...(KINDS[kind
 // Anthropic's recommended model for that kind of refusal (server-side fallbacks). A kind on another model may set its
 // own thinking (radiofast turns it off) and turn fallbacks off where that model has none; tests/fn-claude.mjs checks
 // that every kind on the default model keeps adaptive thinking and fallbacks.
+// A league with hidden ratings (the game sends hid: true): the ratings in its facts are the user's scouts' estimates.
+const HIDDEN = `
+
+In this league the player ratings are hidden from the user. Every overall, potential, skill or team rating in the facts is only an estimate by the user's own scouts and coaches, and it can be wrong. Never write any of these numbers or quote a rating. Say it in words instead: 92 and up a superstar, 86 a star, 80 a good starter, 73 a starter, 66 a bench player, below that the end of the bench. Stats, ages, salaries and records are real numbers and may be quoted.`;
 export function request(kind, facts) {
-  const K = settings(kind);
+  const K = settings(kind), system = facts && facts.hid === true ? K.system + HIDDEN : K.system;
   return {
     model: K.model,
     max_tokens: K.maxTokens,
-    system: K.system,
+    system,
     messages: [{ role: 'user', content: K.facts(facts) }],
     thinking: K.thinking,
     output_config: { effort: K.effort, ...(K.schema ? { format: { type: 'json_schema', schema: K.schema } } : {}) },

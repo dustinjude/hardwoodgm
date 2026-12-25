@@ -16,13 +16,13 @@ const page = await open(GAME);
 await page.evaluate(() => { localStorage.clear(); });
 await page.reload({ waitUntil: "networkidle2" }); await sleep(400);
 const s0 = await page.evaluate(() => { const sec = [...document.querySelectorAll("main section")].find((x) => /Challenge/.test(x.querySelector("h2") ? x.querySelector("h2").textContent : "")); return { found: !!sec, txt: sec ? sec.textContent : "", chips: sec ? [...sec.querySelectorAll(".chip")].map((c) => c.textContent + ":" + c.getAttribute("aria-pressed")) : [] }; });
-check(s0.found && /^5Challenge optional/.test(s0.txt) && s0.chips.join() === "No challenge:true,From the ground up:false,Win now:false,Draft and develop:false,Shoestring:false", "the new-league screen has an optional fifth step, Challenge", s0.chips.join());
+check(s0.found && /^6Challenge optional/.test(s0.txt) && s0.chips.join() === "No challenge:true,From the ground up:false,Win now:false,Draft and develop:false,Shoestring:false", "the new-league screen has an optional sixth step, Challenge", s0.chips.join());
 await tap(page, '[data-a="of_chal"][data-k="now"]');
 const s1 = await page.evaluate(() => [...document.querySelectorAll(".of-chal-pick .note")].map((x) => x.textContent).join(" "));
 check(/Win now\. Win a title within 3 seasons\. The owner fires you the first season you miss the playoffs/.test(s1) && /its own achievement/.test(s1), "picking one says its goal and rules", s1);
 await shot(page, "chal-start", "Challenge");
 const fake = await page.evaluate(() => { const H = window.HG; H.act("mode", { k: "fake" }, null); const n = document.querySelector(".of-chal-pick .stepn").textContent; H.act("mode", { k: "real" }, null); return n; });
-check(fake === "4", "with invented players it is step 4 (no season step)", fake);
+check(fake === "5", "with invented players it is step 5 (no season step)", fake);
 const st = await page.evaluate(() => {
 	const H = window.HG; H.UI.season = 2016; H.UI.team = H.DATA.s2016.teams.findIndex((t) => t[0] === "GSW"); H.act("start", {}, null); const G = H.G;
 	H.UI.tab = "more"; H.UI.more = "owner"; H.render(); const sec = document.querySelector(".of-chal"), secText = sec ? sec.textContent : "";

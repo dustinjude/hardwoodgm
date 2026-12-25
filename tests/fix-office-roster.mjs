@@ -16,6 +16,8 @@ const ev = (f, ...a) => page.evaluate(f, ...a);
 const dd = await ev(() => {
 	const H = window.HG; H.UI.season = 2024; H.newGame(2024, H.DATA.s2024.teams.findIndex((t) => t[0] === "BOS")); H.playDays(999); H.playPlayoffs("all"); H.UI.sheet = null;
 	const G = H.G, d = G.draft, size = (tid) => G.players.filter((p) => p.tid === tid).length, tally = (l) => { const t = {}; for (const x of l) t[x] = (t[x] || 0) + 1; return t; };
+	// (an old player retires after the playoffs in about one league in seven: his place is filled, so the roster is 15 when the draft starts)
+	{ const fa = G.players.filter((p) => p.tid === -1).sort((a, b) => a.ovr - b.ovr); while (size(G.userTid) < 15) { const p = fa.shift(); p.tid = G.userTid; p.sal = 1; p.exp = G.season + 1; delete p.ask; delete p.askY; } }
 	let guard = 0; while (G.phase === "draft" && guard++ < 200) { if (d.order[d.i] === G.userTid) { H.act("autopick", {}); break; } H.act("draftnext", {}); }
 	const me = size(G.userTid), mine = G.picks.find((k) => k.t === G.userTid && k.y === G.season && pickOpen(k)), fut = G.picks.find((k) => k.t === G.userTid && k.y === G.season + 1 && k.r === 1);
 	const low = (tid) => G.players.filter((p) => p.tid === tid).sort((a, b) => a.ovr - b.ovr)[0], myLow = low(G.userTid);
@@ -101,7 +103,7 @@ const ai = await ev(() => {
 	for (const a of ais.slice(0, -1)) {
 		for (const t of G.teams) if (m[t.tid]) m[t.tid].d = t.tid === a.tid ? "win" : t.tid === B.tid ? "build" : "mid";
 		const k = G.picks.find((x) => x.t === a.tid && x.r === 1 && x.y === G.season); if (!k) continue;
-		for (let o = 74; o <= 94 && !ovr; o++) { target.ovr = o; const tvB = assetFor(target, B.tid), tvA = assetFor(target, a.tid); if (tvB >= 3 && pickFor(k, B.tid) >= tvB * .9 && pickFor(k, a.tid) <= tvA * 1.6) ovr = o; }
+		for (let o = 74; o <= 94 && !ovr; o++) { target.ovr = o; const tvB = assetFor(target, B.tid), tvA = assetFor(target, a.tid); if (tvB >= 3 && pickFor(k, B.tid) >= tvB * .9 && pickFor(k, a.tid) <= tvA * 1.2 && pickFor(k, B.tid) <= tvB * 1.4) ovr = o; }
 		if (ovr) { A = a; pick = k; break; }
 	}
 	if (!A) return { ovr: 0 };

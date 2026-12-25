@@ -162,7 +162,7 @@ function OF_goalProg(g) {
 	}
 	if (g.k === "wins") { if (t.w >= g.n) return [`Met: ${t.w}–${t.l}`, "ok"]; const pace = games ? Math.round(t.w / games * NG()) : 0; return [games >= PACE_MIN ? `${t.w}–${t.l}, on pace for ${pace} wins` : games ? `${t.w}–${t.l}` : "No games yet", games < 5 ? "" : pace >= g.n ? "ok" : "no"]; }
 	if (g.k === "young") { const sh = Math.round(youngShare(G.userTid) * 100); return [games ? `${sh}% so far` : "No games yet", games < 3 ? "" : sh >= g.n ? "ok" : "no"]; }
-	if (g.k === "profit") { const c = G.fin.cur, net = c.gate + c.merch + c.tv - c.sal - c.bud, tax = 1.5 * Math.max(0, payroll(G.userTid) - TAXL()), end = net - tax; return [`So far ${money(Math.abs(net))} ${net >= 0 ? "ahead" : "behind"}${tax ? `, with ${money(tax)} of luxury tax still to pay` : ""}`, games < 3 ? "" : end > 0 ? "ok" : "no"]; }
+	if (g.k === "profit") { const c = G.fin.cur, net = c.gate + c.merch + c.tv - c.sal - c.bud, tax = taxDue(), fl = floorDue(), end = net - tax - fl; return [`So far ${money(Math.abs(net))} ${net >= 0 ? "ahead" : "behind"}${tax ? `, with ${money(tax)} of luxury tax still to pay` : fl >= .05 ? `, with ${money(fl)} still to pay for a payroll under the league minimum` : ""}`, games < 3 ? "" : end > 0 ? "ok" : "no"]; }
 	if (g.k === "tax") { const pay = payroll(G.userTid), tl = TAXL(), d = tl - pay; return [`Payroll ${money(pay)}: ${money(Math.abs(d))} ${d >= 0 ? "under" : "over"} the tax line`, d >= 0 ? "ok" : "no"]; }
 	return ["", ""];
 }

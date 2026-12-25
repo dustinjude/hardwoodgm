@@ -1,0 +1,23 @@
+// Stage 34: the minimum payroll, the luxury tax, building projects (two taps, one a season, only with the cash) and saves without them.
+import { GAME, launch, phonePage, watchErrors, sleep, settle } from "./lib.mjs";
+const b = await launch(), p = await phonePage(b), errors = [], bad = []; watchErrors(p, errors); const check = (ok, t, x) => { console.log(ok ? "ok  " : "FAIL", t, ok ? "" : JSON.stringify(x)); if (!ok) bad.push(t); };
+const near = (a, c) => Math.abs(a - c) < .11;
+await p.goto(GAME, { waitUntil: "networkidle2" }); await sleep(500);
+const f = await p.evaluate(() => { const H = window.HG; H.newGame(2016, 4); H.UI.sheet = null; const G = H.G, u = G.userTid, ps = G.players.filter((x) => x.tid === u), s0 = ps.map((x) => x.sal), out = {}, k = structuredClone(G.fin), run = (total) => { ps.forEach((x) => { x.sal = total / ps.length; }); G.fin = structuredClone(k); closeBooks(); const h = G.fin.hist[0]; return { pay: payroll(u), exp: h.exp, tax: h.tax, cash: G.fin.cash, news: JSON.stringify(G.news[0]) }; };
+	const prev = G.teams.map((t) => t.prev); out.low = run(50); out.mid = run(80); out.high = run(110); ps.forEach((x, i) => { x.sal = s0[i]; }); G.fin = k; G.teams.forEach((t, i) => { t.prev = prev[i]; }); return out; });
+check(near(f.low.exp, 18) && near(f.low.cash, 22) && /league minimum/.test(f.low.news), "a $50M payroll pays the $18M up to the $68M minimum, and the news says so", f.low);
+check(near(f.mid.exp, 0) && near(f.mid.cash, 40), "a payroll at the cap owes nothing extra", f.mid); check(near(f.high.tax, 15) && near(f.high.exp, 15), "a $110M payroll pays $15M of luxury tax", f.high);
+await p.evaluate(() => { window.HG.G.fin.cash = 45; window.HG.go("office/money"); }); await settle(p); await sleep(400);
+const see = () => p.evaluate(() => [...document.querySelectorAll('main [data-a="project"]')].map((x) => [x.dataset.k, x.innerText.trim(), x.disabled, Math.round(x.getBoundingClientRect().height)]));
+const tap = async (k) => { const e = await p.$(`main [data-a="project"][data-k="${k}"]`); await e.evaluate((x) => x.scrollIntoView({ block: "center" })); await sleep(450); await e.tap(); await settle(p); await sleep(450); };
+const s1 = await see(); check(s1.length === 3 && s1.every((x) => !x[2] && /40/.test(x[1]) && x[3] >= 44), "three projects at $40M, buttons 44 px", s1);
+await tap("p"); const a1 = await p.evaluate(() => [window.HG.G.fin.cash, window.HG.G.fin.up || null]); check(a1[0] === 45 && !a1[1], "the first tap only asks", [a1, await see()]);
+await tap("p"); const a2 = await p.evaluate(() => [window.HG.G.fin.cash, window.HG.G.fin.up]); check(a2[0] === 5 && a2[1].p === 1, "the second pays $40M for level 1", a2);
+check((await see()).every((x) => x[2]), "then no other project until next season", await see());
+const a3 = await p.evaluate(() => { const H = window.HG, G = H.G; G.fin.up.s = G.season - 1; const no = projNo("a"); G.fin.cash = 200; const ok = projNo("a"), price = PCOST[1]; G.fin.up.p = 3; const top = projNo("p"); return { no, ok, price, top, wide: document.documentElement.scrollWidth <= innerWidth }; });
+check(/35/.test(a3.no) && a3.ok === "" && /top level/.test(a3.top) && a3.wide, "it says how much cash is missing and when a project is finished; nothing wider than the phone", a3);
+const mg = await p.evaluate(() => { const H = window.HG, g = structuredClone(H.G); delete g.fin.up; H.migrate(g); const none = g.fin.up === undefined; g.fin.up = { p: "x" }; H.migrate(g); const fixed = g.fin.up === undefined; g.fin.up = { p: 2, s: 2016 }; H.migrate(g); return { none, fixed, kept: g.fin.up && g.fin.up.p }; });
+check(mg.none && mg.fixed && mg.kept === 2, "a save without projects loads, a broken entry is dropped, a good one kept", mg);
+const run = await p.evaluate(async () => { const H = window.HG, out = []; for (const u of [4, 12]) { H.newGame(2026, u); H.G.god = true; H.UI.sheet = null; for (let y = 0; y < 5; y++) { H.autoSeason(); const h = H.G.fin.hist[0]; out.push(Math.round(h.rev - h.exp)); await new Promise((z) => setTimeout(z, 0)); } } return out; });
+check(run.every((x) => x > -70 && x < 48) && run.reduce((s, x) => s + x, 0) / run.length < 25, "ten auto-played seasons: no more $50M profits for doing nothing, no ruin", run); console.log("    profits", JSON.stringify(run));
+if (bad.length) errors.push("checks failed: " + bad.join("; ")); console.log("ERRORS", JSON.stringify(errors)); await b.close();

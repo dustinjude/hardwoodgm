@@ -21,6 +21,7 @@ await p.evaluate(() => {
 		for (const pg of PAGES.values ? PAGES.values() : PAGES) { if (PG_when(pg) !== true) continue; HG.go(pg.id); take(pg.id); }
 		const G = HG.G, ps = G.players, best = (f) => ps.filter(f).sort((a, c) => a.id - c.id)[0], who = { mine: best((x) => x.tid === G.userTid), other: best((x) => x.tid >= 0 && x.tid !== G.userTid), fa: best((x) => x.tid === -1), pros: best((x) => x.tid === -2) };
 		for (const [k, x] of Object.entries(who)) if (x) for (const sec of ["ov", "st", "rt", "gm", "mm"]) { HG.UI.sheet = { k: "player", id: x.id, sec }; take("player " + k + " " + sec); }
+		for (const k of ["prog", "strat", "sched", "tlog", "lineup", "cap", "play"]) { HG.UI.sheet = { k, tid: who.other.tid }; take("pop-up " + k); }
 		HG.UI.sheet = null; HG.go("home");
 		const facts = {}; for (const key of keys) { const kind = String(key).split(":")[0], f = AIF[kind]; if (!f) continue; let v; try { v = look("u", () => f(key)); } catch (e) { v = "ERR " + e.message; } facts[key] = JSON.stringify(v); }
 		return { out, facts };
@@ -43,6 +44,12 @@ async function check(tag) {
 }
 await check("new league");
 await p.evaluate(() => HG.playDays(60, true)); await check("60 days in");
+// coaching a game: the bench, the box and the star picker
+const co = await p.evaluate(() => { HG.UI.sheet = null; for (let i = 0; i < 6 && !HG.UI.coach; i++) { HG.startCoach(false); if (!HG.UI.coach) HG.playDays(1, true); } HG.render(); return { on: !!HG.UI.coach }; }); await sleep(300);
+await p.evaluate(() => [...document.querySelectorAll(".sheet .chip")].find((x) => x.textContent.trim() === "Lineup").click()); await sleep(300);
+const cot = await p.evaluate(() => { const c = document.body.cloneNode(true); for (const x of c.querySelectorAll("script,style")) x.remove(); return c.textContent; });
+ok(co.on && /Coaches/.test(cot) && !cot.match(words), "coaching a game shows no ratings", [co.on, cot.match(words), cot.slice(0, 300)]);
+await p.evaluate(() => { if (HG.UI.coach) HG.coachSim(); HG.UI.coach = null; HG.UI.sheet = null; HG.render(); }); await sleep(300);
 const S0 = await p.evaluate(() => HG.G.season);
 await p.evaluate(() => { HG.playDays(400, true); HG.playPlayoffs(); HG.render(); }); await sleep(300);
 console.log("phase", await p.evaluate(() => HG.G.phase)); await check("season over");
